@@ -8,7 +8,6 @@ import { useCallback, useRef, useState } from "react";
 
 import { useMeasureStore } from "../../measure/store";
 import {
-  fetchFeatureTree,
   moveRollbackBar,
   redoPart,
   StaleTreeVersionError,
@@ -22,6 +21,8 @@ import {
 import { type HistoryStep } from "../../lib/undoRedoShortcut";
 import type { PartDocument } from "./usePartDocument";
 import type { EditorSeat } from "./useEditorSeat";
+import { barMove, saveTreeEdit } from "./saveTreeEdit";
+import type { TreeActions } from "./useTreeActions";
 import type { TreeWrites } from "./useTreeWrites";
 
 type TimelineHistoryParams = Pick<
@@ -39,7 +40,8 @@ type TimelineHistoryParams = Pick<
     | "beginTreeWrite"
     | "endTreeWrite"
     | "noteWrittenTreeVersion"
-  >;
+  > &
+  Pick<TreeActions, "setTreeActionError">;
 
 export function useTimelineHistory({
   partId,
@@ -53,6 +55,7 @@ export function useTimelineHistory({
   beginTreeWrite,
   endTreeWrite,
   noteWrittenTreeVersion,
+  setTreeActionError,
 }: TimelineHistoryParams) {
   // ---------------------------------------------------------------------
   // Undo/redo (docs/design/undo-redo.md §UR2). History is SERVER-side snapshot
@@ -178,19 +181,26 @@ export function useTimelineHistory({
       // rollback can never resolve a stale pick index (matches every other
       // tree-mutating path: openCreate*, selectFeature, handleNewSketch).
       useMeasureStore.getState().deactivate();
+      setTreeActionError(null);
       setRollbackBusy(true);
       beginTreeWrite();
       void (async () => {
         try {
-          const run = async (version: number) =>
-            moveRollbackBar(partId, rollbackFeatureId, version);
-          let restored;
-          try {
-            restored = await run(await freshTreeVersion());
-          } catch {
-            restored = await run((await fetchFeatureTree(partId)).tree_version);
-          }
-          noteWrittenTreeVersion(restored.tree_version);
+          noteWrittenTreeVersion(
+            await saveTreeEdit(
+              partId,
+              queryClient,
+              barMove(rollbackFeatureId),
+              (at) => moveRollbackBar(partId, rollbackFeatureId, at),
+            ),
+          );
+          await refreshTreeAndBody();
+        } catch (error) {
+          setTreeActionError(
+            error instanceof Error
+              ? error.message
+              : "The rollback bar could not be moved.",
+          );
           await refreshTreeAndBody();
         } finally {
           setRollbackBusy(false);

@@ -9,12 +9,12 @@ import {
   type RefObject,
   useCallback,
   useEffect,
-  useMemo,
   useRef,
   useState,
 } from "react";
 
 import type {
+  DimensionParams,
   DrawingBomLine,
   SheetResponse,
   SheetSize,
@@ -52,7 +52,6 @@ import {
 import { clientPointToSvg } from "../../drawing/edgePick";
 import { sheetSizeOptions, VIEW_LABEL } from "../../drawing/layout";
 import {
-  noteIds,
   type SheetTarget,
   targetAt,
   targetOfElement,
@@ -71,6 +70,8 @@ import {
   toleranceTypes,
 } from "../../drawing/tolerance";
 import { rowKey } from "../../drawing/views";
+import { sameValue } from "../../lib/saveEdit";
+import { basisOf } from "../../lib/saveOver";
 import { useLastCommandStore } from "../../shortcuts/lastCommand";
 import {
   type MenuRequest,
@@ -156,12 +157,12 @@ export function useDrawingMenus(input: DrawingMenusInput) {
     if (sectionLineArmed) noteLast("drawing", "section");
   }, [sectionLineArmed, noteLast]);
 
-  const printedNoteIds = useMemo(
-    () => noteIds(composed?.notes ?? [], annotations),
-    [composed, annotations],
-  );
   const choosing = dims.menuActionList.length > 0;
-  const commandOpen = sectionLineArmed || underWay(dims.authoring, choosing);
+  const { moving: movingNote } = notes.onSheet;
+  const commandOpen =
+    sectionLineArmed ||
+    movingNote !== null ||
+    underWay(dims.authoring, choosing);
 
   const { draftedSourceId, effectiveSourceKind: kind } = data;
   const source: SourceRows = {
@@ -214,8 +215,15 @@ export function useDrawingMenus(input: DrawingMenusInput) {
           return;
         }
         const unit = sheet?.dimension_unit ?? "mm";
-        const result = applyDraft(params, { ...draftOf(params, unit), type });
-        if (result.ok) release.handleSaveDimension(id, result.dimension);
+        const plain = (now: DimensionParams) => {
+          const result = applyDraft(now, { ...draftOf(now, unit), type });
+          return result.ok ? result.dimension : now;
+        };
+        release.handleChangeDimension(id, {
+          basis: basisOf(params),
+          edit: plain,
+          changed: (opened, now) => !sameValue(opened.tolerance, now.tolerance),
+        });
       },
       move: measured?.error ? null : () => dims.handleMoveFromPanel(id),
       remove: () => dims.handleDeleteDimension(id),
@@ -313,6 +321,14 @@ export function useDrawingMenus(input: DrawingMenusInput) {
         escCancels: true,
       });
     }
+    if (movingNote !== null) {
+      return drawingCommandMenu({
+        label: "Move note",
+        place: movingNote.at === null ? null : notes.onSheet.onPutDown,
+        cancel: notes.onSheet.onCancelMove,
+        escCancels: true,
+      });
+    }
     const { authoring } = dims;
     if (!commandOpen) return null;
     const placing = authoring.kind === "placing";
@@ -366,7 +382,9 @@ export function useDrawingMenus(input: DrawingMenusInput) {
         return note === undefined
           ? null
           : noteMenu({
-              text: note.annotation.text,
+              text: notes.textOf(asked.id) ?? note.annotation.text,
+              edit: () => notes.onSheet.onEdit(asked.id),
+              move: () => notes.onSheet.onCarry(asked.id, null),
               remove: () => notes.handleDeleteNote(asked.id),
               busy: notes.noteBusy,
             });
@@ -419,7 +437,7 @@ export function useDrawingMenus(input: DrawingMenusInput) {
       // The list of dimension types is dropped, as by any press outside it.
       if (choosing) dims.setAuthoring(IDLE);
       const paper = clientPointToSvg(svg, request.x, request.y);
-      asked = targetAt(svg, at, paper, composed, editingDimension);
+      asked = targetAt(svg, at, paper, composed);
       paperAt.current = onPaper(paper, composed);
     }
     setMenu({ ...at, touch, asked, revisions });
@@ -444,7 +462,6 @@ export function useDrawingMenus(input: DrawingMenusInput) {
   const asked = rows === null ? null : (menu?.asked ?? null);
   return {
     gesture,
-    printedNoteIds,
     panelAsked,
     /** The tolerance an opened dimension starts with, if a menu chose one. */
     startTolerance: (id: string) =>

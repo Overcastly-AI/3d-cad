@@ -4,14 +4,16 @@
  * Split out of `PartPage.tsx` (SPLIT-PARTPAGE); behaviour unchanged.
  */
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 
 import {
   fetchFeatureTree,
+  fetchPart,
   updatePartUnit,
-  type FeatureTreeResponse,
   type LengthUnit,
+  type PartResponse,
 } from "../../api/parts";
+import { type LastUnit, saveUnit } from "../../lib/saveUnit";
 import { useLatestSave } from "../../lib/useLatestSave";
 import type { PartDocument } from "./usePartDocument";
 
@@ -89,28 +91,42 @@ export function useTreeWrites({
   // tree — NO stored mm value is touched, so the body never re-solves; every
   // dimension cell + readout simply re-formats into the new unit on the next
   // render (the DocumentUnitProvider feeds them the new value).
-  const saveUnit = useCallback(
+  const lastUnit = useRef<LastUnit["current"]>(null);
+  const storeUnit = useCallback(
     async (next: LengthUnit) => {
-      // From the cache: the next of two quick choices is saved before the tree
+      // From the cache: the next of two quick choices is saved before the part
       // the first one refetched has been rendered.
-      const tree = queryClient.getQueryData<FeatureTreeResponse>([
-        "features",
-        partId,
-      ]);
-      await updatePartUnit(
-        partId,
-        next,
-        tree?.tree_version ?? (await freshTreeVersion()),
-      );
-      await queryClient.invalidateQueries({ queryKey: ["part", partId] });
-      await queryClient.invalidateQueries({ queryKey: ["features", partId] });
+      const part = queryClient.getQueryData<PartResponse>(["part", partId]);
+      try {
+        await saveUnit({
+          doc: partId,
+          last: lastUnit,
+          shown: {
+            version: part?.tree_version ?? 0,
+            unit: part?.length_unit ?? lengthUnit,
+          },
+          next,
+          fetch: async () => {
+            const now = await fetchPart(partId);
+            return {
+              version: now.tree_version,
+              unit: now.length_unit ?? "mm",
+            };
+          },
+          send: (chosen, version) => updatePartUnit(partId, chosen, version),
+        });
+      } finally {
+        // Refused, the user is asked to look at the unit as it is now.
+        await queryClient.invalidateQueries({ queryKey: ["part", partId] });
+        await queryClient.invalidateQueries({ queryKey: ["features", partId] });
+      }
     },
-    [partId, freshTreeVersion, queryClient],
+    [partId, lengthUnit, queryClient],
   );
   const unit = useLatestSave({
     id: partId,
     stored: lengthUnit,
-    save: saveUnit,
+    save: storeUnit,
     what: "The unit",
   });
   return {

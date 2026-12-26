@@ -6,9 +6,8 @@
  */
 import type { components, GatewayClient } from "@loft/ts-client/gateway";
 
-import type { AssemblyGraphResponse } from "./assemblies";
+import { type AssemblyGraphResponse, graphWriteError } from "./assemblies";
 import { gatewayClient } from "./client";
-import { envelopeMessage } from "./envelope";
 
 export type MirrorResponse = components["schemas"]["MirrorResponse"];
 export type ComponentMirror = MirrorResponse["mirror"];
@@ -30,7 +29,7 @@ export async function createMirror(
     },
   );
   if (error !== undefined) {
-    throw new Error(envelopeMessage(error, "The mirror could not be added."));
+    throw graphWriteError(error, "The mirror could not be added.");
   }
   return data;
 }
@@ -50,7 +49,7 @@ export async function updateMirror(
     },
   );
   if (error !== undefined) {
-    throw new Error(envelopeMessage(error, "The mirror could not be changed."));
+    throw graphWriteError(error, "The mirror could not be changed.");
   }
   return data;
 }
@@ -71,7 +70,7 @@ export async function deleteMirror(
     },
   );
   if (error !== undefined) {
-    throw new Error(envelopeMessage(error, "The mirror could not be removed."));
+    throw graphWriteError(error, "The mirror could not be removed.");
   }
   return data;
 }

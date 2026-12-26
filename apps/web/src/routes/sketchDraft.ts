@@ -40,7 +40,17 @@
  *
  * Written whenever the live buffer holds work that is not in the part; cleared
  * the moment that stops being true (saved, or discarded) — see `PartPage`,
- * which owns both edges. Keyed per part, so two parts' drafts cannot collide.
+ * which owns both edges. Keyed per part AND per page load, so neither two parts
+ * nor two windows on one part write over each other's: a save in one window used
+ * to clear the drawing another still held.
+ *
+ * On re-entry a page takes over one draft of the part ({@link readSketchDraft}):
+ * the one it wrote, then the one this tab wrote before a reload, then the newest
+ * any window left. Taking over MOVES it to the page's own key with the next write,
+ * so it is never offered twice, and the ones not taken stay for the next visit. A
+ * duplicated tab takes a copy of its original's, which writes its own again on
+ * the next edit.
+ *
  * A draft older than {@link DRAFT_MAX_AGE_MS} is dropped on read: an entity
  * buffer from a fortnight ago is not a session anyone is resuming, and silently
  * re-opening the sketcher on it would be a surprise rather than a rescue.
@@ -71,9 +81,12 @@
 import {
   defaultStorage,
   isQuotaExceeded,
+  nullStorage,
   storageKeys,
   type SessionStorageLike,
 } from "../auth/storage";
+import type { FeatureResponse } from "../api/parts";
+import type { Basis } from "../lib/saveRule";
 import type { SketchConstraint } from "../sketch/constraints";
 import type { SketchPlaneSpec } from "../sketch/plane";
 import type { SketchEntity } from "../sketch/tools";
@@ -141,17 +154,90 @@ export interface SketchDraft {
   revision: number;
   /** Whether the USER had constrained anything (gates the live save loop). */
   userConstrained: boolean;
+  /** The stored sketch this was drawn on; absent in a draft from an older build. */
+  base?: FeatureResponse | null;
+  /** Saves of it that were sent and never answered (see `lib/saveRule.ts`). */
+  sent?: unknown[];
+  /** The version they were sent for; null when every save was answered. */
+  sentAt?: number | null;
+  /** For a sketch not known to be stored: the features that were there then. */
+  known?: string[];
+}
+
+/** Before every version: a save sent then may have been stored and undone. */
+const UNKNOWN_VERSION = -1;
+
+/** What the draft knows about the stored sketch it saves over. */
+export function draftBasis(draft: SketchDraft): Basis<FeatureResponse> {
+  const { sent, sentAt, known } = draft;
+  return {
+    opened: draft.featureId === null ? null : draftBase(draft),
+    sent: sent ?? [],
+    // An older build did not say when: only what is stored as drawn is ours.
+    sentAt:
+      sentAt !== undefined
+        ? sentAt
+        : sent !== undefined && sent.length === 0
+          ? null
+          : UNKNOWN_VERSION,
+    ...(known === undefined ? {} : { known }),
+  };
+}
+
+/**
+ * The stored sketch a bound draft was drawn on. When the draft does not say, it
+ * is one that nothing stored equals, so the first save asks unless the sketch
+ * is already stored as drawn.
+ */
+export function draftBase(draft: SketchDraft): FeatureResponse {
+  return (
+    draft.base ??
+    ({
+      id: draft.featureId,
+      updated_at: "",
+      feature: { type: "sketch", params: {} },
+    } as unknown as FeatureResponse)
+  );
 }
 
 /** Everything a caller supplies; the envelope fields are added here. */
 export type SketchDraftInput = Omit<SketchDraft, "version" | "savedAt">;
 
-export function draftKey(partId: string): string {
-  return `${KEY_PREFIX}${partId}`;
+/** This page load. Not `crypto.randomUUID`: a self-hosted Loft may be on http. */
+const PAGE_ID = `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 10)}`;
+
+/** The key a page keeps its draft of a part under. */
+export function draftKey(partId: string, page: string = PAGE_ID): string {
+  return `${KEY_PREFIX}${partId}.${page}`;
 }
 
+/** Whether *key* is a draft of this part, an older build's (one key) included. */
+const isDraftOf = (partId: string, key: string) =>
+  key === `${KEY_PREFIX}${partId}` || key.startsWith(`${KEY_PREFIX}${partId}.`);
+
+/** Where this TAB notes the key it writes, to find its own after a reload. */
+const tabKey = (partId: string) => `loft.sketch-draft-key.${partId}`;
+
+function tabStorage(): SessionStorageLike {
+  try {
+    return globalThis.sessionStorage ?? nullStorage;
+  } catch {
+    return nullStorage;
+  }
+}
+
+/** One page load in one tab (injectable, so a test can be two windows). */
+export interface DraftPage {
+  id: string;
+  tab: SessionStorageLike;
+}
+const thisPage = (): DraftPage => ({ id: PAGE_ID, tab: tabStorage() });
+
+/** The draft a page took over, until its own copy is written: by own key. */
+const takenOver = new Map<string, { key: string; raw: string }>();
+
 /**
- * Read this part's draft, or null.
+ * Read the draft of this part that this page should go on with, or null.
  *
  * Returns null for every way a read can go wrong — absent, unparseable, a
  * foreign shape, a version we do not speak, or too old — because a caller that
@@ -162,21 +248,28 @@ export function readSketchDraft(
   partId: string,
   storage: SessionStorageLike = defaultStorage(),
   now: number = Date.now(),
+  page: DraftPage = thisPage(),
 ): SketchDraft | null {
-  let raw: string | null;
-  try {
-    raw = storage.getItem(draftKey(partId));
-  } catch {
-    return null;
+  const own = draftKey(partId, page.id);
+  const others = (listDrafts(storage) ?? [])
+    .map((entry) => entry.key)
+    .filter((key) => isDraftOf(partId, key))
+    .reverse();
+  const last = getQuietly(page.tab, tabKey(partId));
+  const mine = last !== null && isDraftOf(partId, last) ? [last] : [];
+  for (const key of new Set([own, ...mine, ...others])) {
+    const raw = getQuietly(storage, key);
+    if (raw === null) continue;
+    const parsed = parseDraft(raw);
+    if (parsed === null || now - parsed.savedAt > DRAFT_MAX_AGE_MS) {
+      // Nothing will ever restore these bytes; do not leave them on the quota.
+      removeQuietly(storage, key);
+      continue;
+    }
+    if (key !== own) takenOver.set(own, { key, raw });
+    return parsed;
   }
-  if (raw === null) return null;
-  const parsed = parseDraft(raw);
-  if (parsed === null || now - parsed.savedAt > DRAFT_MAX_AGE_MS) {
-    // Nothing will ever restore these bytes; do not leave them on the quota.
-    removeQuietly(storage, draftKey(partId));
-    return null;
-  }
-  return parsed;
+  return null;
 }
 
 /**
@@ -188,32 +281,75 @@ export function readSketchDraft(
  * the exit prompt promises the user that leaving keeps their entities, and a
  * promise the storage layer quietly declined to keep is the ambiguous exit this
  * whole item exists to delete. So the caller is told, and says something else.
+ *
+ * When storage is full, the unanswered saves go first (the drawing is what must
+ * come back; without them its next save asks), and other drafts only after that.
  */
 export function writeSketchDraft(
   partId: string,
   draft: SketchDraftInput,
   storage: SessionStorageLike = defaultStorage(),
   now: number = Date.now(),
+  page: DraftPage = thisPage(),
 ): boolean {
-  const key = draftKey(partId);
+  const key = draftKey(partId, page.id);
   const payload: SketchDraft = {
     ...draft,
     version: DRAFT_VERSION,
     savedAt: now,
   };
-  let serialized: string;
+  let full: string;
+  let small: string;
   try {
-    serialized = JSON.stringify(payload);
+    full = JSON.stringify(payload);
+    small =
+      (draft.sent ?? []).length === 0
+        ? full
+        : JSON.stringify({ ...payload, sent: [] });
   } catch {
     return false;
   }
-  const written = writeEvictingDrafts(
-    storage,
-    () => storage.setItem(key, serialized),
-    key,
-  );
-  if (written.ok) maybeSweep(storage, key, now);
-  return written.ok;
+  const put = (text: string) => () => storage.setItem(key, text);
+  const taken = takenOver.get(key);
+  const source =
+    taken !== undefined && getQuietly(storage, taken.key) === taken.raw
+      ? taken
+      : null;
+  let ok = fits(put(full)) || (small !== full && fits(put(small)));
+  if (source !== null) {
+    // Its copy is here, or makes room for it.
+    removeQuietly(storage, source.key);
+  }
+  if (!ok) {
+    const written = writeEvictingDrafts(storage, put(small), key);
+    ok = written.ok;
+    if (!ok && source !== null && getQuietly(storage, key) === null) {
+      fits(() => storage.setItem(source.key, source.raw));
+    }
+  }
+  if (!ok) return false;
+  takenOver.delete(key);
+  fits(() => page.tab.setItem(tabKey(partId), key));
+  maybeSweep(storage, key, now);
+  return true;
+}
+
+/** Run a write; whether it went through. */
+function fits(write: () => void): boolean {
+  try {
+    write();
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+function getQuietly(storage: SessionStorageLike, key: string): string | null {
+  try {
+    return storage.getItem(key);
+  } catch {
+    return null;
+  }
 }
 
 /** What {@link writeEvictingDrafts} did, so no caller has to guess. */
@@ -256,15 +392,13 @@ export function writeEvictingDrafts(
   }
 }
 
+/** Drop this page's own draft of the part: it is saved, or thrown away. */
 export function clearSketchDraft(
   partId: string,
   storage: SessionStorageLike = defaultStorage(),
+  page: DraftPage = thisPage(),
 ): void {
-  try {
-    storage.removeItem(draftKey(partId));
-  } catch {
-    /* nothing to do and nothing worth failing a render over */
-  }
+  removeQuietly(storage, draftKey(partId, page.id));
 }
 
 /**
@@ -366,7 +500,13 @@ function isDraft(value: unknown): value is SketchDraft {
     typeof draft.plane === "object" &&
     draft.plane !== null &&
     Array.isArray(draft.entities) &&
-    Array.isArray(draft.constraints)
+    Array.isArray(draft.constraints) &&
+    (draft.sent === undefined || Array.isArray(draft.sent)) &&
+    (draft.known === undefined || Array.isArray(draft.known)) &&
+    (draft.base == null ||
+      (typeof draft.base === "object" &&
+        draft.base.id === draft.featureId &&
+        typeof draft.base.feature === "object"))
   );
 }
 

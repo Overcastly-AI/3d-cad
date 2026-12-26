@@ -6,7 +6,7 @@
 import type { GatewayClient } from "@loft/ts-client/gateway";
 
 import { gatewayClient } from "./client";
-import { envelopeMessage } from "./envelope";
+import { asRefusal, envelopeMessage } from "./envelope";
 import type { BodyName, PartResponse } from "./parts";
 
 export async function updatePartBodyNames(
@@ -23,7 +23,10 @@ export async function updatePartBodyNames(
     },
   });
   if (error !== undefined) {
-    throw new Error(envelopeMessage(error, "The body could not be renamed."));
+    throw asRefusal(
+      error,
+      new Error(envelopeMessage(error, "The body could not be renamed.")),
+    );
   }
   return data;
 }

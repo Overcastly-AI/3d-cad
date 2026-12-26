@@ -18,13 +18,14 @@ import {
   useState,
 } from "react";
 
-import type {
-  EvaluateAssemblyRequest,
-  EvaluateAssemblyResult,
-  InstanceResponse,
-  MateResponse,
+import {
+  type EvaluateAssemblyRequest,
+  type EvaluateAssemblyResult,
+  type InstanceResponse,
+  type MateResponse,
 } from "../api/assemblies";
 import {
+  type ComponentPattern,
   createPattern,
   deletePattern,
   type PatternCount,
@@ -45,6 +46,15 @@ import {
 import { usePatternPickStore } from "./patternStore";
 import type { PreviewedPart } from "../viewport/PlacementPreviewLayer";
 import type { InstanceGeometry } from "../viewport/useInstanceGeometries";
+import {
+  acknowledge,
+  type Basis,
+  basisOf,
+  ChangedElsewhereError,
+} from "../lib/saveOver";
+import { movedOn } from "../lib/saveEdit";
+import { patternRemoval, saveGraphEdit } from "./saveGraphEdit";
+import { saveOverGraph } from "./saveOverGraph";
 import { usePatternPreview } from "./usePatternPreview";
 
 /** What the pattern and mirror dialogs both read. */
@@ -58,7 +68,7 @@ export interface CopyToolInput {
   selectedInstanceId: string | null;
   nameOf: (instanceId: string) => string;
   refreshGraph: () => Promise<unknown>;
-  onError: (message: string) => void;
+  onError: (message: string | null) => void;
   /** Another write is in flight: the tree's actions hold. */
   busy: boolean;
 }
@@ -78,6 +88,8 @@ interface DialogState {
   mode: "create" | "edit";
   patternId: string | null;
   form: PatternForm;
+  /** The stored pattern a save replaces. */
+  basis: Basis<ComponentPattern>;
 }
 
 export interface Patterns {
@@ -160,6 +172,7 @@ export function usePatterns(input: UsePatternsInput): Patterns {
         form: newPatternForm(
           seed === null ? [] : withWholeStacks(mates, [seed]),
         ),
+        basis: basisOf<ComponentPattern>(null),
       });
     },
     [mates],
@@ -171,6 +184,7 @@ export function usePatterns(input: UsePatternsInput): Patterns {
       mode: "edit",
       patternId: pattern.id,
       form: formFromPattern(pattern.pattern),
+      basis: basisOf(pattern.pattern),
     });
   }, []);
 
@@ -199,19 +213,32 @@ export function usePatterns(input: UsePatternsInput): Patterns {
     setError(null);
     void (async () => {
       try {
-        if (dialog.patternId === null) {
-          await createPattern(assemblyId, built.pattern, docVersion);
-        } else {
-          await updatePattern(
-            assemblyId,
-            dialog.patternId,
-            built.pattern,
-            docVersion,
-          );
-        }
+        await saveOverGraph<ComponentPattern>({
+          assemblyId,
+          what: "This pattern",
+          basis: dialog.basis,
+          docVersion,
+          shown: { patterns: [...patterns] },
+          id: dialog.patternId,
+          rows: (graph) =>
+            (graph.patterns ?? []).map((row) => ({
+              id: row.id,
+              object: row.pattern,
+            })),
+          payload: () => built.pattern,
+          send: (version, pattern, id) =>
+            id === null
+              ? createPattern(assemblyId, pattern, version)
+              : updatePattern(assemblyId, id, pattern, version),
+        });
         await refreshGraph();
         close();
       } catch (failure) {
+        if (failure instanceof ChangedElsewhereError) {
+          // The next OK is from a user who knows.
+          acknowledge(dialog.basis, failure.now as ComponentPattern | null);
+        }
+        if (movedOn(failure)) void refreshGraph();
         setError(
           failure instanceof Error
             ? failure.message
@@ -226,6 +253,7 @@ export function usePatterns(input: UsePatternsInput): Patterns {
     built,
     writing,
     refusal,
+    patterns,
     assemblyId,
     docVersion,
     refreshGraph,
@@ -235,11 +263,18 @@ export function usePatterns(input: UsePatternsInput): Patterns {
   const remove = useCallback(
     (pattern: PatternResponse) => {
       setWriting(true);
+      onError(null);
       void (async () => {
         try {
-          await deletePattern(assemblyId, pattern.id, docVersion);
+          await saveGraphEdit(
+            assemblyId,
+            patternRemoval(pattern.id),
+            { doc_version: docVersion, patterns: [...patterns] },
+            (version) => deletePattern(assemblyId, pattern.id, version),
+          );
           await refreshGraph();
         } catch (failure) {
+          if (movedOn(failure)) void refreshGraph();
           onError(
             failure instanceof Error
               ? failure.message
@@ -250,7 +285,7 @@ export function usePatterns(input: UsePatternsInput): Patterns {
         }
       })();
     },
-    [assemblyId, docVersion, refreshGraph, onError],
+    [assemblyId, docVersion, patterns, refreshGraph, onError],
   );
 
   const states = useMemo(

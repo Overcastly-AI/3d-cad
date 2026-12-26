@@ -6,6 +6,7 @@
  * the parent's line of sight (`SectionCutLine`), so the cut can sit at any
  * offset, not only on an origin plane.
  */
+import { newSectionLine } from "../../drawing/newIn";
 import { useCallback, useState } from "react";
 
 import {
@@ -17,15 +18,15 @@ import {
   nextSectionLabel,
   takenSectionLabels,
 } from "../../drawing/sectionLine";
+import { viewRemoval } from "../../drawing/editOf";
 import type { DrawingActionContext, DrawingData } from "./useDrawingData";
 
 export function useSectionLine(
   {
-    tree,
     sheet,
     views,
     draftedSourceId,
-  }: Pick<DrawingData, "tree" | "sheet" | "views" | "draftedSourceId">,
+  }: Pick<DrawingData, "sheet" | "views" | "draftedSourceId">,
   { drawingId, write }: DrawingActionContext,
 ) {
   const [armed, setArmed] = useState(false);
@@ -44,29 +45,33 @@ export function useSectionLine(
       if (busy || sheet === null || draftedSourceId === null) return;
       const parentView = views.find((view) => view.projection === line.parent);
       if (parentView === undefined) return;
-      const taken = takenSectionLabels(tree);
       setBusy(true);
-      void write(async ({ version }) => {
-        const saved = await createView(drawingId, sheet.id, {
-          projection: "section",
-          ref_document_id: draftedSourceId,
-          ref_document_kind: "part",
-          scale: parentView.scale,
-          position: parentView.position,
-          section_params: {
-            cut_line: line,
-            label: nextSectionLabel(taken),
-            flip: false,
-          },
-          auto_place: true,
-          clear_title_block: false,
-          expected_version: version,
-        });
-        setArmed(false);
-        return saved;
-      }, "The section view could not be added.").then(() => setBusy(false));
+      void write(
+        async ({ version, tree: now }) => {
+          const taken = takenSectionLabels(now);
+          const saved = await createView(drawingId, sheet.id, {
+            projection: "section",
+            ref_document_id: draftedSourceId,
+            ref_document_kind: "part",
+            scale: parentView.scale,
+            position: parentView.position,
+            section_params: {
+              cut_line: line,
+              label: nextSectionLabel(taken),
+              flip: false,
+            },
+            auto_place: true,
+            clear_title_block: false,
+            expected_version: version,
+          });
+          setArmed(false);
+          return saved;
+        },
+        "The section view could not be added.",
+        newSectionLine(sheet.id, line),
+      ).then(() => setBusy(false));
     },
-    [busy, sheet, draftedSourceId, views, tree, drawingId, write],
+    [busy, sheet, draftedSourceId, views, drawingId, write],
   );
 
   /** The other sections keep their letters: each is stored with its view. */
@@ -76,6 +81,7 @@ export function useSectionLine(
       void write(
         ({ version }) => deleteView(drawingId, viewId, version),
         "The section view could not be deleted.",
+        viewRemoval(viewId),
       ).then(() => setBusy(false));
     },
     [drawingId, write],

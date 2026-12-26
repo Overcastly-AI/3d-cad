@@ -5,7 +5,7 @@
  * behaviour unchanged.
  */
 import { useQuery } from "@tanstack/react-query";
-import { useCallback, useMemo, useState } from "react";
+import { useCallback, useMemo, useRef, useState } from "react";
 
 import {
   type SectionViewParams,
@@ -34,9 +34,14 @@ import {
   nextSectionLabel,
   takenSectionLabels,
 } from "../../drawing/sectionLine";
+import { sheetEditOf } from "../../drawing/editOf";
+import { newSheet, newView } from "../../drawing/newIn";
 import { resolveDatumPlaneOptions } from "../../sketch/plane";
+import { LayoutGesture, sent } from "./layoutGesture";
 import { scaleFromValue, sourceExtentsQueryOptions } from "./sheetHeader";
 import type { DrawingActionContext, DrawingData } from "./useDrawingData";
+
+type Shown = ConstructorParameters<typeof LayoutGesture>[2];
 
 export function useLayoutActions(
   data: Pick<
@@ -75,11 +80,30 @@ export function useLayoutActions(
 
   // ---------------------------------------------------------------------
   // The auto-layout action: create the sheet (if needed) + the four views,
-  // threading the optimistic-concurrency version through each write.
-  // Every write after a gesture's first (the version has moved past the one it
-  // started from) carries `sameStep`, so one undo takes the whole gesture back.
+  // as one undo step (`layoutGesture.ts`).
   // ---------------------------------------------------------------------
   const [busy, setBusy] = useState(false);
+  /** A layout that broke off, for the next press to go on with. */
+  const broken = useRef<LayoutGesture | null>(null);
+  const begin = useCallback(
+    (kind: string): LayoutGesture => {
+      const name = `${drawingId} ${kind} ${selectedSourceId}`;
+      if (broken.current?.goesOn(name, docVersion) !== true) {
+        broken.current = new LayoutGesture(
+          name,
+          drawingId,
+          tree ?? ({ sheets: [], doc_version: docVersion } as unknown as Shown),
+        );
+      }
+      return broken.current as LayoutGesture;
+    },
+    [drawingId, selectedSourceId, docVersion, tree],
+  );
+  /** Laid out, or refused: either way the drawing is read again. */
+  const reread = useCallback(
+    () => queryClient.invalidateQueries({ queryKey: ["drawing", drawingId] }),
+    [queryClient, drawingId],
+  );
 
   // Section-view authoring: the panel's open state, its own create-time error,
   // and the referenced part's reusable datums (fetched lazily when the panel
@@ -105,7 +129,7 @@ export function useLayoutActions(
     setActionError(null);
     void (async () => {
       try {
-        let version = docVersion;
+        const gesture = begin("standard");
         let sheetId = sheet?.id ?? null;
         // Measure FIRST, through the same cache the header cell reads, so the
         // paper is chosen from the document rather than after it (REACH-3-FLOW
@@ -151,16 +175,17 @@ export function useLayoutActions(
           override: orientationOverride,
         });
         if (sheetId === null) {
-          const created = await createSheet(drawingId, {
-            name: header.name,
-            size: header.size,
-            orientation: header.orientation,
-            projection: header.projection,
-            expected_version: version,
-            sameStep: version !== docVersion,
-          });
-          version = created.doc_version;
-          sheetId = created.sheet.id;
+          sheetId = await gesture.add("sheet", newSheet(header.name), (step) =>
+            sent(
+              createSheet(drawingId, {
+                name: header.name,
+                size: header.size,
+                orientation: header.orientation,
+                projection: header.projection,
+                ...step,
+              }),
+            ),
+          );
         }
         // Lay out against the paper THIS sheet is actually on — a sheet added
         // portrait (REACH-3) must seed its anchors and fit its scale against
@@ -207,22 +232,28 @@ export function useLayoutActions(
         const scale = scaleFromValue(fittedValue);
         for (const projection of STANDARD_VIEWS) {
           const anchor = anchors[projection];
-          const created = await createView(drawingId, sheetId, {
-            projection,
-            ref_document_id: selectedSourceId,
-            ref_document_kind: selectedSourceKind,
-            scale,
-            position: { x_mm: anchor.x, y_mm: anchor.y },
-            // Auto-layout lands each standard view (bounds-aware); a later drag
-            // flips this view to auto_place:false with a persisted position.
-            auto_place: true,
-            // A NEW arrangement clears the title block (the fit above assumed
-            // it); views laid out before keep composing exactly as they did.
-            clear_title_block: true,
-            expected_version: version,
-            sameStep: version !== docVersion,
-          });
-          version = created.doc_version;
+          const on = sheetId;
+          await gesture.add(
+            `view ${on} ${projection}`,
+            newView(on, projection, selectedSourceId),
+            (step) =>
+              sent(
+                createView(drawingId, on, {
+                  projection,
+                  ref_document_id: selectedSourceId,
+                  ref_document_kind: selectedSourceKind,
+                  scale,
+                  position: { x_mm: anchor.x, y_mm: anchor.y },
+                  // Auto-layout lands each standard view (bounds-aware); a later drag
+                  // flips this view to auto_place:false with a persisted position.
+                  auto_place: true,
+                  // A NEW arrangement clears the title block (the fit above assumed
+                  // it); views laid out before keep composing exactly as they did.
+                  clear_title_block: true,
+                  ...step,
+                }),
+              ),
+          );
         }
         // Only after every view landed: reflect the substitution in the picker
         // state (a FAILED layout must not mutate the user's pick — review
@@ -232,10 +263,10 @@ export function useLayoutActions(
         if (scaleValue !== AUTO_SCALE && fittedValue !== scaleValue) {
           setScaleValue(fittedValue);
         }
-        await queryClient.invalidateQueries({
-          queryKey: ["drawing", drawingId],
-        });
+        broken.current = null;
+        await reread();
       } catch (error) {
+        void reread();
         setActionError(
           error instanceof Error
             ? error.message
@@ -250,7 +281,8 @@ export function useLayoutActions(
     selectedSourceId,
     selectedSourceKind,
     busy,
-    docVersion,
+    begin,
+    reread,
     sheet,
     drawingId,
     scaleValue,
@@ -275,7 +307,7 @@ export function useLayoutActions(
     setActionError(null);
     void (async () => {
       try {
-        let version = docVersion;
+        const gesture = begin("flat");
         let sheetId = sheet?.id ?? null;
         // A LONE-view sheet: `fit: null` on purpose, not by omission. The
         // proposal is a reading of the FOUR-quadrant fit, and a flat pattern's
@@ -291,16 +323,17 @@ export function useLayoutActions(
           inherit: sheet,
         });
         if (sheetId === null) {
-          const created = await createSheet(drawingId, {
-            name: header.name,
-            size: header.size,
-            orientation: header.orientation,
-            projection: header.projection,
-            expected_version: version,
-            sameStep: version !== docVersion,
-          });
-          version = created.doc_version;
-          sheetId = created.sheet.id;
+          sheetId = await gesture.add("sheet", newSheet(header.name), (step) =>
+            sent(
+              createSheet(drawingId, {
+                name: header.name,
+                size: header.size,
+                orientation: header.orientation,
+                projection: header.projection,
+                ...step,
+              }),
+            ),
+          );
         }
         // The chosen size flows to the flat-pattern sheet too, so the lone
         // unfold blank is centred on (and composed against) the picked paper.
@@ -311,22 +344,28 @@ export function useLayoutActions(
           sheet?.size ?? header.size,
           sheet?.orientation ?? header.orientation,
         );
-        const created = await createView(drawingId, sheetId, {
-          projection: "flat_pattern",
-          ref_document_id: selectedSourceId,
-          ref_document_kind: "part",
-          scale: scaleFromValue(scaleValue),
-          position: { x_mm: dims.width / 2, y_mm: dims.height / 2 },
-          auto_place: true,
-          clear_title_block: false,
-          expected_version: version,
-          sameStep: version !== docVersion,
-        });
-        version = created.doc_version;
-        await queryClient.invalidateQueries({
-          queryKey: ["drawing", drawingId],
-        });
+        const on = sheetId;
+        await gesture.add(
+          "view",
+          newView(on, "flat_pattern", selectedSourceId),
+          (step) =>
+            sent(
+              createView(drawingId, on, {
+                projection: "flat_pattern",
+                ref_document_id: selectedSourceId,
+                ref_document_kind: "part",
+                scale: scaleFromValue(scaleValue),
+                position: { x_mm: dims.width / 2, y_mm: dims.height / 2 },
+                auto_place: true,
+                clear_title_block: false,
+                ...step,
+              }),
+            ),
+        );
+        broken.current = null;
+        await reread();
       } catch (error) {
+        void reread();
         setActionError(
           error instanceof Error
             ? error.message
@@ -341,7 +380,8 @@ export function useLayoutActions(
     selectedSourceId,
     selectedSourceKind,
     busy,
-    docVersion,
+    begin,
+    reread,
     sheet,
     drawingId,
     scaleValue,
@@ -364,7 +404,7 @@ export function useLayoutActions(
       setSectionError(null);
       void (async () => {
         try {
-          let version = docVersion;
+          const gesture = begin("section");
           let sheetId = sheet?.id ?? null;
           // A lone centred cut, like the flat pattern above: the four-quadrant
           // fit does not model it, so it takes the shop default rather than a
@@ -377,43 +417,54 @@ export function useLayoutActions(
             inherit: sheet,
           });
           if (sheetId === null) {
-            const created = await createSheet(drawingId, {
-              name: header.name,
-              size: header.size,
-              orientation: header.orientation,
-              projection: header.projection,
-              expected_version: version,
-              sameStep: version !== docVersion,
-            });
-            version = created.doc_version;
-            sheetId = created.sheet.id;
+            sheetId = await gesture.add(
+              "sheet",
+              newSheet(header.name),
+              (step) =>
+                sent(
+                  createSheet(drawingId, {
+                    name: header.name,
+                    size: header.size,
+                    orientation: header.orientation,
+                    projection: header.projection,
+                    ...step,
+                  }),
+                ),
+            );
           }
           const dims = sheetDimensions(
             sheet?.size ?? header.size,
             sheet?.orientation ?? header.orientation,
           );
-          await createView(drawingId, sheetId, {
-            projection: "section",
-            ref_document_id: selectedSourceId,
-            ref_document_kind: "part",
-            scale: scaleFromValue(scaleValue),
-            position: { x_mm: dims.width / 2, y_mm: dims.height / 2 },
-            // Its letter is stored now, so a later delete never re-letters it.
-            section_params: {
-              plane,
-              flip,
-              label: nextSectionLabel(takenSectionLabels(tree)),
-            },
-            auto_place: true,
-            clear_title_block: false,
-            expected_version: version,
-            sameStep: version !== docVersion,
-          });
+          const on = sheetId;
+          await gesture.add(
+            "view",
+            newView(on, "section", selectedSourceId),
+            (step) =>
+              sent(
+                createView(drawingId, on, {
+                  projection: "section",
+                  ref_document_id: selectedSourceId,
+                  ref_document_kind: "part",
+                  scale: scaleFromValue(scaleValue),
+                  position: { x_mm: dims.width / 2, y_mm: dims.height / 2 },
+                  // Its letter is stored now, so a later delete never re-letters it.
+                  section_params: {
+                    plane,
+                    flip,
+                    label: nextSectionLabel(takenSectionLabels(tree)),
+                  },
+                  auto_place: true,
+                  clear_title_block: false,
+                  ...step,
+                }),
+              ),
+          );
           setSectionOpen(false);
-          await queryClient.invalidateQueries({
-            queryKey: ["drawing", drawingId],
-          });
+          broken.current = null;
+          await reread();
         } catch (error) {
+          void reread();
           setSectionError(
             error instanceof Error
               ? error.message
@@ -429,7 +480,8 @@ export function useLayoutActions(
       selectedSourceId,
       selectedSourceKind,
       busy,
-      docVersion,
+      begin,
+      reread,
       sheet,
       tree,
       drawingId,
@@ -451,51 +503,64 @@ export function useLayoutActions(
     setActionError(null);
     void (async () => {
       try {
-        let version = docVersion;
+        const gesture = begin("house");
         const dims = sheetDimensions(HOUSE_SHEET_SIZE, "landscape");
         for (const [index, entry] of HOUSE_SET.entries()) {
           let sheetId: string;
           if (index === 0 && sheet !== null) {
-            const updated = await updateSheet(drawingId, sheet.id, {
+            const heading = {
               name: entry.name,
               size: HOUSE_SHEET_SIZE,
-              orientation: "landscape",
-              expected_version: version,
-              sameStep: version !== docVersion,
-            });
-            version = updated.doc_version;
+              orientation: "landscape" as const,
+            };
+            await gesture.change(
+              "sheet",
+              sheetEditOf(sheet.id, heading),
+              (step) =>
+                updateSheet(drawingId, sheet.id, { ...heading, ...step }),
+            );
             sheetId = sheet.id;
           } else {
-            const created = await createSheet(drawingId, {
-              name: entry.name,
-              size: HOUSE_SHEET_SIZE,
-              orientation: "landscape",
-              projection: sheet?.projection ?? "third_angle",
-              expected_version: version,
-              sameStep: version !== docVersion,
-            });
-            version = created.doc_version;
-            sheetId = created.sheet.id;
+            sheetId = await gesture.add(
+              `sheet ${entry.name}`,
+              newSheet(entry.name),
+              (step) =>
+                sent(
+                  createSheet(drawingId, {
+                    name: entry.name,
+                    size: HOUSE_SHEET_SIZE,
+                    orientation: "landscape",
+                    projection: sheet?.projection ?? "third_angle",
+                    ...step,
+                  }),
+                ),
+            );
           }
           for (const projection of entry.views) {
-            const made = await createView(drawingId, sheetId, {
-              projection,
-              ref_document_id: selectedSourceId,
-              ref_document_kind: "part",
-              scale: HOUSE_SCALE,
-              position: { x_mm: dims.width / 2, y_mm: dims.height / 2 },
-              auto_place: true,
-              clear_title_block: false,
-              expected_version: version,
-              sameStep: version !== docVersion,
-            });
-            version = made.doc_version;
+            const on = sheetId;
+            await gesture.add(
+              `view ${on} ${projection}`,
+              newView(on, projection, selectedSourceId),
+              (step) =>
+                sent(
+                  createView(drawingId, on, {
+                    projection,
+                    ref_document_id: selectedSourceId,
+                    ref_document_kind: "part",
+                    scale: HOUSE_SCALE,
+                    position: { x_mm: dims.width / 2, y_mm: dims.height / 2 },
+                    auto_place: true,
+                    clear_title_block: false,
+                    ...step,
+                  }),
+                ),
+            );
           }
         }
-        await queryClient.invalidateQueries({
-          queryKey: ["drawing", drawingId],
-        });
+        broken.current = null;
+        await reread();
       } catch (error) {
+        void reread();
         setActionError(
           error instanceof Error
             ? error.message
@@ -510,7 +575,8 @@ export function useLayoutActions(
     selectedSourceId,
     selectedSourceKind,
     busy,
-    docVersion,
+    begin,
+    reread,
     sheet,
     drawingId,
     queryClient,

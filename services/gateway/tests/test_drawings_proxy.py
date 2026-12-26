@@ -310,6 +310,7 @@ def _envelope(body: dict[str, Any]) -> dict[str, Any]:
         ("POST", f"/api/v1/drawings/{DRAWING}/undo"),
         ("POST", f"/api/v1/drawings/{DRAWING}/redo"),
         ("POST", f"/api/v1/drawings/{DRAWING}/sheets/{SHEET}/annotations"),
+        ("PATCH", f"/api/v1/drawings/{DRAWING}/annotations/{ANNOTATION}"),
         (
             "DELETE",
             f"/api/v1/drawings/{DRAWING}/annotations/{ANNOTATION}?expected_version=0",

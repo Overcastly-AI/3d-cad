@@ -6,6 +6,7 @@
 import type { components, GatewayClient } from "@loft/ts-client/gateway";
 
 import { gatewayClient } from "./client";
+import { graphWriteError } from "./assemblies";
 import { envelopeMessage } from "./envelope";
 
 export type FastenerCatalog = components["schemas"]["FastenerCatalog"];
@@ -20,6 +21,9 @@ export type FastenerHole = components["schemas"]["FastenerHole"];
 export type FastenerEditBody = components["schemas"]["FastenerEdit"];
 export type FastenerInsertResponse =
   components["schemas"]["FastenerInsertResponse"];
+
+export type FastenerEditResponse =
+  components["schemas"]["FastenerEditResponse"];
 
 export async function fetchFastenerCatalog(
   client: GatewayClient = gatewayClient,
@@ -64,9 +68,7 @@ export async function insertFasteners(
     },
   );
   if (error !== undefined) {
-    throw new Error(
-      envelopeMessage(error, "The fasteners could not be inserted."),
-    );
+    throw graphWriteError(error, "The fasteners could not be inserted.");
   }
   return data;
 }
@@ -76,15 +78,13 @@ export async function editFasteners(
   assemblyId: string,
   body: FastenerEditBody,
   client: GatewayClient = gatewayClient,
-): Promise<components["schemas"]["FastenerEditResponse"]> {
+): Promise<FastenerEditResponse> {
   const { data, error } = await client.PATCH(
     "/api/v1/assemblies/{assembly_id}/fasteners",
     { params: { path: { assembly_id: assemblyId } }, body },
   );
   if (error !== undefined) {
-    throw new Error(
-      envelopeMessage(error, "The fastener could not be changed."),
-    );
+    throw graphWriteError(error, "The fastener could not be changed.");
   }
   return data;
 }

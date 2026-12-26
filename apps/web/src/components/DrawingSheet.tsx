@@ -45,14 +45,11 @@ import {
   vertexPaintMm,
   type Point2D,
 } from "../drawing/layout";
-import {
-  GHOST_FIGURE_MM,
-  GHOST_TARGET_MM,
-  type PlacementGhost,
-} from "../drawing/placement";
+import type { PlacementGhost } from "../drawing/placement";
 import { KIND_CAPTION, titleBlockFields } from "../drawing/titleBlock";
 import { viewKey, viewRowsByKey } from "../drawing/views";
 import { clientPointToSvg, nearestEdge } from "../drawing/edgePick";
+import { SHEET_TOUCH, isSecondFinger } from "../drawing/sheetTouch";
 import { CentreMarks, type CentrePickEvent } from "./CentreMarks";
 import {
   DimensionGrab,
@@ -71,8 +68,9 @@ import {
   type EdgePickEvent,
 } from "./PickableEdge";
 import { PlacementFrame } from "./PlacementFrame";
+import { PlacementGhostLayer } from "./PlacementGhostLayer";
 import { SheetBlocks, SheetCells } from "./SheetBlocks";
-import { SheetNote } from "./SheetNote";
+import { type NoteEditing, SheetNotes } from "./SheetNotes";
 import { alongHeld, dragCursor } from "./heldDrag";
 
 export { edgeKey, type DimensionGrabEvent, type EdgePickEvent };
@@ -166,8 +164,8 @@ export interface DrawingSheetProps {
   /** The open right-click menu, or null: what it is about is lit, and a press
    * still held from opening it drags nothing. */
   menu?: { id: string | null } | null;
-  /** Each printed note's stored id (`noteIds`). */
-  noteIds?: readonly (string | null)[];
+  /** Editing and moving the notes; without it they are only printed. */
+  notes?: NoteEditing;
   /** Handle on the root `<svg>` so the editor can serialize it to a file (#5). */
   svgRef?: Ref<SVGSVGElement>;
 }
@@ -591,12 +589,15 @@ function SheetView({
     if (!pending.current) setPlace(null);
   }, [composedView]);
 
-  // A held finger opened the menu: the drag it began is not a move.
-  useEffect(() => {
-    if (!menuOpen || dragStart.current === null) return;
+  /** The drag was taken away, or a held finger opened the menu: no move. */
+  const abandonDrag = () => {
+    if (dragStart.current === null) return;
     dragStart.current = null;
     pending.current = false;
     setPlace(null);
+  };
+  useEffect(() => {
+    if (menuOpen) abandonDrag();
   }, [menuOpen]);
 
   const commitPlacement = () => {
@@ -624,6 +625,7 @@ function SheetView({
 
   const onFramePointerDown = (event: ReactPointerEvent<SVGElement>) => {
     if (!placeable || placementBusy || event.button !== 0) return;
+    if (isSecondFinger(event)) return;
     // STAND ASIDE FOR A DIMENSION GRAB. The sheet needs three tiers of pick
     // priority — view drag plate < dimension grab < geometry — and SVG has no
     // z-index, so paint order can only express two of them. The grab layer is
@@ -646,6 +648,7 @@ function SheetView({
     event.currentTarget.setPointerCapture(event.pointerId);
   };
   const onFramePointerMove = (event: ReactPointerEvent<SVGElement>) => {
+    if (isSecondFinger(event)) return;
     if (dragStart.current === null) {
       // Not dragging: report whether a dimension grab lies UNDER this plate, so
       // the grab can show its own affordance through it (see `DimensionGrab`).
@@ -660,7 +663,7 @@ function SheetView({
     setPlace({ dx: p.x - dragStart.current.x, dy: p.y - dragStart.current.y });
   };
   const onFramePointerUp = (event: ReactPointerEvent<SVGElement>) => {
-    if (dragStart.current === null) return;
+    if (dragStart.current === null || isSecondFinger(event)) return;
     dragStart.current = null;
     try {
       event.currentTarget.releasePointerCapture(event.pointerId);
@@ -883,7 +886,8 @@ function SheetView({
           onPointerDown={onFramePointerDown}
           onPointerMove={onFramePointerMove}
           onPointerUp={onFramePointerUp}
-          onPointerCancel={onFramePointerUp}
+          onPointerCancel={abandonDrag}
+          onLostPointerCapture={abandonDrag}
           onPointerLeave={() => onHoverGrabId?.(null)}
         />
       ) : null}
@@ -999,6 +1003,7 @@ function SheetView({
           onGripPointerDown={onFramePointerDown}
           onGripPointerMove={onFramePointerMove}
           onGripPointerUp={onFramePointerUp}
+          onGripCancel={abandonDrag}
           onGripKeyDown={onFrameKeyDown}
           onGripFocus={() => setFrameFocus(true)}
           onGripBlur={() => {
@@ -1208,117 +1213,6 @@ function BendTable({ table }: { table: ComposedBendTable }) {
   );
 }
 
-/**
- * The in-progress dimension — where it will land if you click here.
- *
- * Drawn in the pick blue the edge under it is already wearing, never the
- * graphite of a placed dimension: a ghost must be unmistakably not-yet-ink. The
- * `rule` tick from the measured midpoint out to the dimension line is the mark
- * that says "you are setting this distance" — the draughtsman's rule on the
- * paper, and the only thing here a finished dimension does not have.
- */
-function PlacementGhostLayer({
-  ghost,
-  testId = "dimension-ghost",
-}: {
-  ghost: PlacementGhost;
-  testId?: string;
-}) {
-  return (
-    <g
-      data-testid={testId}
-      // Editor-only, exactly like the drag frame: an export taken mid-gesture
-      // must carry drafting geometry, never an un-committed proposal.
-      data-placement-chrome="ghost"
-      pointerEvents="none"
-    >
-      {ghost.lines.map((l, i) => (
-        <line
-          key={i}
-          data-ghost-role={l.role}
-          x1={l.x1}
-          y1={l.y1}
-          x2={l.x2}
-          y2={l.y2}
-          stroke={drawing.pickSelected}
-          strokeWidth={
-            l.role === "dimension"
-              ? drawing.dimensionWeightMm
-              : drawing.extensionWeightMm
-          }
-          strokeDasharray={
-            l.role === "rule" || l.role === "leader" ? "1.2 1.2" : undefined
-          }
-          opacity={l.role === "rule" ? 0.65 : 0.9}
-        />
-      ))}
-      {ghost.arrows.map((a, i) => (
-        <polygon
-          key={i}
-          points={a.points.map((p) => `${p.x},${p.y}`).join(" ")}
-          fill={drawing.pickSelected}
-          opacity={0.9}
-        />
-      ))}
-      {ghost.target ? (
-        <g
-          stroke={drawing.pickSelected}
-          strokeWidth={drawing.dimensionWeightMm}
-        >
-          <line
-            x1={ghost.target.x - GHOST_TARGET_MM}
-            y1={ghost.target.y}
-            x2={ghost.target.x + GHOST_TARGET_MM}
-            y2={ghost.target.y}
-          />
-          <line
-            x1={ghost.target.x}
-            y1={ghost.target.y - GHOST_TARGET_MM}
-            x2={ghost.target.x}
-            y2={ghost.target.y + GHOST_TARGET_MM}
-          />
-        </g>
-      ) : null}
-      {/* THE READING, ON THE PAPER. Set upright rather than along the dimension
-          line: a placed value stamp rotates with its rule, and a ghost figure
-          that does the same would read as ink already laid down. This one is
-          the draughtsman's own pencilled note beside the rule — blueprint blue,
-          never graphite, on a paper halo so the ghost's own lines cannot cross
-          the digits. */}
-      {ghost.figure
-        ? (() => {
-            const w = ghost.figure.text.length * GHOST_FIGURE_MM * 0.62 + 2;
-            const h = GHOST_FIGURE_MM + 1.6;
-            return (
-              <g data-testid="dimension-ghost-offset">
-                <rect
-                  x={ghost.figure.at.x - w / 2}
-                  y={ghost.figure.at.y - h / 2}
-                  width={w}
-                  height={h}
-                  fill={drawing.paper}
-                  opacity={0.92}
-                />
-                <text
-                  x={ghost.figure.at.x}
-                  y={ghost.figure.at.y}
-                  textAnchor="middle"
-                  dominantBaseline="central"
-                  fill={drawing.pickSelected}
-                  fontFamily={font.data}
-                  fontSize={GHOST_FIGURE_MM}
-                  letterSpacing={0.1}
-                >
-                  {ghost.figure.text}
-                </text>
-              </g>
-            );
-          })()
-        : null}
-    </g>
-  );
-}
-
 export function DrawingSheet({
   composed,
   views,
@@ -1342,7 +1236,7 @@ export function DrawingSheet({
   onResetView,
   onEditCell,
   menu = null,
-  noteIds = [],
+  notes,
   svgRef,
 }: DrawingSheetProps) {
   const width = composed.width_mm;
@@ -1403,6 +1297,7 @@ export function DrawingSheet({
       // Seat the sheet on the bench — a drop-shadow follows the paper's alpha
       // (the letterbox stays transparent). Colour from the scene abyss token.
       style={{
+        touchAction: SHEET_TOUCH,
         filter: `drop-shadow(0 14px 34px ${viewport.atmosphere.abyss}bf)`,
       }}
     >
@@ -1492,7 +1387,7 @@ export function DrawingSheet({
         );
       })}
       {/* Sheet-level ink — the title block, the bend schedule, a house set's
-          materials list and the notes — painted AFTER every view and never
+          materials list — painted AFTER every view and never
           interactive, so none of it takes a pointer (frontend-QA P2-B/P3-D),
           in the server serializers' order. */}
       <g data-sheet-ink="true" pointerEvents="none">
@@ -1506,13 +1401,17 @@ export function DrawingSheet({
         {composed.materials_table ? (
           <MaterialsTable table={composed.materials_table} />
         ) : null}
-        {(composed.notes ?? []).map((note, i) => (
-          <SheetNote key={i} note={note} id={noteIds[i] ?? null} />
-        ))}
       </g>
       {onEditCell ? (
         <SheetCells composed={composed} onEdit={onEditCell} />
       ) : null}
+      <SheetNotes
+        notes={composed.notes ?? []}
+        paper={{ width, height }}
+        editing={notes}
+        menuOpen={menu !== null}
+        litId={menu?.id ?? null}
+      />
       {/* The placement gesture: a full-sheet capture plate that owns the pointer
           for as long as the ghost is up, with the ghost painted over it. Nothing
           underneath can take the click — the next click means "here", full
@@ -1532,6 +1431,7 @@ export function DrawingSheet({
             fill="transparent"
             style={{ cursor: "crosshair" }}
             onPointerMove={(event) => {
+              if (isSecondFinger(event)) return;
               const svg = event.currentTarget.ownerSVGElement;
               if (!svg || !onPlacePointer) return;
               onPlacePointer(
@@ -1546,6 +1446,7 @@ export function DrawingSheet({
             onPointerDown={(event) => {
               const svg = event.currentTarget.ownerSVGElement;
               if (event.button !== 0 || !svg || !onPlacePointer) return;
+              if (isSecondFinger(event)) return;
               onPlacePointer(
                 clientPointToSvg(svg, event.clientX, event.clientY),
               );
@@ -1556,7 +1457,9 @@ export function DrawingSheet({
             // click-to-grab half of the same gesture) leaves the ghost up and
             // the next click drops it.
             onPointerUp={(event) => {
-              if (event.button === 0) onPlaceRelease?.();
+              if (event.button === 0 && !isSecondFinger(event)) {
+                onPlaceRelease?.();
+              }
             }}
             onClick={() => onPlaceCommit?.()}
           />

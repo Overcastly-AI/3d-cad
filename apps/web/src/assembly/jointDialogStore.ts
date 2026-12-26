@@ -9,6 +9,7 @@ import type { LengthUnit } from "@loft/design";
 import { create } from "zustand";
 
 import type { JointMate } from "../api/assemblies";
+import { type Basis, basisOf } from "../lib/saveOver";
 import {
   draftFromJoint,
   type JointDraft,
@@ -19,8 +20,21 @@ import {
 } from "./joints";
 
 export type JointDialogTarget =
-  | { mode: "create"; a: JointOriginPick; b: JointOriginPick }
-  | { mode: "edit"; mateId: string; label: string; joint: JointMate };
+  | {
+      mode: "create";
+      a: JointOriginPick;
+      b: JointOriginPick;
+      /** What is known of the new joint, in case a reply is lost. */
+      basis: Basis<JointMate>;
+    }
+  | {
+      mode: "edit";
+      mateId: string;
+      label: string;
+      joint: JointMate;
+      /** The stored joint a save replaces. */
+      basis: Basis<JointMate>;
+    };
 
 export interface JointDialogState {
   target: JointDialogTarget | null;
@@ -35,6 +49,8 @@ export interface JointDialogState {
     joint: JointMate,
     unit: LengthUnit,
   ) => void;
+  /** The stored joint changed under the dialog: the draft is now about this. */
+  adoptStored: (joint: JointMate) => void;
   dispatch: (action: JointDraftAction) => void;
   setError: (error: string | null) => void;
   setSubmitting: (submitting: boolean) => void;
@@ -48,18 +64,24 @@ export const useJointDialogStore = create<JointDialogState>((set) => ({
   submitting: false,
   openCreate: (a, b) =>
     set({
-      target: { mode: "create", a, b },
+      target: { mode: "create", a, b, basis: basisOf<JointMate>(null) },
       draft: newJointDraft(),
       error: null,
       submitting: false,
     }),
   openEdit: (mateId, label, joint, unit) =>
     set({
-      target: { mode: "edit", mateId, label, joint },
+      target: { mode: "edit", mateId, label, joint, basis: basisOf(joint) },
       draft: draftFromJoint(joint, unit),
       error: null,
       submitting: false,
     }),
+  adoptStored: (joint) =>
+    set((state) =>
+      state.target?.mode === "edit"
+        ? { target: { ...state.target, joint, basis: basisOf(joint) } }
+        : state,
+    ),
   // An edit clears a standing refusal: the user is answering it.
   dispatch: (action) =>
     set((state) => ({

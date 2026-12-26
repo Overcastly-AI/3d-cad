@@ -1,11 +1,13 @@
 import { useQueryClient } from "@tanstack/react-query";
-import { useCallback } from "react";
+import { useCallback, useRef } from "react";
 
 import {
   type AssemblyGraphResponse,
+  fetchAssemblyGraph,
   type LengthUnit,
   updateAssemblyUnit,
 } from "../api/assemblies";
+import { type LastUnit, saveUnit } from "../lib/saveUnit";
 import { useLatestSave } from "../lib/useLatestSave";
 
 // Document-unit change (docs/design/units.md §U2): a pure re-label under the
@@ -18,6 +20,7 @@ export function useAssemblyUnit(
   refreshGraph: () => Promise<unknown>,
 ) {
   const queryClient = useQueryClient();
+  const last = useRef<LastUnit["current"]>(null);
   const save = useCallback(
     async (next: LengthUnit) => {
       // From the cache: the next of two quick choices is saved before the
@@ -26,14 +29,31 @@ export function useAssemblyUnit(
         "assembly",
         assemblyId,
       ]);
-      await updateAssemblyUnit(
-        assemblyId,
-        next,
-        graph?.doc_version ?? docVersion,
-      );
-      await refreshGraph();
+      try {
+        await saveUnit({
+          doc: assemblyId,
+          last,
+          shown: {
+            version: graph?.doc_version ?? docVersion,
+            unit: graph?.assembly.length_unit ?? lengthUnit,
+          },
+          next,
+          fetch: async () => {
+            const now = await fetchAssemblyGraph(assemblyId);
+            return {
+              version: now.doc_version,
+              unit: now.assembly.length_unit ?? "mm",
+            };
+          },
+          send: (unit, version) =>
+            updateAssemblyUnit(assemblyId, unit, version),
+        });
+      } finally {
+        // Refused, the user is asked to look at the unit as it is now.
+        await refreshGraph();
+      }
     },
-    [queryClient, assemblyId, docVersion, refreshGraph],
+    [queryClient, assemblyId, lengthUnit, docVersion, refreshGraph],
   );
   return useLatestSave({
     id: assemblyId,

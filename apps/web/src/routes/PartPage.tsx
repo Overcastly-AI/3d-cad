@@ -697,7 +697,6 @@ export function PartPage() {
     setEditorSaving,
     setEditorError,
     setEditor,
-    freshTreeVersion,
     refreshTreeAndBody,
     beginTreeWrite,
     endTreeWrite,
@@ -757,7 +756,6 @@ export function PartPage() {
     setOffsetPlaneError,
     bodyFeatureId,
     facePickRefusal,
-    freshTreeVersion,
     handleNewSketch,
     openCreateExtrude,
   });
@@ -837,6 +835,7 @@ export function PartPage() {
     beginTreeWrite,
     endTreeWrite,
     noteWrittenTreeVersion,
+    setTreeActionError,
   });
   const { historyStep, triggerUndo, triggerRedo, moveRollback } =
     timelineHistory;

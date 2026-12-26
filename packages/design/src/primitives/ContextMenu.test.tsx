@@ -265,6 +265,7 @@ describe("ContextMenu", () => {
   });
 
   it("closes on a scroll that moves its anchor, and on no other", () => {
+    // Both halves of the frame clock: StrictMode's first effect cancels its own.
     vi.useFakeTimers({
       toFake: ["requestAnimationFrame", "cancelAnimationFrame", "performance"],
     });

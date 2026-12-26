@@ -44,6 +44,8 @@ import {
   rotates,
   slides,
 } from "./joints";
+import { movedOn } from "../lib/saveEdit";
+import { jointValueEdit, placementEdit, saveGraphEdit } from "./saveGraphEdit";
 import type { Placement, Vec3 } from "./placement";
 
 /** One driveable axis of a joint: where it is and where it stops. */
@@ -64,6 +66,8 @@ export interface DriveTarget {
   /** The moving component (the joint's B side). */
   instanceId: string;
   motion: DrivableMotion;
+  /** Where the component is stored: what a planar drag replaces. */
+  stored: Placement | null;
   /** The stored joint: the other axis of a value PATCH comes from it. */
   joint: JointMate;
   axis: JointAxis;
@@ -155,7 +159,7 @@ export interface UseJointDriveOptions {
    */
   evaluation: EvaluateAssemblyResult | undefined;
   refreshGraph: () => Promise<unknown>;
-  onError: (message: string) => void;
+  onError: (message: string | null) => void;
 }
 
 function driveAxis(
@@ -233,6 +237,7 @@ export function useJointDrive({
           label: labels.get(row.id) ?? "Joint",
           instanceId,
           motion,
+          stored: instance.placement ?? null,
           joint,
           // Through B's origin: a planar joint turns B about its OWN origin
           // (it keeps its in-plane seat), and every other motion holds B's
@@ -276,23 +281,59 @@ export function useJointDrive({
       if (committing) return;
       const placement = placementForGesture(target, gesture);
       setCommitting(true);
+      onError(null);
       setHeld({ instanceId: target.instanceId, placement, version: Infinity });
       void (async () => {
         try {
-          const reply =
-            gesture.mode === "plane"
-              ? await updateInstance(assemblyId, target.instanceId, {
-                  expected_version: docVersion,
-                  placement,
-                })
-              : await updateMate(assemblyId, target.mateId, {
-                  expected_version: docVersion,
-                  value: driveValue(
-                    target.joint,
-                    gesture.mode === "turn" ? "rot" : "lin",
-                    gesture.value,
-                  ),
-                });
+          const current = {
+            doc_version: docVersion,
+            instances: [...instances],
+            mates: [...mates],
+          };
+          // The drag began on these, whatever was read since.
+          const shown = {
+            ...current,
+            instances: instances.map((row) =>
+              row.id === target.instanceId && target.stored !== null
+                ? { ...row, placement: target.stored }
+                : row,
+            ),
+            mates: mates.map((row) =>
+              row.id === target.mateId ? { ...row, mate: target.joint } : row,
+            ),
+          };
+          const save = () => {
+            if (gesture.mode === "plane") {
+              return saveGraphEdit(
+                assemblyId,
+                placementEdit(target.instanceId, placement),
+                shown,
+                (version) =>
+                  updateInstance(assemblyId, target.instanceId, {
+                    expected_version: version,
+                    placement,
+                  }),
+                current,
+              );
+            }
+            const value = driveValue(
+              target.joint,
+              gesture.mode === "turn" ? "rot" : "lin",
+              gesture.value,
+            );
+            return saveGraphEdit(
+              assemblyId,
+              jointValueEdit(target.mateId, value),
+              shown,
+              (version) =>
+                updateMate(assemblyId, target.mateId, {
+                  expected_version: version,
+                  value,
+                }),
+              current,
+            );
+          };
+          const reply = await save();
           setHeld({
             instanceId: target.instanceId,
             placement,
@@ -301,6 +342,7 @@ export function useJointDrive({
           await refreshGraph();
         } catch (error) {
           setHeld(null);
+          if (movedOn(error)) void refreshGraph();
           onError(
             error instanceof Error
               ? error.message
@@ -311,7 +353,15 @@ export function useJointDrive({
         }
       })();
     },
-    [committing, assemblyId, docVersion, refreshGraph, onError],
+    [
+      committing,
+      assemblyId,
+      docVersion,
+      instances,
+      mates,
+      refreshGraph,
+      onError,
+    ],
   );
 
   const overrideFor = useCallback(
