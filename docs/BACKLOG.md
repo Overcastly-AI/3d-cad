@@ -302,6 +302,8 @@ without work.
 - ROLLBACK-MOVE-MARKER: while rolled back, moving the marker's feature down also builds the row it passed.
 - ROLLBACK-MOVE-FOLD: while rolled back, a sketch moved past the marker can fold under its feature and cannot be moved back alone (undo works).
 - ROLLBACK-MOVE-UNDO: while rolled back, undoing a move sends the marker to the end.
+- Renaming a body to "Body 3" while another has that default name shows two "Body 3" rows; each saves to its own body.
+- After Esc closes a right-click menu in the 3D view, keyboard focus is left on the page body.
 - UNDO-ROLLBACK-BAR: moving the rollback bar is not an undo step (deliberate, `documents.history`).
 - VIEW-ROWS-TWICE: `routes/part/viewportMenu.tsx` repeats `shortcuts/viewRows.tsx`; use the shared one.
 - DELETE-CASCADE: Delete on a feature with dependents only names them; "delete with dependents" needs server work.
