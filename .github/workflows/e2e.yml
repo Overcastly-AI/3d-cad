@@ -393,6 +393,13 @@ concurrency:
 permissions:
   contents: read
 
+# A download of the repository that stalls is given up after a minute, and
+# actions/checkout then tries again (three times). Without this, one hung until
+# its job's time limit, twice in one day, with no test having failed.
+env:
+  GIT_HTTP_LOW_SPEED_LIMIT: 1000
+  GIT_HTTP_LOW_SPEED_TIME: 60
+
 jobs:
   # The commit every job below checks out. One place, so the shards, the legs
   # and deploy-path cannot disagree about what they proved, and a bad `sha`
