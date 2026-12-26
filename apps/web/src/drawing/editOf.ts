@@ -65,7 +65,7 @@ export interface SeenNote {
   own: readonly OwnNoteChange[];
 }
 
-function noteIn(tree: DrawingTreeResponse, id: string): Note | null {
+export function noteIn(tree: DrawingTreeResponse, id: string): Note | null {
   const note = tree.sheets
     .flatMap((entry) => entry.annotations ?? [])
     .find((row) => row.id === id)?.annotation;

@@ -1,23 +1,34 @@
 /** The sheet's free-text notes: add, edit, move and delete. */
-import { useCallback, useMemo, useRef, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 
 import { drawing } from "@loft/design";
 
 import {
   createAnnotation,
   deleteAnnotation,
+  type DrawingTreeResponse,
   updateAnnotation,
 } from "../../api/drawings";
 import { isRefusal } from "../../api/envelope";
 import type { NoteChange } from "../../components/SheetNotes";
 import {
   noteEdit,
+  noteIn,
   type NotePatch,
   type OwnNoteChange,
   type SeenNote,
 } from "../../drawing/editOf";
 import { noteIds } from "../../drawing/menuTarget";
 import { newAnnotation } from "../../drawing/newIn";
+import { oneLine } from "../../drawing/noteText";
+import { sameValue } from "../../lib/saveEdit";
 import { useLastCommandStore } from "../../shortcuts/lastCommand";
 import type { UnsavedText } from "./useCellEditing";
 import type { DrawingActionContext, DrawingData } from "./useDrawingData";
@@ -39,7 +50,7 @@ export function useDrawingNotes(
     DrawingData,
     "sheet" | "composed" | "annotations" | "shownAnnotations" | "shownVersion"
   >,
-  { drawingId, write }: DrawingActionContext,
+  { drawingId, queryClient, setActionError, write }: DrawingActionContext,
 ) {
   // ---------------------------------------------------------------------
   // Note annotations: author a free-text note → persist it (CRUD) → the
@@ -48,13 +59,23 @@ export function useDrawingNotes(
   // compose query (keyed on it) refetches with the note — one placement source.
   // ---------------------------------------------------------------------
   const [noteBusy, setNoteBusy] = useState(false);
+  const [unsaved, setUnsaved] = useState<readonly UnsavedText[]>([]);
+  /** Text with no note to go in any more: shown, for the user to use again. */
+  const handBack = useCallback(
+    (text: string) =>
+      setUnsaved((all) => [
+        ...all,
+        { label: "Note", text, reason: "This text was not saved." },
+      ]),
+    [],
+  );
   /** A note asked for from the sheet, and where on the paper it goes: null for
    * the usual place, as when it was asked for from the keyboard. */
   const [asked, setAsked] = useState<{ at: SheetPlace | null } | null>(null);
 
   const handleAddNote = useCallback(
     (text: string) => {
-      const trimmed = text.trim();
+      const trimmed = oneLine(text);
       if (trimmed.length === 0 || noteBusy || sheet === null) return;
       setNoteBusy(true);
       useLastCommandStore.getState().note("drawing", "add-note");
@@ -79,16 +100,27 @@ export function useDrawingNotes(
           }),
         "The note could not be added.",
         newAnnotation(sheet.id, annotation),
-      ).then(() => setNoteBusy(false));
+      ).then((version) => {
+        setNoteBusy(false);
+        if (version === null) handBack(trimmed);
+      });
       setAsked(null);
     },
-    [noteBusy, sheet, composed, annotations.length, asked, drawingId, write],
+    [
+      noteBusy,
+      sheet,
+      composed,
+      annotations.length,
+      asked,
+      drawingId,
+      write,
+      handBack,
+    ],
   );
 
   // --- edit and move ----------------------------------------------------------
   const [made, setMade] = useState<readonly OwnNoteChange[]>([]);
   const [saving, setSaving] = useState(0);
-  const [unsaved, setUnsaved] = useState<readonly UnsavedText[]>([]);
   /** A note as it is on screen now: what an edit begun here replaces. */
   const seenNow = (id: string): SeenNote => ({
     drawn: shownAnnotations.find((row) => row.id === id)?.annotation ?? null,
@@ -108,6 +140,7 @@ export function useDrawingNotes(
     const own: OwnNoteChange = { id, patch, version: Infinity };
     setMade((all) => [...all, own]);
     setSaving((n) => n + 1);
+    const edit = noteEdit(drawingId, id, patch, seen);
     void write(
       async ({ version }) => {
         try {
@@ -121,7 +154,7 @@ export function useDrawingNotes(
         }
       },
       failure,
-      noteEdit(drawingId, id, patch, seen),
+      edit,
     ).then((version) => {
       // An edit made meanwhile holds this one, and asks what became of it.
       own.version = version ?? 0;
@@ -130,12 +163,33 @@ export function useDrawingNotes(
         all.filter((e) => e.version > 0 || e.unansweredAt !== undefined),
       );
       const { text } = patch;
-      if (version === null && text !== undefined) {
-        setUnsaved((all) => [
-          ...all,
-          { label: "Note", text, reason: "This text was not saved." },
-        ]);
+      if (version !== null || text === undefined) return;
+      // The text goes back into the editor. If another window's is stored, the
+      // user is told what it says: Enter now is a click by somebody who knows.
+      const tree = queryClient.getQueryData<DrawingTreeResponse>([
+        "drawing",
+        drawingId,
+      ]);
+      const now = tree === undefined ? null : noteIn(tree, id);
+      if (tree === undefined || now === null || openedNow.current !== null) {
+        handBack(text);
+        return;
       }
+      const theirs = !sameValue(edit.was?.(tree), edit.of(tree));
+      if (theirs) {
+        setActionError(
+          `This note was changed in another window and now says "${now.text}". Your text is still open: Enter saves it over theirs, Esc keeps theirs.`,
+        );
+      }
+      setCarried(null);
+      setOpened({
+        id,
+        text: now.text,
+        refused: text,
+        seen: theirs
+          ? { drawn: now, version: tree.doc_version, own: [] }
+          : { ...seen, own: [...seen.own, own] },
+      });
     });
   };
   const changed = useMemo(() => {
@@ -166,9 +220,16 @@ export function useDrawingNotes(
   // window that is drawn in the middle of it is not one the user agreed to.
   const [opened, setOpened] = useState<{
     id: string;
+    /** What the note said. */
     text: string;
+    /** The user's text for it, given back when it was not saved. */
+    refused: string | null;
     seen: SeenNote;
   } | null>(null);
+  const openedNow = useRef(opened);
+  useLayoutEffect(() => {
+    openedNow.current = opened;
+  }, [opened]);
   const [carried, setCarried] = useState<{
     id: string;
     at: SheetPlace | null;
@@ -180,6 +241,11 @@ export function useDrawingNotes(
     id !== undefined && ids.includes(id);
   const moving = alive(carried?.id) ? carried : null;
   const editing = alive(opened?.id) ? opened : null;
+  useEffect(() => {
+    if (opened === null || opened.refused === null || editing !== null) return;
+    handBack(opened.refused);
+    setOpened(null);
+  }, [opened, editing, handBack]);
 
   const cancelMove = useCallback(() => setCarried(null), []);
   const move = (id: string, at: SheetPlace, seen: SeenNote) =>
@@ -209,7 +275,7 @@ export function useDrawingNotes(
         setCarried(null);
         const seen = seenNow(id);
         const text = changed.get(id)?.text ?? seen.drawn?.text ?? "";
-        setOpened({ id, text, seen });
+        setOpened({ id, text: oneLine(text), refused: null, seen });
       },
       onPress: (id: string) => {
         pressed.current = { id, seen: seenNow(id) };

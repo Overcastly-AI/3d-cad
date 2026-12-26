@@ -63,7 +63,7 @@ import {
 import { dimensionRemoval } from "../../drawing/editOf";
 import { newDimension } from "../../drawing/newIn";
 import { sameValue } from "../../lib/saveEdit";
-import { basisOf } from "../../lib/saveOver";
+import { basisOf, ChangedElsewhereError } from "../../lib/saveOver";
 import { changeDimension } from "./saveDimension";
 import type { DrawingActionContext, DrawingData } from "./useDrawingData";
 import type { DrawingWrite } from "./useDrawingWrites";
@@ -206,10 +206,25 @@ export function useDimensionAuthoring(
   /** Save the dimension the gesture in `from` made, and put the gesture down. */
   const saveDimension = useCallback(
     (from: AuthoringState, ...edit: Parameters<DrawingWrite>) => {
+      const [send, ...rest] = edit;
+      let theirs = false;
+      const noting: typeof send = async (now) => {
+        try {
+          return await send(now);
+        } catch (error) {
+          theirs = error instanceof ChangedElsewhereError;
+          throw error;
+        }
+      };
       setDimBusy(true);
-      void write(...edit).then((version) => {
+      void write(noting, ...rest).then((version) => {
         setDimBusy(false);
-        if (version === null) return;
+        if (version === null) {
+          // Put down, to be picked up again from where the other window has it.
+          // After any other failure it stays in hand, to be dropped again.
+          if (theirs) setAuthoring((state) => (state === from ? IDLE : state));
+          return;
+        }
         const ghost = from.kind === "placing" ? ghostFor(from.target) : null;
         if (ghost !== null) {
           const replaces = placementReplaces(from);

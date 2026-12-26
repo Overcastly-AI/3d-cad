@@ -767,10 +767,11 @@ export function DrawingPage() {
               ) : null}
               {notes.editing !== null ? (
                 <SheetNoteEditor
-                  key={notes.editing.id}
+                  key={`${notes.editing.id} ${notes.editing.refused !== null}`}
                   svgRef={sheetSvgRef}
                   noteId={notes.editing.id}
                   text={notes.editing.text}
+                  refused={notes.editing.refused}
                   onCommit={(text) =>
                     notes.editing && handleEditNote(notes.editing, text)
                   }

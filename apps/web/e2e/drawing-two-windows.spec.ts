@@ -115,21 +115,45 @@ test("two windows keep each other's notes, views and dimensions", async ({
   expect(await at()).toEqual(moved);
   await expect(error(mine)).toHaveCount(0);
 
-  // Both changed the text: theirs stays, and this text is there to copy.
-  await theirs.reload();
-  await expect(note(theirs)).toHaveCount(1, SLOW);
-  await mine.waitForLoadState("networkidle");
-  await there(text, () => type(theirs, "THEIRS"));
-  await type(mine, "MINE");
-  await expect(error(mine)).toContainText(CHANGED, SLOW);
-  await expect(mine.getByText("MINE", { exact: true })).toBeVisible();
-  await expect(mine.getByTestId("drawing-note")).toHaveText("THEIRS", SLOW);
-  expect(await text()).toBe("THEIRS");
-  // Told and shown, the second try is a click by somebody who knows.
-  await mine.waitForLoadState("networkidle");
-  await type(mine, "MINE");
-  await expect.poll(text, SLOW).toBe("MINE");
-  await expect(error(mine)).toHaveCount(0);
+  // Both changed the text, also when this window has read theirs under the open
+  // editor: told, theirs stays, and this text waits in the editor.
+  const editor = mine.getByTestId("note-editor");
+  for (const reads of [false, true]) {
+    const words = reads ? "SECOND" : "FIRST";
+    await theirs.reload();
+    await expect(note(theirs)).toHaveCount(1, SLOW);
+    await mine.waitForLoadState("networkidle");
+    await note(mine).dblclick();
+    await expect(editor).toBeFocused();
+    await there(text, () => type(theirs, `THEIR ${words}`));
+    if (reads) {
+      await mine.evaluate(() =>
+        window.dispatchEvent(new Event("visibilitychange")),
+      );
+      await expect(mine.getByTestId("drawing-note")).toHaveText(
+        `THEIR ${words}`,
+        SLOW,
+      );
+    }
+    await editor.fill(`MY ${words}`);
+    await editor.press("Enter");
+    await expect(error(mine)).toContainText(
+      `${CHANGED} and now says "THEIR ${words}"`,
+      SLOW,
+    );
+    await expect(editor).toHaveValue(`MY ${words}`);
+    await expect(editor).toBeFocused();
+    await expect(mine.getByTestId("drawing-note")).toHaveText(
+      `THEIR ${words}`,
+      SLOW,
+    );
+    expect(await text()).toBe(`THEIR ${words}`);
+    // Told and shown, Enter is a click by somebody who knows.
+    await editor.press("Enter");
+    await expect.poll(text, SLOW).toBe(`MY ${words}`);
+    await expect(error(mine)).toHaveCount(0);
+    await expect(editor).toHaveCount(0);
+  }
 
   // Both moved it.
   await theirs.reload();
@@ -172,8 +196,11 @@ test("two windows keep each other's notes, views and dimensions", async ({
   await drag(mine, grab(mine), { x: -24, y: 0 });
   await expect(error(mine)).toContainText(CHANGED, SLOW);
   expect(await placed()).toEqual(place);
+  // Put down here where they have it, and free to be dragged from there.
   await sameOnBoth(grab);
-  await mine.keyboard.press("Escape");
+  await drag(mine, grab(mine), { x: -24, y: 0 });
+  await expect.poll(placed, SLOW).not.toEqual(place);
+  await expect(error(mine)).toHaveCount(0);
 
   // Told, this window deletes the note all the same.
   await mine.waitForLoadState("networkidle");

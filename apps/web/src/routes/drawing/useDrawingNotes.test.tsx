@@ -48,7 +48,7 @@ type Step =
     }
   | { by: "B"; does: "type"; text: string }
   | { by: "B"; does: "drag"; x: number }
-  | { by: "B"; does: "undo" | "edit something else" };
+  | { by: "B"; does: "undo" | "edit something else" | "delete" };
 
 const STEPS: Step[] = [
   { by: "A", does: "type", text: "mine", reply: "answered" },
@@ -67,6 +67,7 @@ const STEPS: Step[] = [
   { by: "B", does: "type", text: "theirs" },
   { by: "B", does: "drag", x: 90 },
   { by: "B", does: "undo" },
+  { by: "B", does: "delete" },
   { by: "B", does: "edit something else" },
 ];
 
@@ -276,14 +277,22 @@ class World {
     };
   }
   private async settle() {
+    const said = this.said.length;
     for (let turn = 0; turn < 50; turn += 1) {
       await act(() => new Promise((done) => setTimeout(done, 0)));
       if (!this.notes.noteSaving && !this.notes.noteBusy) break;
     }
     this.offline = false;
+    // The text came back: told, the user knows what is stored by now.
+    if (this.notes.editing !== null)
+      this.opened = this.said
+        .slice(said)
+        .some((message) => message.includes("another window"))
+        ? this.doc
+        : this.began;
   }
   private open() {
-    if (this.opened !== null) return;
+    if (this.notes.editing !== null) return;
     this.opened = this.shown();
     act(() => this.notes.onSheet.onEdit("n"));
   }
@@ -303,6 +312,7 @@ class World {
       const { note } = this.doc;
       if (step.does === "undo") this.undo("B");
       else if (step.does === "edit something else") this.put(note, "B");
+      else if (step.does === "delete") this.put(null, "B");
       else if (note !== null && ("text" in step || "x" in step))
         this.put(
           "text" in step
@@ -355,6 +365,51 @@ class World {
 
 const told = (steps: Step[]) =>
   steps.map((step) => Object.values(step).join(" ")).join(" / ");
+
+describe("text that was refused", () => {
+  const theirs: Step = { by: "B", does: "type", text: "theirs" };
+  const mine: Step = {
+    by: "A",
+    does: "type",
+    text: "mine",
+    reply: "answered",
+  };
+  it.each([
+    ["with nothing read in between", []],
+    ["read in between", [{ by: "A", does: "read" }]],
+    ["read and drawn in between", [{ by: "A", does: "see" }]],
+  ] as [string, Step[]][])("stays in the editor, %s", async (_, between) => {
+    const world = new World();
+    await world.take({ by: "A", does: "open" });
+    for (const step of [theirs, ...between, mine]) await world.take(step);
+    expect(world.doc.note?.text).toBe("theirs");
+    const { editing } = world.hook.result.current;
+    expect(editing).toMatchObject({ text: "theirs", refused: "mine" });
+    expect(world.said.at(-1)).toContain('now says "theirs"');
+    // Told once: the same again is the user's own choice.
+    await world.take(mine);
+    expect(world.doc.note?.text).toBe("mine");
+    expect(world.hook.result.current.editing).toBeNull();
+    cleanup();
+  });
+
+  it("is handed back when the note is gone", async () => {
+    const world = new World();
+    await world.take({ by: "A", does: "open" });
+    for (const step of [
+      theirs,
+      mine,
+      { by: "B", does: "delete" },
+      { by: "A", does: "see" },
+    ] as Step[])
+      await world.take(step);
+    expect(world.hook.result.current.editing).toBeNull();
+    expect(world.hook.result.current.unsavedNotes).toMatchObject([
+      { text: "mine" },
+    ]);
+    cleanup();
+  });
+});
 
 describe("changing a note beside another window", () => {
   it("replaces nothing unseen and never asks a window alone, in any order", async () => {
