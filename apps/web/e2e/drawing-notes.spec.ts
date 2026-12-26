@@ -4,6 +4,7 @@ import { expect, type Page, test } from "./fixtures";
 
 import { centreMm, layOutPlate } from "./drawingBench";
 import { menuAt, middleOf, rightClick } from "./menuFlow";
+import { api } from "./otherWindow";
 import { SCREENSHOT_DIR, seedSession } from "./support";
 
 /**
@@ -192,4 +193,48 @@ test("SVG, PDF and DXF print the edited text where the note was put", async ({
   expect(code("20")).toBeCloseTo(height - y, 0);
 
   expect(await issued("pdf")).toContain("BREAK ALL EDGES");
+});
+
+test("a pasted or oddly stored note can still be clicked, moved and edited", async ({
+  page,
+}) => {
+  const token = await withNote(page);
+  await grab(page).dblclick();
+  await editor(page).fill("BREAK\nEDGES");
+  await page.keyboard.press("Enter");
+  await expect(printed(page)).toHaveText("BREAK EDGES");
+  await settled(page);
+  await expect(grab(page)).toHaveCount(1);
+
+  // As stored before, or by a script: two lines, a loose accent, a zero-width space.
+  const { get, send } = api(
+    page,
+    token,
+    `/drawings/${page.url().split("/").pop()}`,
+  );
+  const drawn = await get();
+  await send("PATCH", `/annotations/${drawn.sheets[0].annotations[0].id}`, {
+    expected_version: drawn.doc_version,
+    text: "CAFE\u0301\nTA\u200bBLE",
+  });
+  await page.reload();
+  await expect(printed(page)).toHaveText("CAF\u00c9 TABLE", {
+    timeout: 30_000,
+  });
+  await settled(page);
+  const before = await place(page);
+  const at = await middleOf(grab(page));
+  await page.mouse.move(at.x, at.y);
+  await page.mouse.down();
+  await page.mouse.move(at.x + 60, at.y + 30, { steps: 6 });
+  await page.mouse.up();
+  await expect.poll(async () => (await place(page)).x).not.toBe(before.x);
+  await settled(page);
+  await rightClick(page, await middleOf(grab(page)));
+  await expect(page.getByTestId("note-context-menu")).toBeVisible();
+  await page.keyboard.press("Escape");
+  await page.getByTestId("note-edit").click();
+  await editor(page).fill("DEBURR");
+  await page.keyboard.press("Enter");
+  await expect(printed(page)).toHaveText("DEBURR");
 });

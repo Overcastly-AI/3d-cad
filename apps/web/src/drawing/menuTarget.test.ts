@@ -6,6 +6,7 @@ import type {
   ComposedSheet,
 } from "../api/drawings";
 import { dimensionUnder, noteIds } from "./menuTarget";
+import { oneLine, printedText } from "./noteText";
 
 const value = (id: string, x: number, y: number, angle = 0) => ({
   kind: "measured",
@@ -71,7 +72,34 @@ describe("noteIds", () => {
     ).toEqual(["one", "two"]);
   });
 
+  it.each([
+    ["two lines", "BREAK\r\nEDGES", "BREAK  EDGES"],
+    ["a decomposed accent", "CAFE\u0301", "CAF\u00c9"],
+    ["an invisible character", "DE\u200bBURR\ufeff", "DEBURR"],
+    ["a tab and a control character", "A\tB\u0007", "A B"],
+    ["a character only the printer knows to drop", "A\u{e0fff}", "A?"],
+  ])("finds a note stored with %s", (_, text, on) => {
+    expect(noteIds([printed(on, 5)], [stored("n", text, 5)])).toEqual(["n"]);
+    // Beside another in the very same place, whichever comes first.
+    const other = stored("other", "OTHER", 5);
+    if (on === "A?") return;
+    expect(printedText(text)).toBe(on);
+    expect(
+      noteIds(
+        [printed(on, 5), printed("OTHER", 5)],
+        [other, stored("n", text, 5)],
+      ),
+    ).toEqual(["n", "other"]);
+  });
+
   it("leaves a note the sheet adds itself without one", () => {
     expect(noteIds([printed("NOT COMPLETE", 5)], [])).toEqual([null]);
   });
+});
+
+it("stores a pasted note as one line", () => {
+  expect(oneLine(" BREAK \r\n EDGES\n\nALL\u2028ROUND\n")).toBe(
+    "BREAK EDGES ALL ROUND",
+  );
+  expect(oneLine("TWO  SPACES")).toBe("TWO  SPACES");
 });
