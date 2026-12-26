@@ -749,6 +749,7 @@ without work.
 - QA-DRAWING-SCALE: auto-layout drew at 1:2 though the setup showed 1:1.
 - QA-DRAWING-OVERALL-DIM: a dimension on a filleted edge is not overall; "Distance to edge" asks for the type twice.
 - DRAWING-AUTOSCALE: a script that adds a standard view to a laid-out sheet moves the arrangement back (decisions: VISION, 2026-10-16).
+- LAYOUT-RESUME: a half-finished layout cannot be resumed once the drawing is re-read; undo it and lay out again.
 - LAYOUTISSUE-AT: `ComposedLayoutIssue.at` has no reader since BIKE2-DRAWING-SCALE; drop it.
 - TWISTED-BODY-DRAWINGS: exact hidden-line removal is slow. _Decided 2026-10-16:_ exact within the budget, then polygonal flagged "approximate".
 - DRAWING-BALLOONS: no balloons yet; they must show the parts list's `item` (DRAWING-PARTS-LIST-LEVEL).
