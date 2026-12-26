@@ -97,11 +97,11 @@ rib-root fillets.
 | --------- | --------------------------------------------------------------------------------------------------- | -------------- | ---------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------- |
 | Enclosure | 49 606.57 mm³, 18 features; STEP 49 606.51 against script 49 606.65, empty boolean difference      | width 120->130 | All 18 rebuilt. Draft1 (4 faces), Fillet1 (4 edges), Fillet2 (8 edges), Shell1, Plane1 and Hole1 all resolved through the named tier     | 52 639.35 against script 52 639.50, empty boolean difference |
 | Bracket   | 11 529.75 mm³, matches the hand calculation                                                         | base 60->70    | Hole1 SUBSHAPE_AMBIGUOUS ("2 planar faces match"), and Edge flange1 shows "edge moved". As expected, because step 3 is not in             | flanges and hem 12 597.41, matches the hand calculation |
-| Impeller  | 29 488.49 mm³; STEP equals script, empty boolean difference | hub Ø40->Ø44 | Fillet1 SUBSHAPE_UNRESOLVED on all 14 edges, which carry no names. Re-checked on a fresh part at `1942b0f` (step 2): all 14 picks now carry names and it still fails (`impeller-step2-after-hub44.png`) | unfilleted body 34 277.28, matches the script |
+| Impeller  | 29 488.49 mm³; STEP equals script, empty boolean difference | hub Ø40->Ø44 | Fillet1 SUBSHAPE_UNRESOLVED on all 14 edges, which carry no names. Re-checked on a fresh part at `1942b0f` (step 2): all 14 picks now carry names and it still fails (`impeller-step2-after-hub44.jpg`) | unfilleted body 34 277.28, matches the script |
 
 Since the morning run, EDGE-MARK-OVERLAP is fixed on the lip: clicks on the 4
 outer-corner marks picked those 4 edges and no stray, even where an inner-edge
-mark is topmost (`enclosure-lip-fillet-picks.png`). Sketch fillets on the typed,
+mark is topmost (`enclosure-lip-fillet-picks.jpg`). Sketch fillets on the typed,
 dimensioned 118x78 lip kept every trim across all 8 corners, and typed
 polylines now get their coincident constraints. HOLE-BLIND-FALSE-DEEP is fixed:
 a Ø2.5x25 blind hole builds on the boss.
@@ -123,11 +123,11 @@ shell), with no lip, bosses or holes. All three edits now pass.
 or changed". OCCT carries that one pick round the whole 8-edge tangent loop and
 builds exactly the 8-pick body (45 397.08 mm³, empty difference), so the guard
 refuses a correct result where Fusion would round the chain. Picking all 8 edges
-builds and matches the script (`enclosure-rim-loop-*.png`). On the impeller, an
+builds and matches the script (`enclosure-rim-loop-*.jpg`). On the impeller, an
 R0.5 on one blade-top blend edge is refused as well, but plain OCCT fails there
 too: the chain turns from convex to concave at the hub. That refusal is right,
 but its message ("the radius may be too large") is not
-(`impeller-tangent-chain-*.png`).
+(`impeller-tangent-chain-*.jpg`).
 
 ## Part complexity ladder and reference assemblies
 
