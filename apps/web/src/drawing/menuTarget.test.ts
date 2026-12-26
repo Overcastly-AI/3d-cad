@@ -19,26 +19,28 @@ const sheet = (...dimensions: ReturnType<typeof value>[]) =>
 describe("dimensionUnder", () => {
   it("takes the value under the point, and nothing away from every value", () => {
     const two = sheet(value("a", 20, 20), value("b", 60, 20));
-    expect(dimensionUnder({ x: 60, y: 20 }, two, null)).toBe("b");
-    expect(dimensionUnder({ x: 40, y: 20 }, two, null)).toBeNull();
+    expect(dimensionUnder({ x: 60, y: 20 }, two)).toBe("b");
+    expect(dimensionUnder({ x: 40, y: 20 }, two)).toBeNull();
   });
 
-  it("takes the nearer of two, even when the other is selected", () => {
+  it("takes the nearer of two, whichever was drawn last", () => {
     const two = sheet(value("a", 20, 20), value("b", 20, 26));
-    expect(dimensionUnder({ x: 20, y: 26 }, two, "a")).toBe("b");
+    expect(dimensionUnder({ x: 20, y: 26 }, two)).toBe("b");
+    expect(dimensionUnder({ x: 20, y: 20 }, two)).toBe("a");
   });
 
-  it("gives a tie to the selected one, whichever was drawn first", () => {
-    const two = sheet(value("a", 20, 20), value("b", 20, 20));
-    expect(dimensionUnder({ x: 20, y: 20 }, two, "b")).toBe("b");
-    expect(dimensionUnder({ x: 20, y: 20 }, two, "a")).toBe("a");
+  it("gives a tie to the one drawn last, which a left press takes", () => {
+    const at = { x: 20, y: 20 };
+    const [a, b] = [value("a", 20, 20), value("b", 20, 20)];
+    expect(dimensionUnder(at, sheet(a, b))).toBe("b");
+    expect(dimensionUnder(at, sheet(b, a))).toBe("a");
   });
 
   it("reads a value that runs up the page along its own direction", () => {
     const long = { ...value("a", 20, 20, -90) };
     long.text.value = "123456789012";
-    expect(dimensionUnder({ x: 20, y: 30 }, sheet(long), null)).toBe("a");
-    expect(dimensionUnder({ x: 30, y: 20 }, sheet(long), null)).toBeNull();
+    expect(dimensionUnder({ x: 20, y: 30 }, sheet(long))).toBe("a");
+    expect(dimensionUnder({ x: 30, y: 20 }, sheet(long))).toBeNull();
   });
 });
 

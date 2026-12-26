@@ -25,6 +25,8 @@
  */
 import type { Page } from "@playwright/test";
 
+import { waitForCameraStill } from "./invariants";
+
 /** How many points to walk down a projected track. */
 export const SAMPLES = 16;
 
@@ -155,6 +157,8 @@ export interface ReachReport {
 
 /** Walk the projected track and ask the browser what is under each pixel. */
 export async function reach(page: Page, gaugeId: string): Promise<ReachReport> {
+  // The track's ends are read one after the other: the view must be still.
+  await waitForCameraStill(page);
   const { seat } = await projectedSpine(page, gaugeId);
   const apex = await gripCentre(page, gaugeId);
   const points: Point[] = [];

@@ -22,6 +22,7 @@ import { SectionAuthorPanel } from "../components/SectionAuthorPanel";
 import { SectionLineTool } from "../components/SectionLineTool";
 import { FitOffers } from "../components/FitOffers";
 import { SheetCellEditor } from "../components/SheetCellEditor";
+import { SheetNoteEditor } from "../components/SheetNoteEditor";
 import { SheetCellSelect } from "../components/SheetCellSelect";
 import { SheetIssueStrip } from "../components/SheetIssueStrip";
 import { TopBar } from "../components/TopBar";
@@ -276,7 +277,7 @@ export function DrawingPage() {
   } = section;
 
   const notes = useDrawingNotes(data, ctx);
-  const { noteBusy, handleAddNote, handleDeleteNote } = notes;
+  const { noteBusy, handleAddNote, handleDeleteNote, handleEditNote } = notes;
   const partsList = usePartsListStructure(data, ctx);
   const { partsListStructure, partsListBusy, setPartsListStructure } =
     partsList;
@@ -295,6 +296,13 @@ export function DrawingPage() {
     openLine: handleOpenBomLine,
   });
 
+  // One command at a time: starting another lets go of the note.
+  const { onCancelMove } = notes.onSheet;
+  const otherCommand = sectionLineArmed || authoring.kind !== "idle";
+  useEffect(() => {
+    if (otherCommand) onCancelMove();
+  }, [otherCommand, onCancelMove]);
+
   const { history, historyError, dismissHistoryError } = useDrawingHistory(
     data,
     ctx,
@@ -306,6 +314,7 @@ export function DrawingPage() {
         dimBusy ||
         sectionLineBusy ||
         noteBusy ||
+        notes.noteSaving ||
         partsListBusy,
       lockReason:
         authoring.kind !== "idle"
@@ -710,7 +719,7 @@ export function DrawingPage() {
                   menus.lit === null ? handlePlacePointer : undefined
                 }
                 menu={menus.lit}
-                noteIds={menus.printedNoteIds}
+                notes={sectionLineArmed ? undefined : notes.onSheet}
                 onPlaceCommit={handlePlaceClick}
                 onPlaceRelease={handlePlaceRelease}
                 onGrabDimension={handleGrabFromSheet}
@@ -754,6 +763,18 @@ export function DrawingPage() {
                   onCommit={handleCommitCell}
                   onMove={setEditingCell}
                   onClose={() => setEditingCell(null)}
+                />
+              ) : null}
+              {notes.editing !== null ? (
+                <SheetNoteEditor
+                  key={notes.editing.id}
+                  svgRef={sheetSvgRef}
+                  noteId={notes.editing.id}
+                  text={notes.editing.text}
+                  onCommit={(text) =>
+                    notes.editing && handleEditNote(notes.editing.id, text)
+                  }
+                  onClose={notes.closeEditor}
                 />
               ) : null}
               {sectionLineArmed ? (
@@ -910,6 +931,12 @@ export function DrawingPage() {
                 onForget={notes.forgetNote}
                 onAdd={handleAddNote}
                 onDelete={handleDeleteNote}
+                onEdit={notes.onSheet.onEdit}
+                onMove={(id) => {
+                  setAuthoring(IDLE);
+                  setSectionLineArmed(false);
+                  notes.onSheet.onCarry(id, null);
+                }}
                 onMenu={menus.openNoteMenu}
               />
               <PartsListPanel
@@ -955,6 +982,20 @@ export function DrawingPage() {
           >
             Section: click a view (a hole center snaps), then click to set the
             line · Esc cancels
+          </div>
+        ) : null}
+        {notes.onSheet.moving !== null ? (
+          <div
+            role="status"
+            data-testid="note-move-hint"
+            className="pointer-events-none absolute bottom-3 left-1/2 flex -translate-x-1/2 items-center gap-2 border border-brass/60 bg-anvil px-3 py-1.5 shadow-float"
+          >
+            <span className="font-display text-2xs whitespace-nowrap uppercase tracking-[0.16em] text-brass">
+              Click to place the note
+            </span>
+            <span className="font-body text-2xs whitespace-nowrap text-gauge">
+              Arrows nudge · Enter places · Esc cancels
+            </span>
           </div>
         ) : null}
         {hint ? (

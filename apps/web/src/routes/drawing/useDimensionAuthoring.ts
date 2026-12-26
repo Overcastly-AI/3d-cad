@@ -60,6 +60,7 @@ import {
   textPlacementFromComposed,
 } from "../../drawing/placement";
 import { dimensionRemoval } from "../../drawing/editOf";
+import { newDimension } from "../../drawing/newIn";
 import { sameValue } from "../../lib/saveEdit";
 import { basisOf } from "../../lib/saveOver";
 import { changeDimension } from "./saveDimension";
@@ -235,7 +236,7 @@ export function useDimensionAuthoring(
             expected_version: version,
           }),
         "The dimension could not be added.",
-        "new",
+        newDimension(viewId, params),
       ),
     [authoring, saveDimension, drawingId],
   );
@@ -435,11 +436,12 @@ export function useDimensionAuthoring(
    * it is the only one whose gesture ends in a click on the paper. */
   const handleGrabFromSheet = useCallback(
     (event: DimensionGrabEvent) => {
+      if (dimBusy) return;
       grabClickGuard.current = true;
       sheetGrab.current = { from: event.press ?? null, travelMm: 0 };
       handleGrabDimension(event);
     },
-    [handleGrabDimension],
+    [dimBusy, handleGrabDimension],
   );
 
   /**
@@ -454,6 +456,16 @@ export function useDimensionAuthoring(
     setAuthoring(IDLE);
     return placementReplaces(authoring);
   }, [authoring]);
+
+  // A press the browser takes away (a second finger pans the page, a call comes
+  // in) has no release: the dimension goes back, and the drag is over. The grab
+  // that was pressed is gone by then, so nobody but the window can tell.
+  useEffect(() => {
+    if (authoring.kind !== "placing") return;
+    const onCancel = () => void dropGrab();
+    window.addEventListener("pointercancel", onCancel, true);
+    return () => window.removeEventListener("pointercancel", onCancel, true);
+  }, [authoring.kind, dropGrab]);
 
   /** The panel's Move — the same grab, found by id instead of by pointer. */
   const handleMoveFromPanel = useCallback(

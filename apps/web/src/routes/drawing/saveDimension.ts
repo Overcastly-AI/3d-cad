@@ -35,6 +35,7 @@ export const changeDimension =
       now: dimensionIn(drawing, id),
     });
     return saveOver<DimensionParams, DimensionParams, { doc_version: number }>({
+      doc: drawingId,
       basis,
       // The read of our last write may still be on its way.
       cached: tree?.doc_version === version ? at(tree) : undefined,

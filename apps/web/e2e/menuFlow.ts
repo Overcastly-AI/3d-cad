@@ -46,3 +46,43 @@ export async function middleOf(target: Locator): Promise<Point> {
 /** The real menu, for docs (kept only on a deliberate refresh: `fixtures`). */
 export const shoot = (page: Page, name: string) =>
   page.screenshot({ path: `${SCREENSHOT_DIR}/right-click/${name}.png` });
+
+/** Fingers on the glass, in page pixels: put down, moved together, then lifted, or
+ * taken away as the browser does when something else claims the touch. */
+export async function touch(
+  page: Page,
+  steps: readonly (readonly Point[])[],
+  end: "lift" | "cancel" = "lift",
+): Promise<void> {
+  const cdp = await page.context().newCDPSession(page);
+  await cdp.send("Emulation.setTouchEmulationEnabled", {
+    enabled: true,
+    maxTouchPoints: 2,
+  });
+  let down = 0;
+  for (const fingers of steps) {
+    const touchPoints = fingers.map((at, id) => ({ ...at, id }));
+    await cdp.send("Input.dispatchTouchEvent", {
+      type: fingers.length > down ? "touchStart" : "touchMove",
+      touchPoints,
+    });
+    down = fingers.length;
+    // A frame per step, as a finger is: quicker than the half-second hold.
+    await page.waitForTimeout(16);
+  }
+  await cdp.send("Input.dispatchTouchEvent", {
+    type: end === "lift" ? "touchEnd" : "touchCancel",
+    touchPoints: [],
+  });
+  await cdp.detach();
+}
+
+/** One finger's way from `from` to `to`. It sets off briskly, as a finger does:
+ * creeping under the hold's 8 px while the page is busy is a hold, not a drag. */
+export const swipe = (from: Point, to: Point): Point[][] =>
+  [0, 0.5, 0.6, 0.7, 0.8, 0.9, 1].map((part) => [
+    {
+      x: from.x + (to.x - from.x) * part,
+      y: from.y + (to.y - from.y) * part,
+    },
+  ]);

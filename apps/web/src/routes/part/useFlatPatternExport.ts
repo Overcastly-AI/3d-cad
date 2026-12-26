@@ -3,16 +3,22 @@
  * Split out of `PartPage.tsx` (SPLIT-PARTPAGE); behaviour unchanged.
  */
 
-import { useCallback } from "react";
+import { useCallback, useRef } from "react";
 
+import { isRefusal, isStale } from "../../api/envelope";
 import { downloadBlob, exportPartFlatPatternDxf } from "../../api/exportPart";
 import {
   createDrawing,
   createSheet,
   createView,
   DrawingNameTakenError,
+  type DrawingResponse,
+  type DrawingTreeResponse,
 } from "../../api/drawings";
 import { sheetDimensions, sheetHeaderForNewSheet } from "../../drawing/layout";
+import { newSheet, newView } from "../../drawing/newIn";
+import { ChangedElsewhereError } from "../../lib/saveOver";
+import { LayoutGesture, sent } from "../drawing/layoutGesture";
 import type { PartDocument } from "./usePartDocument";
 import type { ActionFlags } from "./useActionFlags";
 
@@ -46,14 +52,21 @@ export function useFlatPatternExport({
   // where the reused flat-pattern renderer draws the blank + bend table. A
   // non-sheet-metal part composes an honest `flat_pattern_not_sheet_metal` view
   // there, never a crash.
+  /** One that broke off: the next press goes on with it, not with a second. */
+  const broken = useRef<{
+    partId: string;
+    drawing: DrawingResponse;
+    gesture: LayoutGesture;
+  } | null>(null);
   const openFlatPattern = useCallback(() => {
     if (flatPatternBusy) return;
     setFlatPatternBusy(true);
     setFlatPatternError(null);
     void (async () => {
       try {
+        const begun = broken.current?.partId === partId ? broken.current : null;
+        let drawing = begun?.drawing ?? null;
         const baseName = `${part.data?.name ?? "Part"} — flat pattern`;
-        let drawing = null;
         for (let attempt = 0; attempt < 6 && drawing === null; attempt += 1) {
           const name = attempt === 0 ? baseName : `${baseName} ${attempt + 1}`;
           try {
@@ -66,6 +79,13 @@ export function useFlatPatternExport({
         if (drawing === null) {
           throw new Error("A drawing for this flat pattern already exists.");
         }
+        const gesture =
+          begun?.gesture ??
+          new LayoutGesture("flat", drawing.id, {
+            sheets: [],
+            doc_version: drawing.doc_version,
+          } as unknown as DrawingTreeResponse);
+        broken.current = { partId, drawing, gesture };
         // The SAME header derivation every other create path uses
         // (REACH-3-FLOW): a lone flat-pattern sheet, so it takes the shop
         // default paper rather than a proposal — the four-view fit the proposal
@@ -78,29 +98,53 @@ export function useFlatPatternExport({
           fit: null,
           inherit: null,
         });
-        const sheet = await createSheet(drawing.id, {
-          name: header.name,
-          size: header.size,
-          orientation: header.orientation,
-          projection: header.projection,
-          expected_version: drawing.doc_version,
-        });
+        const { id } = drawing;
+        const sheetId = await gesture.add(
+          "sheet",
+          newSheet(header.name),
+          (step) =>
+            sent(
+              createSheet(id, {
+                name: header.name,
+                size: header.size,
+                orientation: header.orientation,
+                projection: header.projection,
+                ...step,
+              }),
+            ),
+        );
         const dims = sheetDimensions(header.size, header.orientation);
-        await createView(drawing.id, sheet.sheet.id, {
-          projection: "flat_pattern",
-          ref_document_id: partId,
-          ref_document_kind: "part",
-          scale: { numerator: 1, denominator: 1 },
-          position: { x_mm: dims.width / 2, y_mm: dims.height / 2 },
-          auto_place: true,
-          clear_title_block: false,
-          expected_version: sheet.doc_version,
-        });
+        await gesture.add(
+          "view",
+          newView(sheetId, "flat_pattern", partId),
+          (step) =>
+            sent(
+              createView(id, sheetId, {
+                projection: "flat_pattern",
+                ref_document_id: partId,
+                ref_document_kind: "part",
+                scale: { numerator: 1, denominator: 1 },
+                position: { x_mm: dims.width / 2, y_mm: dims.height / 2 },
+                auto_place: true,
+                clear_title_block: false,
+                ...step,
+              }),
+            ),
+        );
+        broken.current = null;
         await navigate({
           to: "/drawings/$drawingId",
           params: { drawingId: drawing.id },
         });
       } catch (error) {
+        // Deleted or undone in another window, it cannot be gone on with: the
+        // next press starts afresh. A lost reply or a newer version can be.
+        if (
+          error instanceof ChangedElsewhereError ||
+          (isRefusal(error) && !isStale(error))
+        ) {
+          broken.current = null;
+        }
         setFlatPatternError(
           error instanceof Error
             ? error.message

@@ -25,24 +25,34 @@ export interface DocumentUnitSelectProps {
   value: LengthUnit;
   /** Persist a new display unit (the page PATCHes the document). */
   onChange: (unit: LengthUnit) => void;
-  /** True while the unit PATCH is in flight — the control is briefly disabled. */
+  /** The choice is being saved; another can be made meanwhile. */
   busy?: boolean;
+  /** Why the last choice was not saved. */
+  error?: string | null;
 }
 
 export function DocumentUnitSelect({
   value,
   onChange,
   busy = false,
+  error = null,
 }: DocumentUnitSelectProps) {
   return (
-    <InlineSelect
-      eyebrow="Units"
-      aria-label="Document length unit"
-      data-testid="document-unit-select"
-      value={value}
-      disabled={busy}
-      onChange={(event) => onChange(event.target.value as LengthUnit)}
-      options={OPTIONS}
-    />
+    <>
+      {error !== null ? (
+        <p role="alert" className="max-w-md font-body text-xs text-flag">
+          {error}
+        </p>
+      ) : null}
+      <InlineSelect
+        eyebrow="Units"
+        aria-label="Document length unit"
+        data-testid="document-unit-select"
+        value={value}
+        aria-busy={busy}
+        onChange={(event) => onChange(event.target.value as LengthUnit)}
+        options={OPTIONS}
+      />
+    </>
   );
 }

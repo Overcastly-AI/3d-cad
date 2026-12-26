@@ -2,6 +2,7 @@ import { test as base, expect } from "@playwright/test";
 import type { Page } from "@playwright/test";
 
 import { attachViewportDiagnostics } from "./diagnostics";
+import { watchRequests } from "./quiet";
 import { withStableSessionEmail } from "./support";
 
 /** Committed founder screenshots live here (see support.SCREENSHOT_DIR). */
@@ -55,6 +56,7 @@ function targetsFounderShot(path: unknown): boolean {
  */
 export const test = base.extend({
   page: async ({ page }, use, testInfo) => {
+    watchRequests(page.context());
     const original = page.screenshot.bind(page);
     // Preserve Playwright's overload signature; the wrapper interposes the
     // header-normalisation + stable-capture defaults + write-gate.

@@ -10,6 +10,7 @@ import type {
 } from "../api/drawings";
 import { clientPointToSvg } from "../drawing/edgePick";
 import { VIEW_LABEL, type Point2D } from "../drawing/layout";
+import { isSecondFinger } from "../drawing/sheetTouch";
 import { valueStampBox } from "../drawing/textBreak";
 
 /**
@@ -129,7 +130,7 @@ export function DimensionGrab({
       // same two-step the authoring flow already teaches.
       onPointerDown={(event) => {
         // The right button opens the menu; only the left one picks it up.
-        if (event.button !== 0) return;
+        if (event.button !== 0 || isSecondFinger(event)) return;
         event.preventDefault();
         fire(pressPoint(event));
       }}

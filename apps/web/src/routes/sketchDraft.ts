@@ -160,6 +160,8 @@ export interface SketchDraft {
   sent?: unknown[];
   /** The version they were sent for; null when every save was answered. */
   sentAt?: number | null;
+  /** For a sketch not known to be stored: the features that were there then. */
+  known?: string[];
 }
 
 /** Before every version: a save sent then may have been stored and undone. */
@@ -167,7 +169,7 @@ const UNKNOWN_VERSION = -1;
 
 /** What the draft knows about the stored sketch it saves over. */
 export function draftBasis(draft: SketchDraft): Basis<FeatureResponse> {
-  const { sent, sentAt } = draft;
+  const { sent, sentAt, known } = draft;
   return {
     opened: draft.featureId === null ? null : draftBase(draft),
     sent: sent ?? [],
@@ -178,6 +180,7 @@ export function draftBasis(draft: SketchDraft): Basis<FeatureResponse> {
         : sent !== undefined && sent.length === 0
           ? null
           : UNKNOWN_VERSION,
+    ...(known === undefined ? {} : { known }),
   };
 }
 
@@ -499,6 +502,7 @@ function isDraft(value: unknown): value is SketchDraft {
     Array.isArray(draft.entities) &&
     Array.isArray(draft.constraints) &&
     (draft.sent === undefined || Array.isArray(draft.sent)) &&
+    (draft.known === undefined || Array.isArray(draft.known)) &&
     (draft.base == null ||
       (typeof draft.base === "object" &&
         draft.base.id === draft.featureId &&

@@ -8,7 +8,7 @@
 import type { GatewayClient } from "@loft/ts-client/gateway";
 
 import { gatewayClient } from "./client";
-import { envelopeMessage } from "./envelope";
+import { asRefusal, envelopeMessage } from "./envelope";
 import type { EvaluateTreeRequest } from "./measure";
 import type {
   BodyAppearance,
@@ -34,8 +34,9 @@ export async function updatePartAppearances(
     body: { ...change, expected_tree_version: expectedTreeVersion },
   });
   if (error !== undefined) {
-    throw new Error(
-      envelopeMessage(error, "The appearance could not be applied."),
+    throw asRefusal(
+      error,
+      new Error(envelopeMessage(error, "The appearance could not be applied.")),
     );
   }
   return data;

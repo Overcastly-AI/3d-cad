@@ -27,6 +27,7 @@ export function PlacementFrame({
   onGripPointerDown,
   onGripPointerMove,
   onGripPointerUp,
+  onGripCancel,
   onGripKeyDown,
   onGripFocus,
   onGripBlur,
@@ -41,6 +42,8 @@ export function PlacementFrame({
   onGripPointerDown: (event: ReactPointerEvent<SVGElement>) => void;
   onGripPointerMove: (event: ReactPointerEvent<SVGElement>) => void;
   onGripPointerUp: (event: ReactPointerEvent<SVGElement>) => void;
+  /** The drag was taken away: the view goes back. */
+  onGripCancel: () => void;
   onGripKeyDown: (event: ReactKeyboardEvent) => void;
   onGripFocus: () => void;
   onGripBlur: () => void;
@@ -77,12 +80,12 @@ export function PlacementFrame({
           style={{
             cursor: dragging ? "grabbing" : "grab",
             outline: "none",
-            touchAction: "none",
           }}
           onPointerDown={onGripPointerDown}
           onPointerMove={onGripPointerMove}
           onPointerUp={onGripPointerUp}
-          onPointerCancel={onGripPointerUp}
+          onPointerCancel={onGripCancel}
+          onLostPointerCapture={onGripCancel}
           onKeyDown={onGripKeyDown}
           onFocus={onGripFocus}
           onBlur={onGripBlur}

@@ -31,6 +31,7 @@ function setup() {
   });
   const save = (value: number, cached = { version: 1, now: 20 }) =>
     saveOver<number, number, string>({
+      doc: "doc",
       basis,
       cached,
       fetch: async () => ({ ...server }),

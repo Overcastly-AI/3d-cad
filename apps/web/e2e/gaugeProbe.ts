@@ -24,6 +24,7 @@
  * should adopt this module the next time it is opened.
  */
 import { expect, type Page } from "./fixtures";
+import { waitForCameraStill } from "./invariants";
 
 export interface Point {
   x: number;
@@ -213,6 +214,8 @@ export async function reach(
   from: Point;
   to: Point;
 }> {
+  // The track's ends are read one after the other: the view must be still.
+  await waitForCameraStill(page);
   const { seat } = await projectedSpine(page, gaugeId);
   const apex = await gripCentre(page, gaugeId);
   const points: Point[] = [];
