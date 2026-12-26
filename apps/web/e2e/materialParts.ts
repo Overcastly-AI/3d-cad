@@ -168,6 +168,31 @@ async function newPart(
   return new PartWriter(page, token, id);
 }
 
+/** The steel bracket on an oak board: one part, two materials. */
+export async function seedBracketOnBoard(
+  page: Page,
+  token: string,
+): Promise<string> {
+  const part = await newPart(page, token, "Shelf bracket");
+  const bracket = await buildBracket(part);
+  const board = await part.extrude(
+    "Board",
+    outlineSketch(rect(-90, -28, 40, 92), [], "YZ"),
+    18,
+    { merge: false, direction: "reverse" },
+  );
+  await part.dress({
+    materials: {
+      default_material: null,
+      bodies: [
+        { base_feature_id: bracket, material: "steel_1018" },
+        { base_feature_id: board, material: "white_oak" },
+      ],
+    },
+  });
+  return part.partId;
+}
+
 /** A short stud wall with a window opening in it, sheathed on part of one side,
  * on a concrete footing: spruce, OSB, plywood and concrete, each stud a body. */
 export async function seedWoodFrame(
@@ -325,4 +350,54 @@ export async function seedMotorMount(
     if (!response.ok()) throw new Error(await response.text());
   }
   return assemblyId;
+}
+
+/** A crank arm of oak, an L, and its opposite hand beside it. */
+export async function seedMirroredArms(
+  page: Page,
+  token: string,
+): Promise<string> {
+  const part = await newPart(page, token, "Crank arm");
+  const outline: [number, number][] = [
+    [0, 0],
+    [60, 0],
+    [60, 10],
+    [10, 10],
+    [10, 30],
+    [0, 30],
+  ];
+  await part.extrude("Arm", outlineSketch(outline), 10);
+  await part.dress({
+    materials: { default_material: "white_oak", bodies: [] },
+  });
+  const headers = { Authorization: `Bearer ${token}` };
+  const post = async (path: string, data: unknown) => {
+    const response = await page.request.post(`/api/v1/assemblies${path}`, {
+      data,
+      headers,
+    });
+    if (!response.ok()) throw new Error(await response.text());
+    return (await response.json()) as { id: string; instance: { id: string } };
+  };
+  const { id } = await post("", { name: "Crankset" });
+  const { instance } = await post(`/${id}/instances`, {
+    expected_version: 0,
+    ref_document_id: part.partId,
+    ref_document_kind: "part",
+    name: "Crank arm",
+    grounded: true,
+    placement: {
+      position: { x: 10, y: 0, z: 0 },
+      orientation: { w: 1, x: 0, y: 0, z: 0 },
+    },
+  });
+  await post(`/${id}/mirrors`, {
+    expected_version: 1,
+    mirror: {
+      seed_instance_ids: [instance.id],
+      plane: { kind: "origin_plane", plane: "yz", offset_mm: 0 },
+      opposite_hand_instance_ids: [instance.id],
+    },
+  });
+  return id;
 }

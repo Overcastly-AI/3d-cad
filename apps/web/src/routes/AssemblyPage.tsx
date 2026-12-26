@@ -74,6 +74,7 @@ import {
 } from "../assembly/sceneInstances";
 import { componentClashIds, componentName } from "../assembly/subAssemblies";
 import { subFaultNotes } from "../assembly/subFaults";
+import { usePublishAssemblyModel } from "../assembly/usePublishAssemblyModel";
 import { useNestedSolve, useSubAssemblies } from "../assembly/useSubAssemblies";
 import { usePartColours } from "../assembly/usePartColours";
 import { usePartLooks } from "../assembly/usePartLooks";
@@ -1054,6 +1055,13 @@ export function AssemblyPage() {
     solve,
   );
   useReleaseWhenSolved(move, docVersion, !solve.stale);
+  usePublishAssemblyModel({
+    assemblyId,
+    solving: solve.activity === "solving",
+    failed: graphQuery.isError || evalQuery.isError,
+    evaluation,
+    drawn: byMeshId,
+  });
   // A solve that dropped or could not satisfy a mate still places every part
   // it can, so the file is writable but misplaced: "Partial", named, `-partial`
   // in the filename, and one confirm before it writes (QA 2026-10-10).

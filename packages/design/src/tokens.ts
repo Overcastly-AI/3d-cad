@@ -668,6 +668,13 @@ export const appearance = {
  * hatch (the drawing convention for a cut solid), so it can never be mistaken
  * for a selected face; the plane's outline is the datum-plane steel.
  */
+/** Behind a rendered picture: the paper of a product sheet, lit in the middle. */
+export const picture = {
+  studioMiddle: "#F1F3F5",
+  studioEdge: "#C2C8CF",
+  white: "#FFFFFF",
+} as const;
+
 export const section = {
   /** The cap's fill — cut steel, a step under the body tone. */
   capFill: "#5C6B7C",

@@ -1111,6 +1111,9 @@ One line each. The founder triages weekly; most are closed without work.
 - APPEARANCE-PINNED-VIEW: for an occurrence pinned to a saved version the assembly page evaluates the part's present features and draws its present colors (`evaluateRequest.ts:105`), while an export uses the version's colors (nothing in the app can pin yet).
 - APPEARANCE-FACE-KEYBOARD: the Appearance panel's face pick gives flat faces a keyboard mark; curved faces take the pointer only.
 - APPEARANCE-NESTED-TWIN: an opposite-hand twin placed by a mirror INSIDE a sub-assembly draws gray (its row names no part); exports color it.
+- RENDER-WEBGPU: the picture renderer (`three-gpu-pathtracer`, pinned at 0.0.27) is the last line that takes our three.js; its author is moving to WebGPU, so revisit it when three.js goes to 0.187.
+- RENDER-CARD-TIMING: pictures have only been timed on a software renderer here; time a pass at 4K on an integrated and a discrete card.
+- RENDER-DENOISE: a draft is grainy; the library has a denoiser that could smooth it.
 - LOOK-HOVER-MANY-BODIES: with 60 bodies in realistic view, hovering a swatch blocks the page for up to 0.8 s on a software renderer.
 - LOOK-WEAK-GPU: the realistic style has only been timed on a software renderer here; time an orbit of the largest assembly on an integrated GPU and retune the step-down (18 frames a second) if needed.
 - LOOK-DRAWINGS: a shaded drawing view and exports carry a stored look's color only, never its grain; a body with a material and no appearance exports uncolored, as before.

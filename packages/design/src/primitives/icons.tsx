@@ -1248,6 +1248,14 @@ export const ViewIsoIcon = (p: IconProps) => (
   </Icon>
 );
 
+/** Render = the camera a picture is taken with. */
+export const RenderIcon = (p: IconProps) => (
+  <Icon {...p}>
+    <path d="M4 8 H8 L9.5 5.5 H14.5 L16 8 H20 V18 H4 Z" />
+    <circle cx={12} cy={13} r={3} />
+  </Icon>
+);
+
 // --- Visibility -------------------------------------------------------------
 //
 // The eye, deliberately. A novel glyph (aperture square, filled/hollow swatch)

@@ -71,6 +71,7 @@ import { useEditorSeat } from "./part/useEditorSeat";
 import { useEditorFormulas } from "./part/useEditorFormulas";
 import { useActionFlags } from "./part/useActionFlags";
 import { usePickOverlays } from "./part/usePickOverlays";
+import { usePublishPartModel } from "./part/usePublishPartModel";
 import { useTreeWrites } from "./part/useTreeWrites";
 import { useMaterialControls } from "./part/useMaterialControls";
 import { useWorkspaceActions } from "./part/useWorkspaceActions";
@@ -1015,6 +1016,18 @@ export function PartPage() {
     shellPickedFaces,
   });
   const { showExtrudeGhost, isEmptyPart, activeCommand } = viewportState;
+  usePublishPartModel({
+    activity: viewportState.build.activity,
+    writing:
+      treeWrite.pending > 0 ||
+      materialPanel.materialControls.busy ||
+      appearancePanel.busy,
+    tree,
+    evaluation,
+    body,
+    viewMeshGlbId,
+    retry: refreshTreeAndBody,
+  });
 
   const { openViewportMenu, menuFace, viewportMenu } = useViewportMenu({
     mode,
