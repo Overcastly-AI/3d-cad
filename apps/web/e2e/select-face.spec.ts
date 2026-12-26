@@ -239,6 +239,37 @@ test.describe("a face clicked with no command open", () => {
     await page.getByTestId("new-sketch").click();
     await expect(page.getByTestId("plane-XY")).toBeVisible();
   });
+
+  test("opens a shell there, even before its details are here", async ({
+    page,
+  }) => {
+    const { token } = await seedSession(page);
+    const { id } = await createPartViaApi(page, token, "Box");
+    const part = new PartWriter(page, token, id);
+    await part.extrude("Block", outlineSketch(rect(0, 0, 60, 60)), 20);
+    // Slow pick data, as on a big part.
+    let release = () => {};
+    const held = new Promise<void>((resolve) => (release = resolve));
+    await page.route("**/api/v1/**/overlay**", async (route) => {
+      await held;
+      await route.continue();
+    });
+    await openPart(page, id);
+    const box = (await view(page).boundingBox())!;
+    await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+    await expect(card(page, "face")).toBeVisible(SETTLE);
+    await page.getByTestId("new-shell").click();
+    const count = page.getByTestId("shell-open-count");
+    await expect(count).toHaveText("Reading the face…");
+    await expect(page.getByTestId("shell-submit")).toBeDisabled();
+    release();
+    await expect(count).toHaveText("1 face open", SETTLE);
+    await page.getByTestId("shell-submit").click();
+    await expect(page.getByTestId("shell-editor")).toHaveCount(0, SETTLE);
+    await expect(page.getByTestId("eval-status")).toHaveText("Solved", SETTLE);
+    // An open box has 11 faces; sealed it would have 12.
+    await expect(view(page)).toHaveAttribute("data-total-faces", "11", SETTLE);
+  });
 });
 
 test.describe("a face tapped with a finger", () => {

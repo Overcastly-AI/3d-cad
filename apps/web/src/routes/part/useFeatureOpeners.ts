@@ -56,6 +56,7 @@ import { defaultHoleForm } from "../../features/hole";
 import { rememberedHoleSettings } from "../../features/holeSettings";
 import {
   preselectedBlendEdges,
+  undescribedClick,
   preselectedEdges,
   preselectedFace,
   preselectedFaces,
@@ -338,6 +339,7 @@ export function useFeatureOpeners({
         usePreselectStore.getState(),
         bodyFeatureId,
       ).map((face) => face.signature),
+      awaitedFace: undescribedClick(usePreselectStore.getState()),
     });
   }, [bodyFeatureId]);
 
@@ -359,6 +361,7 @@ export function useFeatureOpeners({
         usePreselectStore.getState(),
         bodyFeatureId,
       ).map((face) => face.signature),
+      awaitedFace: undescribedClick(usePreselectStore.getState()),
     });
   }, [bodyFeatureId]);
 

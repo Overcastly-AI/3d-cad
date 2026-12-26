@@ -189,6 +189,13 @@ export function preselectedFaces(
   return state.faces.filter((face) => face.anchorId === bodyFeatureId);
 }
 
+/** The clicked face while its pick data is still on the way, or null. */
+export function undescribedClick(
+  state: Pick<PreselectSelection, "clicked" | "clickedAnchorId">,
+): ClickedFace | null {
+  return state.clickedAnchorId === null ? state.clicked : null;
+}
+
 /**
  * The ONE face a single-reference command (hole placement, on_face datum,
  * sketch-on-face) seeds from: the most recent live pick, or null.

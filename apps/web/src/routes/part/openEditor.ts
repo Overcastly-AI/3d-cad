@@ -26,6 +26,7 @@ import {
 import { type CombineForm } from "../../features/boolean";
 import { type MirrorForm } from "../../features/mirror";
 import { type ChamferForm, type FilletForm } from "../../features/modify";
+import type { ClickedFace } from "../../features/preselect";
 import { type ShellForm } from "../../features/shell";
 import { type DraftForm } from "../../features/draft";
 import { type HoleForm } from "../../features/hole";
@@ -108,6 +109,8 @@ export type OpenEditor =
       mode: "create" | "edit";
       initial: ShellForm;
       initialPickedFaces: PlanarFaceSignature[];
+      /** Clicked just before, its pick data still on the way. */
+      awaitedFace?: ClickedFace | null;
       featureId?: string;
     }
   | {
@@ -115,6 +118,8 @@ export type OpenEditor =
       mode: "create" | "edit";
       initial: DraftForm;
       initialPickedFaces: PlanarFaceSignature[];
+      /** Clicked just before, its pick data still on the way. */
+      awaitedFace?: ClickedFace | null;
       featureId?: string;
     }
   | {
