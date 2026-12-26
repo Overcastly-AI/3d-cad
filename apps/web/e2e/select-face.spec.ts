@@ -1,7 +1,7 @@
 import { expect, test, type Page } from "./fixtures";
+import { angleBetween, cameraPose, installSceneProbe } from "./invariants";
 import { buildBracket, outlineSketch, PartWriter, rect } from "./materialParts";
 import { openGroup, showFeature } from "./partBrowser";
-import { rectangleSketch } from "./partSeed";
 import { createPartViaApi, SCREENSHOT_DIR, seedSession } from "./support";
 
 /**
@@ -21,6 +21,12 @@ interface Spot {
   x: number;
   y: number;
 }
+
+/** How far the view has turned since *from*, in degrees. */
+const turned = async (
+  page: Page,
+  from: Awaited<ReturnType<typeof cameraPose>>,
+) => angleBetween((await cameraPose(page)).direction, from.direction);
 
 /** A plate with a wide hole through its middle: 6 flat faces and a wall. */
 async function seedPlate(page: Page): Promise<string> {
@@ -42,6 +48,7 @@ async function seedPlate(page: Page): Promise<string> {
 }
 
 async function openPart(page: Page, id: string): Promise<void> {
+  await installSceneProbe(page);
   await page.goto(`/parts/${id}`);
   await expect(page.getByTestId("eval-status")).toHaveText("Solved", SETTLE);
   await expect(page.getByTestId("body-inspector")).toBeVisible(SETTLE);
@@ -127,16 +134,16 @@ test.describe("a face clicked with no command open", () => {
     await expect(maker).toBeInViewport();
 
     // An orbit that starts on a face leaves the selection as it was.
-    const from = await view(page).getAttribute("data-camera-pos");
+    const from = await cameraPose(page);
     await page.mouse.move(wall.x, wall.y);
     await page.mouse.down();
     await page.mouse.move(wall.x + 60, wall.y + 10, { steps: 6 });
     await page.mouse.move(wall.x + 90, wall.y + 10, { steps: 4 });
     await page.mouse.up();
-    await expect(view(page)).not.toHaveAttribute("data-camera-pos", from!);
+    await expect.poll(() => turned(page, from)).toBeGreaterThan(5);
     await expect(subject(page)).toHaveText("Flat face");
     await page.getByTestId("view-iso").click();
-    await expect(view(page)).toHaveAttribute("data-camera-pos", from!);
+    await expect.poll(() => turned(page, from)).toBeLessThan(0.1);
 
     // One Escape, even with the pointer resting on another face.
     await page.mouse.move(wall.x, wall.y);
@@ -248,7 +255,7 @@ test.describe("a face tapped with a finger", () => {
     await page.touchscreen.tap(wall.x, wall.y);
     await expect(subject(page)).toHaveText("Cylindrical face");
 
-    const from = await view(page).getAttribute("data-camera-pos");
+    const from = await cameraPose(page);
     const cdp = await page.context().newCDPSession(page);
     const touch = (type: string, x?: number) =>
       cdp.send("Input.dispatchTouchEvent", {
@@ -259,7 +266,7 @@ test.describe("a face tapped with a finger", () => {
     for (let step = 1; step <= 8; step += 1)
       await touch("touchMove", top.x + step * 12);
     await touch("touchEnd");
-    await expect(view(page)).not.toHaveAttribute("data-camera-pos", from!);
+    await expect.poll(() => turned(page, from)).toBeGreaterThan(5);
     await expect(subject(page)).toHaveText("Cylindrical face");
 
     const empty = await emptySpot(page);
@@ -298,19 +305,19 @@ test.describe("what a selection lights", () => {
     const { token } = await seedSession(page);
     const { id } = await createPartViaApi(page, token, "Two blocks");
     const part = new PartWriter(page, token, id);
-    await part.extrude("Left", rectangleSketch(0, 0, 20, 20), 20);
-    await part.extrude("Right", rectangleSketch(40, 0, 20, 20), 20, {
+    await part.extrude("Left", outlineSketch(rect(0, 0, 20, 20)), 20);
+    await part.extrude("Right", outlineSketch(rect(40, 0, 60, 20)), 20, {
       merge: false,
     });
     await part.extrude(
-      "Left hole",
-      outlineSketch([], [{ x: 10, y: 10, r: 4 }]),
+      "Right hole",
+      outlineSketch([], [{ x: 50, y: 10, r: 4 }]),
       20,
       { operation: "cut" },
     );
     await openPart(page, id);
     await openGroup(page, "bodies");
-    await page.getByTestId("body-select-0").click();
+    await page.getByTestId("body-select-1").click();
     await expect(card(page, "body")).toBeVisible();
     // Six sides and the hole's wall, of the thirteen faces of the part.
     await expect(view(page)).toHaveAttribute(

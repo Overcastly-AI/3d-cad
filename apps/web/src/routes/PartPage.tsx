@@ -1199,7 +1199,8 @@ export function PartPage() {
                     disposes — and at most one note is ever on screen, with the
                     pointer-addressed one winning. */}
                   <ProposalNote
-                    // A selected face has its own commands, and Escape is its.
+                    // With a face selected, its card offers the sketch, and Escape
+                    // lets the face go.
                     enabled={proposalContext && !selectedFaces.clicked}
                     face={proposedFace}
                     onAccept={acceptSketchProposal}

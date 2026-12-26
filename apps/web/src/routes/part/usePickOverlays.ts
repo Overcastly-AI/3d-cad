@@ -460,7 +460,6 @@ export function usePickOverlays({
     projectAnchorFeatureId,
     edgePicking,
     shellPicking,
-    highlightFeatureIds,
     selectedFaceIndices,
     madeFaces,
     selectedFaces,
