@@ -43,3 +43,11 @@ test-results/
 # fixtures.json). This must stay ignored: committing one is the licence problem
 # the fetch-and-verify design exists to avoid.
 .gauntlet-cache/
+
+# Screenshots are committed as small JPEGs; the specs write PNGs. The four below
+# are kept as PNG (a JPEG is no smaller, or QUICKSTART or a comment names them).
+docs/screenshots/**/*.png
+!docs/screenshots/part-enclosure-1600.png
+!docs/screenshots/hard-parts-2026-10-01/bracket-flat-pattern-refused.png
+!docs/screenshots/hard-parts-2026-10-01/sketch-fillet-second-corner-untrims-first.png
+!docs/screenshots/reference-run-2026-09-30/duct-datum-not-drawn.png

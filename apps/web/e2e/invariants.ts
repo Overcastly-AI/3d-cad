@@ -396,30 +396,17 @@ export async function waitForCameraRest(
   page: Page,
   options: { epsilonDeg?: number; timeoutMs?: number } = {},
 ): Promise<CameraPose> {
-  const { epsilonDeg = 0.05, timeoutMs = 15_000 } = options;
-  const deadline = Date.now() + timeoutMs;
-  let previous = await cameraPose(page);
-  for (;;) {
-    await waitForFrames(page, 6);
-    const current = await cameraPose(page);
-    if (angleBetween(previous.direction, current.direction) <= epsilonDeg) {
-      return current;
-    }
-    previous = current;
-    if (Date.now() > deadline) {
-      throw new Error(
-        `waitForCameraRest: camera still moving after ${timeoutMs}ms ` +
-          `(last direction ${current.direction.map((v) => v.toFixed(3)).join(",")})`,
-      );
-    }
-  }
+  // The position too: a named view turns first and may then zoom to fit a
+  // preview, and a wait for the turn alone returned in the middle of that zoom
+  // (CI job of 2026-12-26: 6 of 16 points on a gauge that was all there).
+  return waitForCameraStill(page, { timeoutMs: 15_000, ...options });
 }
 
 /**
  * Wait until the camera stops moving in POSITION as well as direction, then
  * return its pose.
  *
- * {@link waitForCameraRest} compares directions only, which is right for an
+ * Comparing directions only is right for an
  * orbit and blind to a RE-FRAME: every fit this rig performs (view-fit, the
  * chrome re-fit, CRAFT-12's proposal re-fit) keeps the direction and moves only
  * the standoff and target, so a direction-only settle returns mid-slide and
