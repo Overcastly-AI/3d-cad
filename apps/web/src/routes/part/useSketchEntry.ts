@@ -138,6 +138,9 @@ export function useSketchEntry({
             (version) =>
               datumOnFaceFeatureCreate(`Plane${nextIndex}`, params, version),
           );
+          // The sketch has taken the face: left selected, it would seat every
+          // later sketch too.
+          usePreselectStore.getState().clear();
           await queryClient.invalidateQueries({
             queryKey: ["features", partId],
           });

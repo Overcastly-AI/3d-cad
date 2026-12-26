@@ -134,7 +134,7 @@ export function usePickSessions({
       editor !== null &&
       (editor.kind === "shell" || editor.kind === "draft")
     ) {
-      store.open(editor.initialPickedFaces);
+      store.open(editor.initialPickedFaces, editor.awaitedFace);
     } else {
       store.close();
     }

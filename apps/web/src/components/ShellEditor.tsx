@@ -144,14 +144,15 @@ export function ShellEditor({
   }, [form.thicknessInput, unit, onThicknessChange]);
 
   const picked = useFacePickStore((s) => s.picked);
+  const awaited = useFacePickStore((s) => s.awaited !== null);
   const overlayError = useFacePickStore((s) => s.overlayError);
   const clearPicks = useFacePickStore((s) => s.clearPicks);
 
   const submit = useCallback(() => {
     const params = buildShellParams(form, picked, bodyFeatureId, unit);
-    if (params === null) return;
+    if (params === null || awaited) return;
     onSubmit(params);
-  }, [form, picked, bodyFeatureId, onSubmit, unit]);
+  }, [form, picked, awaited, bodyFeatureId, onSubmit, unit]);
 
   const onKeyDown = useCallback(
     (event: KeyboardEvent) => {
@@ -169,7 +170,9 @@ export function ShellEditor({
   // that already.
   const blocker = saving
     ? null
-    : shellSubmitBlocker(form, picked, bodyFeatureId, unit);
+    : awaited
+      ? "Reading the selected face."
+      : shellSubmitBlocker(form, picked, bodyFeatureId, unit);
   const canSubmit = blocker === null && !saving;
   useCommandBridge(submit, canSubmit);
 
@@ -268,7 +271,7 @@ export function ShellEditor({
                 aria-live="polite"
                 className="font-data text-base text-mist"
               >
-                {openCountText(picked.length)}
+                {awaited ? "Reading the face…" : openCountText(picked.length)}
               </p>
               <p className="font-body text-xs text-gauge">
                 Click faces in the view to leave those sides open. Pick none for

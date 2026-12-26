@@ -77,6 +77,7 @@ export function PartBrowserRail({
   editorRepick,
   featureCatalog,
   selectFeature,
+  faceMakerId,
   pickFeature,
   startSketchOn,
   openCombine,
@@ -118,6 +119,8 @@ export function PartBrowserRail({
   featureCatalog: Pick<FeatureCatalog, "bodies" | "lumpsByFeature">;
   /** Open a feature's editor. */
   selectFeature: (feature: FeatureResponse) => void;
+  /** The feature that made the selected face. */
+  faceMakerId: string | null;
   /** Select it only. */
   pickFeature: (feature: FeatureResponse) => void;
   startSketchOn: (plane: SketchPlaneSpec) => void;
@@ -343,6 +346,7 @@ export function PartBrowserRail({
             lumpsByFeature={lumpsByFeature}
             materialNames={materialNames}
             selectedFeatureId={selectedFeatureId}
+            faceMakerId={faceMakerId}
             scopedFeatureIds={scopedFeatureIds ?? undefined}
             plugins={plugins}
             repairs={{

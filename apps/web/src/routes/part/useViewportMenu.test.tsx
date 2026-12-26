@@ -31,7 +31,9 @@ const PARAMS: Params = {
   picker: { openOn: vi.fn() },
 };
 const flat = (index: number) =>
-  ({ index, planar: true, signature: {} }) as Params["selectedFace"];
+  ({ index, planar: true, signature: {} }) as ReturnType<
+    Params["sketchableFace"]
+  >;
 const round = (index: number) =>
   ({ index, planar: false, signature: null }) as unknown as ReturnType<
     typeof flat

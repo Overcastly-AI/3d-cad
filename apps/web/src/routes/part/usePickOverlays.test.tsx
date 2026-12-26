@@ -178,7 +178,7 @@ describe("usePickOverlays: the body a pick is offered", () => {
   });
 });
 
-it("New sketch's face is the last flat one selected, never a round one", async () => {
+it("the last face selected is the last one picked that is still flat", async () => {
   const signature = (z: number) => ({
     kind: "plane",
     normal: { x: 0, y: 0, z: 1 },
@@ -211,13 +211,107 @@ it("New sketch's face is the last flat one selected, never a round one", async (
   );
   const idle = { ...params("tip", null), editor: null, holePick: null };
   const { result } = renderHook(() => usePickOverlays(idle), { wrapper });
-  await waitFor(() =>
-    expect(result.current.preselectedSketchFace?.index).toBe(0),
-  );
+  await waitFor(() => expect(result.current.selectedFaces.last?.index).toBe(0));
   select(0, 20);
-  expect(result.current.preselectedSketchFace?.index).toBe(2);
+  expect(result.current.selectedFaces.last?.index).toBe(2);
   // A face the body no longer shows as flat.
   select(0, 99);
-  expect(result.current.preselectedSketchFace).toBeNull();
+  expect(result.current.selectedFaces.last).toBeNull();
   act(() => usePreselectStore.getState().clear());
+});
+
+describe("with no command open", () => {
+  const flat = {
+    kind: "plane",
+    normal: { x: 0, y: 0, z: 1 },
+    centroid: { x: 0, y: 0, z: 9 },
+    area_mm2: 100,
+  };
+  const FACES = [
+    { index: 0, planar: true, signature: flat, feature_id: "e" },
+    { index: 1, planar: false, signature: null, feature_id: "h" },
+  ];
+  const setSelectedFeatureId = vi.fn();
+
+  function idle(selectedFeatureId: string | null, faces: object[] = FACES) {
+    draw("tip");
+    vi.spyOn(measure, "fetchPartOverlay").mockResolvedValue({
+      overlay: { faces, edges: [], vertices: [] },
+      treeVersion: 4,
+    } as never);
+    const client = new QueryClient();
+    return renderHook(
+      (more: Partial<Params>) =>
+        usePickOverlays({
+          ...params("tip", null),
+          editor: null,
+          holePick: null,
+          selectedFeatureId,
+          setSelectedFeatureId,
+          ...more,
+        }),
+      {
+        initialProps: {},
+        wrapper: ({ children }: { children: ReactNode }) => (
+          <QueryClientProvider client={client}>{children}</QueryClientProvider>
+        ),
+      },
+    );
+  }
+  afterEach(() => {
+    act(() => usePreselectStore.getState().clear());
+    setSelectedFeatureId.mockClear();
+  });
+
+  it("a click selects the face, flat or round, and nothing else", async () => {
+    const { result, rerender } = idle(null);
+    act(() => result.current.selectedFaces.click({ face: 1, bodyFace: 1 }));
+    expect(setSelectedFeatureId).toHaveBeenCalledWith(null);
+    // Lit at once; its details follow.
+    expect(result.current.selectedFaces.indices).toEqual([1]);
+    await waitFor(() =>
+      expect(result.current.selectedFaces.last?.index).toBe(1),
+    );
+    expect(usePreselectStore.getState().faces).toEqual([]);
+    act(() => result.current.selectedFaces.click({ face: 0, bodyFace: 0 }));
+    await waitFor(() =>
+      expect(usePreselectStore.getState().faces).toEqual([
+        { signature: flat, anchorId: "e2" },
+      ]),
+    );
+    // A section's cut face is no face, and changes nothing.
+    act(() => result.current.selectedFaces.click({ face: null, bodyFace: 0 }));
+    expect(result.current.selectedFaces.indices).toEqual([0]);
+    // Another mesh numbers other faces.
+    act(() => result.current.selectedFaces.click({ face: 1, bodyFace: 1 }));
+    draw("next");
+    rerender({
+      drawnBody: {
+        partId: "p",
+        meshId: "next",
+        builtFrom: 4,
+        beforeId: null,
+      },
+    });
+    expect(result.current.selectedFaces.indices).toBeNull();
+    draw("tip");
+    rerender({});
+    act(() => result.current.selectedFaces.click(null));
+    expect(result.current.selectedFaces.indices).toBeNull();
+  });
+
+  it("a feature lights the faces it made, and none when it has none", async () => {
+    const hole = idle("h");
+    expect(hole.result.current.selectedFaceIndices).toBeNull();
+    expect(hole.result.current.madeFaces).toBe("not known");
+    await waitFor(() =>
+      expect(hole.result.current.selectedFaceIndices).toEqual([1]),
+    );
+    expect(hole.result.current.madeFaces).toBe("some");
+    const none = idle("e2");
+    await waitFor(() => expect(none.result.current.madeFaces).toBe("none"));
+    expect(none.result.current.selectedFaceIndices).toBeNull();
+    const untold = idle("e2", [{ ...FACES[0], feature_id: null }]);
+    await waitFor(() => expect(untold.result.current.madeFaces).toBe("untold"));
+  });
 });

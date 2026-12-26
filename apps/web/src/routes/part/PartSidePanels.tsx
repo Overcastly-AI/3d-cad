@@ -168,6 +168,8 @@ export function InspectorRail({
                 subject.is === "part" ? null : (
                   <PartSubjectCard
                     subject={subject}
+                    madeBy={selection.madeBy}
+                    madeFaces={selection.madeFaces}
                     features={tree.data?.features ?? []}
                     plugins={plugins}
                     build={build}
