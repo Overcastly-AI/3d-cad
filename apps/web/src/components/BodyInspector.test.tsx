@@ -523,4 +523,19 @@ describe("BodyInspector — the whole part under a selection", () => {
       "Without the 3 features that did not build.",
     );
   });
+
+  it("says it beside the folded number too", () => {
+    render(
+      <DocumentUnitProvider unit="mm">
+        <BodyInspector
+          name="Bracket"
+          properties={PROPERTIES}
+          build={strandedDownstream()}
+          material={controls()}
+          selected={<p>Extrude1</p>}
+        />
+      </DocumentUnitProvider>,
+    );
+    expect(screen.getByTestId("numbers-missing")).toBeInTheDocument();
+  });
 });
