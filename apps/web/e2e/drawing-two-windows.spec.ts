@@ -7,6 +7,7 @@
 import { dim, layOutPlate, sideEdge } from "./drawingBench";
 import { expect, type Locator, type Page, test } from "./fixtures";
 import { api } from "./otherWindow";
+import { quiet } from "./quiet";
 import { seedSession, seedStoredSession } from "./support";
 
 const SLOW = { timeout: 30_000 };
@@ -26,7 +27,7 @@ async function drag(
   /** Where in it to press; its middle unless said. */
   corner = false,
 ) {
-  await page.waitForLoadState("networkidle");
+  await quiet(page);
   const box = await thing.boundingBox();
   if (box === null) throw new Error("nothing to drag");
   const at = corner
@@ -59,7 +60,7 @@ test("two windows keep each other's notes, views and dimensions", async ({
   await mine.getByTestId("note-input").fill("DEBURR");
   await mine.getByTestId("note-add").click();
   await expect(note(mine)).toHaveCount(1, SLOW);
-  await mine.waitForLoadState("networkidle");
+  await quiet(mine);
 
   const id = new URL(mine.url()).pathname.split("/").pop()!;
   const { get } = api(mine, token, `/drawings/${id}`);
@@ -103,7 +104,7 @@ test("two windows keep each other's notes, views and dimensions", async ({
         return here !== null && String(here) === String(over);
       }, SLOW)
       .toBe(true);
-    await mine.waitForLoadState("networkidle");
+    await quiet(mine);
   };
 
   // They moved it and this window changed its text: both stay.
@@ -122,7 +123,7 @@ test("two windows keep each other's notes, views and dimensions", async ({
     const words = reads ? "SECOND" : "FIRST";
     await theirs.reload();
     await expect(note(theirs)).toHaveCount(1, SLOW);
-    await mine.waitForLoadState("networkidle");
+    await quiet(mine);
     await note(mine).dblclick();
     await expect(editor).toBeFocused();
     await there(text, () => type(theirs, `THEIR ${words}`));
@@ -158,7 +159,7 @@ test("two windows keep each other's notes, views and dimensions", async ({
   // Both moved it.
   await theirs.reload();
   await expect(note(theirs)).toHaveCount(1, SLOW);
-  await mine.waitForLoadState("networkidle");
+  await quiet(mine);
   const put = await there(at, () =>
     drag(theirs, note(theirs), { x: 40, y: 0 }),
   );
@@ -167,14 +168,14 @@ test("two windows keep each other's notes, views and dimensions", async ({
   expect(await at()).toEqual(put);
 
   // They changed what this window deletes.
-  await mine.waitForLoadState("networkidle");
+  await quiet(mine);
   await there(text, () => type(theirs, "KEEP THIS"));
   await mine.getByTestId("note-delete").click();
   await expect(error(mine)).toContainText(CHANGED, SLOW);
   expect(await text()).toBe("KEEP THIS");
 
   // Both dragged the same view, then the same dimension.
-  await mine.waitForLoadState("networkidle");
+  await quiet(mine);
   const view = await there(iso, () =>
     drag(theirs, plate(theirs), { x: -30, y: 0 }, true),
   );
@@ -186,7 +187,7 @@ test("two windows keep each other's notes, views and dimensions", async ({
   await expect.poll(iso, SLOW).not.toEqual(view);
   await expect(error(mine)).toHaveCount(0);
 
-  await mine.waitForLoadState("networkidle");
+  await quiet(mine);
   await theirs.reload();
   const grab = (page: Page) => page.getByTestId("dimension-grab");
   await expect(grab(theirs)).toHaveCount(1, SLOW);
@@ -203,7 +204,7 @@ test("two windows keep each other's notes, views and dimensions", async ({
   await expect(error(mine)).toHaveCount(0);
 
   // Told, this window deletes the note all the same.
-  await mine.waitForLoadState("networkidle");
+  await quiet(mine);
   await mine.getByTestId("note-delete").click();
   await expect.poll(async () => (await stored()) ?? null, SLOW).toBeNull();
   await expect(note(mine)).toHaveCount(0, SLOW);
