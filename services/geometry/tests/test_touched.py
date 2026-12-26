@@ -19,6 +19,7 @@ import pytest
 from build123d import Axis, Box, Cylinder, Pos, Solid
 from geometry.features import state as state_module
 from geometry.features.evaluate import evaluate_tree, reset_rebuild_cache
+from geometry.kernel import naming as naming_module
 from geometry.kernel.healing import faces_are_valid, new_geometry_is_valid
 from geometry.kernel.touched import Touched
 from geometry.kernel.types import BodyShape
@@ -31,6 +32,7 @@ from OCP.TopoDS import TopoDS, TopoDS_Shape
 from OCP.TopTools import TopTools_IndexedMapOfShape
 
 # OCP ships no type stubs.
+# pyright: reportPrivateUsage=false
 # pyright: reportMissingTypeStubs=false, reportUnknownMemberType=false
 # pyright: reportUnknownVariableType=false, reportAttributeAccessIssue=false
 # pyright: reportUnknownArgumentType=false, reportUnknownParameterType=false
@@ -62,6 +64,7 @@ class Beside:
     """Every admission, with the whole made faces checked beside the small ones."""
 
     def __init__(self) -> None:
+        self.named = self.kept = 0
         self.asked = self.refused = self.wires = self.looked_at = 0
 
     def check(self, shape: BodyShape, previous: Sequence[BodyShape]) -> bool:
@@ -79,11 +82,43 @@ class Beside:
         self.refused += not verdict
         return verdict
 
+    def carry(self, body: BodyShape, sources: Any, *rest: Any) -> Any:
+        """The names carried as they were, beside every name worked out again."""
+        short = _CARRY(body, sources, *rest)
+        with pytest.MonkeyPatch.context() as patch:
+            patch.setattr(naming_module.BodyNames, "_as_held", _never)
+            again = [
+                naming_module.BodyNames(s._entries, s.copies) for s in sources
+            ]  # nothing noted yet
+            full = _CARRY(body, again, *rest)
+        assert len(short._entries) == len(full._entries)
+        before = {id(entry) for source in sources for entry in source._entries}
+        for a, b in zip(short._entries, full._entries, strict=True):
+            assert a.face.IsEqual(b.face)
+            assert (a.name, a.base, a.aliases, a.past) == (
+                b.name,
+                b.base,
+                b.aliases,
+                b.past,
+            )
+            assert a.key == b.key and a.geom == b.geom
+            self.kept += id(a) in before
+        self.named += len(short._entries)
+        return short
+
+
+_CARRY = naming_module._carry
+
+
+def _never(*_: object) -> None:
+    """No entry is carried as it was: every rule runs."""
+
 
 @pytest.fixture
 def beside(monkeypatch: pytest.MonkeyPatch) -> Iterator[Beside]:
     both = Beside()
     monkeypatch.setattr(state_module, "new_geometry_is_valid", both.check)
+    monkeypatch.setattr(naming_module, "_carry", both.carry)
     reset_rebuild_cache()
     yield both
     reset_rebuild_cache()
@@ -105,6 +140,7 @@ def test_a_big_part_and_seeded_edits_get_the_full_verdict(beside: Beside) -> Non
     tree = BIG.housing_tree(60)
     evaluate_tree(EvaluateTreeRequest.model_validate(tree))
     assert beside.looked_at * 2 < beside.wires
+    assert beside.kept * 2 > beside.named
     for _ in range(12):
         edited = json.loads(json.dumps(tree))
         for item in rng.sample(edited["features"][3:], 3):

@@ -246,12 +246,17 @@ class BodyNames:
     renamed the faces a copy merged with, and saved picks stopped resolving.
     """
 
-    __slots__ = ("_by_geom", "_by_hash", "_by_key", "_entries", "copies")
+    __slots__ = ("_by_geom", "_by_hash", "_by_key", "_entries", "_noted", "copies")
 
     def __init__(
-        self, entries: Iterable[_Entry] = (), copies: "BodyNames | None" = None
+        self,
+        entries: Iterable[_Entry] = (),
+        copies: "BodyNames | None" = None,
+        noted: str | None = None,
     ) -> None:
         self.copies = copies
+        #: The body whose id every past here was brought up to date for.
+        self._noted = noted
         self._entries: tuple[_Entry, ...] = tuple(entries)
         self._by_hash: dict[int, list[_Entry]] = {}
         self._by_key: dict[SurfaceKey, list[_Entry]] = {}
@@ -267,6 +272,15 @@ class BodyNames:
     def of_pairs(cls, pairs: Iterable[tuple[Face, str | None]]) -> "BodyNames":
         """Entries for explicit ``(face, name)`` pairs (an op's naming hook)."""
         return cls(_entry(face.wrapped, name) for face, name in pairs)
+
+    def _as_held(self, face: TopoDS_Shape, at: int) -> _Entry | None:
+        """The entry of the very *face* (its hash is *at*), if carrying it on would
+        not change it: a nameless entry that remembers a base would lose it."""
+        for entry in self._by_hash.get(at, ()):
+            if face.IsEqual(entry.face):
+                settled = entry.name is not None or entry.base is None
+                return entry if settled else None
+        return None
 
     def _lookup(self, face: TopoDS_Shape) -> _Entry | None:
         for entry in self._by_hash.get(hash(face), ()):
@@ -304,6 +318,7 @@ class BodyNames:
                 for index, entry in enumerate(self._entries)
             ),
             self.copies,
+            self._noted,
         )
 
     def face_names(self, body: BodyShape) -> list[str | None]:
@@ -345,7 +360,7 @@ class BodyNames:
                 geom = None if entry.key is not None else _geom_of(twin)
                 entries.append(replace(entry, face=twin, geom=geom))
         copies = None if self.copies is None else self.copies.fork(original, copy)
-        return BodyNames(entries, copies)
+        return BodyNames(entries, copies, self._noted)
 
 
 def _held(entry: _Entry) -> str | None:
@@ -420,12 +435,24 @@ def _carry(
     owner: uuid.UUID | None = None,
 ) -> BodyNames:
     """The rules of :func:`carry_names`, for one set of names. With *owner*,
-    each face's past is brought up to date too (:func:`_note_past`)."""
+    each face's past is brought up to date too (:func:`_note_past`).
+
+    A face the op left alone, on a body with ONE source, keeps its entry object
+    (RESEARCH §15c): the rules would only write the same one again."""
     olds = [*sources, *_merge_entries(merged, sources, hook)]
     holders = (*olds, hook)
     entries: list[_Entry] = []
     certain: list[bool] = []
+    only = sources[0] if len(sources) == 1 else None
+    elsewhere = {at for names in holders if names is not only for at in names._by_hash}  # pyright: ignore[reportPrivateUsage]
     for face in explore_faces(body):
+        at = hash(face)
+        if only is not None and at not in elsewhere:
+            held = only._as_held(face, at)  # pyright: ignore[reportPrivateUsage]
+            if held is not None:
+                entries.append(held)
+                certain.append(True)
+                continue
         hits = [entry for src in holders if (entry := src._lookup(face)) is not None]  # pyright: ignore[reportPrivateUsage]
         if hits:
             name, base, aliases = _settle(hits)
@@ -439,7 +466,8 @@ def _carry(
     named = _qualify_splits(body, entries, certain)
     if owner is None:
         return BodyNames(named)
-    return BodyNames(_note_past(str(owner), sources, entries, named))
+    noted = str(owner)
+    return BodyNames(_note_past(noted, sources, entries, named), None, noted)
 
 
 def _note_past(
@@ -459,11 +487,22 @@ def _note_past(
     *owner* had before the join. It gets ``++`` when faces of two bodies held it,
     or when it comes by way of a wall joined from two: then it is not certainly
     either's. A piece's name goes with its base.
+
+    An entry carried as it was from a body noted for the same *owner* has all this
+    already.
     """
+    done = {
+        id(entry)
+        for source in sources
+        if len(sources) == 1 and source._noted == owner  # pyright: ignore[reportPrivateUsage]
+        for entry in source._entries  # pyright: ignore[reportPrivateUsage]
+    }
     wanted = frozenset(
         old.base
         for old, entry in zip(before, named, strict=True)
-        if old.base is not None and all(old.base != name for _, name in entry.past)
+        if old.base is not None
+        and id(entry) not in done
+        and all(old.base != name for _, name in entry.past)
     )
     bodies = {
         body
@@ -485,7 +524,7 @@ def _note_past(
                     given.setdefault(name, set()).add((owner, f"{name}++"))
     out: list[_Entry] = []
     for old, entry in zip(before, named, strict=True):
-        if old.base is None:
+        if old.base is None or id(entry) in done:
             out.append(entry)
             continue
         base = str(old.base)
@@ -808,6 +847,8 @@ def _qualify_splits(
         else replace(entry, name=None, base=None, aliases=frozenset())
         for entry in out
     ]
+    if not any(entry.aliases for entry in out):
+        return out
     # An alias answers for ONE face: one that another face also holds (as an
     # alias or as its name) is withdrawn from every holder.
     held_by = Counter(
