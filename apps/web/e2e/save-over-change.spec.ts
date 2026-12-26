@@ -255,21 +255,40 @@ test("the same for a feature's OK", async ({ page }) => {
   expect(await depth()).toBe(33);
 });
 
-test("a value refused here and then stored by them is theirs", async ({
-  page,
-}) => {
-  test.setTimeout(120_000);
-  const { dims, theirs } = await openCube(page);
-  await openSketch(page);
-  await theirs(44);
-  await widen(page, "28");
-  await expect(refusal(page)).toContainText("changed in another window", SLOW);
-  await theirs(20, 28);
-  await widen(page, "31");
-  await page.waitForTimeout(3000);
-  await expect(refusal(page)).toContainText("changed in another window", SLOW);
-  expect(await dims()).toEqual([28, 20]);
-});
+for (const slow of [false, true]) {
+  test(`a value refused here and then stored by them is theirs${slow ? ", on a slow server" : ""}`, async ({
+    page,
+  }) => {
+    test.setTimeout(120_000);
+    const { dims, theirs } = await openCube(page);
+    await openSketch(page);
+    if (slow) {
+      // The tree is read slowly after the refusal. A second save of the same
+      // edit, queued behind that, would find their value stored, take it for
+      // its own and withdraw the warning.
+      await page.route("**/features", async (route) => {
+        if (route.request().method() === "GET")
+          await new Promise((done) => setTimeout(done, 1500));
+        await route.continue();
+      });
+    }
+    await theirs(44);
+    await widen(page, "28");
+    await expect(refusal(page)).toContainText(
+      "changed in another window",
+      SLOW,
+    );
+    await theirs(20, 28);
+    await page.waitForTimeout(slow ? 5000 : 0);
+    await widen(page, "31");
+    await page.waitForTimeout(3000);
+    await expect(refusal(page)).toContainText(
+      "changed in another window",
+      SLOW,
+    );
+    expect(await dims()).toEqual([28, 20]);
+  });
+}
 
 test("two windows of one browser each keep their own drawing", async ({
   page,

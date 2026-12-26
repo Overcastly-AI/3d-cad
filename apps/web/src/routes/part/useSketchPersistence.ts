@@ -537,6 +537,9 @@ export function useSketchPersistence({
     if (mode !== "draw") return;
     if (revision === 0 || revision <= lastSynced.current) return;
     if (revision === failedRevision.current) return; // next edit retries
+    // One at a time: this runs again when the save under way is answered. The
+    // same edit queued behind it could outlive a refusal and withdraw it.
+    if (inFlight.current > 0) return;
     if (featureId === null && !userConstrained && !projectedCurve) return;
     const timer = window.setTimeout(
       () => persistBuffer(false),
