@@ -179,9 +179,6 @@ def run_isolated(
         meter.seconds = float(reply["cpu"])
     if reply.get("status") != "ok":
         raise BlendFailed(str(reply.get("error", "unknown")))
-    if attempt is not None and not reply["steady"]:
-        # Not Linux with glibc: the answer may change from run to run.
-        _logger.warning("kernel_addresses_not_fixed", operation=op)
     parts = read_shapes(data)
     copy: BodyShape = (Solid if header["kind"] == "Solid" else Compound)(parts[0])
     count = len(edges)
@@ -428,6 +425,32 @@ def _call(
 _STOP_SECONDS = 5.0
 
 
+#: What an operator reads where the kernel's addresses cannot be fixed.
+_ADDRESSES_WARNING = (
+    "Shells whose walls just meet may build on one rebuild and be refused on the "
+    "next: this system cannot fix the kernel's memory addresses. It needs 64-bit "
+    "Linux with glibc's own malloc, and no arena limit in GLIBC_TUNABLES."
+)
+
+
+class _Addresses:
+    """Whether the last server started can fix them (``None``: none started)."""
+
+    fixed: bool | None = None
+
+
+def _note_addresses(fixed: bool) -> None:
+    if not fixed and _Addresses.fixed is not False:  # once, not per restart
+        _logger.warning("kernel_addresses_not_fixed", detail=_ADDRESSES_WARNING)
+    _Addresses.fixed = fixed
+
+
+def addresses_warning() -> str | None:
+    """The ``/readyz`` warning where :mod:`geometry.kernel.steady_memory` does
+    not work, known once the blend server has started."""
+    return _ADDRESSES_WARNING if _Addresses.fixed is False else None
+
+
 class _Server:
     """The ``_fillet_worker`` server process and its control socket."""
 
@@ -439,6 +462,10 @@ class _Server:
         env = dict(os.environ)
         # The server forks per blend: keep it single-threaded (BLAS pools).
         env.update(OMP_NUM_THREADS="1", OPENBLAS_NUM_THREADS="1", MKL_NUM_THREADS="1")
+        # A cap on malloc's heaps saves a single-threaded process nothing, and
+        # keeps kernel/steady_memory.py from getting one of its own.
+        env.pop("MALLOC_ARENA_MAX", None)
+        env.pop("MALLOC_ARENA_TEST", None)
         try:
             self._process = subprocess.Popen(
                 [
@@ -463,6 +490,7 @@ class _Server:
         if ready is None or ready[0].get("status") != "ready":
             self.close()
             raise BlendCrashed("the blend server did not start")
+        _note_addresses(bool(ready[0].get("steady")))
 
     def alive(self) -> bool:
         return self._control is not None and self._process.poll() is None

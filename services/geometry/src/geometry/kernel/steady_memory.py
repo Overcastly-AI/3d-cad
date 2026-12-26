@@ -22,11 +22,14 @@ allocator has free room from the start (:func:`warm`), and glibc's moving
 thresholds are pinned.
 
 It takes no privilege (turning address randomization off does, in a container),
-only glibc and Linux. Elsewhere the call just runs, and :func:`run` says so.
+only glibc and Linux. Elsewhere the call just runs. The blend server tries it
+once when it starts (:func:`holds`), and geometry's ``/readyz`` carries a warning
+where it does not work.
 """
 
 import ctypes
 import gc
+import os
 import sys
 import threading
 from collections.abc import Callable
@@ -165,11 +168,34 @@ def _leave_holes(libc: ctypes.CDLL, attempt: int) -> None:
             libc.free(blocks[index])
 
 
+class _State:
+    given_up = False
+
+
+def give_up() -> None:
+    """Stop trying in this process and its forks: :func:`holds` said no."""
+    _State.given_up = True
+
+
+def holds() -> bool:
+    """Whether this system can hold the addresses still, tried in a fork."""
+    pid = os.fork()
+    if pid == 0:
+        code = 1
+        try:
+            code = 0 if run(lambda: None, 0)[1] else 1
+        finally:
+            os._exit(code)
+    return os.waitpid(pid, 0)[1] == 0
+
+
 def run[T](call: Callable[[], T], attempt: int) -> tuple[T, bool]:
     """What *call* returns (or raises), and whether it ran at fixed addresses.
 
     Only in a process that exits afterwards: its address space stays reserved.
     """
+    if _State.given_up:
+        return call(), False
     try:
         libc = _libc()
         gc.disable()

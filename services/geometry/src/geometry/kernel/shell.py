@@ -414,6 +414,7 @@ def _shell_one_lump(
     # Only Arc's tubes make the outcome depend on the order of the shapes.
     attempts = _attempts(len(body.faces())) if blends and not sharp else 1
     first: _Unbuilt | None = None
+    faults: set[FaultKind] = set()
     for attempt in range(attempts):
         try:
             return _build(
@@ -426,8 +427,10 @@ def _shell_one_lump(
             )
         except _Unbuilt as exc:
             first = first or exc
-            if not definition.cavity_exists:
+            if not definition.cavity_exists or exc.fault in faults:
                 break
+            if exc.fault is not None:
+                faults.add(exc.fault)
         except ShellTimeout:
             if first is None:
                 raise
@@ -439,6 +442,13 @@ def _shell_one_lump(
 #: How many orders of its shapes a rounded shell with concave edges is tried in
 #: before it is refused, and the faces they may have between them: a large body's
 #: offset takes seconds, and is tried fewer times, at least once.
+#:
+#: A second result that is wrong in the same way (a :class:`FaultKind`) ends it.
+#: Another order turned a kernel error or a slit into the right part; over 108
+#: bodies tried in all 16 orders it never did that for a wall of the wrong
+#: thickness or a lost face, which came back the same each time. Such a result
+#: costs the whole check (6 s on a 14-face body with spline walls). Both limits
+#: count, and never look at a clock: under load the answer would change.
 SHELL_ATTEMPTS = 16
 _ATTEMPT_FACES = 800
 
@@ -449,18 +459,20 @@ def _attempts(faces: int) -> int:
 
 class _Unbuilt(Exception):
     """One attempt did not give the shell: *what* went wrong, the *slit* it left
-    if that was it, and whether the cavity was seen to *split*."""
+    if that was it, or the *fault* the definition check found. A missing cavity
+    among those is a cavity that *split*."""
 
     def __init__(
         self,
         what: str,
         slit: tuple[float, float, float] | None = None,
-        split: bool = False,
+        fault: FaultKind | None = None,
     ) -> None:
         super().__init__(what)
         self.what = what
         self.slit = slit
-        self.split = split
+        self.fault = fault
+        self.split = fault is FaultKind.MISSING
 
 
 def _build(
@@ -546,8 +558,7 @@ def _build(
         # A missing cavity on a result whose cavity faces all check out is a
         # whole pocket missing: the cavity splits, and the kernel kept only
         # some of it (kernel/shell_walls.py).
-        split = fault.kind is FaultKind.MISSING
-        raise _Unbuilt(_describe(fault), split=split)
+        raise _Unbuilt(_describe(fault), fault=fault.kind)
     return shelled, built_on
 
 

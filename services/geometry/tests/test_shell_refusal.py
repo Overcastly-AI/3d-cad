@@ -7,6 +7,8 @@ from one rebuild to the next. It is built at fixed addresses now, in a few order
 and the reason for a refusal is read from the body.
 """
 
+# pyright: reportPrivateUsage=false
+
 import subprocess
 import sys
 from collections.abc import Callable
@@ -15,8 +17,9 @@ from pathlib import Path
 import pytest
 from build123d import Box, Cylinder, Face, Pos, Rot, Solid
 from geometry.kernel import shell
+from geometry.kernel.clock import clock_failures
 from geometry.kernel.shell import ShellError, ShellThicknessError, shell_body
-from geometry.kernel.shell_walls import ShellDefinition
+from geometry.kernel.shell_walls import FaultKind, ShellDefinition
 
 T = 3.0
 Point = tuple[float, float, float]
@@ -191,6 +194,34 @@ def test_it_is_tried_in_a_fixed_number_of_orders(
     with pytest.raises(ShellThicknessError, match="too thick"):
         shell_body(_lug(), [], 20)
     assert tried == [0]
+
+
+@pytest.mark.parametrize(
+    ("said", "tries"),
+    [
+        # The same wrong part again: no order has ever turned that into a right one.
+        ([FaultKind.WALL] * 16, 2),
+        ([None, FaultKind.WALL, None, FaultKind.FACE_LOST, FaultKind.WALL], 5),
+        # A kernel error or a slit repeats before the order that builds comes.
+        ([None] * 16, 16),
+    ],
+)
+def test_a_second_result_wrong_in_the_same_way_ends_it(
+    monkeypatch: pytest.MonkeyPatch, said: list[FaultKind | None], tries: int
+) -> None:
+    tried: list[int] = []
+
+    def build(*_args: object, attempt: int, **_kwargs: object) -> object:
+        tried.append(attempt)
+        raise shell._Unbuilt("wrong", fault=said[attempt])
+
+    monkeypatch.setattr(shell, "_build", build)
+    failures = clock_failures()
+    with pytest.raises(ShellThicknessError):
+        shell_body(_lug(), [], T)
+    assert tried == list(range(tries))
+    # A property of the body: the rebuild cache may keep the refusal.
+    assert clock_failures() == failures
 
 
 @pytest.mark.parametrize("hole_mm", [2.5, 3, 5, 5.9])

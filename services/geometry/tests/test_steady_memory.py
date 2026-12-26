@@ -1,11 +1,22 @@
 """A call in :mod:`geometry.kernel.steady_memory` sees the same addresses in every
 process, and another attempt sees others."""
 
+# pyright: reportPrivateUsage=false
+
+import os
 import platform
 import subprocess
 import sys
 
 import pytest
+from fastapi.testclient import TestClient
+from geometry.kernel import fillet_isolation
+from geometry.main import GeometrySettings, build_app
+
+needs_glibc = pytest.mark.skipif(
+    not sys.platform.startswith("linux") or platform.libc_ver()[0] != "glibc",
+    reason="fixed addresses need Linux and glibc",
+)
 
 _PROBE = """
 import os, random, threading
@@ -35,10 +46,7 @@ for attempt in (0, 1, 2):
 """
 
 
-@pytest.mark.skipif(
-    not sys.platform.startswith("linux") or platform.libc_ver()[0] != "glibc",
-    reason="fixed addresses need Linux and glibc",
-)
+@needs_glibc
 def test_addresses_repeat_across_processes_and_differ_across_attempts() -> None:
     runs = [
         [
@@ -58,3 +66,47 @@ def test_addresses_repeat_across_processes_and_differ_across_attempts() -> None:
     assert runs[1] == runs[0]
     assert runs[2] == runs[0]
     assert len({line.split(" ", 2)[2] for line in runs[0]}) == 3
+
+
+_SERVER = """
+from geometry.kernel import fillet_isolation
+
+fillet_isolation.prewarm().join()
+print("SAYS", fillet_isolation.addresses_warning())
+fillet_isolation.shutdown()
+fillet_isolation.prewarm().join()
+"""
+
+
+@needs_glibc
+@pytest.mark.parametrize(
+    ("name", "value", "works"),
+    [
+        # The blend server drops this one for itself.
+        ("MALLOC_ARENA_MAX", "2", True),
+        ("GLIBC_TUNABLES", "glibc.malloc.arena_max=2", False),
+    ],
+)
+def test_a_system_that_cannot_says_so_once(name: str, value: str, works: bool) -> None:
+    done = subprocess.run(
+        [sys.executable, "-c", _SERVER],
+        check=True,
+        capture_output=True,
+        text=True,
+        env={**os.environ, name: value},
+    )
+    logged = (done.stdout + done.stderr).count("kernel_addresses_not_fixed")
+    assert ("SAYS None" in done.stdout) == works
+    assert logged == (0 if works else 1)  # and not again when a server restarts
+
+
+def test_readyz_warns_and_stays_ready(monkeypatch: pytest.MonkeyPatch) -> None:
+    client = TestClient(build_app(GeometrySettings(blend_server_prewarm=False)))
+    monkeypatch.setattr(fillet_isolation._Addresses, "fixed", True)
+    assert "warnings" not in client.get("/readyz").json()
+    monkeypatch.setattr(fillet_isolation._Addresses, "fixed", False)
+    response = client.get("/readyz")
+    assert response.status_code == 200
+    body = response.json()
+    assert body["status"] == "ok"
+    assert "memory addresses" in body["warnings"][0]

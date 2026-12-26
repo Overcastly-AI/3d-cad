@@ -141,11 +141,11 @@ def _blend(header: dict[str, Any], data: bytes) -> bytes:
 
     try:
         if "attempt" in header:
-            (body, edges, solids), steady = steady_memory.run(
+            (body, edges, solids), _steady = steady_memory.run(
                 work, int(header["attempt"])
             )
         else:
-            (body, edges, solids), steady = work(), False
+            body, edges, solids = work()
     except Exception as exc:  # OCCT failure modes are not a stable taxonomy
         failed = {"status": "failed", "error": type(exc).__name__}
         return encode_frame({**failed, "cpu": _cpu_seconds()})
@@ -162,7 +162,6 @@ def _blend(header: dict[str, Any], data: bytes) -> bytes:
         "status": "ok",
         "generated": [index[id(source)] for source, _face in generated],
         "cpu": _cpu_seconds(),
-        "steady": steady,
     }
     return encode_frame(reply, blob)
 
@@ -235,14 +234,18 @@ def _reap(children: dict[int, socket.socket], *, block: bool) -> None:
 def main(argv: list[str]) -> int:
     control = socket.socket(fileno=int(argv[1]))
     signal.signal(signal.SIGINT, signal.SIG_IGN)
+    # Before SIGCHLD is handled: it forks once.
+    _room = steady_memory.warm()  # kept: every child starts from it
+    steady = steady_memory.holds()
+    if not steady:
+        steady_memory.give_up()
     wake, wake_in = os.pipe()
     os.set_blocking(wake, False)
     os.set_blocking(wake_in, False)
     signal.set_wakeup_fd(wake_in)
     signal.signal(signal.SIGCHLD, lambda _signum, _frame: None)
     children: dict[int, socket.socket] = {}
-    _room = steady_memory.warm()  # kept: every child starts from it
-    send_frame(control, {"status": "ready"})
+    send_frame(control, {"status": "ready", "steady": steady})
     try:
         while True:
             readable = select.select([control, wake], [], [])[0]
