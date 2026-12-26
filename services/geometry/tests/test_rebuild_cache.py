@@ -919,6 +919,7 @@ _FORKED_FIELDS = frozenset(
         "corner_reliefs",
         "scoped_feature_types",
         "body_volumes",
+        "ref_outcomes",
         "bounds_memo",  # a fork starts its own (the memo is keyed on shapes)
     }
 )
@@ -933,6 +934,7 @@ _SHARED_IMMUTABLE_FIELDS = frozenset(
         "tool_scope_ids",
         "intact",
         "failure_may_not_repeat",
+        "picks_are_evidence",
     }
 )
 #: Scratch ``_dispatch_one`` replaces before each feature, so a fork may share it.
@@ -962,10 +964,8 @@ def test_a_fork_shares_no_shape_with_its_original_and_keeps_its_own_sharing() ->
     * NOTHING shared with the original: every forked shape is a different
       ``TShape`` (``IsSame`` false), so features evaluated after a rung cannot
       rewrite the rung in place;
-    * EVERYTHING shared inside the state stays shared: the body, the tool that
-      shaped it and the unfold body are one shape here, and must still be one
-      shape in the fork — copying them separately would turn one B-rep into
-      three unrelated ones as far as a later boolean is concerned.
+    * EVERYTHING shared inside the state stays shared: the body, its tool and the
+      unfold body are one shape here and in the fork, never three to a boolean.
     """
     body = Solid.make_box(10, 20, 30)
     cutter = Solid.make_box(2, 2, 40)

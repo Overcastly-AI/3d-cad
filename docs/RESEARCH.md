@@ -1470,9 +1470,9 @@ that is not a plane, or whose surface object is new, keeps all its wires.
    the orientation across those edges. The rest was closed before.
 6. *Classification.* One classifier per body, kept while the body is.
 
-**What it can reach.** The admission prototype, N=200: the made faces of 124
-admissions hold 8098 wires, 744 of them not far, and the check falls from 2.97 s
-to 0.18 s of OCCT plus about 0.5 s of finding the set. The six passes above are
+**What it can reach.** At N=200 the made faces of 124 admissions hold 8098 wires, 744
+of them not far, and the check falls from 2.97 s to 0.18 s of OCCT plus about
+0.5 s of finding the set. The six passes above are
 57 % of the rebuild and the 10 s target needs 55 %, so the target is met only if
 nearly all of them come down as far. Each pass says here what it bought.
 
@@ -1480,9 +1480,17 @@ nearly all of them come down as far. Each pass says here what it bought.
 (`body_is_valid`), as today. A pass is a function of the operands alone, never of
 what is cached, so a cold and a warm rebuild cannot differ.
 
-**Proof, for each pass.** `LOFT_TOUCHED_CROSSCHECK=1` runs the full pass beside
-the short one and fails on any difference, over every golden, the bike, the
-bench trays and seeded random edits.
+**Proof, for each pass.** `tests/test_touched.py` runs the full pass beside the
+short one and fails on any difference, over the goldens (the bike's parts are
+among them), a bench tray and 12 seeded random edits of it. By default it takes
+every ninth golden; `LOFT_TOUCHED_ALL=1` takes them all.
+
+**What each pass bought** (`housing_tree`, cold, CPU seconds of the process and
+its blend server, short and full pass alternating, median; 500 is one run):
+
+| pass     | N=100      | N=200        | N=500          |
+| -------- | ---------- | ------------ | -------------- |
+| validity | 4.4 -> 4.3 | 17.6 -> 15.5 | 139.1 -> 105.2 |
 
 ## 16. Shell corners: sharp by default, rounded where stored
 

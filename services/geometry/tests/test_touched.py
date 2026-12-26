@@ -8,6 +8,7 @@ it also looked at less, so that is asserted too.
 
 import importlib.util
 import json
+import os
 import random
 from collections.abc import Iterator, Sequence
 from pathlib import Path
@@ -36,6 +37,8 @@ from OCP.TopTools import TopTools_IndexedMapOfShape
 
 _HERE = Path(__file__).resolve().parent
 _GOLDENS = sorted(_HERE.parent.glob("goldens*/*/model.json"))
+#: Every ninth golden, or all of them (9 minutes) after a change to a pass.
+_ALL = os.environ.get("LOFT_TOUCHED_ALL") == "1"
 
 
 def _load(name: str) -> ModuleType:
@@ -87,14 +90,14 @@ def beside(monkeypatch: pytest.MonkeyPatch) -> Iterator[Beside]:
 
 
 def test_every_golden_gets_the_full_verdict(beside: Beside) -> None:
-    for model in _GOLDENS:
+    for model in _GOLDENS[:: 1 if _ALL else 9]:
         data = json.loads(model.read_text(encoding="utf-8"))
         trees = [data] if "features" in data else data.get("parts", [])
         for tree in trees:
             tree = tree.get("tree", tree)
             if "features" in tree:
                 evaluate_tree(EvaluateTreeRequest.model_validate(tree))
-    assert beside.asked > 300
+    assert beside.asked > (300 if _ALL else 20)
 
 
 def test_a_big_part_and_seeded_edits_get_the_full_verdict(beside: Beside) -> None:
@@ -121,8 +124,8 @@ def _plate_with_holes(count: int) -> Solid:
     return plate.solid()
 
 
-def _drilled(plate: Solid, x: float, r: float = 1.0) -> Solid:
-    cut: Any = plate - Pos(x, 7.5, 0) * Cylinder(r, 10.0)
+def _drilled(plate: Solid, x: float, y: float = 7.5, r: float = 1.0) -> Solid:
+    cut: Any = plate - Pos(x, y, 0) * Cylinder(r, 10.0)
     return cut.solid()
 
 
@@ -134,12 +137,12 @@ def _top(body: Solid) -> TopoDS_Shape:
 
 def test_the_big_face_keeps_the_outer_wire_the_new_hole_and_what_is_near() -> None:
     plate = _plate_with_holes(8)
-    # In the corner above the first hole: its box meets that hole's box.
-    drilled = _drilled(plate, -70.0 + 4.0, r=2.0)
+    # Off the first hole's shoulder: clear of the hole, but their boxes meet.
+    drilled = _drilled(plate, -70.0 + 4.0, 4.0, r=1.5)
     touched = Touched.between(drilled, [plate])
     assert _count(_top(drilled), TopAbs_WIRE) == 10
     small = touched.without_far_wires(_top(drilled))
-    assert 3 <= _count(small, TopAbs_WIRE) <= 4
+    assert _count(small, TopAbs_WIRE) == 3
 
 
 def test_a_new_hole_that_is_broken_is_refused_among_far_ones() -> None:
