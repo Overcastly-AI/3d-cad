@@ -257,7 +257,8 @@ test.describe("a face clicked with no command open", () => {
     await openPart(page, id);
     const box = (await view(page).boundingBox())!;
     await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
-    await expect(card(page, "face")).toBeVisible(SETTLE);
+    // The face is lit at once; its card waits for the details.
+    await expect(view(page)).toHaveAttribute("data-selected-faces", "1");
     await page.getByTestId("new-shell").click();
     const count = page.getByTestId("shell-open-count");
     await expect(count).toHaveText("Reading the face…");
