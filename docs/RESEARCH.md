@@ -1008,7 +1008,8 @@ more. The outcomes travel with the cached prefixes, up to the first failed
 feature, so the report after an open builds nothing (2026-12: it used to build
 the part again from feature 0). Because a named pick is always an exact one, the
 named part is the same part: the report also files what is cached under the named
-tree's keys, up to the first failure, so the next edit resumes instead of
+tree's keys, up to the first failure or named projected sketch (its result
+repeats the pick), so the next edit resumes instead of
 starting over (`tests/test_ref_backfill.py` holds every golden with a pick to the
 bytes of a rebuild from nothing). Documents writes under
 the part-row lock, only into null fields, only while the report's

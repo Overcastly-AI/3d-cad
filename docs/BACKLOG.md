@@ -892,6 +892,7 @@ One line each. The founder triages weekly; most are closed without work.
 - `.loft`: the golden is byte-exact against zlib 1.3, so a zlib-ng build fails it (the test explains why). Export reads the tree and the evaluation request separately; a stale cache gives an import warning. The import error text is truncated (full text in the title attribute).
 - `assemblies.py:306`: assembly evaluation fetches a referenced part without an owner check; reachable only through a dangling reference (normally prevented by the delete-with-dependents 409). Add the check.
 - DESIGN-INTENT-BACKFILL: mates and drawing dimension anchors are not backfilled (no named tier to feed); a failed or stale run backs off (10 min, 1 h) and gives up after three; the on-open run costs a rebuild only when the worker no longer caches the part; the QA dry run on real saved parts was not run in the sandbox (no QA database).
+- DESIGN-INTENT-BACKFILL: a sketch that projects an old pick repeats it in its result, so the first rebuild after its names are written starts again from the last checkpoint before that sketch.
 - DESIGN-INTENT-BACKFILL: names lost after the write by undo/redo to a pre-backfill snapshot are never retried (a stale editor save keeps them: the PATCH carries stored names onto unchanged picks), since the part stays checked; only `--part` names them again.
 - DESIGN-INTENT-BACKFILL: an open triggers only on unnamed picks in the evaluated prefix, so unnamed picks past the rollback bar are left to the sweep.
 - BREAK-LINK-ICON: Break link uses CloseIcon, the same as Delete.

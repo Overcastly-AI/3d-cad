@@ -417,12 +417,17 @@ def test_an_old_part_is_built_once_not_three_times(
     request = make_request(
         part.builder, strip_names(fresh_tree(part.builder, part.authored))
     )
+    reset_rebuild_cache()
+    built.clear()
     evaluate_tree(request)
     assert len(built) == len(request.features)
     named = _named(request)
     assert named != request
     evaluate_tree(named)
-    assert len(built) == len(request.features)
+    # The lip's sketch repeats its projected picks in its result, so it cannot be
+    # shared, and a part this small has no rung before it to resume from.
+    again = len(request.features) if part.builder is LIP else 0
+    assert len(built) == len(request.features) + again
 
 
 def test_the_report_is_the_same_from_the_cache_and_from_nothing(
@@ -431,10 +436,13 @@ def test_the_report_is_the_same_from_the_cache_and_from_nothing(
     request = make_request(
         part.builder, strip_names(fresh_tree(part.builder, part.authored))
     )
+    reset_rebuild_cache()
     cold = ref_names_report(request)
-    count = len(built)
+    reset_rebuild_cache()
+    evaluate_tree(request)
+    built.clear()
     assert ref_names_report(request) == cold
-    assert len(built) == count
+    assert built == []
 
 
 def test_a_rolled_back_open_leaves_only_the_rest_to_build(built: list[str]) -> None:
@@ -480,7 +488,9 @@ def test_nothing_after_a_failed_feature_is_filed_under_the_names(
     tree = strip_names(fresh_tree(BRACKET, 60.0))
     failing = tree[3]["feature"]["params"]["edge"]["selector"]["signature"]
     for end in ("end_a", "end_b", "midpoint"):
+        failing[end]["x"] += 500.0
         failing[end]["z"] += 500.0
+    failing["adjacent_faces"] = None
     request = make_request(BRACKET, tree)
     opened = evaluate_tree(request).result
     assert opened.features[3].error is not None

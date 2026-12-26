@@ -58,9 +58,19 @@ def ref_names_report(request: EvaluateTreeRequest) -> RefNamesReport:
         for outcome in found
     }
     # What a failed feature leaves behind depends on the names of the picks after
-    # it (:mod:`geometry.features.failures`), so only what is before it is shared.
+    # it (:mod:`geometry.features.failures`), and a sketch's result repeats its
+    # projected picks, names and all: only what is before either is shared.
+    renamed = {
+        feature_id
+        for (feature_id, _path), outcome in noted.items()
+        if outcome.outcome == "named"
+    }
     shared = next(
-        (i for i, r in enumerate(evaluation.result.features) if r.error is not None),
+        (
+            i
+            for i, r in enumerate(evaluation.result.features)
+            if r.error is not None or (r.data is not None and r.feature_id in renamed)
+        ),
         len(request.features),
     )
     # The cache holds the build once nothing else does (`store_on_release`).
