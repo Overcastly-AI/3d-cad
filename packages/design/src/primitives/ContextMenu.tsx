@@ -310,23 +310,27 @@ function OpenMenu({
   // Focus return (FINDINGS burn-down 2026-07-25 #9): remember what held focus
   // when the menu opened and hand it back when the menu closes, so a keyboard
   // user who presses Escape lands back on the feature row they came from
-  // instead of on <body>. Declared BEFORE the open-focus effect so it captures
-  // the trigger before the first row takes focus.
+  // instead of on <body>. Read while rendering, once: an effect runs twice under
+  // StrictMode, and the second time the first row already has focus.
   //
   // It defers to a DELIBERATE focus move: an item whose action focuses
   // something (Rename → the inline field) has already placed the caret, and
   // the menu's own row is gone by cleanup time, so we only restore when focus
   // fell back to the document body.
-  useEffect(() => {
-    const active = document.activeElement;
-    const trigger = active instanceof HTMLElement ? active : null;
-    return () => {
+  const [trigger] = useState(() =>
+    document.activeElement instanceof HTMLElement
+      ? document.activeElement
+      : null,
+  );
+  useEffect(
+    () => () => {
       if (trigger === null || !trigger.isConnected) return;
       const now = document.activeElement;
       if (now !== null && now !== document.body) return;
       trigger.focus();
-    };
-  }, []);
+    },
+    [trigger],
+  );
 
   const focusRow = useCallback((index: number | null) => {
     if (index !== null) {
@@ -360,19 +364,32 @@ function OpenMenu({
     const onPointerDown = (event: PointerEvent) => {
       if (!inside(event)) onClose();
     };
+    // Only a scroll that carries the anchor away: one elsewhere on the page
+    // (the timeline following the latest step) or in the menu does not.
     const onScroll = (event: Event) => {
-      if (!inside(event)) onClose();
+      if (inside(event)) return;
+      const box = event.target;
+      if (box instanceof Element && box !== document.documentElement) {
+        const { left, right, top, bottom } = box.getBoundingClientRect();
+        if (x < left || x > right || y < top || y > bottom) return;
+      }
+      onClose();
     };
     const onResize = () => onClose();
     document.addEventListener("pointerdown", onPointerDown, true);
     window.addEventListener("resize", onResize);
-    window.addEventListener("scroll", onScroll, true);
+    // A scroll made before the menu opened is told of after it, but before the
+    // next frame's callbacks: listen from there.
+    const frame = requestAnimationFrame(() =>
+      window.addEventListener("scroll", onScroll, true),
+    );
     return () => {
       document.removeEventListener("pointerdown", onPointerDown, true);
       window.removeEventListener("resize", onResize);
+      cancelAnimationFrame(frame);
       window.removeEventListener("scroll", onScroll, true);
     };
-  }, [onClose]);
+  }, [onClose, x, y]);
 
   const activate = (item: ContextMenuItem) => {
     if (!selectable(item)) return;

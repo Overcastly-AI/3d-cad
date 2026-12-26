@@ -24,8 +24,8 @@ from typing import Any
 
 import pytest
 import sqlalchemy as sa
+from documents import history_core
 from documents.db import AssemblySnapshot
-from documents.history_core import HISTORY_MAX
 from documents.main import DocumentsSettings, build_app
 from fastapi.testclient import TestClient
 from loft_wire.parts import PRINCIPAL_HEADER
@@ -651,39 +651,44 @@ def test_undo_restoring_valid_subassembly_edge_succeeds(client: TestClient) -> N
 # --- bounded ring -----------------------------------------------------------------
 
 
-def test_ring_prunes_oldest_at_cap(client: TestClient, any_db_url: str) -> None:
-    """50+ mutations: the ring holds HISTORY_MAX snapshots, seqs stay
+def test_ring_prunes_oldest_at_cap(
+    client: TestClient, any_db_url: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Past the cap: the ring holds cap snapshots, seqs stay
     contiguous, undo works across the whole retained window and stops
     cleanly at the (shifted) floor."""
+    cap = 20
+    monkeypatch.setattr(history_core, "HISTORY_MAX", cap)
+    monkeypatch.setattr(history_core, "HISTORY_MIN", cap)
     part_a = _create_part(client, "plate-a")
     assembly_id = _create_assembly(client)
     instance_a = _add_instance(client, assembly_id, part_a, 0, name="Rename 0")
-    renames = HISTORY_MAX + 5  # 55 → 56 appends + baseline = 57 states
+    renames = cap + 5
     for i in range(1, renames + 1):
         _rename_instance(client, assembly_id, instance_a, f"Rename {i}", i)
 
     count, floor, top = _snapshot_stats(any_db_url)
-    assert count == HISTORY_MAX
+    assert count == cap
     assert top == renames + 1  # baseline seq 0 + one append per mutation
-    assert floor == top - (HISTORY_MAX - 1)
+    assert floor == top - (cap - 1)
 
-    # Undo across the ENTIRE retained window (HISTORY_MAX - 1 steps)...
+    # Undo across the ENTIRE retained window (cap - 1 steps)...
     version = renames + 1
     graph = _graph(client, assembly_id)
-    for _ in range(HISTORY_MAX - 1):
+    for _ in range(cap - 1):
         assert graph["can_undo"] is True
         graph = _undo(client, assembly_id, version)
         version += 1
     # ...landing on the ring's floor: the state after mutation #6 (0..6
     # dropped by pruning — you can undo within the window, not before it).
     assert graph["can_undo"] is False
-    assert graph["instances"][0]["name"] == f"Rename {renames - (HISTORY_MAX - 1)}"
+    assert graph["instances"][0]["name"] == f"Rename {renames - (cap - 1)}"
     assert graph["instances"][0]["id"] == instance_a  # identity survives
 
     # Below the floor: clean no-op, and redo still walks forward fine.
     _assert_same_response(_undo(client, assembly_id, version), graph)
     redone = _redo(client, assembly_id, version)
-    assert redone["instances"][0]["name"] == f"Rename {renames - (HISTORY_MAX - 2)}"
+    assert redone["instances"][0]["name"] == f"Rename {renames - (cap - 2)}"
 
 
 # --- failed mutations record nothing ----------------------------------------------

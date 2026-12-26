@@ -3,6 +3,7 @@ import type { Page } from "@playwright/test";
 import { expect, test } from "./fixtures";
 import { installSceneProbe, waitForCameraStill } from "./invariants";
 import { SCREENSHOT_DIR, seedSession, waitForFrames } from "./support";
+import { openGroup, showFeature } from "./partBrowser";
 
 /**
  * TIMBER-FRAME: B6's frame of docs/reference-parts/buildings.md from ONE
@@ -238,6 +239,8 @@ test.describe("Timber frame — B6 from one feature", () => {
     await expect(members.and(page.locator('[data-role="peg"]'))).toHaveCount(8);
     await expect(members.filter({ hasText: "Tie beam 2" })).toHaveCount(1);
     await page.getByTestId("feature-unfold-0").click();
+    // A long list of bodies starts closed.
+    await openGroup(page, "bodies");
     await expect(page.getByTestId("body-row")).toHaveCount(16);
 
     await openCutList(page);
@@ -248,7 +251,7 @@ test.describe("Timber frame — B6 from one feature", () => {
     });
 
     // buildings.md B6's edit: width 12 -> 14 ft.
-    await page.getByTestId("feature-select-0").dblclick();
+    await (await showFeature(page, 0)).dblclick();
     await expect(editor).toContainText("Edit Timber frame");
     await page.getByTestId("plugin-input-width_mm").fill("14 ft");
     await page.getByTestId("plugin-submit").click();

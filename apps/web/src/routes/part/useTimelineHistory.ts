@@ -8,7 +8,6 @@ import { useCallback, useRef, useState } from "react";
 
 import { useMeasureStore } from "../../measure/store";
 import {
-  fetchFeatureTree,
   moveRollbackBar,
   redoPart,
   StaleTreeVersionError,
@@ -22,6 +21,8 @@ import {
 import { type HistoryStep } from "../../lib/undoRedoShortcut";
 import type { PartDocument } from "./usePartDocument";
 import type { EditorSeat } from "./useEditorSeat";
+import { barMove, saveTreeEdit } from "./saveTreeEdit";
+import type { TreeActions } from "./useTreeActions";
 import type { TreeWrites } from "./useTreeWrites";
 
 type TimelineHistoryParams = Pick<
@@ -39,7 +40,8 @@ type TimelineHistoryParams = Pick<
     | "beginTreeWrite"
     | "endTreeWrite"
     | "noteWrittenTreeVersion"
-  >;
+  > &
+  Pick<TreeActions, "setTreeActionError">;
 
 export function useTimelineHistory({
   partId,
@@ -53,6 +55,7 @@ export function useTimelineHistory({
   beginTreeWrite,
   endTreeWrite,
   noteWrittenTreeVersion,
+  setTreeActionError,
 }: TimelineHistoryParams) {
   // ---------------------------------------------------------------------
   // Undo/redo (docs/design/undo-redo.md §UR2). History is SERVER-side snapshot
@@ -83,6 +86,14 @@ export function useTimelineHistory({
       setHistoryStep(step);
       setHistoryError(null);
       beginTreeWrite();
+      // The part's row goes back with its tree: its materials, colors, body
+      // names and unit are steps of the same history.
+      const refreshAll = async () => {
+        await Promise.all([
+          refreshTreeAndBody(),
+          queryClient.invalidateQueries({ queryKey: ["part", partId] }),
+        ]);
+      };
       void (async () => {
         try {
           // The shared engine (lib/historyStep, also driving the assembly
@@ -108,17 +119,12 @@ export function useTimelineHistory({
               noteWrittenTreeVersion(restored.tree_version);
               useMeasureStore.getState().deactivate();
               setSelectedFeatureId(null);
-              // The part's row goes back with its tree: its colours (APPEARANCE)
-              // are steps of the same history.
-              await Promise.all([
-                refreshTreeAndBody(),
-                queryClient.invalidateQueries({ queryKey: ["part", partId] }),
-              ]);
+              await refreshAll();
             },
             isStale: (error) => error instanceof StaleTreeVersionError,
             // Someone else moved the tree: the design doc's soft reload —
             // resync quietly; the user re-issues against what they now see.
-            resync: () => refreshTreeAndBody(),
+            resync: refreshAll,
             // A step that resolves after a sign-in as someone else is dropped,
             // never adopted into the cache that was cleared for them
             // (UNDO-REDO-USER-SWITCH-RACE-1).
@@ -175,19 +181,26 @@ export function useTimelineHistory({
       // rollback can never resolve a stale pick index (matches every other
       // tree-mutating path: openCreate*, selectFeature, handleNewSketch).
       useMeasureStore.getState().deactivate();
+      setTreeActionError(null);
       setRollbackBusy(true);
       beginTreeWrite();
       void (async () => {
         try {
-          const run = async (version: number) =>
-            moveRollbackBar(partId, rollbackFeatureId, version);
-          let restored;
-          try {
-            restored = await run(await freshTreeVersion());
-          } catch {
-            restored = await run((await fetchFeatureTree(partId)).tree_version);
-          }
-          noteWrittenTreeVersion(restored.tree_version);
+          noteWrittenTreeVersion(
+            await saveTreeEdit(
+              partId,
+              queryClient,
+              barMove(rollbackFeatureId),
+              (at) => moveRollbackBar(partId, rollbackFeatureId, at),
+            ),
+          );
+          await refreshTreeAndBody();
+        } catch (error) {
+          setTreeActionError(
+            error instanceof Error
+              ? error.message
+              : "The rollback bar could not be moved.",
+          );
           await refreshTreeAndBody();
         } finally {
           setRollbackBusy(false);

@@ -1,7 +1,8 @@
 import { expect, test, type Page } from "./fixtures";
 
-import { createFeature, SQUARE_20 } from "./partSeed";
+import { createFeature, rectangleSketch, SQUARE_20 } from "./partSeed";
 import { createPartViaApi, seedSession } from "./support";
+import { featureRow, showFeature } from "./partBrowser";
 
 /**
  * REORDER THE FEATURE TREE (REACH-ORDER) — driven through the real browser
@@ -136,18 +137,29 @@ async function bodyVolume(page: Page): Promise<number> {
   return Number.parseFloat(nums[0] ?? "NaN");
 }
 
-/** The row names, top to bottom — the build order as the user reads it. */
+/**
+ * The row names in build order, as the user reads it: top to bottom, with a
+ * sketch that sits under a feature read just before the feature it is for.
+ */
 async function rowNames(page: Page): Promise<string[]> {
-  return page
-    .getByTestId("feature-row")
-    .evaluateAll((rows) =>
-      rows.map(
-        (row) =>
-          row.querySelector(
-            '[data-testid^="feature-select-"] span:nth-child(1)',
-          )?.textContent ?? "",
-      ),
-    );
+  return page.getByTestId("feature-row").evaluateAll((rows) => {
+    const names: string[] = [];
+    let owner = 0;
+    for (const row of rows) {
+      const name =
+        row.querySelector('[role="treeitem"]')?.getAttribute("aria-label") ??
+        "";
+      const bare = name.split(",")[0] ?? "";
+      if (row.hasAttribute("data-under")) {
+        names.splice(owner, 0, bare);
+        owner += 1;
+      } else {
+        owner = names.length;
+        names.push(bare);
+      }
+    }
+    return names;
+  });
 }
 
 /**
@@ -198,11 +210,11 @@ test.describe("feature tree reorder", () => {
     const before = await bodyVolume(page);
     expect(before).toBeGreaterThan(0);
 
-    // Select the fillet: its ordinal becomes the grip, and it is a control a
-    // real pointer can land on — `toBeVisible()` is a box property and has
-    // passed a control shoved outside the frame, so this is a HIT TEST.
-    await page.getByTestId("feature-select-3").dblclick();
-    const grip = page.getByTestId("feature-grip-3");
+    // Select the fillet. The whole row is the handle, and a real pointer can
+    // land on it: `toBeVisible()` is a box property and has passed a control
+    // shoved outside the frame, so this is a HIT TEST.
+    await (await showFeature(page, 3)).click();
+    const grip = page.getByTestId("feature-select-3");
     await expect(grip).toBeVisible();
     const box = await grip.boundingBox();
     expect(box).not.toBeNull();
@@ -216,7 +228,7 @@ test.describe("feature tree reorder", () => {
           ?.getAttribute("data-testid") ?? null,
       { x: box!.x + box!.width / 2, y: box!.y + box!.height / 2 },
     );
-    expect(hit).toBe("feature-grip-3");
+    expect(hit).toBe("feature-select-3");
 
     // THE MUTATION. Watch the wire: the route takes the full permutation, so
     // the request body is the evidence that the UI asked the right question.
@@ -251,7 +263,64 @@ test.describe("feature tree reorder", () => {
       .not.toBeCloseTo(before, 2);
   });
 
-  test("dragging the grip reorders, and Escape mid-drag restores the order", async ({
+  test("Alt+Up moves one row even when the sketches were all drawn first", async ({
+    page,
+  }) => {
+    // Both sketches come before both extrudes, so the second extrude's sketch
+    // is built above the first extrude although its row is below it.
+    const account = await seedSession(page);
+    const part = await createPartViaApi(page, account.token, "Sketches first");
+    let version = 0;
+    const add = async (name: string, type: string, params: object) => {
+      const made = await createFeature(page, account.token, part.id, {
+        name,
+        feature: { type, version: 1, params },
+        expected_tree_version: version,
+      });
+      version = made.tree_version;
+      return made.feature.id;
+    };
+    const extrusion = (feature_id: string, distance_mm: number) => ({
+      profile: { kind: "feature", feature_id },
+      distance_mm,
+      operation: "add",
+      direction: "normal",
+    });
+    const a = await add("SketchA", "sketch", rectangleSketch(0, 0, 40, 40));
+    const b = await add("SketchB", "sketch", rectangleSketch(10, 10, 20, 20));
+    await add("ExtrudeA", "extrude", extrusion(a, 20));
+    await add("ExtrudeB", "extrude", extrusion(b, 30));
+    await add("FilletC", "fillet", {
+      edges: { kind: "all_edges" },
+      radius_mm: 1,
+    });
+
+    await page.goto(`/parts/${part.id}`);
+    await expect(page.getByTestId("feature-row")).toHaveCount(5);
+    await waitForSolved(page);
+    const first = ["SketchA", "ExtrudeA", "SketchB", "ExtrudeB", "FilletC"];
+    expect(await rowNames(page)).toEqual(first);
+    const before = await bodyVolume(page);
+
+    await (await showFeature(page, 4)).click();
+    await page.keyboard.press("Alt+ArrowUp");
+    await expect
+      .poll(() => rowNames(page), { timeout: 40_000 })
+      .toEqual(["SketchA", "ExtrudeA", "FilletC", "SketchB", "ExtrudeB"]);
+    await expect
+      .poll(() => bodyVolume(page), { timeout: 40_000 })
+      .not.toBeCloseTo(before, 2);
+    await waitForSolved(page);
+
+    await page.keyboard.press("Alt+ArrowDown");
+    await expect.poll(() => rowNames(page), { timeout: 40_000 }).toEqual(first);
+    await expect
+      .poll(() => bodyVolume(page), { timeout: 40_000 })
+      .toBeCloseTo(before, 2);
+    await waitForSolved(page);
+  });
+
+  test("dragging the row reorders, and Escape mid-drag restores the order", async ({
     page,
   }) => {
     const { partId } = await seedBlock(page);
@@ -260,13 +329,9 @@ test.describe("feature tree reorder", () => {
     await waitForSolved(page);
     const before = await bodyVolume(page);
 
-    await page.getByTestId("feature-select-3").dblclick();
-    const grip = page.getByTestId("feature-grip-3");
+    const grip = page.getByTestId("feature-select-3");
     const gripBox = (await grip.boundingBox())!;
-    const holeRow = (await page
-      .getByTestId("feature-row")
-      .nth(2)
-      .boundingBox())!;
+    const holeRow = (await featureRow(page, 2).boundingBox())!;
 
     // 1) A drag that is ABANDONED changes nothing — the seat is painted, then
     //    Escape puts the gesture down and no write is ever issued.
@@ -342,7 +407,7 @@ test.describe("feature tree reorder", () => {
 
     // Hole1 sits at 03, on the extrude at 02. Alt+Up aims it at the extrude's
     // seat — a move the tree cannot take.
-    await page.getByTestId("feature-select-2").dblclick();
+    await (await showFeature(page, 2)).dblclick();
     await page.keyboard.press("Alt+ArrowUp");
 
     const refusal = page.getByTestId("reorder-refusal");
@@ -363,7 +428,7 @@ test.describe("feature tree reorder", () => {
           label: el?.getAttribute("aria-label") ?? "",
         };
       });
-    await page.getByTestId("feature-select-0").focus();
+    await page.getByTestId("browser-group-origin").focus();
     let focused = await readAt();
     for (
       let step = 0;

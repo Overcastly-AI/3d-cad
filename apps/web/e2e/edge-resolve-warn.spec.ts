@@ -2,6 +2,7 @@ import { expect, test, type Page } from "./fixtures";
 
 import { createFeature, SQUARE_20 } from "./partSeed";
 import { createPartViaApi, SCREENSHOT_DIR, seedSession } from "./support";
+import { showFeature } from "./partBrowser";
 
 /**
  * EDGE-RESOLVE-WARN-1, the web half: a fillet whose picked edge MOVED says so.
@@ -253,6 +254,6 @@ test("the notice can be dismissed, and stays dismissed for that edit", async ({
   await page.getByTestId(`feature-resolution-dismiss-${FILLET}`).click();
   await expect(notice).toHaveCount(0);
   // Selecting another row re-renders the tree; the dismissal holds.
-  await page.getByTestId("feature-select-1").dblclick();
+  await (await showFeature(page, 1)).dblclick();
   await expect(notice).toHaveCount(0);
 });

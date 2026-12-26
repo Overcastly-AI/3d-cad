@@ -799,6 +799,14 @@ export const AppearanceIcon = (p: IconProps) => (
   </Icon>
 );
 
+/** Material = the shaded ball every material library shows a sample on. */
+export const MaterialIcon = (p: IconProps) => (
+  <Icon {...p}>
+    <circle cx={12} cy={12} r={8} />
+    <path d="M12 4 A8 8 0 0 1 12 20 A11 11 0 0 0 12 4 Z" fill="currentColor" />
+  </Icon>
+);
+
 // --- DRO --------------------------------------------------------------------
 
 /** Grid snap = a ruled grid with one punched intersection (the snapped node). */
@@ -1083,6 +1091,45 @@ export const StockIcon = (p: IconProps) => (
 export const CaretDownIcon = (p: IconProps) => (
   <Icon {...p}>
     <path d="M6 9 L12 15 L18 9" />
+  </Icon>
+);
+
+/** Find a thing by name: the glass over a list. */
+export const SearchIcon = (p: IconProps) => (
+  <Icon {...p}>
+    <circle cx={10.5} cy={10.5} r={6} />
+    <path d="M15 15 L20 20" />
+  </Icon>
+);
+
+/** Narrow a list to one kind: rules that get shorter. */
+export const FilterIcon = (p: IconProps) => (
+  <Icon {...p}>
+    <path d="M4 6 H20 M7.5 12 H16.5 M10.5 18 H13.5" />
+  </Icon>
+);
+
+/** One thing that several others use: a trunk with two branches. */
+export const UsedByIcon = (p: IconProps) => (
+  <Icon {...p}>
+    <circle cx={6} cy={4.5} r={1.6} />
+    <path d="M6 6.5 V19 H18 M6 12 H18" />
+    <path d="M15 9 L18 12 L15 15 M15 16 L18 19 L15 22" />
+  </Icon>
+);
+
+/** A solid body in the browser. */
+export const BodyIcon = (p: IconProps) => (
+  <Icon {...p}>
+    <path d="M12 3 L20 7.5 V16.5 L12 21 L4 16.5 V7.5 Z" />
+    <path d="M4 7.5 L12 12 L20 7.5 M12 12 V21" />
+  </Icon>
+);
+
+/** An origin axis. */
+export const AxisIcon = (p: IconProps) => (
+  <Icon {...p}>
+    <path d="M5 19 L19 5 M13 5 H19 V11" />
   </Icon>
 );
 

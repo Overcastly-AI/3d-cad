@@ -99,3 +99,36 @@ def test_a_copy_takes_its_face_colours_with_it() -> None:
         _face("x:end", "x"),
     ]
     assert remap_face_appearances([], {old: new}) is None
+
+
+def test_a_look_and_a_turn_are_left_out_while_unset() -> None:
+    """So a part stored before looks existed keeps its bytes, and a look this
+    Loft does not have still opens (it is drawn by its finish and color)."""
+    plain = {"base_feature_id": str(A), "finish": "steel", "color": "#6e7680"}
+    assert BodyAppearance.model_validate(plain).model_dump(mode="json") == plain
+    own = {
+        **plain,
+        "look": "a_look_from_later",
+        "turned": True,
+        "material_look": True,
+    }
+    assert BodyAppearance.model_validate(own).model_dump(mode="json") == own
+    with pytest.raises(ValidationError):
+        BodyAppearance.model_validate({**plain, "look": "Not a key"})
+
+
+def test_a_look_goes_through_a_loft_tree() -> None:
+    body = {"base_feature_id": str(A), "finish": "custom", "color": "#1f6feb"}
+    look = {**body, "look": "aluminum_anodized", "turned": True}
+    face = {**_face("a:end"), "look": "steel_polished"}
+    tree = LoftTree.model_validate(
+        {
+            "name": "Plate",
+            "features": [],
+            "appearances": [look],
+            "face_appearances": [face],
+        }
+    )
+    dumped = tree.model_dump(mode="json")
+    assert dumped["appearances"] == [look]
+    assert dumped["face_appearances"] == [face]

@@ -7,17 +7,21 @@ import { create } from "zustand";
 
 import type { CommandEntry } from "./commandSearch";
 
-export type CommandWorkspace = "part" | "sketch";
+export type CommandWorkspace = "part" | "sketch" | "assembly" | "drawing";
 
 interface LastCommandState {
   part: string | null;
   sketch: string | null;
+  assembly: string | null;
+  drawing: string | null;
   note: (workspace: CommandWorkspace, id: string) => void;
 }
 
 export const useLastCommandStore = create<LastCommandState>((set) => ({
   part: null,
   sketch: null,
+  assembly: null,
+  drawing: null,
   note: (workspace, id) => set({ [workspace]: id }),
 }));
 

@@ -14,6 +14,10 @@ touching what it is made of, and so does Loft:
   changes no shape, no mass and leaves the part's last evaluate current. It is
   not a material (density lives in :mod:`loft_wire.materials`), as Fusion keeps
   the two apart.
+- A look (``look``) names one entry of the look library
+  (``packages/design/src/looks.json``: brushed, anodized, painted and so on).
+  It is optional and beside ``finish``, not a new value of it, so a Loft that
+  does not know it still opens the part and draws ``finish`` and ``color``.
 - The colour is stored even for a named finish, so every consumer (the STEP
   writer above all) reads one RGB value and needs no copy of the palette. The
   palette itself lives in ``packages/design`` tokens.
@@ -37,6 +41,20 @@ HexColor = Annotated[
     ),
 ]
 
+#: A look's key in the look library. Any key is accepted, because a look is only
+#: drawn: a Loft that does not have it draws the finish and the color instead.
+LookName = Annotated[str, StringConstraints(pattern=r"^[a-z][a-z0-9_]{0,63}$")]
+
+#: The look, left out while there is none, so what was stored before looks
+#: existed keeps its bytes.
+OPTIONAL_LOOK = Field(
+    default=None,
+    exclude_if=lambda look: look is None,
+    description="The look it is drawn with in the realistic display style, by "
+    "its key in the look library ('aluminum_anodized'); left out, the finish "
+    "says it. Never changes mass or shape.",
+)
+
 #: At most one appearance per body; a part has at most one body per feature, so
 #: this is the body-name bound (``loft_wire.body_names.MAX_BODY_NAMES``).
 MAX_BODY_APPEARANCES = 1500
@@ -54,6 +72,19 @@ class BodyAppearance(BaseModel):
     color: HexColor = Field(
         description="The body's sRGB color, '#rrggbb'. Stored for a named "
         "finish too, so a consumer (the STEP writer) needs no copy of the palette."
+    )
+    look: LookName | None = OPTIONAL_LOOK
+    turned: bool | None = Field(
+        default=None,
+        exclude_if=lambda turned: not turned,
+        description="The grain runs across the body instead of along its length",
+    )
+    material_look: bool | None = Field(
+        default=None,
+        exclude_if=lambda material_look: not material_look,
+        description="The body has its material's look, and only 'turned' is its "
+        "own: 'finish', 'color' and 'look' are not drawn and not exported. They "
+        "are what a Loft from before this field draws.",
     )
 
 

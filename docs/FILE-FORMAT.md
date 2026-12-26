@@ -48,9 +48,9 @@ sends `{expected_tree_version}` and answers with the restored tree.
 - **Saving** is not an edit: `tree_version` and the undo ring do not move.
 - **Restoring** is one edit through the history ring: undo walks back to the
   tree before it, and no version is deleted. It writes back the features (with
-  their ids), their order and suppression, and the rollback bar, which is the
-  state undo covers. The part's name, display unit and materials are left as
-  they are. The tree is validated with the import's `POST /features` rules first
+  their ids), their order and suppression, the rollback bar, the parameters,
+  the materials and the appearances. The part's name, display unit and body
+  names are left as they are. The tree is validated with the import's `POST /features` rules first
   (params are upcast), and a restore that would remove a drawing section view's
   cutting plane is refused like an undo (`409 part_restore_conflict`).
 - Caps: 100 versions a part and 128 MiB of version trees (canonical JSON, STEP
@@ -192,6 +192,10 @@ to skip them).
   parametric. Had a parameter formula stayed in a dimension's `expression`,
   1.1 would have read it as a sketch formula and failed the sketch (`unknown
   dimension name 'W'`); that is why 1.2 moves it out.
+- An appearance may carry `look` (a name in the look library) and `turned`
+  (the grain runs across the body), beside `finish` and `color`. Both are left
+  out when unset. A Loft without them ignores them and draws the finish and the
+  color; one that does not know a `look` does the same.
 - **1.0 and 1.1 files** import unchanged: they have no parameters and no
   formulas, and their trees are written by 1.2 to the same bytes.
 - `param_version`: an older version is upcast through the registry chain. A

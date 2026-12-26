@@ -18,6 +18,7 @@ import {
   seedSession,
   waitForFrames,
 } from "./support";
+import { showFeature } from "./partBrowser";
 
 /**
  * FOUNDER SESSION 2026-08-01 — the picking reports (BACKLOG FB-2/FB-3/FB-5,
@@ -456,7 +457,7 @@ test.describe("founder picking reports", () => {
     // Now change the model. This rebuilds the geometry, which changes `fitKey`
     // and re-runs the auto-fit — the exact trigger of FB-1.
     const drift = await expectCameraStable(page, async () => {
-      await page.getByTestId("feature-select-1").dblclick();
+      await (await showFeature(page, 1)).dblclick();
       await expect(page.getByTestId("extrude-editor")).toBeVisible();
       await page.getByTestId("extrude-distance").fill("25");
       await page.getByTestId("extrude-distance").press("Enter");
@@ -519,7 +520,7 @@ test.describe("founder picking reports", () => {
     await buildBox(page);
     const restFit = await settleFit(page);
 
-    await page.getByTestId("feature-select-1").dblclick();
+    await (await showFeature(page, 1)).dblclick();
     await expect(page.getByTestId("extrude-editor")).toBeVisible();
     // Opening the editor can MOVE THE CAMERA, legitimately: the ghost and its
     // drag handle are a proposal, and CRAFT-12 pulls the view back when the

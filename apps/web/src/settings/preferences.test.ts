@@ -159,3 +159,14 @@ describe("navigationControls", () => {
     expect(controls).toEqual({ rotateSpeed: 0.5, panSpeed: 2, zoomSpeed: 1 });
   });
 });
+
+describe("the display style", () => {
+  it("is left to the graphics card until chosen, and a choice is kept", () => {
+    expect(DEFAULT_PREFERENCES.displayStyle).toBe("auto");
+    const read = (displayStyle: unknown) =>
+      parsePreferences(JSON.stringify({ displayStyle })).displayStyle;
+    expect(read("shaded")).toBe("shaded");
+    expect(read("realistic")).toBe("realistic");
+    expect(read("cartoon")).toBe("auto");
+  });
+});

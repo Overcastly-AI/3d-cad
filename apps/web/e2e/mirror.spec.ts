@@ -6,6 +6,7 @@ import {
   SCREENSHOT_DIR,
   seedSession,
 } from "./support";
+import { expectFeatureSays, showFeature } from "./partBrowser";
 
 /**
  * BACKLOG P2: the mirror feature authoring UI, driven through the real browser
@@ -104,9 +105,7 @@ test.describe("mirror authoring", () => {
 
     // The mirror is the third feature and the body rebuilds — no rebuild error.
     await expect(page.getByTestId("feature-row")).toHaveCount(3);
-    await expect(page.getByTestId("feature-row").nth(2)).toContainText(
-      "mirror",
-    );
+    await expectFeatureSays(page, 2, /, mirror/);
     await expect(page.getByTestId("eval-status")).toHaveText("Solved", {
       timeout: 30_000,
     });
@@ -208,7 +207,7 @@ test.describe("mirror founder screenshots", () => {
       });
       await expectRenderedBody(page);
       // Re-open the mirror to show the form, body, and tree in one frame.
-      await page.getByTestId("feature-select-2").dblclick();
+      await (await showFeature(page, 2)).dblclick();
       await expect(page.getByTestId("mirror-editor")).toBeVisible();
       await page.screenshot({
         path: `${SCREENSHOT_DIR}/mirror-ui-after-${name}.png`,

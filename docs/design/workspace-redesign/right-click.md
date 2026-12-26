@@ -42,7 +42,7 @@ Today every right-click here gives the same menu: six views, New sketch, Sketch 
 | Sketch line | Edit sketch, Extrude, Revolve, Sweep, Pipe, Plane along path, **Measure**, Hide sketch |
 | Datum plane | **New sketch here**, Offset plane, Edit, *Look at it*, Hide, **Delete** (not on origin planes) › Rename, Suppress |
 | Several things | The commands that take all of them (edges: Fillet, Chamfer; two faces: **Measure**, Midplane; bodies: Combine, **Hide**, **Isolate**), *Clear selection* |
-| Empty space | **New sketch**, Plane, **Fit**, **Home**, **Section view**, Show all, Document settings › **Front, Top, Right, Isometric**, Perspective |
+| Empty space | **New sketch**, Plane, Material, **Appearance** (both for the whole part), **Fit**, **Home**, **Section view**, Show all, Document settings › **Front, Top, Right, Isometric**, Perspective |
 
 ### Inside a sketch
 

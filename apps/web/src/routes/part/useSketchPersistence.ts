@@ -9,7 +9,8 @@ import { useBlocker } from "@tanstack/react-router";
 
 import {
   createFeature,
-  fetchFeatureTree,
+  type FeatureResponse,
+  type FeatureTreeResponse,
   sketchFeatureCreate,
   sketchFeatureUpdate,
   updateFeature,
@@ -26,11 +27,14 @@ import { isProjected } from "../../sketch/project";
 import { useSketchStore } from "../../sketch/store";
 import {
   clearSketchDraft,
+  draftBasis,
   readSketchDraft,
   writeSketchDraft,
 } from "../sketchDraft";
+import { acknowledge, basisOf, MaybeAddedError } from "../../lib/saveOver";
 import { SYNC_DEBOUNCE_MS } from "./openEditor";
 import type { PartDocument } from "./usePartDocument";
+import { FeatureChangedError, writeOverFeature } from "./writeFromFresh";
 
 type SketchPersistenceParams = Pick<
   PartDocument,
@@ -45,6 +49,28 @@ type SketchPersistenceParams = Pick<
   | "treeVersion"
   | "evaluation"
 >;
+
+/** The live sketch, if it holds work that is not in the part. */
+function unsavedBuffer(lastSynced: number) {
+  const state = useSketchStore.getState();
+  if (
+    state.mode !== "draw" ||
+    state.plane === null ||
+    state.entities.length === 0 ||
+    (state.featureId !== null && state.revision <= lastSynced)
+  ) {
+    return null;
+  }
+  return {
+    plane: state.plane,
+    entities: [...state.entities],
+    constraints: [...state.constraints],
+    featureId: state.featureId,
+    nextIdIndex: state.nextIdIndex,
+    revision: state.revision,
+    userConstrained: state.userConstrained,
+  };
+}
 
 export function useSketchPersistence({
   partId,
@@ -81,6 +107,52 @@ export function useSketchPersistence({
     if (treeVersion !== undefined) treeVersionRef.current = treeVersion;
   }, [treeVersion]);
 
+  // The stored sketch this buffer was opened from, or last saved as.
+  const base = useRef(basisOf<FeatureResponse>(null));
+  /** What another window made of it (null: ours may be there already), once
+   * the user has been told. */
+  const replaces = useRef<{ now: FeatureResponse | null } | null>(null);
+  // The next sketch is another one, whatever became of this.
+  useEffect(() => {
+    if (mode !== "off" || useSketchStore.getState().mode !== "off") return;
+    replaces.current = null;
+    base.current = basisOf<FeatureResponse>(null);
+  }, [mode]);
+  useEffect(() => {
+    if ((base.current.opened?.id ?? null) === featureId) return;
+    replaces.current = null;
+    base.current = basisOf(
+      queryClient
+        .getQueryData<FeatureTreeResponse>(["features", partId])
+        ?.features.find((feature) => feature.id === featureId),
+    );
+  }, [featureId, partId, queryClient]);
+
+  /**
+   * Is the browser actually holding the draft? `writeSketchDraft` reports it
+   * rather than swallowing it, because the middle rung of the exit prompt
+   * PROMISES the entities come back — and a promise storage quietly declined to
+   * keep (quota, private mode) would be a new ambiguous exit inside the fix for
+   * ambiguous exits. When this is false the prompt says so instead.
+   */
+  const [draftHeld, setDraftHeld] = useState(true);
+  /** Write the live buffer to disk while it is not in the part. */
+  const keepDraft = useCallback(() => {
+    const draft = unsavedBuffer(lastSynced.current);
+    // Only the mirror below may tell "saved" from "left".
+    if (draft === null) return;
+    const { opened, sent, sentAt, known } = base.current;
+    setDraftHeld(
+      writeSketchDraft(partId, {
+        ...draft,
+        base: draft.featureId === null ? null : opened,
+        sent,
+        sentAt,
+        ...(known === undefined ? {} : { known }),
+      }),
+    );
+  }, [partId]);
+
   const persistBuffer = useCallback(
     (exitAfter: boolean) => {
       const state = useSketchStore.getState();
@@ -104,8 +176,14 @@ export function useSketchPersistence({
         return;
       }
       if (isCreate) creatingRef.current = true;
+      if (exitAfter && replaces.current !== null) {
+        // Told, and finishing anyway: this sketch replaces the other change.
+        acknowledge(base.current, replaces.current.now);
+        replaces.current = null;
+      }
       inFlight.current += 1;
       setSyncPending(true);
+      const basis = base.current;
       chain.current = chain.current
         .then(async () => {
           // Everything that can throw — including plane resolution — lives inside
@@ -115,51 +193,54 @@ export function useSketchPersistence({
           // sync error it replaced).
           try {
             const planeRef = planeRefFromSpec(payload.plane);
-            // Default sketch name numbers off the FRESHEST tree, never a stale
-            // query — first sketch "Sketch1", next "Sketch2", never a dupe.
-            const runCreate = async () => {
-              const fresh = await fetchFeatureTree(partId);
-              const count = fresh.features.filter(
-                (f) => f.feature.type === "sketch",
-              ).length;
-              return createFeature(
-                partId,
-                sketchFeatureCreate(
-                  `Sketch${count + 1}`,
-                  planeRef,
-                  payload.entities,
-                  payload.constraints,
-                  fresh.tree_version,
-                ),
+            const body = (version: number) =>
+              sketchFeatureUpdate(
+                planeRef,
+                payload.entities,
+                payload.constraints,
+                version,
               );
-            };
-            const runUpdate = (version: number) =>
-              updateFeature(
-                partId,
-                payload.featureId as string,
-                sketchFeatureUpdate(
-                  planeRef,
-                  payload.entities,
-                  payload.constraints,
-                  version,
-                ),
-              );
-            let response;
-            if (isCreate) {
-              response = await runCreate();
-            } else {
-              try {
-                response = await runUpdate(
-                  treeVersionRef.current ??
-                    (await fetchFeatureTree(partId)).tree_version,
+            const response = await writeOverFeature(
+              partId,
+              queryClient,
+              basis,
+              body(0).feature,
+              (version, tree) => {
+                const id = basis.opened?.id ?? payload.featureId;
+                if (id !== null)
+                  return updateFeature(partId, id, body(version));
+                // The name numbers off the tree it is added to, never an older
+                // one: first sketch "Sketch1", next "Sketch2", never a dupe.
+                const count = (tree?.features ?? []).filter(
+                  (f) => f.feature.type === "sketch",
+                ).length;
+                return createFeature(
+                  partId,
+                  sketchFeatureCreate(
+                    `Sketch${count + 1}`,
+                    planeRef,
+                    payload.entities,
+                    payload.constraints,
+                    version,
+                  ),
                 );
-              } catch {
-                // Stale tree version (or a hiccup): refetch, retry once.
-                response = await runUpdate(
-                  (await fetchFeatureTree(partId)).tree_version,
-                );
-              }
-            }
+              },
+              treeVersionRef.current,
+              () => {
+                if (basis !== base.current) return;
+                // Stored after all, when the reply to its creation was lost.
+                const live = useSketchStore.getState();
+                if (
+                  basis.opened !== null &&
+                  live.mode === "draw" &&
+                  live.featureId === null
+                )
+                  live.bind(basis.opened.id);
+                // On disk too, before it is sent: the tab may die waiting.
+                keepDraft();
+              },
+            );
+            Object.assign(basis, basisOf(response.feature));
             treeVersionRef.current = response.tree_version;
             lastSynced.current = Math.max(lastSynced.current, payload.revision);
             failedRevision.current = null;
@@ -175,6 +256,26 @@ export function useSketchPersistence({
             });
           } catch (error) {
             failedRevision.current = payload.revision;
+            if (error instanceof MaybeAddedError) {
+              replaces.current = { now: null };
+              setSyncError(
+                "The last save got no answer, and the part has changed since, so this sketch may be in it already. Save the sketch to add it, or exit if it is there.",
+              );
+              await queryClient.invalidateQueries({
+                queryKey: ["features", partId],
+              });
+              return;
+            }
+            if (error instanceof FeatureChangedError) {
+              replaces.current = { now: error.now };
+              setSyncError(
+                `${error.now.name} was changed in another window, so your changes here are not saved. Save the sketch to replace that change with yours, or exit to keep it.`,
+              );
+              await queryClient.invalidateQueries({
+                queryKey: ["features", partId],
+              });
+              return;
+            }
             setSyncError(
               error instanceof Error
                 ? error.message
@@ -215,7 +316,7 @@ export function useSketchPersistence({
           pendingExitRef.current = false;
         });
     },
-    [partId, queryClient],
+    [partId, queryClient, keepDraft],
   );
 
   /** Strip action: first save persists + closes; bound = finish (flush). */
@@ -257,14 +358,6 @@ export function useSketchPersistence({
    * unsaved work.
    */
   const unsavedSketchRef = useRef(false);
-  /**
-   * Is the browser actually holding the draft? `writeSketchDraft` reports it
-   * rather than swallowing it, because the middle rung of the exit prompt
-   * PROMISES the entities come back — and a promise storage quietly declined to
-   * keep (quota, private mode) would be a new ambiguous exit inside the fix for
-   * ambiguous exits. When this is false the prompt says so instead.
-   */
-  const [draftHeld, setDraftHeld] = useState(true);
   const [restoredDraft, setRestoredDraft] = useState<{
     entities: number;
     savedAt: number;
@@ -322,9 +415,12 @@ export function useSketchPersistence({
     }
     restoreCheckedFor.current = partId;
     setRestoredDraft(null);
+    if (useSketchStore.getState().mode !== "off") return;
     const draft = readSketchDraft(partId);
     if (draft === null) return;
-    if (useSketchStore.getState().mode !== "off") return;
+    // Saved over what it was drawn on, not over whatever is stored by now.
+    base.current = draftBasis(draft);
+    replaces.current = null;
     useSketchStore.setState({
       mode: "draw",
       plane: draft.plane,
@@ -351,15 +447,8 @@ export function useSketchPersistence({
     // reshuffle of these effects fails loudly rather than silently eating
     // everybody's in-progress sketches.
     if (restoreCheckedFor.current !== partId) return;
-    const state = useSketchStore.getState();
-    const plane = state.plane;
-    const unsaved =
-      state.mode === "draw" &&
-      plane !== null &&
-      state.entities.length > 0 &&
-      (state.featureId === null || state.revision > lastSynced.current);
-    unsavedSketchRef.current = unsaved;
-    if (!unsaved || plane === null) {
+    unsavedSketchRef.current = unsavedBuffer(lastSynced.current) !== null;
+    if (!unsavedSketchRef.current) {
       // Nothing to keep: either the buffer is in the part now (saved) or the
       // user threw it away (the strip's discard). Both are deliberate ends to
       // the session, so the draft goes with them.
@@ -373,16 +462,7 @@ export function useSketchPersistence({
       setDraftHeld(true);
       return;
     }
-    const held = writeSketchDraft(partId, {
-      plane,
-      entities: [...state.entities],
-      constraints: [...state.constraints],
-      featureId: state.featureId,
-      nextIdIndex: state.nextIdIndex,
-      revision: state.revision,
-      userConstrained: state.userConstrained,
-    });
-    setDraftHeld(held);
+    keepDraft();
   }, [
     partId,
     mode,
@@ -393,6 +473,7 @@ export function useSketchPersistence({
     // Not read directly — it is the render that a completed save produces, and
     // therefore the only reactive signal that `lastSynced` has moved.
     syncPending,
+    keepDraft,
   ]);
 
   /** Stable by construction — the router registers the blocker exactly once. */

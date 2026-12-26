@@ -2,6 +2,7 @@ import { expect, test, type Page } from "./fixtures";
 
 import { createFeature } from "./partSeed";
 import { createPartViaApi, SCREENSHOT_DIR, seedSession } from "./support";
+import { showFeature } from "./partBrowser";
 
 /**
  * Entity snapping in the sketcher (UI-W5 — the founder's "what about snapping
@@ -515,7 +516,7 @@ test.describe("helical-gear G4: a label over a snap point", () => {
     await expect(page.getByTestId("eval-status")).toHaveText("Solved", {
       timeout: 30_000,
     });
-    await page.getByTestId("feature-row").first().click({ button: "right" });
+    await (await showFeature(page, 0)).click({ button: "right" });
     await page.getByTestId("tree-ctx-edit").click();
     await expect(page.getByTestId("sketch-step")).toHaveText("On XY");
 

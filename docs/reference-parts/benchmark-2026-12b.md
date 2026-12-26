@@ -13,7 +13,7 @@ borderline and needs a decision:
   (90, 10); Pattern > On holes; tick the bolt; Pick hole; click the *visible*
   hole at (90, 50); OK. Two of the four bolts hang 40 mm outside the plate.
   Loft reports WELL CONSTRAINED, 0 DOF, "No interferences found", and exports
-  are "Ready" (`11-asm-hole-pattern.png`).
+  are "Ready" (`11-asm-hole-pattern.jpg`).
   The card does ask for "the hole the seed sits in", and the result is
   visibly wrong and undoes cleanly. But that hole is covered by the bolt head,
   there is no preview, and nothing checks that the seed is in the picked hole.
@@ -88,18 +88,18 @@ in December, because the lip was typed and not offset from the rim.
 
 | # | Gap | Now | Evidence |
 | --- | --- | --- | --- |
-| 1 | Picking in a busy model | **Partly** | No re-frame or coasting; Alt+click Select Other reached a hidden edge first time; rib roots took one rule instead of 15 minutes. But marks still take clicks: a click exactly on the Ø30 shoulder edge took the Ø25 root (`05-shaft-ch.png`). |
+| 1 | Picking in a busy model | **Partly** | No re-frame or coasting; Alt+click Select Other reached a hidden edge first time; rib roots took one rule instead of 15 minutes. But marks still take clicks: a click exactly on the Ø30 shoulder edge took the Ø25 root (`05-shaft-ch.jpg`). |
 | 2 | Silent wrong-edge picks | **Fixed** | The same mis-pick happened, and was obvious before Create: blue, "concave", 78.54 mm. Edges that cannot take the radius say "fails". |
 | 3 | Several closed loops | **Partly** | Extrude takes them. Revolve does not: two groove rectangles give PROFILE_UNSUPPORTED, worded for extrude. The shaft still needs two sketches and two revolves. |
-| 4 | Offset / Convert from model edges | **Partly** | Project and Offset exist, but Project skipped the four drafted corner arcs ("4 of those edges cannot be projected"), so the lip was typed again: about 50 gestures, not associative (`04-project-skipped.png`). |
+| 4 | Offset / Convert from model edges | **Partly** | Project and Offset exist, but Project skipped the four drafted corner arcs ("4 of those edges cannot be projected"), so the lip was typed again: about 50 gestures, not associative (`04-project-skipped.jpg`). |
 | 5 | Typed line changes meaning | **Partly** | The angle is relative to the last segment, 0 to 180°, side by cursor (Fusion's rule), and nothing on screen says so. Typing 90 / 180 the SolidWorks way made a garbage profile. Length alone can leave a line about 1° off with no H or V. |
 | 6 | Feature-aware fillet | **Fixed** | "Between Extrude4, Pattern2 and this face": 8 edges and their tangents in one feature, 52 289.95. |
 | 7 | 2D, multi-source, pattern of pattern | **Fixed** | Boss and hole in one 2 x 2 pattern. Pattern of a rib pattern keeps its seed: 50 420.71, as by hand. |
 | 8 | Drawing dimensions | **Partly** | Overall 100, edge to hole center, placement, "4X Ø9 THRU" and no 3-decimal default. But the Ø14 bore cannot be clicked, section edges cannot be dimensioned, and I found no tolerance or undo. |
-| 9 | Sections only on origin planes | **Partly** | Line on the parent view, snapped to the bore, with arrows and hatch: three gestures (`08-drawing-section.png`). One section per sheet. |
+| 9 | Sections only on origin planes | **Partly** | Line on the parent view, snapped to the bore, with arrows and hatch: three gestures (`08-drawing-section.jpg`). One section per sheet. |
 | 10 | Digit keys collide with fields | **Open** | F focuses Radius; pressing 4 for isometric set the radius to 4. |
-| 11 | Section view, appearances | **Fixed** | Capped, hatched section that stays on while filleting (`03-section-fillet.png`); per-body finish and color. No per-face color; material does not set color. |
-| 12 | Fully-defined color, typed positions | **Partly** | Blue is free, white is defined. But redundant dimensions are accepted silently; changing one then fails the sketch and all 12 features after it, with "no conflict was diagnosed" (`06-diverged.png`). |
+| 11 | Section view, appearances | **Fixed** | Capped, hatched section that stays on while filleting (`03-section-fillet.jpg`); per-body finish and color. No per-face color; material does not set color. |
+| 12 | Fully-defined color, typed positions | **Partly** | Blue is free, white is defined. But redundant dimensions are accepted silently; changing one then fails the sketch and all 12 features after it, with "no conflict was diagnosed" (`06-diverged.jpg`). |
 | 13 | Feature dialogs | **Partly** | Fillet opens on Pick edges; one click selects, double-click edits; Hole keeps its settings. Enter still fails after clicking an option (Hole > C'bore, Mirror > plane) and after the picks of an assembly Joint, while the button says "Enter". |
 | 14 | Command search, shortcut sheet | **Partly** | `/` and `?` work. Search finds nothing for "plane", "datum", "offset" or "delete". |
 | 15 | Thin edges, no box select | **Partly** | Black edges in the part; window and crossing select in sketch and part. Assembly edges are still thin gray, so a bolt end vanishes into the plate from below. |
@@ -118,7 +118,7 @@ in December, because the lip was typed and not offset from the rim.
 | Delete key, timeline right-click | Fixed |
 | Circular pattern axis | Partly: it can be picked, but my first click on the cylinder missed. Not retested |
 | Through All on extrude | Fixed |
-| Offset-plane sketch frames the plane, not the part | Open, and the view is in perspective, so the body does not line up with the sketch (`07-sketch-perspective.png`) |
+| Offset-plane sketch frames the plane, not the part | Open, and the view is in perspective, so the body does not line up with the sketch (`07-sketch-perspective.jpg`) |
 | Normal-to, sketch inference lines | Normal-to not found. Inference lines not retested |
 | Editable title block | Open: title, scale and size only |
 | Joint on a cylindrical face | Fixed: hover the shank, then click its axis end |
@@ -135,14 +135,14 @@ None is blocking under the project's definition.
    on XY +14 draw a line from (30, 20) to (30, 50) in the drafted, filleted,
    shelled box; Rib > Web, 1.2 thick. "Boolean union produced a solid that
    cannot be right: its volume 49027.177 exceeds the sum of the bodies
-   (49026.959)" (`02-web-refused.png`). To next, 12 and 12.5 mm all fail.
+   (49026.959)" (`02-web-refused.jpg`). To next, 12 and 12.5 mm all fail.
    Extruding the same 1.2 mm wall by hand works and reports the same
    49 027.18, so this looks like integration error (0.22 mm³) and not bad
    geometry. Web works in a plain box.
 2. **DRAW-CONCENTRIC-PICK: in a drawing, the inner of two concentric circles
    cannot be clicked.** The outer circle's hit area is a filled disc over it.
    The bracket's Ø14 bore always selects Ø30; the counterbore's Ø6 always
-   selects Ø11 (`09-drawing-bore-covered.png`). Only keyboard focus reaches
+   selects Ø11 (`09-drawing-bore-covered.jpg`). Only keyboard focus reaches
    the bore.
 3. **DRAW-SECTION-DIM: section edges offer dimensions that never resolve.**
    Pick both bore walls in A-A, choose Distance between edges and place it:
@@ -155,7 +155,7 @@ None is blocking under the project's definition.
 6. **ASM-TWO-COMMANDS: Pattern and Joint can be open together.** Start
    Pattern while a Joint is pending: the Pattern card covers the Joint card,
    and Esc does not close Pattern although Cancel says "Esc"
-   (`12-asm-two-commands.png`).
+   (`12-asm-two-commands.jpg`).
 7. **ASM-CLASH-PREVIEW: Check interference during a pending Joint** paints the
    previewed (clear) position red, because it tests the saved one.
 8. **SECTION-OFFSET-FOCUS: Enter leaves focus in the section Offset field,**
@@ -190,7 +190,7 @@ with 3 mm walls:
 - Seven undos and seven redos across web, pattern, fillet, hole, plane and
   mirror returned every volume exactly.
 - The drawing of that part gives "2X Ø6 THRU, CBORE Ø11 x 1.5 DEEP" for the
-  hole and its mirror (`10-drawing-mirror.png`). It updated by itself when
+  hole and its mirror (`10-drawing-mirror.jpg`). It updated by itself when
   the ribs changed.
 - At 1280x800 the part workspace and sketcher still fit, with icon-only
   groups.

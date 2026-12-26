@@ -7,6 +7,7 @@ import { commandEntries, PART_COMMANDS } from "../../shortcuts/commands";
 import { publishCommands } from "../../shortcuts/workspaceCommands";
 import { useSketchStore } from "../../sketch/store";
 import type { MenuRequest } from "../../viewport/useMenuGesture";
+import { bodyProbe } from "../../viewport/bodyProbe";
 import { useViewportMenu } from "./useViewportMenu";
 
 type Params = Parameters<typeof useViewportMenu>[0];
@@ -20,12 +21,14 @@ const PARAMS: Params = {
   cancelPlanePick: vi.fn(),
   measuring: false,
   sectioning: false,
-  facesLive: true,
-  hoveredFace: null,
-  sketchableFace: null,
+  onScreen: true,
+  hasBody: true,
+  sketchableFace: () => null,
+  onMenuFace: vi.fn(),
   sketchOnFace: vi.fn(),
   selectedFace: null,
   colorFace: vi.fn(),
+  picker: { openOn: vi.fn() },
 };
 const flat = (index: number) =>
   ({ index, planar: true, signature: {} }) as Params["selectedFace"];
@@ -59,7 +62,10 @@ beforeEach(() => {
   useSketchStore.getState().exit();
   commands(null);
 });
-afterEach(cleanup);
+afterEach(() => {
+  bodyProbe.current = null;
+  cleanup();
+});
 
 it("rows follow the part while the menu is open", () => {
   const sketch = vi.fn();
@@ -88,19 +94,54 @@ it("closes when what it was about is over", () => {
 
 it("from the keyboard, New sketch here sits on the flat face it names", () => {
   const sketchOnFace = vi.fn();
-  render(<Host selectedFace={flat(3)} sketchOnFace={sketchOnFace} />);
+  render(
+    <Host
+      selectedFace={flat(3)}
+      sketchableFace={flat}
+      sketchOnFace={sketchOnFace}
+    />,
+  );
   ask({ from: "keyboard" });
   act(() => screen.getByTestId("ctx-sketch-here").click());
   expect(sketchOnFace).toHaveBeenCalledWith(flat(3));
 });
 
+it.each(["mouse", "keyboard"] as const)(
+  "offers no New sketch here on a round face: %s",
+  (from) => {
+    bodyProbe.current = () => ({ face: 4, bodyFace: 4 });
+    render(<Host selectedFace={round(4)} />);
+    ask({ from });
+    // It IS about the face, so the row is left out and not merely elsewhere.
+    expect(screen.getByRole("menu", { name: "Face" })).toBeInTheDocument();
+    expect(screen.queryByTestId("ctx-sketch-here")).toBeNull();
+  },
+);
+
 it.each([
-  ["mouse", { hoveredFace: 4 }],
-  ["keyboard", { selectedFace: round(4) }],
-] as const)("offers no New sketch here on a round face: %s", (from, face) => {
-  render(<Host {...face} />);
-  ask({ from });
-  // It IS about the face, so the row is left out and not merely elsewhere.
-  expect(screen.getByRole("menu", { name: "Face" })).toBeInTheDocument();
-  expect(screen.queryByTestId("ctx-sketch-here")).toBeNull();
+  ["a face", { face: 7, bodyFace: 7 }, true, { under: 7 }],
+  ["a cut face", { face: null, bodyFace: 5 }, true, { under: 5 }],
+  [
+    "a body that is not known",
+    { face: null, bodyFace: null },
+    true,
+    { bodies: [] },
+  ],
+  [
+    "a mesh that is being replaced",
+    { face: 7, bodyFace: 7 },
+    false,
+    { bodies: [] },
+  ],
+  ["empty space", null, true, {}],
+] as const)("Material is about what is under the pointer: %s", (...row) => {
+  const [, hit, onScreen, target] = row;
+  const probe = vi.fn(() => hit);
+  bodyProbe.current = probe;
+  const openOn = vi.fn();
+  render(<Host onScreen={onScreen} picker={{ openOn }} />);
+  ask({ x: 30, y: 40 });
+  expect(probe).toHaveBeenCalledWith(30, 40);
+  act(() => screen.getByTestId("ctx-material").click());
+  expect(openOn).toHaveBeenCalledWith("material", target);
 });

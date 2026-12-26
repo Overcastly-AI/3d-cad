@@ -2,6 +2,7 @@ import type { Request } from "@playwright/test";
 
 import { expect, test, type Page } from "./fixtures";
 import { createPartViaApi, seedSession } from "./support";
+import { showFeature } from "./partBrowser";
 
 /**
  * PICK-1 (M16) — a subshape reference must be anchored to the body the kernel
@@ -338,7 +339,7 @@ test.describe("PICK-1 — a subshape pick is anchored to its own body, not the t
     await expect(page.getByTestId("feature-row")).toHaveCount(5);
 
     // Re-open Fillet1 (row index 2) and change its radius — the everyday edit.
-    await page.getByTestId("feature-select-2").dblclick();
+    await (await showFeature(page, 2)).dblclick();
     await expect(page.getByTestId("fillet-editor")).toBeVisible();
     await expect(page.getByTestId("selected-count")).toHaveText(
       "1 edge picked",
@@ -394,7 +395,7 @@ test.describe("PICK-1 — a subshape pick is anchored to its own body, not the t
     });
     await expect(page.getByTestId("feature-row")).toHaveCount(5);
 
-    await page.getByTestId("feature-select-2").dblclick();
+    await (await showFeature(page, 2)).dblclick();
     await expect(page.getByTestId("shell-editor")).toBeVisible();
     await page.getByTestId("shell-thickness").fill("3");
 

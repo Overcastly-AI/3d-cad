@@ -21,7 +21,7 @@ import { useShortcutSheetStore } from "../shortcuts/sheetStore";
  */
 const COLUMN_PLAN: readonly (readonly string[])[] = [
   ["Everywhere", "Registers", "Assembly"],
-  ["Modeling", "Feature tree"],
+  ["Modeling", "Browser"],
   ["View", "Sketch tools"],
   ["Sketch constraints"],
 ];

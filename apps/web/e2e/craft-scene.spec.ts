@@ -13,6 +13,7 @@ import {
   waitForFrames,
   type CanvasBox,
 } from "./support";
+import { openGroup } from "./partBrowser";
 
 /**
  * WAVE 1 OF THE CRAFT REDESIGN — "the 3D scene reads as CAD"
@@ -908,6 +909,7 @@ test.describe("CRAFT wave 1 — the scene reads as CAD", () => {
     const frame = await canvasFrame(page);
     const box = clearBox(frame);
 
+    await openGroup(page, "origin");
     // 1. IN THE GRAPH, at rest, with every ORIGIN row still off. This is the
     //    reading a pixel census cannot give: the resting mark lies ON the
     //    grid's own section lines at world zero, so "there is ink at x = 0" is

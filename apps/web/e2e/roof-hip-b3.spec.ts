@@ -2,6 +2,7 @@ import type { Page } from "@playwright/test";
 
 import { expect, test } from "./fixtures";
 import { SCREENSHOT_DIR, seedSession } from "./support";
+import { showFeature } from "./partBrowser";
 
 /**
  * ROOF-HIP: B3's hip roof of docs/reference-parts/buildings.md from ONE Roof
@@ -179,7 +180,7 @@ test.describe("Roof — B3's hip roof from one feature", () => {
     await page.screenshot({ path: `${SCREENSHOT_DIR}/roof-hip-b3-6-12.png` });
 
     // buildings.md B3's edit: pitch 6/12 -> 8/12.
-    await page.getByTestId("feature-select-4").dblclick();
+    await (await showFeature(page, 4)).dblclick();
     await expect(editor).toContainText("Edit Roof");
     await page
       .getByTestId("plugin-input-pitch")

@@ -7,6 +7,7 @@ import {
   SCREENSHOT_DIR,
   seedSession,
 } from "./support";
+import { showFeature } from "./partBrowser";
 
 /**
  * SWEEP-CLOSED-PATH through the real browser and the real stack: a tube ring,
@@ -164,7 +165,7 @@ test.describe("sweep along a closed path", () => {
     expect(Math.abs(volume - TORUS_VOLUME)).toBeLessThan(0.5);
 
     // The ring with its sweep editor open: the founder's picture.
-    await page.getByTestId("feature-select-2").dblclick();
+    await (await showFeature(page, 2)).dblclick();
     await expect(editor).toBeVisible();
     await page.screenshot({
       path: `${SCREENSHOT_DIR}/sweep-closed-ring-desktop.png`,

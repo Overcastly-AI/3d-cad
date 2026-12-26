@@ -4,6 +4,7 @@ import { expect, test, type Page } from "./fixtures";
 
 import { createFeature, evaluateViaApi, rectangleSketch } from "./partSeed";
 import { createPartViaApi, SCREENSHOT_DIR, seedSession } from "./support";
+import { showFeature } from "./partBrowser";
 
 /**
  * TWIST-TO-SWEEP, web half: twist lives on Sweep ("twist along path", as in
@@ -191,7 +192,7 @@ test.describe("twist along path (TWIST-TO-SWEEP)", () => {
     expect(await firstNumber(page, "prop-extents")).toBeGreaterThan(20.5);
 
     // Re-open: the field shows the stored twist, exactly.
-    await page.getByTestId("feature-select-2").dblclick();
+    await (await showFeature(page, 2)).dblclick();
     await expect(page.getByTestId("sweep-twist")).toHaveValue("30");
     await expect(page.getByTestId("sweep-rebuild-error")).toHaveCount(0);
   });
@@ -226,14 +227,14 @@ test.describe("twist along path (TWIST-TO-SWEEP)", () => {
     };
     expect(body.features[2]?.status).toBe("error");
     expect(body.features[2]?.error?.code).toBe("twist_path_unsupported");
-    await expect(page.getByTestId("rebuild-notice")).toContainText(
+    await expect(page.getByTestId("feature-error-2")).toContainText(
       /perpendicular/i,
       { timeout: 30_000 },
     );
 
     // Open the sweep: the reason is in ITS card, in the flag slot, naming
     // both cures.
-    await page.getByTestId("feature-select-2").dblclick();
+    await (await showFeature(page, 2)).dblclick();
     await expect(page.getByTestId("sweep-twist")).toHaveValue("45");
     const alert = page.getByTestId("sweep-rebuild-error");
     await expect(alert).toBeVisible();
@@ -270,7 +271,7 @@ test.describe("twist along path (TWIST-TO-SWEEP)", () => {
       twist_center: { x: 1.25, y: -2.5 },
     });
     await page.goto(`/parts/${part.id}`);
-    await page.getByTestId("feature-select-1").dblclick({ timeout: 30_000 });
+    await (await showFeature(page, 1)).dblclick({ timeout: 30_000 });
     await expect(page.getByTestId("extrude-editor")).toBeVisible();
 
     // No Twist field, no axis control; the stored twist is said, read-only.

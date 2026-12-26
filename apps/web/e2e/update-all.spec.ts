@@ -10,6 +10,7 @@ import {
 import { expectSolved } from "./buildFlow";
 import { expect, test } from "./fixtures";
 import { SCREENSHOT_DIR, seedSession } from "./support";
+import { showFeature } from "./partBrowser";
 
 /**
  * PLUGIN-UPDATE-ALL: B7 saved at batch48's releases (golden `b7-outline`).
@@ -74,7 +75,7 @@ test.describe("Update all on a saved B7", () => {
     await page.screenshot({ path: `${SCREENSHOT_DIR}/update-all-tree.png` });
 
     // The roof's editor names the joists and gable ends its update adds.
-    await page.getByTestId("feature-select-9").dblclick();
+    await (await showFeature(page, 9)).dblclick();
     const editor = page.getByTestId("plugin-editor");
     await expect(editor).toContainText("Edit Roof");
     await expect(page.getByTestId("plugin-update-notice")).toContainText(
@@ -84,7 +85,7 @@ test.describe("Update all on a saved B7", () => {
     await expect(editor).toBeHidden();
 
     // Window 1's editor with an unsaved edit: Update asks first.
-    await page.getByTestId("feature-select-4").dblclick();
+    await (await showFeature(page, 4)).dblclick();
     await expect(editor).toContainText("Edit Window");
     const offset = page.getByTestId("plugin-input-offset_mm");
     await offset.fill("200");

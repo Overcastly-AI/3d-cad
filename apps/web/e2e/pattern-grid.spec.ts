@@ -1,6 +1,7 @@
 import { expect, test, type Page } from "./fixtures";
 
 import { createPartViaApi, SCREENSHOT_DIR, seedSession } from "./support";
+import { showFeature } from "./partBrowser";
 
 /**
  * PATTERN-GRID — a linear pattern in two directions with an instance skipped
@@ -213,7 +214,7 @@ test.describe("pattern grid, skip and picked axis", () => {
 
     // Re-open: the grid and the skip come back as authored. A double-click
     // edits; a single click only selects.
-    await page.getByTestId("feature-select-4").dblclick();
+    await (await showFeature(page, 4)).dblclick();
     await expect(page.getByTestId("pattern-editor")).toBeVisible();
     await expect(page.getByTestId("pattern-d2-count")).toHaveValue("2");
     await expect(page.getByTestId("pattern-skip-note")).toHaveText(

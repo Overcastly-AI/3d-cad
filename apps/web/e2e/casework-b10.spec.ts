@@ -2,6 +2,7 @@ import { expectSolved, openBuildTool, openCutList } from "./buildFlow";
 import { expect, test, type Page } from "./fixtures";
 import { createFeature } from "./partSeed";
 import { SCREENSHOT_DIR, seedSession } from "./support";
+import { showFeature } from "./partBrowser";
 
 /**
  * CASEWORK-B10 C4 (docs/reference-parts/casework.md): a bath vanity on B10's
@@ -275,7 +276,7 @@ test.describe("Casework on B10 — C4's vanity on P1", () => {
     expect(stored?.feature.params.inputs?.face).toBe("left");
 
     // V3021 -> V3621: the VDB moves to Y 150..135, clear of P2's board.
-    await page.getByTestId("feature-select-4").dblclick();
+    await (await showFeature(page, 4)).dblclick();
     const editor = page.getByTestId("plugin-editor");
     await expect(editor).toContainText("Edit Cabinets");
     await page.getByTestId("plugin-input-boxes-0-width_mm").fill("36");
@@ -284,7 +285,7 @@ test.describe("Casework on B10 — C4's vanity on P1", () => {
 
     // A 21 in VDB would end at Y 129, through P2: refused on Distance,
     // naming it.
-    await page.getByTestId("feature-select-4").dblclick();
+    await (await showFeature(page, 4)).dblclick();
     await page.getByTestId("plugin-input-boxes-1-width_mm").fill("21");
     await page.getByTestId("plugin-submit").click();
     await expect(editor.getByRole("alert")).toContainText(

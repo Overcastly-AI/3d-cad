@@ -308,11 +308,8 @@ export const CHORD_COPY_INSTANCE = `Ctrl+${KEY_COPY_INSTANCE.toUpperCase()}`;
  * the workspace is a create verb; `Alt` is unclaimed — every other keydown
  * handler on this surface bails on `altKey`.
  *
- * Declared here and read by `FeatureTreePanel`'s handler, so the sheet and the
- * keyboard are the same fact. The grip's own `ArrowUp`/`ArrowDown` (no
- * modifier, only while it has focus) is a control-local binding, not a global
- * accelerator, so it stays off the sheet — it is described by the grip's
- * accessible name where a user meets it.
+ * Declared here and read by the browser's handler (`partBrowser/useRowReorder`),
+ * so the sheet and the keyboard are the same fact.
  */
 export const KEY_REORDER_EARLIER = "ArrowUp";
 /**
@@ -485,14 +482,15 @@ export function shortcutGroups(): ShortcutGroup[] {
       // open — selecting a row opens its editor, which is the state that arms
       // them. A row filed under a note that contradicts it teaches the wrong
       // thing.
-      title: "Feature tree",
-      note: "With a row selected. The row's number is also a drag handle.",
+      title: "Browser",
+      note: "On a row. Drag to move it; Shift+F10 opens its menu.",
       shortcuts: [
         // The two arrows share a row so Delete fits the 1280x800 card.
         {
           keys: `Alt+${ARROW_GLYPH[KEY_REORDER_EARLIER]}/${ARROW_GLYPH[KEY_REORDER_LATER]}`,
           action: "Move the feature earlier or later in the build",
         },
+        { keys: "Enter", action: "Edit; F2 renames" },
         // The confirm names the dependents itself when there are any.
         { keys: KEY_DELETE_FEATURE, action: "Delete the feature" },
       ],

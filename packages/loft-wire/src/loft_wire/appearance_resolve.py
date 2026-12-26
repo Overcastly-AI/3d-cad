@@ -6,6 +6,7 @@ evaluation it already has: a colour never re-evaluates a feature and never
 changes a mesh.
 """
 
+import uuid
 from typing import Literal
 
 from pydantic import BaseModel, Field
@@ -17,6 +18,7 @@ from loft_wire.face_appearances import (
     FaceAppearanceList,
 )
 from loft_wire.features import EvaluateTreeRequest
+from loft_wire.materials import MaterialKey
 
 
 class ResolveAppearancesRequest(BaseModel):
@@ -29,6 +31,11 @@ class ResolveAppearancesRequest(BaseModel):
         default=False,
         description="Also return the reference to store for each face (the "
         "Appearance panel asks for it, to color a picked face)",
+    )
+    with_bodies: bool = Field(
+        default=False,
+        description="Also return the body each face is on and what it is made of "
+        "(the realistic display style asks for it)",
     )
 
 
@@ -45,6 +52,17 @@ class ResolvedFaceAppearance(BaseModel):
     faces: list[int] = Field(
         default_factory=list[int],
         description="The faces it stands for, by the mesh's face ordinal",
+    )
+
+
+class ResolvedBody(BaseModel):
+    """One body of the mesh, as the realistic display style draws it."""
+
+    base_feature_id: uuid.UUID = Field(
+        description="Id of the feature (or plugin member) that created the body"
+    )
+    material: MaterialKey | None = Field(
+        description="What the body is made of; null when nothing says"
     )
 
 
@@ -67,4 +85,13 @@ class ResolvedAppearances(BaseModel):
         description="Per face, the reference to store for it, or null when nothing "
         "tells it apart from another face, so it cannot hold a color of its own "
         "(only when ``with_faces`` was sent)",
+    )
+    bodies: list[ResolvedBody] = Field(
+        default_factory=list[ResolvedBody],
+        description="The part's bodies (only when ``with_bodies`` was sent)",
+    )
+    face_bodies: list[int | None] = Field(
+        default_factory=list[int | None],
+        description="Per face, the body it is on as an index into ``bodies`` (only "
+        "when ``with_bodies`` was sent)",
     )

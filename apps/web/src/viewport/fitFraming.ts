@@ -32,6 +32,12 @@ export interface Rect {
   height: number;
 }
 
+/** Something docked over the canvas. */
+export interface Obstruction extends Rect {
+  /** The rail it stands in. A rail is a column however short its panels are. */
+  side?: "left" | "right";
+}
+
 /** How much of each canvas edge is covered by chrome, in CSS pixels. */
 export interface Insets {
   left: number;
@@ -68,7 +74,7 @@ export function announceChromeChange(): void {
  * an overlay (a modal, an editor card the user can move), not a dock, and
  * treating it as a dock would make the fit lurch every time a card opened.
  */
-export function insetsFor(canvas: Rect, obstruction: Rect): Insets {
+export function insetsFor(canvas: Rect, obstruction: Obstruction): Insets {
   const none = { left: 0, right: 0, top: 0, bottom: 0 };
   const left = obstruction.x - canvas.x;
   const right = canvas.x + canvas.width - (obstruction.x + obstruction.width);
@@ -85,6 +91,14 @@ export function insetsFor(canvas: Rect, obstruction: Rect): Insets {
     bottom >= canvas.height
   ) {
     return none;
+  }
+  // A short part browser would read as a band across the top by the area rule
+  // below, and the fit would jump when an editor made its column taller.
+  if (obstruction.side === "left") {
+    return { ...none, left: Math.max(left + obstruction.width, 0) };
+  }
+  if (obstruction.side === "right") {
+    return { ...none, right: Math.max(right + obstruction.width, 0) };
   }
   // Straddles the canvas centre in BOTH axes — an overlay (a modal, a card the
   // user can dismiss), not a dock. Charging it to an edge would eat most of the
@@ -173,7 +187,7 @@ export function chargedInsetChanged(
  */
 export function unobstructedRect(
   canvas: Rect,
-  obstructions: readonly Rect[],
+  obstructions: readonly Obstruction[],
   marginPx: number = FIT_MARGIN_PX,
 ): Rect {
   const total = obstructions.reduce<Insets>(
@@ -326,11 +340,11 @@ export function targetShift(
  */
 export function measureChrome(container: Element): {
   canvas: Rect;
-  obstructions: Rect[];
+  obstructions: Obstruction[];
 } {
   const box = container.getBoundingClientRect();
   const canvas: Rect = { x: 0, y: 0, width: box.width, height: box.height };
-  const obstructions: Rect[] = [];
+  const obstructions: Obstruction[] = [];
   const scope = container.ownerDocument;
   for (const node of scope.querySelectorAll("[data-viewport-chrome]")) {
     const rect = node.getBoundingClientRect();
@@ -340,7 +354,16 @@ export function measureChrome(container: Element): {
       y: rect.y - box.y,
       width: rect.width,
       height: rect.height,
+      ...railSide(node),
     });
   }
   return { canvas, obstructions };
+}
+
+function railSide(node: Element): Pick<Obstruction, "side"> {
+  const rail = node
+    .closest('[data-viewport-chrome^="rail-"]')
+    ?.getAttribute("data-viewport-chrome");
+  if (rail === "rail-left") return { side: "left" };
+  return rail === "rail-right" ? { side: "right" } : {};
 }

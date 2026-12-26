@@ -6,6 +6,7 @@ import {
   SCREENSHOT_DIR,
   seedSession,
 } from "./support";
+import { lastFeatureRow, showFeature } from "./partBrowser";
 
 /**
  * BACKLOG #8: the loft authoring UI, driven through the real browser against
@@ -137,7 +138,9 @@ test.describe("loft authoring", () => {
     // The lofted solid renders and lands as its own row (Sketch1 / Plane1 /
     // Sketch2 / Loft1) — a real body from the evaluate→mesh path.
     await expect(page.getByTestId("feature-row")).toHaveCount(4);
-    await expect(page.getByTestId("feature-row").last()).toContainText("loft");
+    await expect(
+      lastFeatureRow(page).getByRole("treeitem"),
+    ).toHaveAccessibleName(/, loft$/);
     await expect(page.getByTestId("body-inspector")).toBeVisible({
       timeout: 30_000,
     });
@@ -145,7 +148,7 @@ test.describe("loft authoring", () => {
 
     // The loft is editable: its row re-opens the editor with its sections
     // seeded in order.
-    await page.getByTestId("feature-select-3").dblclick();
+    await (await showFeature(page, 3)).dblclick();
     await expect(editor).toBeVisible();
     await expect(page.getByTestId("loft-section-row")).toHaveCount(2);
     await expect(page.getByTestId("loft-section-0")).toHaveValue(/./);
@@ -228,7 +231,7 @@ test.describe("loft authoring", () => {
 
     // Re-open the editor on the loft so the ordered section stack, the body,
     // and the tree are all in one frame.
-    await page.getByTestId("feature-select-3").dblclick();
+    await (await showFeature(page, 3)).dblclick();
     await expect(page.getByTestId("loft-editor")).toBeVisible();
     await page.screenshot({ path: `${SCREENSHOT_DIR}/loft-desktop.png` });
   });
@@ -255,7 +258,7 @@ test.describe("loft authoring small laptop (1280×800)", () => {
     const box = await page.getByTestId("viewport").boundingBox();
     expect(box?.width ?? 0).toBeGreaterThan(560);
 
-    await page.getByTestId("feature-select-3").dblclick();
+    await (await showFeature(page, 3)).dblclick();
     await expect(page.getByTestId("loft-editor")).toBeVisible();
     await page.screenshot({ path: `${SCREENSHOT_DIR}/loft-laptop.png` });
   });

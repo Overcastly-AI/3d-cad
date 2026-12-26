@@ -7,6 +7,7 @@ import {
   seedSession,
   withStableSessionEmail,
 } from "./support";
+import { featureRow } from "./partBrowser";
 
 /**
  * WHAT THE WORKSPACE CLAIMS ABOUT THE BODY ON SCREEN — driven against the real
@@ -184,11 +185,11 @@ test.describe("body status honesty — 1440x900", () => {
     // The viewport says the solid is not the part (N3), and offers the fix.
     const notice = page.getByTestId("partial-body-notice");
     await expect(notice).toContainText(
-      "Showing the part without 2 features (Fillet1 failed, 1 waits for it)",
+      "Fillet1 failed. Corner fillets R1 waits for it. The part is shown and exported without them.",
     );
     await page.getByTestId("partial-body-show-failure").click();
     await expect(page.getByTestId("feature-select-2")).toHaveAttribute(
-      "aria-pressed",
+      "aria-selected",
       "true",
     );
   });
@@ -202,16 +203,16 @@ test.describe("body status honesty — 1440x900", () => {
 
     // Row 4 (`Corner fillets R1`) was not built. A bare "SKIP" badge made that
     // read as a fillet bug (AUDIT-PRODUCT N3).
-    const stranded = page.getByTestId("feature-row").nth(3);
+    const stranded = featureRow(page, 3);
     await expect(stranded).toHaveAttribute("data-blocked-by", /.+/);
-    await expect(
-      stranded.getByLabel("not built: Waiting for Fillet1"),
-    ).toBeVisible();
+    await expect(page.getByTestId("feature-select-3")).toHaveAccessibleName(
+      /, waiting for Fillet1$/,
+    );
     await expect(page.getByTestId("feature-waiting-3")).toHaveText(
       "Waiting for Fillet1",
     );
-    await expect(page.getByTestId("feature-dependents-note")).toContainText(
-      "1 feature waits for this one",
+    await expect(page.getByTestId("partial-body-notice")).toContainText(
+      "Corner fillets R1 waits for it.",
     );
   });
 

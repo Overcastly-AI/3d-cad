@@ -5,9 +5,8 @@
  */
 import type { components, GatewayClient } from "@loft/ts-client/gateway";
 
-import type { AssemblyGraphResponse } from "./assemblies";
+import { type AssemblyGraphResponse, graphWriteError } from "./assemblies";
 import { gatewayClient } from "./client";
-import { envelopeMessage } from "./envelope";
 
 export type PatternResponse = components["schemas"]["PatternResponse"];
 export type ComponentPattern = PatternResponse["pattern"];
@@ -37,7 +36,7 @@ export async function createPattern(
     },
   );
   if (error !== undefined) {
-    throw new Error(envelopeMessage(error, "The pattern could not be added."));
+    throw graphWriteError(error, "The pattern could not be added.");
   }
   return data;
 }
@@ -57,9 +56,7 @@ export async function updatePattern(
     },
   );
   if (error !== undefined) {
-    throw new Error(
-      envelopeMessage(error, "The pattern could not be changed."),
-    );
+    throw graphWriteError(error, "The pattern could not be changed.");
   }
   return data;
 }
@@ -80,9 +77,7 @@ export async function deletePattern(
     },
   );
   if (error !== undefined) {
-    throw new Error(
-      envelopeMessage(error, "The pattern could not be removed."),
-    );
+    throw graphWriteError(error, "The pattern could not be removed.");
   }
   return data;
 }

@@ -6,6 +6,7 @@ import {
   SCREENSHOT_DIR,
   seedSession,
 } from "./support";
+import { expectFeatureSays } from "./partBrowser";
 
 /**
  * The last-named Part-modeling blocker: CLICK-specific edge selection for
@@ -185,9 +186,7 @@ test.describe("fillet — pick edges", () => {
     // Apply — the fillet lands as the third feature and the body rebuilds.
     await page.getByTestId("fillet-submit").click();
     await expect(page.getByTestId("feature-row")).toHaveCount(3);
-    await expect(page.getByTestId("feature-row").nth(2)).toContainText(
-      "fillet",
-    );
+    await expectFeatureSays(page, 2, /, fillet/);
     await expect(page.getByTestId("eval-status")).toHaveText("Solved", {
       timeout: 30_000,
     });
@@ -260,9 +259,7 @@ test.describe("fillet — pick edges", () => {
     // Enter, focus still on the last mark: creates the fillet with both.
     await page.keyboard.press("Enter");
     await expect(page.getByTestId("feature-row")).toHaveCount(3);
-    await expect(page.getByTestId("feature-row").nth(2)).toContainText(
-      "fillet",
-    );
+    await expectFeatureSays(page, 2, /, fillet/);
     await expect(page.getByTestId("eval-status")).toHaveText("Solved", {
       timeout: 30_000,
     });

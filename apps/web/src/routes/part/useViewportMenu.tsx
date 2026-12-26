@@ -9,7 +9,6 @@ import { useCallback, useEffect, useRef, useState } from "react";
 
 import { RightClickMenu } from "../../components/RightClickMenu";
 import type { OverlayFace, PlanarFaceSignature } from "../../api/parts";
-import { isPickableFace } from "../../features/face";
 import { useLastCommandStore } from "../../shortcuts/lastCommand";
 import { useWorkspaceCommands } from "../../shortcuts/workspaceCommands";
 import { datumFrame, withDatums } from "../../sketch/datum";
@@ -22,6 +21,7 @@ import {
 import { pickAnchor } from "../../sketch/pick";
 import { sketchCommands } from "../../sketch/sketchCommands";
 import { type SketchMode, useSketchStore } from "../../sketch/store";
+import { bodyProbe } from "../../viewport/bodyProbe";
 import { hiddenBodyCount, usePartViewStore } from "../../viewport/partView";
 import { sketchProbe } from "../../viewport/SketchMenuProbe";
 import type { MenuRequest } from "../../viewport/useMenuGesture";
@@ -33,6 +33,7 @@ import {
   planePickMenu,
   sketchCommandMenu,
 } from "./commandMenu";
+import { pickerMenuActions } from "./pickerMenus";
 import { KEEPS_SELECTION, sketchMenu } from "./sketchMenu";
 import {
   emptySpaceMenu,
@@ -40,6 +41,7 @@ import {
   type PartMenu,
   type ViewportMenuInput,
 } from "./viewportMenu";
+import type { Appearances } from "./useAppearances";
 
 type SketchableFace = OverlayFace & { signature: PlanarFaceSignature };
 
@@ -54,16 +56,18 @@ interface ViewportMenuParams {
   cancelPlanePick: () => void;
   measuring: boolean;
   sectioning: boolean;
-  /** Faces answer the pointer: no command is open and nothing is measuring. */
-  facesLive: boolean;
-  /** The face under the pointer, by its number in the mesh. */
-  hoveredFace: number | null;
-  /** The same face when a sketch can sit on it. */
-  sketchableFace: SketchableFace | null;
+  /** The mesh on screen is the part's, so its face numbers mean something. */
+  onScreen: boolean;
+  hasBody: boolean;
+  /** This face of the mesh, when a sketch can sit on it and it is known. */
+  sketchableFace: (face: number) => SketchableFace | null;
+  /** A menu about a face is open (null: none), so its details are wanted. */
+  onMenuFace: (face: number | null) => void;
   sketchOnFace: (face: SketchableFace) => void;
   /** The face New sketch would sit on: the last one selected, if flat. */
   selectedFace: SketchableFace | null;
   colorFace: (face: number) => void;
+  picker: Pick<Appearances, "openOn">;
 }
 
 /** What an open menu is about. */
@@ -74,8 +78,11 @@ type Asked =
       about: "part";
       /** The face the menu is about, lit while it is open. */
       face: number | null;
-      /** The same face when a sketch can sit on it. */
-      flat: SketchableFace | null;
+      /** A face of the body it is about: the same one, except on a section's
+       * cut face. */
+      bodyFace: number | null;
+      /** On a body, though perhaps not on one that is known. */
+      onBody: boolean;
     };
 
 interface OpenMenu {
@@ -209,12 +216,19 @@ function menuFor(
         fit: sketchFit.current,
       });
     case "part": {
-      const { face, flat } = asked;
+      const { face, bodyFace, onBody } = asked;
+      const flat = face === null ? null : params.sketchableFace(face);
       const input: ViewportMenuInput = {
         commands,
         last: last.part,
         projection: live.projection,
         sectioning: params.sectioning,
+        picker: params.hasBody
+          ? pickerMenuActions(
+              params.picker,
+              bodyFace !== null ? { bodyFace } : onBody ? "body" : "part",
+            )
+          : null,
         showAll:
           hiddenBodyCount(body.view, body.bodies) > 0 ? body.showAll : null,
       };
@@ -279,16 +293,18 @@ export function useViewportMenu(params: ViewportMenuParams) {
       if (fromKeys) at = besideSubject(subject);
       restore = lendSelection(subject);
     } else if (about === "part") {
-      const flat = fromKeys ? params.selectedFace : params.sketchableFace;
-      const face = !params.facesLive
-        ? null
-        : fromKeys
-          ? (params.selectedFace?.index ?? null)
-          : params.hoveredFace;
-      asked = { about, face, flat: null };
-      if (flat !== null && flat.index === face && isPickableFace(flat)) {
-        asked.flat = flat;
-      }
+      const selected = params.selectedFace?.index;
+      const hit = fromKeys
+        ? selected === undefined
+          ? null
+          : { face: selected, bodyFace: selected }
+        : (bodyProbe.current?.(request.x, request.y) ?? null);
+      asked = {
+        about,
+        face: params.onScreen ? (hit?.face ?? null) : null,
+        bodyFace: params.onScreen ? (hit?.bodyFace ?? null) : null,
+        onBody: hit !== null,
+      };
     } else {
       asked = { about };
     }
@@ -315,10 +331,14 @@ export function useViewportMenu(params: ViewportMenuParams) {
     chosen.current = true;
   }, []);
 
+  const menuFace = menu?.asked.about === "part" ? menu.asked.face : null;
+  const { onMenuFace } = params;
+  useEffect(() => onMenuFace(menuFace), [menuFace, onMenuFace]);
+
   return {
     openViewportMenu: open,
     /** The face the open menu is about. */
-    menuFace: menu?.asked.about === "part" ? menu.asked.face : null,
+    menuFace,
     viewportMenu:
       menu === null ? null : (
         <LiveMenu

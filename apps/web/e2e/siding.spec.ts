@@ -2,6 +2,7 @@ import { expectSolved, openBuildTool, openCutList } from "./buildFlow";
 import { expect, type Page, test } from "./fixtures";
 import { createFeature } from "./partSeed";
 import { SCREENSHOT_DIR, seedSession } from "./support";
+import { showFeature } from "./partBrowser";
 
 /**
  * SIDING-TRIM: B7 (docs/reference-parts/buildings.md) sided and trimmed, as
@@ -106,8 +107,8 @@ async function choose(page: Page, input: string, value: string): Promise<void> {
 }
 
 async function expectBodies(page: Page, count: number): Promise<void> {
-  await expect(page.getByTestId("bodies-section")).toContainText(
-    `Bodies · ${count}`,
+  await expect(page.getByTestId("browser-group-bodies")).toHaveAccessibleName(
+    `Bodies, ${count}`,
     { timeout: 180_000 },
   );
 }
@@ -163,7 +164,7 @@ test.describe("Siding and trim — B7's exterior finish", () => {
     await openBuildTool(page, "loft.wall", "Wall");
     const outlineInput = page.getByTestId("plugin-input-outline");
     await expect(outlineInput).toHaveAttribute("data-armed", "true");
-    await page.getByTestId("feature-select-0").dblclick();
+    await (await showFeature(page, 0)).dblclick();
     await expect(outlineInput).toHaveValue(sketch.feature.id);
     await expect(page.getByTestId("plugin-editor")).toContainText("New Wall");
     await page
@@ -271,7 +272,7 @@ test.describe("Siding and trim — B7's exterior finish", () => {
     await shot(page, "siding-cut-list");
 
     // Vinyl: the same faces, bought by the square.
-    await page.getByTestId("feature-select-2").dblclick();
+    await (await showFeature(page, 2)).dblclick();
     await expect(page.getByTestId("plugin-editor")).toContainText("Edit Wall");
     await page
       .getByTestId("plugin-input-exterior_finish")

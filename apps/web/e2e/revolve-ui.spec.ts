@@ -6,6 +6,7 @@ import {
   SCREENSHOT_DIR,
   seedSession,
 } from "./support";
+import { showFeature } from "./partBrowser";
 
 /**
  * BACKLOG #5 (5b): the revolve authoring UI. The revolve params need PRECISE,
@@ -210,7 +211,7 @@ test.describe("revolve authoring", () => {
     expect(volume360).toBeLessThan(FULL_VOLUME * 1.02);
 
     // Edit the revolve: select its tree row, retarget the editor, 360 → 180.
-    await page.getByTestId("feature-select-1").dblclick();
+    await (await showFeature(page, 1)).dblclick();
     await expect(editor).toBeVisible();
     await expect(page.getByTestId("revolve-angle")).toHaveValue("360");
     await page.getByTestId("revolve-angle").fill("180");
@@ -323,7 +324,7 @@ test.describe("revolve authoring", () => {
     await expectRenderedBody(page);
     // Re-open the editor on the revolve so the form, the body, and the tree are
     // all in one frame.
-    await page.getByTestId("feature-select-1").dblclick();
+    await (await showFeature(page, 1)).dblclick();
     await expect(page.getByTestId("revolve-editor")).toBeVisible();
     await page.screenshot({ path: `${SCREENSHOT_DIR}/revolve-desktop.png` });
   });
@@ -345,7 +346,7 @@ test.describe("revolve authoring small laptop (1280×800)", () => {
     const box = await page.getByTestId("viewport").boundingBox();
     expect(box?.width ?? 0).toBeGreaterThan(560);
 
-    await page.getByTestId("feature-select-1").dblclick();
+    await (await showFeature(page, 1)).dblclick();
     await expect(page.getByTestId("revolve-editor")).toBeVisible();
     await page.screenshot({ path: `${SCREENSHOT_DIR}/revolve-laptop.png` });
   });
@@ -385,7 +386,7 @@ for (const width of [1440, 1280] as const) {
       await page.getByTestId("revolve-angle").press("Enter");
       await expect(page.getByTestId("body-inspector")).toBeVisible();
       await expectRenderedBody(page);
-      await page.getByTestId("feature-select-1").dblclick();
+      await (await showFeature(page, 1)).dblclick();
       await expect(page.getByTestId("revolve-editor")).toBeVisible();
       await page.screenshot({
         path: `${SCREENSHOT_DIR}/revolve-centerline-body-${width}.png`,

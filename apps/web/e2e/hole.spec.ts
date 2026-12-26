@@ -6,6 +6,7 @@ import {
   SCREENSHOT_DIR,
   seedSession,
 } from "./support";
+import { showFeature } from "./partBrowser";
 
 /**
  * Hole feature (slice 1) — face-placed cylindrical drill, through-all. Real
@@ -376,7 +377,7 @@ test.describe("hole — a TAPPED hole in the UI", () => {
     ).toContainText("M10x1.5");
 
     // Re-opening the hole seeds the editor from the stored thread.
-    await page.getByTestId("feature-select-2").dblclick();
+    await (await showFeature(page, 2)).dblclick();
     await expect(page.getByTestId("hole-thread-designation")).toHaveText(
       "M10x1.5",
     );

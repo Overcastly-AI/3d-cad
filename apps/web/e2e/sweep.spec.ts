@@ -6,6 +6,7 @@ import {
   SCREENSHOT_DIR,
   seedSession,
 } from "./support";
+import { showFeature } from "./partBrowser";
 
 /**
  * BACKLOG #7 (7b): the sweep authoring UI, driven through the real browser
@@ -148,7 +149,7 @@ test.describe("sweep authoring", () => {
     expect(volume).toBeLessThan(CYLINDER_VOLUME * 1.02);
 
     // The sweep is editable: its row re-opens the editor with its refs seeded.
-    await page.getByTestId("feature-select-2").dblclick();
+    await (await showFeature(page, 2)).dblclick();
     await expect(editor).toBeVisible();
     await expect(page.getByTestId("sweep-profile")).toHaveValue(/./);
     await expect(page.getByTestId("sweep-path")).toHaveValue(/./);
@@ -195,7 +196,7 @@ test.describe("sweep authoring", () => {
     await expectRenderedBody(page);
     // Re-open the editor on the sweep so the form, the body, and the tree are
     // all in one frame.
-    await page.getByTestId("feature-select-2").dblclick();
+    await (await showFeature(page, 2)).dblclick();
     await expect(page.getByTestId("sweep-editor")).toBeVisible();
     await page.screenshot({ path: `${SCREENSHOT_DIR}/sweep-desktop.png` });
   });
@@ -217,7 +218,7 @@ test.describe("sweep authoring small laptop (1280×800)", () => {
     const box = await page.getByTestId("viewport").boundingBox();
     expect(box?.width ?? 0).toBeGreaterThan(560);
 
-    await page.getByTestId("feature-select-2").dblclick();
+    await (await showFeature(page, 2)).dblclick();
     await expect(page.getByTestId("sweep-editor")).toBeVisible();
     await page.screenshot({ path: `${SCREENSHOT_DIR}/sweep-laptop.png` });
   });

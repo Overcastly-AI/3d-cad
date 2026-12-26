@@ -624,66 +624,40 @@ test.describe("a long feature name @1440x900", () => {
 
     const rows = page.getByTestId("feature-row");
     await expect(rows).toHaveCount(2);
-    const measure = (index: number) =>
-      rows.nth(index).evaluate((row) => {
-        const status = row.lastElementChild as HTMLElement;
-        const name = row.querySelector(
-          "[data-testid^=feature-select-] > span",
-        ) as HTMLElement;
+    // Pointed at, so its eye and menu button are showing too.
+    await page.getByTestId("feature-select-1").hover();
+    const measure = (testId: string) =>
+      page.getByTestId(testId).evaluate((row) => {
+        const name = row.querySelector("[title]") as HTMLElement;
+        const menu = row.querySelector("[data-testid=row-menu]") as HTMLElement;
         const panel = row.closest("[data-testid=feature-tree]") as HTMLElement;
-        const s = status.getBoundingClientRect();
         return {
-          statusText: status.textContent,
-          statusLeft: s.left,
-          statusRight: s.right,
-          statusWidth: s.width,
-          statusClipped: status.scrollWidth > status.clientWidth,
-          rowRight: row.getBoundingClientRect().right,
-          panelRight: panel.getBoundingClientRect().right,
+          name: row.getAttribute("aria-label"),
+          nameRight: name.getBoundingClientRect().right,
           nameEllipsised: name.scrollWidth > name.clientWidth,
           nameTitle: name.getAttribute("title"),
+          menuLeft: menu.getBoundingClientRect().left,
+          rowRight: row.getBoundingClientRect().right,
+          panelRight: panel.getBoundingClientRect().right,
         };
       });
-    const short = await measure(0);
-    const long = await measure(1);
-    console.log(
-      `[F6] short ${JSON.stringify(short)} long ${JSON.stringify(long)}`,
-    );
+    const long = await measure("feature-select-1");
+    console.log(`[F6] long ${JSON.stringify(long)}`);
 
-    expect(long.statusText).toBe("OK");
-    expect(long.statusClipped, "the status glyphs must not be cut").toBe(false);
-    // The same column as a short-named row, at the same width: nothing moved.
-    expect(long.statusLeft).toBeCloseTo(short.statusLeft, 0);
-    expect(long.statusWidth).toBeCloseTo(short.statusWidth, 0);
-    // Inside the row, and the row inside its panel.
-    expect(long.statusRight).toBeLessThanOrEqual(long.rowRight + 0.5);
+    // Inside the row, clear of the menu button, and the row in its panel.
+    expect(long.nameRight).toBeLessThanOrEqual(long.menuLeft + 0.5);
     expect(long.rowRight).toBeLessThanOrEqual(long.panelRight + 0.5);
     // The NAME is what gave way, and it is still recoverable in full.
     expect(long.nameEllipsised, "the long name must ellipsise").toBe(true);
     expect(long.nameTitle).toBe(LONG);
 
-    // THE BODIES ROW, the same defect one panel down (review S6): the body is
-    // named for the feature that made it, so its source span carried the long
-    // name straight past the panel edge, cut mid-glyph with no ellipsis.
-    const bodyRow = page.getByTestId("body-row").first();
-    const body = await bodyRow.evaluate((row) => {
-      const select = row.querySelector(
-        "[data-testid^=body-select-]",
-      ) as HTMLElement;
-      const source = select.lastElementChild as HTMLElement;
-      const panel = row.closest("[data-testid=bodies-panel]") as HTMLElement;
-      return {
-        selectRight: select.getBoundingClientRect().right,
-        sourceRight: source.getBoundingClientRect().right,
-        panelRight: panel.getBoundingClientRect().right,
-        sourceEllipsised: source.scrollWidth > source.clientWidth,
-        sourceTitle: source.getAttribute("title"),
-      };
-    });
+    // THE BODIES ROW, the same defect one group up (review S6): the body is
+    // made by that feature, and says so without printing the long name.
+    const body = await measure("body-select-0");
     console.log(`[F6 bodies] ${JSON.stringify(body)}`);
-    expect(body.sourceRight).toBeLessThanOrEqual(body.panelRight + 0.5);
-    expect(body.selectRight).toBeLessThanOrEqual(body.panelRight + 0.5);
-    expect(body.sourceEllipsised, "the long source must ellipsise").toBe(true);
-    expect(body.sourceTitle).toBe(LONG);
+    expect(body.name).toContain(LONG);
+    expect(body.nameRight).toBeLessThanOrEqual(body.rowRight + 0.5);
+    expect(body.rowRight).toBeLessThanOrEqual(body.panelRight + 0.5);
+    expect(body.nameEllipsised, "the short name is whole").toBe(false);
   });
 });

@@ -7,6 +7,7 @@ import {
 } from "./buildFlow";
 import { expect, test } from "./fixtures";
 import { SCREENSHOT_DIR, seedSession } from "./support";
+import { showFeature } from "./partBrowser";
 
 /**
  * FLOOR-FRAME: B5's framed floor of docs/reference-parts/buildings.md from
@@ -89,7 +90,7 @@ test.describe("Floor — B5's framed floor from one feature", () => {
     await page.screenshot({ path: `${SCREENSHOT_DIR}/floor-b5.png` });
 
     // The spec's edit: spacing 16 -> 12 in regenerates the joists.
-    await page.getByTestId("feature-select-0").dblclick();
+    await (await showFeature(page, 0)).dblclick();
     await expect(editor).toContainText("Edit Floor");
     const spacing = page.getByTestId("plugin-input-joist_spacing_mm");
     await spacing.fill("12");

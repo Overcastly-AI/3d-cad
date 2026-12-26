@@ -7,6 +7,7 @@ import {
   SCREENSHOT_DIR,
   seedSession,
 } from "./support";
+import { featureRow } from "./partBrowser";
 
 /**
  * UI-W1 — the bottom TIMELINE strip, driven in a real browser against the real
@@ -173,7 +174,7 @@ test.describe("timeline strip (1440×900)", () => {
     expect(await chipBorderStyle(page, 2)).toBe("dashed");
     expect(await chipBorderStyle(page, 1)).toBe("solid");
     // The tree panel still SHOWS the effect, it just no longer offers the control.
-    await expect(page.getByTestId("feature-row").nth(2)).toHaveAttribute(
+    await expect(featureRow(page, 2)).toHaveAttribute(
       "data-rolled-back",
       "true",
     );
@@ -262,7 +263,7 @@ test.describe("timeline strip (1440×900)", () => {
       .poll(() => distinctCanvasColors(page), { timeout: 30_000 })
       .toBeGreaterThan(24);
     await page.getByTestId("rollback-slot-1").click();
-    await expect(page.getByTestId("feature-row").nth(2)).toHaveAttribute(
+    await expect(featureRow(page, 2)).toHaveAttribute(
       "data-rolled-back",
       "true",
       { timeout: 30_000 },
@@ -309,7 +310,7 @@ test.describe("timeline strip (1366×768)", () => {
       .poll(() => distinctCanvasColors(page), { timeout: 30_000 })
       .toBeGreaterThan(24);
     await page.getByTestId("rollback-slot-1").click();
-    await expect(page.getByTestId("feature-row").nth(2)).toHaveAttribute(
+    await expect(featureRow(page, 2)).toHaveAttribute(
       "data-rolled-back",
       "true",
       { timeout: 30_000 },

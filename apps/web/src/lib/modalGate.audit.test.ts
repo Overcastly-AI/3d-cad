@@ -53,8 +53,6 @@ const DECLARED: Readonly<Record<string, number>> = {
   // through `useGlobalKeys` (QA-RECT-BOX-NAMES).
   "viewport/SketchScene.tsx": 1,
   "routes/AssemblyPage.tsx": 2,
-  // Was 2: the row drag's Escape moved to the cancel cascade's "drag" rung.
-  "components/FeatureTreePanel.tsx": 1,
   "components/DocumentRegister.tsx": 2,
   "viewport/viewCommands.ts": 1,
   "viewport/partView.ts": 1,

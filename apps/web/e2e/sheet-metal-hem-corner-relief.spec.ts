@@ -6,6 +6,7 @@ import {
   SCREENSHOT_DIR,
   seedSession,
 } from "./support";
+import { expectFeatureSays, featureRow, showFeature } from "./partBrowser";
 
 /**
  * Sheet-metal AUTHORING UI, batch 2 — CLOSED HEM + CORNER RELIEF made
@@ -324,7 +325,7 @@ test("model a plate with a closed hem by clicking: base flange → hem → flat 
     timeout: 30_000,
   });
   await expect(page.getByTestId("feature-row")).toHaveCount(3);
-  await expect(page.getByTestId("feature-row").nth(2)).toContainText("hem");
+  await expectFeatureSays(page, 2, /, hem/);
 
   // The fold adds material + faces beyond the flat plate's six.
   await expect
@@ -430,7 +431,7 @@ test("a closed hem REFUSES an open-hem radius, names the fix, and the editor rec
 
   // NO DEAD END (design mandate): re-open the hem, drop the override, and the
   // part builds to the closed-hem rule — the same 4.2 mm the case above asserts.
-  await page.getByTestId("feature-select-2").dblclick();
+  await (await showFeature(page, 2)).dblclick();
   await expect(page.getByTestId("hem-editor")).toBeVisible();
   await expect(page.getByTestId("hem-bend-radius")).toHaveValue(
     new RegExp(`^${OPEN_HEM_RADIUS_MM}(\\.0+)?$`),
@@ -534,7 +535,7 @@ test("repairing an orphaned hem never meets a silent disabled Save (HEM-1B)", as
   // 1) THE FORM RE-OPENS AS IT WAS AUTHORED. The audit found "Override
   //    K-factor" CHECKED with an empty value — an override never authored —
   //    which is what silently invalidated the form.
-  await page.getByTestId("feature-select-2").dblclick();
+  await (await showFeature(page, 2)).dblclick();
   await expect(page.getByTestId("hem-editor")).toBeVisible();
   await expect(page.getByTestId("hem-override-k")).toHaveAttribute(
     "aria-checked",
@@ -753,7 +754,7 @@ test("an OPEN hem is authorable by clicking, and leaves one gauge of air", async
 
   // The type PERSISTED: re-opening the feature seeds the form from the stored
   // params, so a hem that merely built wide would show as closed here.
-  await page.getByTestId("feature-select-2").dblclick();
+  await (await showFeature(page, 2)).dblclick();
   await expect(page.getByTestId("hem-editor")).toBeVisible();
   await expect(page.getByTestId("hem-type-open")).toHaveAttribute(
     "aria-pressed",
@@ -856,9 +857,7 @@ test("model a tray with a relieved corner by clicking: two edge flanges → corn
     timeout: 30_000,
   });
   await expect(page.getByTestId("feature-row")).toHaveCount(5);
-  await expect(page.getByTestId("feature-row").nth(4)).toContainText(
-    "corner relief",
-  );
+  await expectFeatureSays(page, 4, /, corner relief/);
   // The relieved body still renders richly (studio-shaded, not a blank frame).
   await expect
     .poll(() => distinctCanvasColors(page), { timeout: 20_000 })
@@ -876,12 +875,12 @@ test("model a tray with a relieved corner by clicking: two edge flanges → corn
   // Bend B ref no longer resolves. Re-opening the editor must show an explicit
   // guard — never silently display the wrong flange — and submit stays off.
   await page.getByTestId("rollback-slot-2").click();
-  await expect(page.getByTestId("feature-row").nth(3)).toHaveAttribute(
+  await expect(featureRow(page, 3)).toHaveAttribute(
     "data-rolled-back",
     "true",
     { timeout: 30_000 },
   );
-  await page.getByTestId("feature-select-4").dblclick();
+  await (await showFeature(page, 4)).dblclick();
   await expect(page.getByTestId("corner-relief-editor")).toBeVisible();
   await expect(bendB.locator("option:checked")).toHaveText(
     "Missing edge flange",
@@ -898,7 +897,7 @@ test("model a tray with a relieved corner by clicking: two edge flanges → corn
   await expect(page.getByTestId("corner-relief-editor")).toBeHidden();
   // Roll forward to the tip so the flat pattern develops the full tray.
   await page.getByTestId("rollback-slot-4").click();
-  await expect(page.getByTestId("feature-row").nth(4)).not.toHaveAttribute(
+  await expect(featureRow(page, 4)).not.toHaveAttribute(
     "data-rolled-back",
     "true",
     { timeout: 30_000 },

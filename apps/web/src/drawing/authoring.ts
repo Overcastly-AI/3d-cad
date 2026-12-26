@@ -149,6 +149,8 @@ export type AuthoringState =
       moved: boolean;
       /** The state Escape returns to — the pick survives a cancelled placement. */
       from: AuthoringState;
+      /** A re-placement's dimension as it was picked up. */
+      stored?: DimensionParams;
       /**
        * The id of the dimension this placement REPLACES, when the stage was
        * entered by picking a dimension already on the paper rather than by
@@ -834,6 +836,7 @@ export function beginReplacement(
     moved: false,
     from: IDLE,
     replaces: dimensionId,
+    stored: base,
   };
 }
 

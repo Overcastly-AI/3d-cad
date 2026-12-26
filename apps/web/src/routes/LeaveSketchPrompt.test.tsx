@@ -15,7 +15,7 @@ import { LeaveSketchPrompt } from "./LeaveSketchPrompt";
 /**
  * The workspace's own shortcuts, in the two positions this app registers them:
  * `SketchScene`'s draw-dimension Enter is a bubble-phase window listener,
- * `FeatureTreePanel`'s drag-escape is a capture-phase one. Both are attached
+ * the browser's drag-escape is a capture-phase one. Both are attached
  * here AFTER the gate module is loaded — the position every real listener is
  * in, since they all register inside effects.
  */

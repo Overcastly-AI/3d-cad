@@ -9,6 +9,7 @@ import {
   SCREENSHOT_DIR,
   seedSession,
 } from "./support";
+import { showFeature } from "./partBrowser";
 
 /**
  * GHOST-1's REMAINING HOLE — a part whose mesh cannot be split per body stayed
@@ -165,7 +166,7 @@ for (const size of SIZES) {
     await expect(viewport).toHaveAttribute("data-ghost-faces", "0");
 
     // Open the plate's sketch, the way a modeler does.
-    await page.getByTestId("feature-row").first().click({ button: "right" });
+    await (await showFeature(page, 0)).click({ button: "right" });
     await clickForReal(page, "tree-ctx-edit");
     await expect(page.getByTestId("sketch-strip")).toBeVisible();
     await expect(page.getByTestId("sketch-dro")).toBeVisible();

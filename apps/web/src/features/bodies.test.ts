@@ -4,7 +4,6 @@ import type { FeatureResponse } from "../api/parts";
 import type { PluginManifest } from "../api/plugins";
 import {
   bodyPickLabel,
-  bodyRowName,
   computeBodies,
   lumpBadgeLabel,
   partBodies,
@@ -307,7 +306,6 @@ describe("body names", () => {
       "Front wall · Stud 3",
       "Front wall · Header",
     ]);
-    expect(bodies.map(bodyRowName)[0]).toBe("Extrude1");
   });
 
   it("numbers on across roles that share a title, keyed by member id", () => {

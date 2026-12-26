@@ -6,6 +6,7 @@ import {
   distinctCanvasColors,
   seedSession,
 } from "./support";
+import { lastFeatureRow, showFeature } from "./partBrowser";
 
 /**
  * Makeover Batch 3 — "in-command depth" (UI-REVIEW 2026-07-16, items 10, 11,
@@ -155,7 +156,7 @@ test.describe("item 10 — in-command band", () => {
     await page.getByTestId("in-command-ok").click();
     await expect(page.getByTestId("datum-editor")).toHaveCount(0);
     await expect(page.getByTestId("feature-row")).toHaveCount(rows + 1);
-    await expect(page.getByTestId("feature-row").last()).toContainText("Plane");
+    await expect(lastFeatureRow(page)).toContainText("Plane");
 
     // Reopen a command and Cancel from the band — the editor closes, band restores.
     await page.getByTestId("new-fillet").click();
@@ -213,7 +214,7 @@ test.describe("item 11 — body selection/hover feedback", () => {
     });
 
     // Selecting the extrude row warms the body (the tree→geometry link).
-    await page.getByTestId("feature-select-1").dblclick();
+    await (await showFeature(page, 1)).dblclick();
     await expect(page.getByTestId("extrude-editor")).toBeVisible();
     await expect(viewport).toHaveAttribute("data-body-highlight", "selected");
   });
@@ -257,7 +258,7 @@ async function captureBatch3(page: Page, width: "desktop" | "laptop") {
   await page.getByTestId("in-command-cancel").click();
 
   // 2) Selection feedback: the extrude's body warmed by a tree pick.
-  await page.getByTestId("feature-select-1").dblclick();
+  await (await showFeature(page, 1)).dblclick();
   await expect(page.getByTestId("viewport")).toHaveAttribute(
     "data-body-highlight",
     "selected",

@@ -136,6 +136,12 @@ def test_a_colour_is_deterministic_and_none_changes_nothing(fmt: str) -> None:
     assert _export(B.block(), fmt, appearances=[], face_appearances=[]) == plain
 
 
+@pytest.mark.parametrize("fmt", ["step", "3mf", "glb", "stl"])
+def test_turning_the_grain_changes_no_export(fmt: str) -> None:
+    turned = {**_body(2, BLUE), "turned": True, "material_look": True}
+    assert _export(B.block(), fmt, appearances=[turned]) == _export(B.block(), fmt)
+
+
 def test_a_coloured_step_holds_the_same_solid() -> None:
     plain = import_step_solid(_export(B.block(), "step").decode())
     back = import_step_solid(_export(B.block(), "step", **FACES).decode())

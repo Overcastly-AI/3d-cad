@@ -1,6 +1,7 @@
 import { expect, test, type Page } from "./fixtures";
 
 import { createPartViaApi, SCREENSHOT_DIR, seedSession } from "./support";
+import { showFeature } from "./partBrowser";
 
 /**
  * SNAP-3 (and SNAP-2 with it) — A SNAP AUTHORS THE CONSTRAINT IT MEANT.
@@ -348,7 +349,7 @@ test.describe("SNAP-3 — a snap records the intent, not just the coordinate", (
     ).toBeLessThan(1e-6);
 
     // RE-DRIVE the edge the corner hangs off: 40 mm as drawn -> 25 mm.
-    await page.getByTestId("feature-row").first().click({ button: "right" });
+    await (await showFeature(page, 0)).click({ button: "right" });
     await page.getByTestId("tree-ctx-edit").click();
     await expect(page.getByTestId("sketch-strip")).toBeVisible();
     await expect(page.getByTestId("sketch-dro")).toBeVisible();
@@ -441,7 +442,7 @@ test.describe("SNAP-3 — a snap records the intent, not just the coordinate", (
 
     // Re-drive the edge. QA's repro drove a width 30 -> 40 and watched the part
     // slide to x = -7.1716; the grounded twin stays on zero.
-    await page.getByTestId("feature-row").first().click({ button: "right" });
+    await (await showFeature(page, 0)).click({ button: "right" });
     await page.getByTestId("tree-ctx-edit").click();
     await expect(page.getByTestId("sketch-strip")).toBeVisible();
     await expect(page.getByTestId("sketch-dro")).toBeVisible();

@@ -9,6 +9,7 @@ import { partVerbKey } from "../src/shortcuts/registry";
 import { expect, test, type Page } from "./fixtures";
 import { createFeature, rectangleSketch, SQUARE_20 } from "./partSeed";
 import { createPartViaApi, seedSession } from "./support";
+import { showFeature } from "./partBrowser";
 
 /**
  * FLOW-B1 — the solve itself writes a proposal onto the profile.
@@ -96,7 +97,7 @@ async function seedTwoSketches(
  * just solved" from "the last sketch in the tree".
  */
 async function reopenAndFinish(page: Page, row: number): Promise<void> {
-  await page.getByTestId("feature-row").nth(row).click({ button: "right" });
+  await (await showFeature(page, row)).click({ button: "right" });
   await page.getByTestId("tree-ctx-edit").click();
   await expect(page.getByTestId("sketch-strip")).toBeVisible();
   await page.getByTestId("sketch-save").click();

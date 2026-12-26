@@ -1,0 +1,558 @@
+{
+  "about": "Every look a body can be drawn with, as plain data: the viewport reads it now, a renderer can read it later. color is sRGB and is what a STEP export carries; metalness and roughness are 0 to 1 (metallic-roughness PBR); opacity below 1 is see-through; surface names the grain or texture, sized in millimeters.",
+  "surfaces": {
+    "smooth": { "kind": "smooth" },
+    "machined": { "kind": "brushed", "strength": 0.35 },
+    "brushed": { "kind": "brushed", "strength": 1 },
+    "cast": { "kind": "pebbled", "size_mm": 1.6, "strength": 1 },
+    "powder": { "kind": "pebbled", "size_mm": 0.9, "strength": 0.45 },
+    "scale": { "kind": "pebbled", "size_mm": 7, "strength": 0.6 },
+    "granules": { "kind": "pebbled", "size_mm": 1.4, "strength": 2.2 },
+    "softwood": {
+      "kind": "wood",
+      "texture": "softwood",
+      "tile_mm": [740, 740],
+      "strength": 1,
+      "layer_mm": 4
+    },
+    "hardwood": {
+      "kind": "wood",
+      "texture": "oak",
+      "tile_mm": [500, 500],
+      "strength": 1.1,
+      "layer_mm": 2.5
+    },
+    "glued_beam": {
+      "kind": "glued",
+      "texture": "softwood",
+      "tile_mm": [740, 740],
+      "strength": 1,
+      "layer_mm": 38
+    },
+    "veneer": {
+      "kind": "plies",
+      "texture": "plywood",
+      "tile_mm": [500, 500],
+      "strength": 0.8,
+      "layer_mm": 3.2
+    },
+    "strands": {
+      "kind": "photo",
+      "texture": "osb",
+      "tile_mm": [2510, 2510],
+      "strength": 1
+    },
+    "concrete": {
+      "kind": "photo",
+      "texture": "concrete",
+      "tile_mm": [2500, 2500],
+      "strength": 0.55,
+      "size_mm": 1.8
+    }
+  },
+  "looks": {
+    "unassigned": {
+      "label": "No material",
+      "group": "Other",
+      "color": "#9aa3ad",
+      "metalness": 0,
+      "roughness": 0.5,
+      "surface": "smooth"
+    },
+
+    "steel_machined": {
+      "label": "Machined steel",
+      "group": "Steel and iron",
+      "color": "#a3a6aa",
+      "metalness": 1,
+      "roughness": 0.36,
+      "surface": "machined"
+    },
+    "steel_brushed": {
+      "label": "Brushed steel",
+      "group": "Steel and iron",
+      "color": "#a6a8ab",
+      "metalness": 1,
+      "roughness": 0.4,
+      "surface": "brushed"
+    },
+    "steel_polished": {
+      "label": "Polished steel",
+      "group": "Steel and iron",
+      "color": "#b4b6b9",
+      "metalness": 1,
+      "roughness": 0.12,
+      "surface": "smooth"
+    },
+    "steel_hot_rolled": {
+      "label": "Hot-rolled steel",
+      "group": "Steel and iron",
+      "color": "#5a5c60",
+      "metalness": 0.65,
+      "roughness": 0.55,
+      "surface": "scale"
+    },
+    "steel_zinc": {
+      "label": "Zinc-plated steel",
+      "group": "Steel and iron",
+      "color": "#b9bdc0",
+      "metalness": 1,
+      "roughness": 0.3,
+      "surface": "smooth"
+    },
+    "steel_black_oxide": {
+      "label": "Black oxide steel",
+      "group": "Steel and iron",
+      "color": "#36383b",
+      "metalness": 0.7,
+      "roughness": 0.42,
+      "surface": "smooth"
+    },
+    "stainless_brushed": {
+      "label": "Brushed stainless steel",
+      "group": "Steel and iron",
+      "color": "#b8b6b1",
+      "metalness": 1,
+      "roughness": 0.34,
+      "surface": "brushed"
+    },
+    "stainless_polished": {
+      "label": "Polished stainless steel",
+      "group": "Steel and iron",
+      "color": "#c4c3bf",
+      "metalness": 1,
+      "roughness": 0.1,
+      "surface": "smooth"
+    },
+    "aluminum_machined": {
+      "label": "Machined aluminum",
+      "group": "Aluminum",
+      "color": "#cfd2d5",
+      "metalness": 1,
+      "roughness": 0.36,
+      "surface": "machined"
+    },
+    "aluminum_brushed": {
+      "label": "Brushed aluminum",
+      "group": "Aluminum",
+      "color": "#cdd0d3",
+      "metalness": 1,
+      "roughness": 0.4,
+      "surface": "brushed"
+    },
+    "aluminum_polished": {
+      "label": "Polished aluminum",
+      "group": "Aluminum",
+      "color": "#dcdee0",
+      "metalness": 1,
+      "roughness": 0.1,
+      "surface": "smooth"
+    },
+    "aluminum_cast": {
+      "label": "Cast aluminum",
+      "group": "Aluminum",
+      "color": "#a9acaf",
+      "metalness": 0.85,
+      "roughness": 0.56,
+      "surface": "cast"
+    },
+    "iron_cast": {
+      "label": "Cast iron",
+      "group": "Steel and iron",
+      "color": "#606264",
+      "metalness": 0.7,
+      "roughness": 0.62,
+      "surface": "cast"
+    },
+    "brass_machined": {
+      "label": "Machined brass",
+      "group": "Brass and copper",
+      "color": "#d6b465",
+      "metalness": 1,
+      "roughness": 0.32,
+      "surface": "machined"
+    },
+    "brass_polished": {
+      "label": "Polished brass",
+      "group": "Brass and copper",
+      "color": "#e0bc62",
+      "metalness": 1,
+      "roughness": 0.1,
+      "surface": "smooth"
+    },
+    "copper_polished": {
+      "label": "Polished copper",
+      "group": "Brass and copper",
+      "color": "#dc9471",
+      "metalness": 1,
+      "roughness": 0.14,
+      "surface": "smooth"
+    },
+
+    "aluminum_anodized": {
+      "label": "Anodized aluminum",
+      "group": "Aluminum",
+      "color": "#2c5fa3",
+      "metalness": 0.8,
+      "roughness": 0.36,
+      "surface": "smooth",
+      "any_color": true
+    },
+    "paint_gloss": {
+      "label": "Gloss paint",
+      "group": "Paint and powder coat",
+      "color": "#b3372c",
+      "metalness": 0,
+      "roughness": 0.14,
+      "surface": "smooth",
+      "any_color": true
+    },
+    "paint_matte": {
+      "label": "Matte paint",
+      "group": "Paint and powder coat",
+      "color": "#5f7480",
+      "metalness": 0,
+      "roughness": 0.75,
+      "surface": "smooth",
+      "any_color": true
+    },
+    "powder_coat": {
+      "label": "Powder coat",
+      "group": "Paint and powder coat",
+      "color": "#2f3336",
+      "metalness": 0,
+      "roughness": 0.48,
+      "surface": "powder",
+      "any_color": true
+    },
+
+    "plastic_molded": {
+      "label": "Molded plastic",
+      "group": "Plastic",
+      "color": "#2e6db4",
+      "metalness": 0,
+      "roughness": 0.42,
+      "surface": "smooth",
+      "any_color": true
+    },
+    "plastic_gloss": {
+      "label": "Gloss plastic",
+      "group": "Plastic",
+      "color": "#d8d9d6",
+      "metalness": 0,
+      "roughness": 0.16,
+      "surface": "smooth",
+      "any_color": true
+    },
+    "plastic_abs": {
+      "label": "ABS",
+      "group": "Plastic",
+      "color": "#d9d3c1",
+      "metalness": 0,
+      "roughness": 0.45,
+      "surface": "smooth",
+      "any_color": true
+    },
+    "plastic_pla": {
+      "label": "PLA",
+      "group": "Plastic",
+      "color": "#d5d8d3",
+      "metalness": 0,
+      "roughness": 0.34,
+      "surface": "smooth",
+      "any_color": true
+    },
+    "plastic_nylon": {
+      "label": "Nylon",
+      "group": "Plastic",
+      "color": "#e3dfd0",
+      "metalness": 0,
+      "roughness": 0.52,
+      "surface": "smooth",
+      "any_color": true
+    },
+    "plastic_pvc": {
+      "label": "Vinyl (PVC)",
+      "group": "Plastic",
+      "color": "#e4e5e1",
+      "metalness": 0,
+      "roughness": 0.38,
+      "surface": "smooth",
+      "any_color": true
+    },
+    "plastic_polypropylene": {
+      "label": "Polypropylene",
+      "group": "Plastic",
+      "color": "#d6d9d8",
+      "metalness": 0,
+      "roughness": 0.46,
+      "surface": "smooth",
+      "any_color": true
+    },
+    "plastic_clear": {
+      "label": "Clear plastic",
+      "group": "Plastic",
+      "color": "#e9eef0",
+      "metalness": 0,
+      "roughness": 0.08,
+      "opacity": 0.22,
+      "surface": "smooth",
+      "any_color": true
+    },
+    "rubber": {
+      "label": "Rubber",
+      "group": "Rubber",
+      "color": "#2a2d31",
+      "metalness": 0,
+      "roughness": 0.8,
+      "surface": "smooth",
+      "any_color": true
+    },
+
+    "glass_clear": {
+      "label": "Clear glass",
+      "group": "Glass",
+      "color": "#cfe3dc",
+      "metalness": 0,
+      "roughness": 0.03,
+      "opacity": 0.16,
+      "surface": "smooth"
+    },
+    "glass_tinted": {
+      "label": "Tinted glass",
+      "group": "Glass",
+      "color": "#47545a",
+      "metalness": 0,
+      "roughness": 0.03,
+      "opacity": 0.55,
+      "surface": "smooth",
+      "any_color": true
+    },
+    "glass_frosted": {
+      "label": "Frosted glass",
+      "group": "Glass",
+      "color": "#dfe8e6",
+      "metalness": 0,
+      "roughness": 0.6,
+      "opacity": 0.62,
+      "surface": "smooth"
+    },
+
+    "wood_spruce": {
+      "label": "Spruce-pine-fir",
+      "group": "Wood",
+      "color": "#dcbb8a",
+      "metalness": 0,
+      "roughness": 0.68,
+      "surface": "softwood"
+    },
+    "wood_fir": {
+      "label": "Douglas fir",
+      "group": "Wood",
+      "color": "#cc9a66",
+      "metalness": 0,
+      "roughness": 0.66,
+      "surface": "softwood"
+    },
+    "wood_treated": {
+      "label": "Pressure-treated pine",
+      "group": "Wood",
+      "color": "#a59a68",
+      "metalness": 0,
+      "roughness": 0.74,
+      "surface": "softwood"
+    },
+    "wood_cedar": {
+      "label": "Western red cedar",
+      "group": "Wood",
+      "color": "#a8693f",
+      "metalness": 0,
+      "roughness": 0.72,
+      "surface": "softwood"
+    },
+    "wood_oak": {
+      "label": "White oak",
+      "group": "Wood",
+      "color": "#bf9a6c",
+      "metalness": 0,
+      "roughness": 0.58,
+      "surface": "hardwood"
+    },
+    "wood_maple": {
+      "label": "Maple",
+      "group": "Wood",
+      "color": "#dcc19b",
+      "metalness": 0,
+      "roughness": 0.52,
+      "surface": "hardwood"
+    },
+    "wood_walnut": {
+      "label": "Walnut",
+      "group": "Wood",
+      "color": "#6d4a34",
+      "metalness": 0,
+      "roughness": 0.54,
+      "surface": "hardwood"
+    },
+    "wood_lvl": {
+      "label": "LVL",
+      "group": "Wood",
+      "color": "#bd8d58",
+      "metalness": 0,
+      "roughness": 0.66,
+      "surface": "veneer"
+    },
+    "wood_glulam": {
+      "label": "Glulam",
+      "group": "Wood",
+      "color": "#d1a26b",
+      "metalness": 0,
+      "roughness": 0.62,
+      "surface": "glued_beam"
+    },
+    "wood_plywood": {
+      "label": "Plywood",
+      "group": "Wood",
+      "color": "#cfa674",
+      "metalness": 0,
+      "roughness": 0.7,
+      "surface": "veneer"
+    },
+    "wood_osb": {
+      "label": "OSB",
+      "group": "Wood",
+      "color": "#c49a63",
+      "metalness": 0,
+      "roughness": 0.74,
+      "surface": "strands"
+    },
+
+    "concrete": {
+      "label": "Concrete",
+      "group": "Concrete",
+      "color": "#a3a19b",
+      "metalness": 0,
+      "roughness": 0.88,
+      "surface": "concrete"
+    },
+    "gypsum": {
+      "label": "Gypsum board",
+      "group": "Building",
+      "color": "#d9d6cd",
+      "metalness": 0,
+      "roughness": 0.9,
+      "surface": "smooth"
+    },
+    "melamine": {
+      "label": "White melamine",
+      "group": "Building",
+      "color": "#e8e7e2",
+      "metalness": 0,
+      "roughness": 0.4,
+      "surface": "smooth",
+      "any_color": true
+    },
+    "foam_xps": {
+      "label": "Rigid foam",
+      "group": "Building",
+      "color": "#e2a3a8",
+      "metalness": 0,
+      "roughness": 0.8,
+      "surface": "smooth",
+      "any_color": true
+    },
+    "fiber_cement": {
+      "label": "Fiber cement",
+      "group": "Building",
+      "color": "#b5b6b0",
+      "metalness": 0,
+      "roughness": 0.84,
+      "surface": "powder",
+      "any_color": true
+    },
+    "asphalt_shingle": {
+      "label": "Asphalt shingle",
+      "group": "Building",
+      "color": "#4c4b4a",
+      "metalness": 0,
+      "roughness": 0.92,
+      "surface": "granules",
+      "any_color": true
+    }
+  },
+  "materials": {
+    "steel_1018": "steel_machined",
+    "stainless_304": "stainless_brushed",
+    "aluminium_6061": "aluminum_machined",
+    "brass_c360": "brass_machined",
+    "abs": "plastic_abs",
+    "pla": "plastic_pla",
+    "nylon_6": "plastic_nylon",
+    "spf_lumber": "wood_spruce",
+    "dfl_lumber": "wood_fir",
+    "southern_pine_pt": "wood_treated",
+    "white_oak": "wood_oak",
+    "lvl": "wood_lvl",
+    "glulam_dfl": "wood_glulam",
+    "osb": "wood_osb",
+    "plywood": "wood_plywood",
+    "steel_a992": "steel_hot_rolled",
+    "concrete": "concrete",
+    "pvc": "plastic_pvc",
+    "glass": "glass_clear",
+    "steel_a615": "steel_hot_rolled",
+    "steel_f1554": "steel_hot_rolled",
+    "gypsum": "gypsum",
+    "melamine": "melamine",
+    "xps_foam": "foam_xps",
+    "fibre_cement": "fiber_cement",
+    "western_red_cedar": "wood_cedar",
+    "asphalt_shingle": "asphalt_shingle",
+    "polypropylene": "plastic_polypropylene",
+    "aluminium_3105": "aluminum_machined",
+    "steel_fastener": "steel_zinc"
+  },
+  "finishes": {
+    "plastic": "plastic_molded",
+    "aluminium": "aluminum_brushed",
+    "steel": "steel_machined",
+    "rubber": "rubber",
+    "custom": "paint_matte"
+  },
+  "studio": {
+    "about": "The lighting, as light arriving from each direction around the model: a base from the floor through the horizon to the ceiling, and soft boxes on it. Angles are degrees, azimuth 0 straight behind the viewer and positive to the viewer's right; levels are linear, 1 being white.",
+    "floor": 0.42,
+    "horizon": 0.62,
+    "ceiling": 0.95,
+    "boxes": [
+      {
+        "azimuth": -48,
+        "elevation": 48,
+        "width": 62,
+        "height": 44,
+        "level": 3.6
+      },
+      {
+        "azimuth": 62,
+        "elevation": 22,
+        "width": 26,
+        "height": 70,
+        "level": 1.5
+      },
+      {
+        "azimuth": 170,
+        "elevation": 35,
+        "width": 90,
+        "height": 26,
+        "level": 0.7
+      },
+      {
+        "azimuth": -120,
+        "elevation": 12,
+        "width": 24,
+        "height": 60,
+        "level": 1.0
+      }
+    ]
+  }
+}

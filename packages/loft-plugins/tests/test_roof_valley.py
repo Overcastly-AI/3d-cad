@@ -874,11 +874,12 @@ def test_spacing_and_pitch_keep_ids_and_determinism() -> None:
 
 def test_the_largest_roof_expands_well_inside_the_time_cap() -> None:
     """ROOF-HIP-SIZE: the member cap bounds the work; the biggest L that fits
-    it expands in well under the registry's 2 s."""
+    it expands in well under the registry's 2 s. CPU time, as the cap counts it:
+    on a wall clock a shared runner's pause reads as a slow roof."""
     rows = wall_rows(l_outline(400, 400, 200, 200))
-    start = time.monotonic()
+    start = time.process_time()
     expansion = members({**HIP, "spacing_mm": 24 * IN}, rows)
-    assert time.monotonic() - start < 1.0
+    assert time.process_time() - start < 1.0
     assert sum(bodies(expansion).values()) <= MAX_ROOF_MEMBERS
 
 

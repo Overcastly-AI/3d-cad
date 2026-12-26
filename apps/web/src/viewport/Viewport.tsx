@@ -77,6 +77,7 @@ import {
   usePartViewStore,
 } from "./partView";
 import {
+  framesTheBody,
   safeUp,
   upFor,
   useViewCommandStore,
@@ -289,10 +290,9 @@ function CameraRig({
   const applyPose = useCallback(
     (pose: CameraGoal, instant: boolean) => {
       // A model fit frames the BODY and knows nothing of a live proposal, so
-      // it can land short of one (a chrome change mid-way through the
-      // proposal's own re-fit replaces that ease outright). Owe the proposal
-      // watch a look once it lands; its own predicate stays outward-only.
-      if (pose.view === "fit" || pose.view === "fit-auto") {
+      // it can land short of one. Owe the proposal watch a look once it
+      // lands; its own predicate stays outward-only.
+      if (framesTheBody(pose.view)) {
         refitDue.current = true;
       }
       if (instant) {

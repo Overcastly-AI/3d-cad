@@ -2,6 +2,7 @@ import { expect, test, type Page } from "./fixtures";
 
 import { clickPlane, calibratePlane, enterSketch } from "./planeMap";
 import { createPartViaApi, seedSession } from "./support";
+import { showFeature } from "./partBrowser";
 
 /**
  * THE ~280 ms IN WHICH SAVE DID NOTHING.
@@ -142,7 +143,7 @@ test.describe("SAVE-CLICK — a click during the autosave is not discarded", () 
     await expect(page.getByTestId("feature-row")).toHaveCount(1);
 
     // ---- Reopen it: now `featureId !== null` and edits save live ----
-    await page.getByTestId("feature-row").first().click({ button: "right" });
+    await (await showFeature(page, 0)).click({ button: "right" });
     await page.getByTestId("tree-ctx-edit").click();
     await expect(page.getByTestId("sketch-strip")).toBeVisible();
     await expect(page.getByTestId("sketch-step")).toHaveText("On XY");

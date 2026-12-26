@@ -6,6 +6,7 @@ import {
 } from "./buildFlow";
 import { expect, test } from "./fixtures";
 import { SCREENSHOT_DIR, seedSession } from "./support";
+import { showFeature } from "./partBrowser";
 
 /**
  * STUD-WALL: a B2 wall of docs/reference-parts/buildings.md from ONE Wall
@@ -88,7 +89,7 @@ test.describe("Wall — a B2 wall from one feature", () => {
     await page.screenshot({ path: `${SCREENSHOT_DIR}/wall-b2.png` });
 
     // The spec's edit: spacing 16 -> 24 in regenerates the studs.
-    await page.getByTestId("feature-select-0").dblclick();
+    await (await showFeature(page, 0)).dblclick();
     await expect(editor).toContainText("Edit Wall");
     const spacing = page.getByTestId("plugin-input-stud_spacing_mm");
     await expect(spacing).toHaveValue("16");

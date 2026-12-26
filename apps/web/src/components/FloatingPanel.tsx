@@ -47,6 +47,19 @@ export interface FloatingPanelProps {
    */
   footer?: ReactNode;
   /**
+   * Rows pinned above the scrolling body (the part browser's search box and
+   * its failure): they never scroll away. The first row keeps its right 24 px
+   * clear for the collapse tab.
+   */
+  header?: ReactNode;
+  /**
+   * What stays on screen, under the tab, while the panel is collapsed. It is
+   * handed the way back open, for a control that points into the panel.
+   */
+  whenCollapsed?: (expand: () => void) => ReactNode;
+  /** The body is a tree or grid with its own Tab stop (see `ScrollRegion`). */
+  contentScrollsItself?: boolean;
+  /**
    * The panel's width token: `inspector` (320: the tree, the inspector),
    * `parameters` (the Parameters table's five columns) or `cut-list` (the
    * Cut list's takeoff table). In a rail that holds two widths, a panel hugs
@@ -77,6 +90,8 @@ export interface FloatingPanelProps {
    * inspector was squeezed to a scrolling sliver of itself.
    */
   holds?: boolean;
+  /** Counts the times something asked to see this panel: each unfolds it. */
+  asked?: number;
 }
 
 const WIDTH = {
@@ -139,12 +154,19 @@ export function FloatingPanel({
   children,
   maxHeightClassName = DEFAULT_CLEARANCE[side],
   footer,
+  header,
+  whenCollapsed,
+  contentScrollsItself = false,
   width = "inspector",
   holds = false,
   yields = false,
   resizable = false,
+  asked = 0,
 }: FloatingPanelProps) {
   const [collapsed, setCollapsed] = useState(false);
+  useEffect(() => {
+    if (asked > 0) setCollapsed(false);
+  }, [asked]);
   /** A resized panel's width (px); null keeps the token's. */
   const [dragged, setDragged] = useState<number | null>(null);
   const panelRef = useRef<HTMLDivElement | null>(null);
@@ -231,7 +253,7 @@ export function FloatingPanel({
   }
 
   if (collapsed) {
-    return (
+    const tab = (
       <button
         type="button"
         data-testid={`panel-expand-${id}`}
@@ -253,6 +275,27 @@ export function FloatingPanel({
       >
         {title} {side === "left" ? "▸" : "◂"}
       </button>
+    );
+    const kept = whenCollapsed?.(() => setCollapsed(false)) ?? null;
+    if (kept === null) return tab;
+    return (
+      <>
+        {tab}
+        <div
+          className={cx(
+            "pointer-events-auto border border-hairline bg-anvil shadow-float",
+            WIDTH[width],
+            railed
+              ? cx("shrink-0", RAIL_EDGE[side])
+              : cx(
+                  "absolute top-12 z-panel",
+                  side === "left" ? "left-3" : "right-3",
+                ),
+          )}
+        >
+          {kept}
+        </div>
+      </>
     );
   }
 
@@ -329,7 +372,9 @@ export function FloatingPanel({
         aria-label={`Collapse ${title}`}
         onClick={() => setCollapsed(true)}
         className={cx(
-          "absolute right-0 top-0 z-10 h-6 w-6 border-b border-l border-hairline bg-anvil",
+          "absolute right-0 top-0 z-10 w-6 border-b border-l border-hairline bg-anvil",
+          // As tall as the pinned first row, so the two read as one bar.
+          header === undefined ? "h-6" : "h-[33px]",
           "font-data text-xs leading-none text-gauge",
           "transition-colors duration-fast hover:text-brass",
           "focus-visible:outline focus-visible:outline-2 focus-visible:outline-brass",
@@ -342,7 +387,16 @@ export function FloatingPanel({
           read (three audit passes running) as a panel that truncates. The
           primitive owns the scrollbar, the break rule and the keyboard seat;
           nothing here restyles them. */}
-      <ScrollRegion label={`${title} readouts`} className="shadow-float">
+      {header !== undefined ? (
+        <div className="shrink-0 border border-b-0 border-hairline bg-anvil">
+          {header}
+        </div>
+      ) : null}
+      <ScrollRegion
+        label={`${title} readouts`}
+        className="shadow-float"
+        contentScrollsItself={contentScrollsItself}
+      >
         {children}
       </ScrollRegion>
       {footer !== undefined ? (

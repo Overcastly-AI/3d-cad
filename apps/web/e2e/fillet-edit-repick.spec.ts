@@ -36,6 +36,7 @@ import {
   SCREENSHOT_DIR,
   seedSession,
 } from "./support";
+import { showFeature } from "./partBrowser";
 
 test.use({ viewport: { width: 1280, height: 800 } });
 
@@ -495,7 +496,7 @@ test("editing a shell rolls back to its input body and shows its open face picke
   );
   await expect(page.getByTestId("timeline-position")).toHaveText("03/03");
 
-  await page.getByTestId("feature-select-2").dblclick();
+  await (await showFeature(page, 2)).dblclick();
   await expect(page.getByTestId("shell-editor")).toBeVisible();
   // At the tip the open top face is gone (it is what the shell removed); on
   // the input body it is there, and drawn picked.

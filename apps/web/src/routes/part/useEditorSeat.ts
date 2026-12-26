@@ -62,15 +62,6 @@ export function useEditorSeat({ setEditorState, features }: EditorSeatParams) {
   const scopedFeatureIds = useCommandActionStore((s) => s.scopedFeatureIds);
   const [editorSaving, setEditorSaving] = useState(false);
   const [editorError, setEditorError] = useState<string | null>(null);
-  // UX audit #20e — a feature can SAVE cleanly yet fail to REBUILD (the create
-  // 200s, then the tree re-evaluation flags the feature). That error lands in
-  // the tree while the eye is still on the editor seat, so we mirror it right
-  // there. Keyed to the last-saved feature so merely selecting an old broken
-  // feature never nags; dismissible, and re-armed by the next save.
-  const [lastSavedFeatureId, setLastSavedFeatureId] = useState<string | null>(
-    null,
-  );
-  const [rebuildNoticeDismissed, setRebuildNoticeDismissed] = useState(false);
   const [rollbackBusy, setRollbackBusy] = useState(false);
   // Live extrude ghost (UI-REVIEW #8): the open extrude editor projects its
   // form here on every keystroke; the viewport sweeps the profile at this
@@ -235,10 +226,6 @@ export function useEditorSeat({ setEditorState, features }: EditorSeatParams) {
     setEditorSaving,
     editorError,
     setEditorError,
-    lastSavedFeatureId,
-    setLastSavedFeatureId,
-    rebuildNoticeDismissed,
-    setRebuildNoticeDismissed,
     rollbackBusy,
     setRollbackBusy,
     extrudePreview,

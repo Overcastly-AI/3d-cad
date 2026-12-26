@@ -113,6 +113,28 @@ async function trackGesture(
   };
 }
 
+/**
+ * The field once a drag has reached it, or `before` if it never does.
+ *
+ * Read the moment the finger lifts, a slow runner still shows the old value:
+ * the outward drag then counted as inert, and the inward one took the value
+ * back to where it began (CI job 160306820972: "3 -> 3" on a live gauge).
+ */
+async function valueAfterDrag(
+  page: Page,
+  mount: Mount,
+  before: string,
+): Promise<string> {
+  let value = before;
+  await expect
+    .poll(async () => (value = await fieldValue(page, mount)), {
+      timeout: 2_000,
+    })
+    .not.toBe(before)
+    .catch(() => undefined);
+  return value;
+}
+
 // --- THE CENSUS --------------------------------------------------------------
 
 for (const mount of MOUNTS) {
@@ -262,11 +284,11 @@ for (const mount of MOUNTS) {
       // handle and is in fact a correctly-clamped one. A control that refuses
       // to move in EITHER direction is the defect; one that refuses in one is
       // a bound.
-      let after = await fieldValue(page, mount);
+      let after = await valueAfterDrag(page, mount, before);
       let direction = "outward";
       if (after === before) {
         await finger.drag(from, { x: from.x - dx, y: from.y - dy });
-        after = await fieldValue(page, mount);
+        after = await valueAfterDrag(page, mount, before);
         direction = "inward (outward was clamped or inert)";
       }
       await finger.detach();
@@ -295,7 +317,7 @@ for (const mount of MOUNTS) {
       await mount.open(page);
       await expectGaugeSettled(page, `${mount.id} sleeve drag`);
 
-      const gesture = await trackGesture(page, mount.id);
+      let gesture = await trackGesture(page, mount.id);
       // The press point must BE the gauge before it is pressed — otherwise a
       // null result measures whatever else is under the shaft's midpoint.
       //
@@ -304,22 +326,30 @@ for (const mount of MOUNTS) {
       // in a separate React root and placed by the next frame. Between the two
       // the midpoint is canvas. Polled on the hit itself, so a band that is
       // never placed still fails here, by name (CI 41002801473: "resolves to
-      // viewport" at the right coordinates).
+      // viewport" at the right coordinates). MEASURED AGAIN on every try: the
+      // view may still zoom to fit the preview, and that leaves an earlier
+      // midpoint behind (CI job 160130963204).
       const owner = `[data-gauge="${mount.id}"]`;
       await expect
-        .poll(async () => (await hitTestAt(page, gesture.from, owner)).owned, {
-          message:
-            `the ${mount.id} shaft midpoint never resolved to the gauge, ` +
-            `so a finger there lands on whatever is under the drawn arrow`,
-          timeout: 5_000,
-        })
+        .poll(
+          async () => {
+            gesture = await trackGesture(page, mount.id);
+            return (await hitTestAt(page, gesture.from, owner)).owned;
+          },
+          {
+            message:
+              `the ${mount.id} shaft midpoint never resolved to the gauge, ` +
+              `so a finger there lands on whatever is under the drawn arrow`,
+            timeout: 5_000,
+          },
+        )
         .toBe(true);
       const under = await hitTestAt(page, gesture.from, owner);
       const before = await fieldValue(page, mount);
 
       const finger = await Finger.open(page);
       await finger.drag(gesture.from, gesture.to);
-      let after = await fieldValue(page, mount);
+      let after = await valueAfterDrag(page, mount, before);
       // Same both-directions rule as the grip case: a bound is not a dead
       // control, and telling them apart needs the second gesture.
       let direction = "outward";
@@ -328,7 +358,7 @@ for (const mount of MOUNTS) {
           x: 2 * gesture.from.x - gesture.to.x,
           y: 2 * gesture.from.y - gesture.to.y,
         });
-        after = await fieldValue(page, mount);
+        after = await valueAfterDrag(page, mount, before);
         direction = "inward (outward was clamped or inert)";
       }
       await finger.detach();

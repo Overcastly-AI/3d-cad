@@ -6,6 +6,7 @@ import {
   SCREENSHOT_DIR,
   seedSession,
 } from "./support";
+import { showFeature } from "./partBrowser";
 
 /**
  * Makeover Batch 1 — "the scene is a place" (UI-REVIEW 2026-07-16, P0-1/2/3/4
@@ -179,7 +180,7 @@ test.describe("view navigation (Batch 1, P0-2)", () => {
     await expect.poll(() => settledView(page), { timeout: 10_000 }).toBe("fit");
 
     // The keys never fire while typing in a field (dimension entry is safe).
-    await page.getByTestId("feature-select-1").dblclick();
+    await (await showFeature(page, 1)).dblclick();
     await expect(page.getByTestId("extrude-editor")).toBeVisible();
     await page.getByTestId("extrude-distance").click();
     await page.keyboard.press("Shift+1");

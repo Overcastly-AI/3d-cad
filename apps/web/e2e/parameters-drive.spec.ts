@@ -2,6 +2,7 @@ import { expect, test, type Locator, type Page } from "./fixtures";
 
 import { createFeature, SQUARE_20 } from "./partSeed";
 import { createPartViaApi, SCREENSHOT_DIR, seedSession } from "./support";
+import { showFeature } from "./partBrowser";
 
 /**
  * PART-PARAMETERS step 8: formulas in every numeric field
@@ -161,7 +162,7 @@ test.describe("parameters drive the model", () => {
     expect(extrude?.feature.params.distance_mm).toBe(10);
 
     // Re-opened, the field shows the formula, not the number.
-    await page.getByTestId("feature-select-1").dblclick();
+    await (await showFeature(page, 1)).dblclick();
     await expect(page.getByTestId("extrude-distance")).toHaveValue("H/2");
     await page.getByTestId("extrude-cancel").click();
     await expect(page.getByTestId("extrude-editor")).toHaveCount(0);
@@ -191,7 +192,7 @@ test.describe("parameters drive the model", () => {
     // W = 30, then the sketch's width dimension typed as W.
     await addParameter(page, panel, "W", "30");
     await page.getByTestId("parameters-close").click();
-    await page.getByTestId("feature-row").first().click({ button: "right" });
+    await (await showFeature(page, 0)).click({ button: "right" });
     await page.getByTestId("tree-ctx-edit").click();
     await expect(page.getByTestId("sketch-strip")).toBeVisible();
     await page.getByTestId(WIDTH_GLYPH).click();
@@ -220,7 +221,7 @@ test.describe("parameters drive the model", () => {
     await page.getByTestId("parameters-close").click();
 
     // An unknown name is refused on the field, and Save stays shut.
-    await page.getByTestId("feature-select-1").dblclick();
+    await (await showFeature(page, 1)).dblclick();
     const field = page.getByTestId("extrude-distance");
     await expect(field).toHaveValue("H/2");
     await field.fill("Q/2");

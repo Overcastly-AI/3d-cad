@@ -4,11 +4,13 @@
  * the drafted part. Split out of `DrawingPage.tsx` (SPLIT-DRAWINGPAGE);
  * behaviour unchanged.
  */
+import { newSheet } from "../../drawing/newIn";
 import { isCancelledError } from "@tanstack/react-query";
 import { useCallback, useMemo, useState } from "react";
 
 import { createSheet } from "../../api/drawings";
 import { AUTO_SCALE, sheetHeaderForNewSheet } from "../../drawing/layout";
+import { useLastCommandStore } from "../../shortcuts/lastCommand";
 import {
   OTHER_CONVENTION,
   OTHER_ORIENTATION,
@@ -69,30 +71,34 @@ export function useSheetManagement(
   const handleAddSheet = useCallback(() => {
     if (addingSheet || sheetCount === 0) return;
     setAddingSheet(true);
-    void write(async ({ version }) => {
-      // The SAME derivation Sheet 1 is born from (`sheetHeaderForNewSheet`) —
-      // this used to be the one smart call site while the four Sheet-1 paths
-      // wrote literals, which is exactly the defect REACH-3-FLOW names.
-      const header = sheetHeaderForNewSheet({
-        name: nextSheetName,
-        size: sizeValue,
-        layout: "standard",
-        fit: orientationFit,
-        inherit: sheet,
-      });
-      const saved = await createSheet(drawingId, {
-        name: header.name,
-        size: header.size,
-        orientation: header.orientation,
-        projection: header.projection,
-        expected_version: version,
-      });
-      // Auto stays Auto: the next layout fits the new paper itself.
-      if (header.scaleValue !== null && scaleValue !== AUTO_SCALE) {
-        setScaleValue(header.scaleValue);
-      }
-      return saved;
-    }, "The sheet could not be added.").then((version) => {
+    void write(
+      async ({ version }) => {
+        // The SAME derivation Sheet 1 is born from (`sheetHeaderForNewSheet`) —
+        // this used to be the one smart call site while the four Sheet-1 paths
+        // wrote literals, which is exactly the defect REACH-3-FLOW names.
+        const header = sheetHeaderForNewSheet({
+          name: nextSheetName,
+          size: sizeValue,
+          layout: "standard",
+          fit: orientationFit,
+          inherit: sheet,
+        });
+        const saved = await createSheet(drawingId, {
+          name: header.name,
+          size: header.size,
+          orientation: header.orientation,
+          projection: header.projection,
+          expected_version: version,
+        });
+        // Auto stays Auto: the next layout fits the new paper itself.
+        if (header.scaleValue !== null && scaleValue !== AUTO_SCALE) {
+          setScaleValue(header.scaleValue);
+        }
+        return saved;
+      },
+      "The sheet could not be added.",
+      newSheet(nextSheetName),
+    ).then((version) => {
       if (version !== null) setActiveSheetIndex(sheetCount);
       setAddingSheet(false);
     });
@@ -137,6 +143,7 @@ export function useSheetManagement(
   }, [sheet, handleFlipOrientation, paperOrientation]);
 
   const handleReproject = useCallback(() => {
+    useLastCommandStore.getState().note("drawing", "reproject");
     setActionError(null);
     // The part, its picks and the placed sheet. The last sheet stays up if one of
     // them fails, so say that it is not the part as it is now.

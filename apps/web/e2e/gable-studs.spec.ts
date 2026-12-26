@@ -2,6 +2,7 @@ import { expectSolved, openBuildTool, openCutList } from "./buildFlow";
 import { expect, type Page, test } from "./fixtures";
 import { createFeature } from "./partSeed";
 import { SCREENSHOT_DIR, seedSession } from "./support";
+import { showFeature } from "./partBrowser";
 
 /**
  * GABLE-END-STUDS: B7's gables (docs/reference-parts/buildings.md) framed
@@ -119,8 +120,8 @@ async function expectStuds(page: Page, lengths: string[]): Promise<void> {
 }
 
 async function expectBodies(page: Page, count: number): Promise<void> {
-  await expect(page.getByTestId("bodies-section")).toContainText(
-    `Bodies · ${count}`,
+  await expect(page.getByTestId("browser-group-bodies")).toHaveAccessibleName(
+    `Bodies, ${count}`,
     { timeout: 120_000 },
   );
 }
@@ -257,7 +258,7 @@ test.describe("Gable ends — B7's gables framed and sheathed", () => {
     await shot(page, "gable-studs-cut-list");
 
     // 6/12 -> 8/12: the studs are re-cut to the steeper underside.
-    await page.getByTestId("feature-select-3").dblclick();
+    await (await showFeature(page, 3)).dblclick();
     await expect(page.getByTestId("plugin-editor")).toContainText("Edit Roof");
     await page
       .getByTestId("plugin-input-pitch")

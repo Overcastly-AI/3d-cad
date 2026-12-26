@@ -167,4 +167,16 @@ describe("ScrollRegion — the break rule is a readout, not decoration", () => {
       "none",
     );
   });
+
+  it("adds no Tab stop over content that scrolls itself", () => {
+    render(
+      <ScrollRegion label="Browser" contentScrollsItself data-testid="region">
+        <div role="tree" tabIndex={0} />
+      </ScrollRegion>,
+    );
+    stage({ scrollTop: 0, clientHeight: 347, scrollHeight: 600 });
+    expect(viewport().tabIndex).toBe(-1);
+    // It still says that there is more below.
+    expect(screen.getByTestId("scroll-edge-bottom")).toBeInTheDocument();
+  });
 });

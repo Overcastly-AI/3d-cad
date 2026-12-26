@@ -11,6 +11,7 @@ import {
   SCREENSHOT_DIR,
   seedSession,
 } from "./support";
+import { showFeature } from "./partBrowser";
 
 /**
  * SKETCH-PROJECT-EDGES, the web half: Fusion's Project / SolidWorks' Convert
@@ -301,7 +302,7 @@ test.describe("SKETCH-PROJECT-EDGES — a lip that follows its rim", () => {
     // The founder's picture: the widened lip, and its sketch's purple rim.
     await page.reload();
     await waitSolved(page);
-    await page.getByTestId("feature-row").nth(5).click({ button: "right" });
+    await (await showFeature(page, 5)).click({ button: "right" });
     await page.getByTestId("tree-ctx-edit").click();
     await expect(page.getByTestId("sketch-strip")).toBeVisible();
     await expect

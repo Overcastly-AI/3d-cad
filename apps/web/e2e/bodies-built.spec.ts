@@ -2,6 +2,7 @@ import { expect, test, type Page } from "./fixtures";
 
 import { createFeature, SQUARE_20 } from "./partSeed";
 import { createPartViaApi, seedSession } from "./support";
+import { toggleSuppressed } from "./partBrowser";
 
 /**
  * THE BODIES PANEL AND EXPORT AGREE ABOUT WHAT EXISTS
@@ -148,9 +149,11 @@ test.describe("a failed extrude is not a body", () => {
     });
     const rows = page.getByTestId("body-row");
     await expect(rows).toHaveCount(1);
-    await expect(rows.first()).toContainText("Extrude1");
-    await expect(page.getByTestId("bodies-section")).toContainText(
-      "Bodies · 1",
+    await expect(page.getByTestId("body-select-0")).toHaveAccessibleName(
+      /made by Extrude1/,
+    );
+    await expect(page.getByTestId("browser-group-bodies")).toHaveAccessibleName(
+      "Bodies, 1",
     );
 
     // WHILE A NEW EVALUATE IS PENDING the panel keeps the last result's
@@ -181,7 +184,7 @@ test.describe("a failed extrude is not a body", () => {
       };
       requestAnimationFrame(step);
     });
-    await page.getByTestId("feature-suppress-3").click();
+    await toggleSuppressed(page, 3);
     await expect.poll(() => held, { timeout: 15_000 }).toBeGreaterThan(0);
     await expect(band).toHaveAttribute("data-export-state", "ready", {
       timeout: 60_000,

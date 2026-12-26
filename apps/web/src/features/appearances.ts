@@ -11,6 +11,7 @@
  * stored colour is what the body reads as, and `appearanceTint` works out the
  * matcap multiply that lands there.
  */
+import { isLookKey, type LookKey, looks } from "@loft/design/looks";
 import { appearance, viewport } from "@loft/design/tokens";
 
 import type { AppearanceFinish, BodyAppearance } from "../api/parts";
@@ -27,6 +28,47 @@ export const NAMED_FINISHES = Object.keys(
 export interface AppearanceChoice {
   finish: AppearanceFinish;
   color: string;
+  /** Its look in the library; none is drawn by the finish. */
+  look?: string | undefined;
+  /** The grain runs across the body (bodies only). */
+  turned?: boolean | undefined;
+}
+
+/** Turning a body's grain. It changes nothing else about the body's look, so a
+ * body with only a material still has only its material. */
+export interface GrainTurn {
+  grain: "across" | "along";
+}
+
+/** What tells two choices apart. */
+export function sameChoice(a: AppearanceChoice, b: AppearanceChoice): boolean {
+  return (
+    a.finish === b.finish &&
+    a.color.toLowerCase() === b.color.toLowerCase() &&
+    (a.look ?? null) === (b.look ?? null) &&
+    (a.turned ?? false) === (b.turned ?? false)
+  );
+}
+
+/** A stored entry as a choice. */
+export function choiceOf(entry: {
+  finish: AppearanceFinish;
+  color: string;
+  look?: string | null | undefined;
+  turned?: boolean | null | undefined;
+}): AppearanceChoice {
+  return {
+    finish: entry.finish,
+    color: entry.color.toLowerCase(),
+    ...(entry.look == null ? {} : { look: entry.look }),
+    ...(entry.turned === true ? { turned: true } : {}),
+  };
+}
+
+/** The choice a look of the library stands for. A Loft without it draws the
+ * color alone, which is what "custom" says. */
+export function lookChoice(look: LookKey, color?: string): AppearanceChoice {
+  return { finish: "custom", color: color ?? looks[look].color, look };
 }
 
 /** The choice a named finish stands for (its token colour). */
@@ -45,20 +87,24 @@ export function customChoice(color: string): AppearanceChoice | null {
 /** How the dialog names a stored appearance ("Aluminium", "Custom #c2552e"). */
 export function appearanceLabel(look: AppearanceChoice | null): string {
   if (look === null) return "Default";
+  if (isLookKey(look.look)) return looks[look.look].label;
   if (look.finish === "custom") return `Custom ${look.color}`;
   return appearance.finishes[look.finish].label;
 }
 
 /**
  * The part's appearances with *bodyIds* set to *choice* (null clears them back
- * to the default grey). Wholesale, as the PATCH is: the result is the full
+ * to their material's look, a turn keeps the look they have). Wholesale, as the PATCH is: the result is the full
  * intended list, in a stable order, so a request states the whole state.
  */
 export function withAppearance(
   current: readonly BodyAppearance[],
   bodyIds: readonly string[],
-  choice: AppearanceChoice | null,
+  choice: AppearanceChoice | GrainTurn | null,
 ): BodyAppearance[] {
+  if (choice !== null && "grain" in choice) {
+    return withGrain(current, bodyIds, choice.grain === "across");
+  }
   const targets = new Set(bodyIds);
   const kept = current.filter((entry) => !targets.has(entry.base_feature_id));
   if (choice === null) return kept;
@@ -66,9 +112,45 @@ export function withAppearance(
     ...kept,
     ...bodyIds.map((id) => ({
       base_feature_id: id,
-      finish: choice.finish,
-      color: choice.color,
+      ...choice,
     })),
+  ].sort((a, b) => a.base_feature_id.localeCompare(b.base_feature_id));
+}
+
+function withGrain(
+  current: readonly BodyAppearance[],
+  bodyIds: readonly string[],
+  across: boolean,
+): BodyAppearance[] {
+  const targets = new Set(bodyIds);
+  const dressed = new Map(
+    current
+      .filter((entry) => entry.material_look !== true)
+      .map((entry) => [entry.base_feature_id, entry]),
+  );
+  const turned = bodyIds.flatMap((id): BodyAppearance[] => {
+    const own = dressed.get(id);
+    if (own !== undefined) {
+      const next = { ...own };
+      if (across) next.turned = true;
+      else delete next.turned;
+      return [next];
+    }
+    return across
+      ? [
+          {
+            base_feature_id: id,
+            finish: "custom",
+            color: viewport.matcap.body.toLowerCase(),
+            turned: true,
+            material_look: true,
+          },
+        ]
+      : [];
+  });
+  return [
+    ...current.filter((entry) => !targets.has(entry.base_feature_id)),
+    ...turned,
   ].sort((a, b) => a.base_feature_id.localeCompare(b.base_feature_id));
 }
 
@@ -82,21 +164,21 @@ export function sameAppearances(
     b.some(
       (other) =>
         other.base_feature_id === entry.base_feature_id &&
-        other.finish === entry.finish &&
-        other.color.toLowerCase() === entry.color.toLowerCase(),
+        (other.material_look ?? false) === (entry.material_look ?? false) &&
+        sameChoice(choiceOf(other), choiceOf(entry)),
     ),
   );
 }
 
-/** One body's appearance, or null for the default grey. */
+/** One body's appearance, or null when it has its material's look. */
 export function appearanceOf(
   appearances: readonly BodyAppearance[] | undefined,
   bodyId: string,
 ): AppearanceChoice | null {
   const entry = appearances?.find((a) => a.base_feature_id === bodyId);
-  return entry === undefined
+  return entry === undefined || entry.material_look === true
     ? null
-    : { finish: entry.finish, color: entry.color.toLowerCase() };
+    : choiceOf(entry);
 }
 
 function channels(hex: string): [number, number, number] {
@@ -138,6 +220,7 @@ export function bodyTints(
 ): ReadonlyMap<string, string> {
   const out = new Map<string, string>();
   for (const entry of appearances ?? []) {
+    if (entry.material_look === true) continue;
     out.set(`body:${entry.base_feature_id}`, appearanceTint(entry.color));
   }
   return out;

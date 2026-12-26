@@ -9,6 +9,7 @@ import {
 import { expectSolved, openCutList } from "./buildFlow";
 import { expect, test } from "./fixtures";
 import { SCREENSHOT_DIR, seedSession } from "./support";
+import { showFeature } from "./partBrowser";
 
 /**
  * OPENING-UPDATE: B7 as saved before HEADER-PLIES (golden `b7-outline`: walls
@@ -79,7 +80,7 @@ test.describe("Updating B7's out-of-date Build features", () => {
 
     // A window's editor says what its update adds; opening it changes
     // nothing.
-    await page.getByTestId("feature-select-4").dblclick();
+    await (await showFeature(page, 4)).dblclick();
     const editor = page.getByTestId("plugin-editor");
     await expect(editor).toContainText("Edit Window");
     const notice = page.getByTestId("plugin-update-notice");
@@ -136,7 +137,7 @@ test.describe("Updating B7's out-of-date Build features", () => {
     });
 
     // One Ctrl+Z restores every pin and the volume.
-    await page.getByTestId("feature-select-1").dblclick();
+    await (await showFeature(page, 1)).dblclick();
     await page.getByTestId("plugin-cancel").click();
     await page.keyboard.press("Control+z");
     await expect

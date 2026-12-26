@@ -31,6 +31,7 @@
 import { expect, test, type Page } from "./fixtures";
 import { createFeature, seedCube, SQUARE_20 } from "./partSeed";
 import { createPartViaApi, seedSession } from "./support";
+import { lastFeatureRow, showFeature } from "./partBrowser";
 
 /** Evidence in the log: the reason an expected failure failed, in numbers. */
 function report(what: string, value: string): void {
@@ -341,7 +342,7 @@ async function chipAndBandDot(page: Page): Promise<void> {
   });
 
   // …and a solve on a sketch that has never offered, so a chip is up too.
-  await page.getByTestId("feature-row").nth(1).click({ button: "right" });
+  await (await showFeature(page, 1)).click({ button: "right" });
   await page.getByTestId("tree-ctx-edit").click();
   await expect(page.getByTestId("sketch-strip")).toBeVisible();
   await page.getByTestId("sketch-save").click();
@@ -423,13 +424,12 @@ test.describe("one Escape backs out ONE step", () => {
     await chipAndBandDot(page);
 
     // Take hold of a row — a real press and move, so the drag is genuinely in
-    // flight and not a state flag set by a test. The grip is the SELECTED
-    // row's ordinal promoted, and the setup's context-menu edit already left
-    // that row selected — so no extra click is needed, which matters: a click
-    // anywhere else withdraws the offers this case needs standing.
-    const grip = page.getByTestId("feature-grip-1");
+    // flight and not a state flag set by a test. The row itself is
+    // the handle, and no click comes first, which matters: a click anywhere
+    // else withdraws the offers this case needs standing.
+    const grip = page.getByTestId("feature-select-0");
     const gripBox = await grip.boundingBox();
-    const lastRow = await page.getByTestId("feature-row").last().boundingBox();
+    const lastRow = await lastFeatureRow(page).boundingBox();
     if (gripBox === null || lastRow === null) throw new Error("no rows");
     await page.mouse.move(
       gripBox.x + gripBox.width / 2,

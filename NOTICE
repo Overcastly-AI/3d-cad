@@ -107,6 +107,14 @@ licence; a PDF drawing embeds a subset when its text needs one. The OFL Reserved
 Font Name clause applies; Loft does not modify or rename these fonts.
 
 ================================================================================
+Textures
+================================================================================
+
+  coated_pine, white_oak_veneer, plywood, oriented_strand_board and
+  brushed_concrete, from Poly Haven (https://polyhaven.com), CC0 1.0 (public
+  domain). Adapted; see apps/web/src/viewport/looks/textures/README.md.
+
+================================================================================
 Other notable components
 ================================================================================
 

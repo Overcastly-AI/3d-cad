@@ -15,6 +15,8 @@ import {
   ViewTopIcon,
 } from "@loft/design";
 
+import { usePreferencesStore } from "../settings/preferences";
+import { useDisplayStyle, useGraphics } from "../viewport/looks/displayStyle";
 import {
   PROJECTION_SHORTCUT,
   viewShortcut,
@@ -42,6 +44,39 @@ function ProjectionMark({ parallel }: { parallel: boolean }) {
     <span className="font-display text-2xs uppercase tracking-[0.12em]">
       {parallel ? "Ortho" : "Persp"}
     </span>
+  );
+}
+
+/** The display style, said in a word for the same reason. */
+function DisplayStyleButton() {
+  const style = useDisplayStyle();
+  const limit = useGraphics((state) => state.limit);
+  const preference = usePreferencesStore((state) => state.displayStyle);
+  const set = usePreferencesStore((state) => state.set);
+  const realistic = style === "realistic";
+  return (
+    <ToolButton
+      icon={
+        <span className="font-display text-2xs uppercase tracking-[0.12em]">
+          {realistic ? "Real" : "Shaded"}
+        </span>
+      }
+      label={realistic ? "Realistic" : "Shaded"}
+      caption={
+        realistic
+          ? "Switch to plain shading"
+          : preference === "auto" && limit === "software"
+            ? "This browser draws without a graphics card, so parts are shaded. Switch to realistic materials anyway"
+            : preference === "auto" && limit === "slow"
+              ? "Realistic materials ran slowly here, so parts are shaded. Switch back to them"
+              : "Switch to realistic materials"
+      }
+      active={realistic}
+      tooltipSide="top"
+      data-testid="view-display-style"
+      aria-label={`Display style: ${style}`}
+      onClick={() => set("displayStyle", realistic ? "shaded" : "realistic")}
+    />
   );
 }
 
@@ -128,6 +163,7 @@ export function ViewBar() {
         }
         onClick={toggleProjection}
       />
+      <DisplayStyleButton />
     </div>
   );
 }

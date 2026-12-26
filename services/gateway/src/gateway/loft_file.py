@@ -62,7 +62,7 @@ from py_kit import ValidationApiError, get_logger
 from gateway.affinity import forward_geometry
 from gateway.auth import CurrentUser
 from gateway.db import User
-from gateway.features import record_last_evaluation
+from gateway.features import forward_evaluate, record_last_evaluation
 from gateway.parts import forward_documents
 from gateway.ratelimit import COMPUTE_RATE_LIMIT
 from gateway.step_import import read_capped_body
@@ -129,14 +129,7 @@ async def _evaluate(
             http_request, user, f"/api/v1/parts/{part_id}/evaluation-request"
         )
     )
-    evaluated = await forward_geometry(
-        http_request,
-        str(user.id),
-        "POST",
-        "/api/v1/evaluate",
-        service=_GEOMETRY,
-        json_content=request.model_dump_json(),
-    )
+    evaluated = await forward_evaluate(http_request, user, part_id, request)
     if evaluated.status_code != status.HTTP_200_OK:
         raise_upstream_error(evaluated, service=_GEOMETRY)
     return request, EvaluateTreeResult.model_validate_json(evaluated.content)

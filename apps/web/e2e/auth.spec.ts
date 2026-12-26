@@ -10,6 +10,7 @@ import {
   TEST_PASSWORD,
   uniqueEmail,
 } from "./support";
+import { expectFeatureSays } from "./partBrowser";
 
 test.describe("auth v1 — sign-in sheet", () => {
   test("register → land in the modeler → refresh keeps session → sign out → sign back in", async ({
@@ -365,9 +366,7 @@ test.describe("session refresh (short-TTL stack)", () => {
     const created = await committed;
 
     await expect(page.getByTestId("feature-row")).toHaveCount(3);
-    await expect(page.getByTestId("feature-row").nth(2)).toContainText(
-      "chamfer",
-    );
+    await expectFeatureSays(page, 2, /, chamfer/);
     await expect(page).toHaveURL(new RegExp(`/parts/${partId}$`));
     await expect(page.getByTestId("session-expired-notice")).toHaveCount(0);
 

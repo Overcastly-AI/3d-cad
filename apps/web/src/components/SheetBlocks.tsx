@@ -69,10 +69,16 @@ export function SheetBlocks({ blocks }: { blocks: readonly SheetBlock[] }) {
 /** The general tolerance is chosen in the Release panel, not typed in its cell. */
 export const TOLERANCE_CELL = "general_tolerance";
 /** Cells that take one of a list, and what each says it does. */
-const CHOICE_CELLS: Record<string, string> = {
+export const CHOICE_CELLS: Record<string, string> = {
   [TOLERANCE_CELL]: "Set the general tolerance",
   size: "Change the sheet size",
   scale: "Change the sheet scale",
+};
+/** What the right-click menu calls each of them. */
+export const CHOICE_CELL_NAME: Record<string, string> = {
+  [TOLERANCE_CELL]: "General tolerance",
+  size: "Sheet size",
+  scale: "Sheet scale",
 };
 /** Clicking the short title block turns it into the full one. */
 export const SHORT_BLOCK_CELL = "short_title_block";

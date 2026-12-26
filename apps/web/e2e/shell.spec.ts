@@ -6,6 +6,7 @@ import {
   SCREENSHOT_DIR,
   seedSession,
 } from "./support";
+import { expectFeatureSays, showFeature } from "./partBrowser";
 
 /**
  * Shell — the housing / enclosure primitive: hollow a solid to a uniform wall,
@@ -269,7 +270,7 @@ test.describe("shell — hollow a body", () => {
     // Apply — the shell lands as the third feature and the body rebuilds.
     await page.getByTestId("shell-submit").click();
     await expect(page.getByTestId("feature-row")).toHaveCount(3);
-    await expect(page.getByTestId("feature-row").nth(2)).toContainText("shell");
+    await expectFeatureSays(page, 2, /, shell/);
     await expect(page.getByTestId("eval-status")).toHaveText("Solved", {
       timeout: 30_000,
     });
@@ -362,7 +363,7 @@ test.describe("shell — hollow a body", () => {
     });
 
     // Edit: the stored choice shows, and Rounded rounds the inside corner.
-    await page.getByTestId("feature-select-2").dblclick();
+    await (await showFeature(page, 2)).dblclick();
     await expect(page.getByTestId("shell-editor")).toBeVisible();
     await expect(page.getByTestId("shell-corners-sharp")).toHaveAttribute(
       "aria-pressed",

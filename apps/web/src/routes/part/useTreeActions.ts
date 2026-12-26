@@ -8,11 +8,11 @@ import { useCallback, useEffect, useRef, useState } from "react";
 
 import { useMeasureStore } from "../../measure/store";
 import {
-  type BooleanParams,
   deleteFeature,
   renameFeature,
   type FeatureResponse,
   type FeatureDependent,
+  type FeatureTreeResponse,
   fetchFeatureDependents,
   fetchFeatureTree,
   FeatureHasDependentsError,
@@ -26,15 +26,24 @@ import {
   type SkippedPluginUpdate,
   updatePluginFeatures,
 } from "../../api/plugins";
-import { type FeatureOrderRefusal } from "../../components/FeatureTreePanel";
+import type { MenuPlace } from "../../components/useMenuPress";
+import type { FeatureMoves } from "../../components/partBrowser/PartBrowser";
+import type { FeatureOrderRefusal } from "../../components/partBrowser/useRowReorder";
+import {
+  featureOrder,
+  featureRemoval,
+  featureRename,
+  featureSuppression,
+  keptAsOne,
+  saveTreeEdit,
+  withFeature,
+} from "./saveTreeEdit";
 import type { PartDocument } from "./usePartDocument";
-import type { FeatureCatalog } from "./useFeatureCatalog";
 import type { EditorSeat } from "./useEditorSeat";
 import type { TreeWrites } from "./useTreeWrites";
 import type { EditorRepick } from "./useEditorRepick";
 
 type TreeActionsParams = Pick<PartDocument, "partId" | "queryClient"> &
-  Pick<FeatureCatalog, "features"> &
   Pick<EditorSeat, "selectedFeatureId" | "setSelectedFeatureId"> &
   Pick<
     TreeWrites,
@@ -44,14 +53,11 @@ type TreeActionsParams = Pick<PartDocument, "partId" | "queryClient"> &
     | "endTreeWrite"
     | "noteWrittenTreeVersion"
   > &
-  Pick<EditorRepick, "closeEditor"> & {
-    selectFeature: (feature: FeatureResponse) => void;
-  };
+  Pick<EditorRepick, "closeEditor">;
 
 export function useTreeActions({
   partId,
   queryClient,
-  features,
   selectedFeatureId,
   setSelectedFeatureId,
   freshTreeVersion,
@@ -59,45 +65,51 @@ export function useTreeActions({
   beginTreeWrite,
   endTreeWrite,
   noteWrittenTreeVersion,
-  selectFeature,
   closeEditor,
 }: TreeActionsParams) {
   // Guided recovery for a `boolean_disjoint` rebuild error (MB-4c): re-run the
   // failing boolean with `allow_disjoint` on, so its disconnected pieces become
   // ONE multi-lump body instead of a dead-end error. An in-place PATCH of the
-  // existing boolean feature (never a second boolean) — freshest tree version,
-  // retry once on a stale-version race, then refresh the tree + body.
+  // existing boolean feature (never a second boolean), then refresh the tree + body.
+  const [treeActionError, setTreeActionError] = useState<string | null>(null);
   const [disjointRecovering, setDisjointRecovering] = useState(false);
   const keepAsOneBody = useCallback(
     (feature: FeatureResponse) => {
       if (feature.feature.type !== "boolean") return;
-      const params: BooleanParams = {
-        ...feature.feature.params,
-        allow_disjoint: true,
-      };
       setDisjointRecovering(true);
+      setTreeActionError(null);
       beginTreeWrite();
       void (async () => {
         try {
-          const attempt = (version: number) =>
-            updateFeature(partId, feature.id, {
-              expected_tree_version: version,
-              feature: { type: "boolean", version: 1, params },
-            });
-          let response;
-          try {
-            response = await attempt(await freshTreeVersion());
-          } catch {
-            response = await attempt(
-              (await fetchFeatureTree(partId)).tree_version,
-            );
-          }
-          noteWrittenTreeVersion(response.tree_version);
+          const version = await saveTreeEdit(
+            partId,
+            queryClient,
+            keptAsOne(feature),
+            (at, now) => {
+              // Only the flag is this action's: the rest is as stored.
+              const stored = now.features.find((f) => f.id === feature.id);
+              const boolean = stored?.feature ?? feature.feature;
+              if (boolean.type !== "boolean") throw new Error("Not a boolean.");
+              return updateFeature(partId, feature.id, {
+                expected_tree_version: at,
+                feature: {
+                  ...boolean,
+                  params: { ...boolean.params, allow_disjoint: true },
+                },
+              });
+            },
+          );
+          noteWrittenTreeVersion(version);
           setSelectedFeatureId(feature.id);
           await refreshTreeAndBody();
-        } catch {
-          // A hard failure leaves the boolean_disjoint error row in place — the
-          // recovery button reappears so the user can retry. Nothing changed.
+        } catch (error) {
+          // The boolean_disjoint error row stays in place, and its button with it.
+          setTreeActionError(
+            error instanceof Error
+              ? error.message
+              : "The pieces could not be kept as one body.",
+          );
+          await refreshTreeAndBody();
         } finally {
           setDisjointRecovering(false);
           endTreeWrite();
@@ -130,29 +142,26 @@ export function useTreeActions({
       // tool, as every other tree-mutating path does.
       useMeasureStore.getState().deactivate();
       setSuppressingId(feature.id);
+      setTreeActionError(null);
       beginTreeWrite();
       void (async () => {
         try {
-          const attempt = (version: number) =>
-            suppressFeature(partId, feature.id, next, version);
-          let response;
-          try {
-            response = await attempt(await freshTreeVersion());
-          } catch (error) {
-            if (error instanceof StaleTreeVersionError) {
-              response = await attempt(
-                (await fetchFeatureTree(partId)).tree_version,
-              );
-            } else {
-              throw error;
-            }
-          }
-          noteWrittenTreeVersion(response.tree_version);
+          const version = await saveTreeEdit(
+            partId,
+            queryClient,
+            featureSuppression(feature, next),
+            (at) => suppressFeature(partId, feature.id, next, at),
+          );
+          noteWrittenTreeVersion(version);
           setSelectedFeatureId(feature.id);
           await refreshTreeAndBody();
-        } catch {
-          // A hard failure leaves the feature as it was; the toggle stays put so
-          // the user can retry. Nothing changed.
+        } catch (error) {
+          setTreeActionError(
+            error instanceof Error
+              ? error.message
+              : "The feature could not be suppressed.",
+          );
+          await refreshTreeAndBody();
         } finally {
           setSuppressingId(null);
           endTreeWrite();
@@ -170,31 +179,19 @@ export function useTreeActions({
     ],
   );
 
-  // Select a body from the Bodies panel: select its base feature — lights the
-  // brass rule in both panels and opens that feature's editor (the same select
-  // a tree row does). Per-body viewport highlight is MB-4.
-  const selectBody = useCallback(
-    (baseFeatureId: string) => {
-      const feature = features.find((f) => f.id === baseFeatureId);
-      if (feature !== undefined) selectFeature(feature);
-    },
-    [features, selectFeature],
-  );
-
   // ---------------------------------------------------------------------
-  // Right-click context menus (UI-REVIEW 2026-07-24 #10). Two surfaces, one
-  // reusable primitive: the viewport menu (view snaps, tools, selection) and
-  // the feature-tree row menu (edit / suppress / rename / delete). Both hold
-  // only WIRED actions — a decorative menu row is a defect (mandate 3a).
+  // The menu of a feature's row and of its timeline mark (`FeatureMenu`).
   // ---------------------------------------------------------------------
   const [treeMenu, setTreeMenu] = useState<{
     x: number;
     y: number;
-    feature: FeatureResponse;
+    touch?: boolean;
+    featureId: string;
+    /** One place up or down, offered only from the browser. */
+    moves: FeatureMoves | undefined;
   } | null>(null);
   const [renamingId, setRenamingId] = useState<string | null>(null);
   const [deletingId, setDeletingId] = useState<string | null>(null);
-  const [treeActionError, setTreeActionError] = useState<string | null>(null);
 
   /**
    * ASK BEFORE DESTROYING (UI-REVIEW F3). Delete used to fire straight off the
@@ -245,21 +242,15 @@ export function useTreeActions({
       beginTreeWrite();
       void (async () => {
         try {
-          const attempt = (version: number) =>
-            deleteFeature(partId, feature.id, version);
-          let restored;
-          try {
-            restored = await attempt(await freshTreeVersion());
-          } catch (error) {
-            if (error instanceof StaleTreeVersionError) {
-              restored = await attempt(
-                (await fetchFeatureTree(partId)).tree_version,
-              );
-            } else {
-              throw error;
-            }
-          }
-          noteWrittenTreeVersion(restored.tree_version);
+          const version = await saveTreeEdit(
+            partId,
+            queryClient,
+            featureRemoval(feature),
+            (at) => deleteFeature(partId, feature.id, at),
+            // The user was asked about it as it was then.
+            withFeature(feature),
+          );
+          noteWrittenTreeVersion(version);
           if (selectedFeatureId === feature.id) {
             setSelectedFeatureId(null);
             closeEditor();
@@ -282,6 +273,7 @@ export function useTreeActions({
                 : "The feature could not be deleted.",
             );
           }
+          await refreshTreeAndBody();
         } finally {
           setDeletingId(null);
           endTreeWrite();
@@ -393,6 +385,7 @@ export function useTreeActions({
               ? error.message
               : "The Build features could not be updated.",
           );
+          await refreshTreeAndBody();
         } finally {
           setUpdatingPlugins(false);
           endTreeWrite();
@@ -413,28 +406,29 @@ export function useTreeActions({
 
   // Commit an inline rename: a no-op when unchanged/blank (the field just
   // closes); otherwise a minimal name-only PATCH (never touches params).
+  // *shown* is the name the field opened on.
+  // The tree shows it at once, so a second rename starts from this one's name.
+  const renames = useRef<Promise<void>>(Promise.resolve());
   const commitRename = useCallback(
-    (feature: FeatureResponse, nextName: string) => {
+    (feature: FeatureResponse, nextName: string, shown: string) => {
       const name = nextName.trim();
       setRenamingId(null);
-      if (name === "" || name === feature.name) return;
+      if (name === "" || name === shown) return;
       setTreeActionError(null);
-      void (async () => {
+      queryClient.setQueryData<FeatureTreeResponse>(
+        ["features", partId],
+        (tree) => tree && withFeature({ ...feature, name })(tree),
+      );
+      renames.current = renames.current.then(async () => {
         try {
-          const attempt = (version: number) =>
-            renameFeature(partId, feature.id, name, version);
-          try {
-            await attempt(await freshTreeVersion());
-          } catch (error) {
-            if (error instanceof StaleTreeVersionError) {
-              await attempt((await fetchFeatureTree(partId)).tree_version);
-            } else {
-              throw error;
-            }
-          }
-          await queryClient.invalidateQueries({
-            queryKey: ["features", partId],
-          });
+          await saveTreeEdit(
+            partId,
+            queryClient,
+            featureRename(feature, name),
+            (at) => renameFeature(partId, feature.id, name, at),
+            withFeature({ ...feature, name: shown }),
+            true,
+          );
         } catch (error) {
           setTreeActionError(
             error instanceof Error
@@ -442,9 +436,10 @@ export function useTreeActions({
               : "The feature could not be renamed.",
           );
         }
-      })();
+        await queryClient.invalidateQueries({ queryKey: ["features", partId] });
+      });
     },
-    [partId, freshTreeVersion, queryClient],
+    [partId, queryClient],
   );
 
   // REORDER (REACH-ORDER). Apply a new BUILD ORDER — the full permutation the
@@ -465,21 +460,13 @@ export function useTreeActions({
       setTreeActionError(null);
       beginTreeWrite();
       try {
-        const attempt = (version: number) =>
-          reorderFeatures(partId, order, version);
-        let restored;
-        try {
-          restored = await attempt(await freshTreeVersion());
-        } catch (error) {
-          if (error instanceof StaleTreeVersionError) {
-            restored = await attempt(
-              (await fetchFeatureTree(partId)).tree_version,
-            );
-          } else {
-            throw error;
-          }
-        }
-        noteWrittenTreeVersion(restored.tree_version);
+        const version = await saveTreeEdit(
+          partId,
+          queryClient,
+          featureOrder(order),
+          (at) => reorderFeatures(partId, order, at),
+        );
+        noteWrittenTreeVersion(version);
         await refreshTreeAndBody();
         return null;
       } catch (error) {
@@ -494,6 +481,7 @@ export function useTreeActions({
             ? error.message
             : "The feature order could not be changed.",
         );
+        await refreshTreeAndBody();
         return null;
       } finally {
         endTreeWrite();
@@ -511,8 +499,8 @@ export function useTreeActions({
 
   // Feature-row right-click: open the row menu at the pointer.
   const openTreeMenu = useCallback(
-    (feature: FeatureResponse, x: number, y: number) => {
-      setTreeMenu({ x, y, feature });
+    (feature: FeatureResponse, at: MenuPlace, moves?: FeatureMoves) => {
+      setTreeMenu({ ...at, featureId: feature.id, moves });
     },
     [],
   );
@@ -525,7 +513,6 @@ export function useTreeActions({
     updatePlugins,
     skippedUpdates,
     setSkippedUpdates,
-    selectBody,
     treeMenu,
     setTreeMenu,
     renamingId,

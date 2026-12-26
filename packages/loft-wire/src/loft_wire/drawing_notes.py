@@ -3,9 +3,9 @@
 Split from :mod:`loft_wire.drawings` (FILE-SIZE-RATCHET) and re-exported from there.
 """
 
-from typing import Annotated, Literal
+from typing import Annotated, Literal, Self
 
-from pydantic import BaseModel, Field, StringConstraints
+from pydantic import BaseModel, Field, StringConstraints, model_validator
 
 from loft_wire.drawing_dims import SheetPoint
 from loft_wire.drawing_house import ADDITIVE
@@ -48,3 +48,33 @@ Annotation = NoteAnnotationParams
 
 #: Plain alias for annotating validated values (symmetry with DimensionParams).
 AnnotationParams = NoteAnnotationParams
+
+
+class AnnotationUpdate(BaseModel):
+    """Change a note's text, its place, or both; what is left out stays as it is."""
+
+    expected_version: int = Field(
+        ge=0, description="Optimistic-concurrency guard (design §2.1)"
+    )
+    text: NoteText | None = Field(default=None, description="The new note body")
+    position: SheetPoint | None = Field(
+        default=None, description="The new anchor position on the sheet (mm)"
+    )
+
+    @model_validator(mode="after")
+    def _changes_something(self) -> Self:
+        if self.text is None and self.position is None:
+            raise ValueError("Send a new text, a new position, or both.")
+        return self
+
+    def apply_to(self, note: NoteAnnotationParams) -> NoteAnnotationParams:
+        """*note* changed. One that is put somewhere stays there: it no longer goes
+        back to where a larger sheet had it."""
+        placed = {} if self.position is None else {"position": self.position}
+        return note.model_copy(
+            update={
+                **({} if self.text is None else {"text": self.text}),
+                **placed,
+                **({"home": None} if placed else {}),
+            }
+        )

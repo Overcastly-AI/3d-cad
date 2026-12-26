@@ -1,0 +1,213 @@
+/**
+ * The assembly's right-click menus: works out what was asked about in the 3D
+ * view or the tree, and keeps the open menu's rows live. What it is about is
+ * settled by id when it opens; the menu closes once that is gone. It never
+ * touches the selection, so closing it changes nothing.
+ */
+import { useCallback, useEffect, useRef, useState } from "react";
+
+import type { InstanceResponse, MateResponse } from "../api/assemblies";
+import type { RowMenuRequest } from "../components/MenuRow";
+import { RightClickMenu } from "../components/RightClickMenu";
+import { useLastCommandStore } from "../shortcuts/lastCommand";
+import { useWorkspaceCommands } from "../shortcuts/workspaceCommands";
+import type { ComponentProbe } from "../viewport/AssemblyMenuProbe";
+import type { MenuRequest } from "../viewport/useMenuGesture";
+import { type Projection, useViewCommandStore } from "../viewport/viewCommands";
+import {
+  type AssemblyMenu,
+  componentMenu,
+  type ComponentActions,
+  type ComponentMenuState,
+  emptyAssemblyMenu,
+  jointMenu,
+  type JointMenuInput,
+  openCommandMenu,
+  type OpenCommandInput,
+} from "./assemblyMenus";
+
+type Asked =
+  | { about: "component"; id: string; inTree: boolean }
+  | { about: "joint"; id: string }
+  | { about: "empty" }
+  | { about: "command"; name: string };
+
+export interface AssemblyMenusInput {
+  instances: readonly InstanceResponse[];
+  mates: readonly MateResponse[];
+  selectedInstanceId: string | null;
+  /** Put the selection back as it was before a finger's press changed it. */
+  setSelected: (id: string | null) => void;
+  /** Drop a drag the held finger started; nothing is written. */
+  dropPress: () => void;
+  /** The open command, or null. */
+  command: (Omit<OpenCommandInput, "commands"> & { name: string }) | null;
+  component: (instance: InstanceResponse) => {
+    state: Omit<ComponentMenuState, "last">;
+    actions: ComponentActions;
+  };
+  joint: (mate: MateResponse, index: number) => JointMenuInput;
+  /** Null when nothing is hidden. */
+  showAll: (() => void) | null;
+  partsList: () => void;
+}
+
+const TEST_IDS: Record<Asked["about"], string> = {
+  component: "instance-context-menu",
+  joint: "joint-context-menu",
+  empty: "viewport-context-menu",
+  command: "viewport-context-menu",
+};
+
+/** Where a menu opened from the keyboard goes: at the component's balloon. */
+function atBalloon(id: string): { x: number; y: number } | null {
+  const rect = document
+    .querySelector(`[data-component-id="${id}"]`)
+    ?.getBoundingClientRect();
+  return rect === undefined ? null : { x: rect.right, y: rect.bottom };
+}
+
+type OpenMenu = RowMenuRequest & { asked: Asked };
+
+/** The menu's rows now, or null once what it was about is gone. */
+function rowsFor(
+  asked: Asked,
+  input: AssemblyMenusInput,
+  live: Pick<Parameters<typeof emptyAssemblyMenu>[0], "commands" | "last"> & {
+    projection: Projection;
+  },
+): AssemblyMenu | null {
+  const { instances, mates, command } = input;
+  switch (asked.about) {
+    case "component": {
+      const instance = instances.find((i) => i.id === asked.id);
+      if (instance === undefined) return null;
+      const { state, actions } = input.component(instance);
+      return componentMenu(
+        instance,
+        { ...state, last: asked.inTree ? null : live.last },
+        actions,
+      );
+    }
+    case "joint": {
+      const index = mates.findIndex((mate) => mate.id === asked.id);
+      const mate = mates[index];
+      return mate === undefined ? null : jointMenu(input.joint(mate, index));
+    }
+    case "empty":
+      return command !== null
+        ? null
+        : emptyAssemblyMenu({
+            ...live,
+            showAll: input.showAll,
+            partsList: input.partsList,
+          });
+    case "command":
+      return command?.name === asked.name
+        ? openCommandMenu({ ...command, commands: live.commands })
+        : null;
+  }
+}
+
+/**
+ * The open menu. Apart from the page because the command band publishes its
+ * commands on every render: a page that read them would never stop rendering.
+ */
+function LiveMenu({
+  menu,
+  input,
+  onClose,
+}: {
+  menu: OpenMenu;
+  input: AssemblyMenusInput;
+  onClose: () => void;
+}) {
+  const commands = useWorkspaceCommands((s) => s.commands);
+  const last = useLastCommandStore((s) => s.assembly);
+  const projection = useViewCommandStore((s) => s.projection);
+  const rows = rowsFor(menu.asked, input, { commands, last, projection });
+  const over = rows === null;
+  useEffect(() => {
+    if (over) onClose();
+  }, [over, onClose]);
+  if (rows === null) return null;
+  return (
+    <RightClickMenu
+      x={menu.x}
+      y={menu.y}
+      touch={menu.touch}
+      heading={rows.heading}
+      aria-label={
+        rows.heading === undefined
+          ? "Assembly actions"
+          : `Actions for ${rows.heading.label}`
+      }
+      data-testid={TEST_IDS[menu.asked.about]}
+      sections={rows.sections}
+      onClose={onClose}
+    />
+  );
+}
+
+export function useAssemblyMenus(input: AssemblyMenusInput) {
+  const { selectedInstanceId, command } = input;
+  const [menu, setMenu] = useState<OpenMenu | null>(null);
+  const probeRef = useRef<ComponentProbe | null>(null);
+  /** The selection when the finger went down: the tap itself toggles it. */
+  const beforePress = useRef<string | null>(null);
+
+  const openViewMenu = (request: MenuRequest) => {
+    const touch = request.from === "touch";
+    const selected = touch ? beforePress.current : selectedInstanceId;
+    if (touch) {
+      input.dropPress();
+      input.setSelected(selected);
+    }
+    let at: { x: number; y: number } | null = null;
+    let asked: Asked = { about: "empty" };
+    if (command !== null) {
+      asked = { about: "command", name: command.name };
+    } else {
+      const id =
+        request.from === "keyboard"
+          ? selected
+          : (request.target?.closest<HTMLElement>("[data-component-id]")
+              ?.dataset["componentId"] ??
+            probeRef.current?.(request.x, request.y, selected) ??
+            null);
+      if (id !== null) {
+        asked = { about: "component", id, inTree: false };
+        if (request.from === "keyboard") at = atBalloon(id);
+      }
+    }
+    setMenu({ x: at?.x ?? request.x, y: at?.y ?? request.y, touch, asked });
+  };
+  const close = useCallback(() => setMenu(null), []);
+
+  const asked = menu?.asked ?? null;
+  return {
+    probeRef,
+    notePress: () => {
+      beforePress.current = selectedInstanceId;
+    },
+    openViewMenu,
+    openInstanceMenu: (instance: InstanceResponse, at: RowMenuRequest) =>
+      setMenu({
+        ...at,
+        asked: { about: "component", id: instance.id, inTree: true },
+      }),
+    openMateMenu: (mate: MateResponse, at: RowMenuRequest) =>
+      setMenu({ ...at, asked: { about: "joint", id: mate.id } }),
+    /** The component the open menu is about: lit while it is open. */
+    menuInstanceId: asked?.about === "component" ? asked.id : null,
+    /** The row the open menu is about, a component's or a joint's. */
+    menuRowId:
+      asked?.about === "component" || asked?.about === "joint"
+        ? asked.id
+        : null,
+    menu:
+      menu === null ? null : (
+        <LiveMenu menu={menu} input={input} onClose={close} />
+      ),
+  };
+}

@@ -17,6 +17,7 @@ import {
   waitForFrames,
 } from "./support";
 import { screenOfOcct } from "./worldScreen";
+import { showFeature } from "./partBrowser";
 
 test.use({ viewport: { width: 1280, height: 800 }, deviceScaleFactor: 2 });
 
@@ -91,7 +92,7 @@ test("a chamfer edit shows its picks and re-picks with a face click", async ({
   expect(await storedRefs(page, account.token, part.id)).toEqual(["10, 0, 20"]);
 
   // EDIT: the stored pick is drawn picked on the input body.
-  await page.getByTestId("feature-select-2").dblclick();
+  await (await showFeature(page, 2)).dblclick();
   await expect(page.getByTestId("chamfer-editor")).toBeVisible();
   await expect(page.getByTestId("selected-count")).toHaveText("1 edge picked");
   await expect(mark(page, "10, 0, 20")).toHaveAttribute(

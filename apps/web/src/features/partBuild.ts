@@ -489,18 +489,30 @@ function excludedCount(count: number): string {
 }
 
 /**
- * The N3 sentence: what the viewport is actually showing when a feature broke,
- * and what that costs you. Rendered by the viewport's PARTIAL BODY notice, the
- * one surface with room for prose.
- *
- * The product-audit finding was that one bad pick turned a modelled bracket into
- * "a plain 72000 mm³ brick and nothing tells the user that is not their part".
- * What is on screen is everything that built, so the sentence says what is
- * MISSING from it, never where it "stops". The export clause belongs in the
- * same breath: this is the condition the gate qualifies a file for.
+ * What follows "Breather boss failed." in the notice pinned above the browser:
+ * what else failed, what waits for it, and what that leaves out of the part.
  */
-export function partialBodySentence(build: PartBuild): string {
-  return `Showing the part without ${leftOut(build)}. Export writes this body, named partial.`;
+export function failureSentence(build: PartBuild): string {
+  const others = build.failures.length - 1;
+  const [first] = build.waiting;
+  const waits =
+    first === undefined
+      ? ""
+      : `${
+          build.waiting.length === 1
+            ? `${first.name} waits`
+            : `${build.waiting.length} features wait`
+        } for ${others > 0 ? "them" : "it"}. `;
+  const more =
+    others > 0
+      ? `So did ${others === 1 ? build.failures[1]?.name : `${others} more`}. `
+      : "";
+  const without = others > 0 || build.waiting.length > 0 ? "them" : "it";
+  return `${more}${waits}${
+    build.hasBody
+      ? `The part is shown and exported without ${without}.`
+      : "There is no body to show or export."
+  }`;
 }
 
 /**

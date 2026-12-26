@@ -6,6 +6,7 @@ import {
   seedSession,
   withStableSessionEmail,
 } from "./support";
+import { openGroup, showFeature } from "./partBrowser";
 
 /**
  * FB-19 — "chrome is too sparse". Measured, not asserted to feel tighter.
@@ -305,8 +306,12 @@ for (const size of [
         }),
       );
 
+      // Origin is closed at rest, so the height above is what it costs. Its
+      // rows are opened here for the floor checks in 3.
+      await openGroup(page, "origin");
+
       // --- 2. The extrude editor open on the existing feature. ---
-      await page.getByTestId("feature-select-1").dblclick();
+      await (await showFeature(page, 1)).dblclick();
       await expect(page.getByTestId("extrude-editor")).toBeVisible({
         timeout: 30_000,
       });

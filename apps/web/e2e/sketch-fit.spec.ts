@@ -15,6 +15,7 @@ import {
   seedSession,
   waitForFrames,
 } from "./support";
+import { showFeature, showRow } from "./partBrowser";
 
 /**
  * F-11 — THE SKETCHER HAD NO FIT (product audit 2026-09-16).
@@ -161,7 +162,7 @@ for (const size of SIZES) {
     });
 
     // Re-open the saved sketch — the audit's own path into the defect.
-    await page.getByTestId("feature-row").first().click({ button: "right" });
+    await (await showFeature(page, 0)).click({ button: "right" });
     await page.getByTestId("tree-ctx-edit").click();
     await expect(page.getByTestId("sketch-step")).toHaveText("On XY");
     await expect(page.locator('[data-testid^="glyph-"]')).toHaveCount(11);
@@ -400,10 +401,12 @@ async function zoomIntoDetail(
   await expect(page.getByTestId("eval-status")).toHaveText("Solved", {
     timeout: 30_000,
   });
-  await page
-    .getByTestId("feature-row")
-    .filter({ hasText: "Sketch2" })
-    .click({ button: "right" });
+  await (
+    await showRow(
+      page,
+      page.getByTestId("feature-row").filter({ hasText: "Sketch2" }),
+    )
+  ).click({ button: "right" });
   await page.getByTestId("tree-ctx-edit").click();
   await expect(page.getByTestId("sketch-step")).toHaveText("On XY");
   await waitForCameraStill(page);

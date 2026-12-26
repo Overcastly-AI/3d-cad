@@ -170,6 +170,36 @@ export function SettingsSheet() {
         />
       </SettingsGroup>
 
+      <SettingsGroup title="Display">
+        <SettingRow
+          note="Realistic draws each body as what it is made of. Shaded is plain gray with your colors on it. Automatic is realistic, unless this computer draws too slowly for it."
+          control={
+            <SegmentedControl
+              label="Display style"
+              value={prefs.displayStyle}
+              onChange={(value) => set("displayStyle", value)}
+              options={[
+                {
+                  value: "auto",
+                  label: "Automatic",
+                  "data-testid": "settings-display-auto",
+                },
+                {
+                  value: "realistic",
+                  label: "Realistic",
+                  "data-testid": "settings-display-realistic",
+                },
+                {
+                  value: "shaded",
+                  label: "Shaded",
+                  "data-testid": "settings-display-shaded",
+                },
+              ]}
+            />
+          }
+        />
+      </SettingsGroup>
+
       <div className="flex shrink-0 items-center gap-3 border-b border-hairline px-3 py-3">
         <Button
           onClick={reset}

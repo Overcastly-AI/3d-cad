@@ -167,7 +167,9 @@ test("a machined face keeps its colour through an edit, undo and an assembly", a
   await page.getByTestId("appearance-scope-faces").click();
   const target = page.getByTestId("appearance-faces");
   await expect(target).toHaveAttribute("data-count", "0");
-  await expect(page.getByTestId("appearance-finish-steel")).toBeDisabled();
+  await expect(
+    page.getByTestId("appearance-look-steel_machined"),
+  ).toBeDisabled();
   await waitForFrames(page, 6);
   await clickAt(page, TOP_AT);
   await expect(target).toHaveText(/^1 face selected/);

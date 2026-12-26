@@ -17,6 +17,7 @@ import {
 } from "react";
 
 import {
+  type ComponentMirror,
   createMirror,
   deleteMirror,
   type MirrorResponse,
@@ -25,6 +26,7 @@ import {
 } from "../api/mirrors";
 import { MirrorPanel } from "../components/MirrorPanel";
 import { MirrorTreeSection } from "../components/MirrorTreeSection";
+import { useLastCommandStore } from "../shortcuts/lastCommand";
 import type { AssemblyCommand } from "./assemblyCommands";
 import {
   buildMirror,
@@ -33,6 +35,15 @@ import {
   newMirrorForm,
 } from "./mirrors";
 import { usePatternPickStore } from "./patternStore";
+import {
+  acknowledge,
+  type Basis,
+  basisOf,
+  ChangedElsewhereError,
+} from "../lib/saveOver";
+import { movedOn } from "../lib/saveEdit";
+import { mirrorRemoval, saveGraphEdit } from "./saveGraphEdit";
+import { saveOverGraph } from "./saveOverGraph";
 import type { CopyToolInput } from "./usePatterns";
 
 export interface UseMirrorsInput extends CopyToolInput {
@@ -42,6 +53,8 @@ export interface UseMirrorsInput extends CopyToolInput {
 interface DialogState {
   mirrorId: string | null;
   form: MirrorForm;
+  /** The stored mirror a save replaces. */
+  basis: Basis<ComponentMirror>;
 }
 
 export interface Mirrors {
@@ -51,6 +64,8 @@ export interface Mirrors {
   writing: boolean;
   /** The band's Mirror button. */
   band: { active: boolean; blocker: string | null; onToggle: () => void };
+  /** Open it on this component, whatever is selected. */
+  createFrom: (instanceId: string) => void;
   hud: ReactNode;
   treeSection: ReactNode;
 }
@@ -91,19 +106,23 @@ export function useMirrors(input: UseMirrorsInput): Mirrors {
     clearPick();
   }, [clearPick]);
 
-  const openCreate = useCallback(() => {
+  const openCreate = useCallback((seed: string | null) => {
     setError(null);
+    useLastCommandStore.getState().note("assembly", "mirror");
     setDialog({
       mirrorId: null,
-      form: newMirrorForm(
-        selectedInstanceId === null ? [] : [selectedInstanceId],
-      ),
+      form: newMirrorForm(seed === null ? [] : [seed]),
+      basis: basisOf<ComponentMirror>(null),
     });
-  }, [selectedInstanceId]);
+  }, []);
 
   const openEdit = useCallback((mirror: MirrorResponse) => {
     setError(null);
-    setDialog({ mirrorId: mirror.id, form: formFromMirror(mirror.mirror) });
+    setDialog({
+      mirrorId: mirror.id,
+      form: formFromMirror(mirror.mirror),
+      basis: basisOf(mirror.mirror),
+    });
   }, []);
 
   const submit = useCallback(() => {
@@ -117,19 +136,32 @@ export function useMirrors(input: UseMirrorsInput): Mirrors {
     setError(null);
     void (async () => {
       try {
-        if (dialog.mirrorId === null) {
-          await createMirror(assemblyId, built.mirror, docVersion);
-        } else {
-          await updateMirror(
-            assemblyId,
-            dialog.mirrorId,
-            built.mirror,
-            docVersion,
-          );
-        }
+        await saveOverGraph<ComponentMirror>({
+          assemblyId,
+          what: "This mirror",
+          basis: dialog.basis,
+          docVersion,
+          shown: { mirrors: [...mirrors] },
+          id: dialog.mirrorId,
+          rows: (graph) =>
+            (graph.mirrors ?? []).map((row) => ({
+              id: row.id,
+              object: row.mirror,
+            })),
+          payload: () => built.mirror,
+          send: (version, mirror, id) =>
+            id === null
+              ? createMirror(assemblyId, mirror, version)
+              : updateMirror(assemblyId, id, mirror, version),
+        });
         await refreshGraph();
         close();
       } catch (failure) {
+        if (failure instanceof ChangedElsewhereError) {
+          // The next OK is from a user who knows.
+          acknowledge(dialog.basis, failure.now as ComponentMirror | null);
+        }
+        if (movedOn(failure)) void refreshGraph();
         setError(
           failure instanceof Error
             ? failure.message
@@ -139,16 +171,23 @@ export function useMirrors(input: UseMirrorsInput): Mirrors {
         setWriting(false);
       }
     })();
-  }, [dialog, writing, assemblyId, docVersion, refreshGraph, close]);
+  }, [dialog, writing, mirrors, assemblyId, docVersion, refreshGraph, close]);
 
   const remove = useCallback(
     (mirror: MirrorResponse) => {
       setWriting(true);
+      onError(null);
       void (async () => {
         try {
-          await deleteMirror(assemblyId, mirror.id, docVersion);
+          await saveGraphEdit(
+            assemblyId,
+            mirrorRemoval(mirror.id),
+            { doc_version: docVersion, mirrors: [...mirrors] },
+            (version) => deleteMirror(assemblyId, mirror.id, version),
+          );
           await refreshGraph();
         } catch (failure) {
+          if (movedOn(failure)) void refreshGraph();
           onError(
             failure instanceof Error
               ? failure.message
@@ -159,7 +198,7 @@ export function useMirrors(input: UseMirrorsInput): Mirrors {
         }
       })();
     },
-    [assemblyId, docVersion, refreshGraph, onError],
+    [assemblyId, docVersion, mirrors, refreshGraph, onError],
   );
 
   const states = useMemo(
@@ -186,8 +225,11 @@ export function useMirrors(input: UseMirrorsInput): Mirrors {
     band: {
       active: dialog !== null,
       blocker,
-      onToggle: () => (dialog !== null ? close() : openCreate()),
+      onToggle: () =>
+        dialog !== null ? close() : openCreate(selectedInstanceId),
     },
+    createFrom: openCreate,
+
     hud:
       dialog === null ? null : (
         <MirrorPanel

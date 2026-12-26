@@ -3,6 +3,7 @@ import { expect, test, type Page } from "./fixtures";
 import { createFeature } from "./partSeed";
 import { inkAt } from "./reachability";
 import { createPartViaApi, seedSession, waitForFrames } from "./support";
+import { showFeature } from "./partBrowser";
 
 /**
  * QA of SKETCH-2 (independent of the builder's own
@@ -499,7 +500,7 @@ async function seedRect(
 }
 
 async function reopenSketch(page: Page, planeLabel = "XY"): Promise<void> {
-  await page.getByTestId("feature-row").first().click({ button: "right" });
+  await (await showFeature(page, 0)).click({ button: "right" });
   await page.getByTestId("tree-ctx-edit").click();
   await expect(page.getByTestId("sketch-strip")).toBeVisible();
   await expect(page.getByTestId("sketch-step")).toHaveText(`On ${planeLabel}`);

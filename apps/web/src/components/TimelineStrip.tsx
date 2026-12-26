@@ -58,6 +58,7 @@ import type {
   FeatureTreeResponse,
 } from "../api/parts";
 import { featureTypeLabel } from "../features/featureLabels";
+import { type MenuPlace, useMenuPress } from "./useMenuPress";
 import { usePrefetchIntent } from "../features/prefetch";
 import { featureWarning } from "../features/subshapeResolution";
 import {
@@ -82,7 +83,7 @@ export interface TimelineStripProps {
    * mark the user cannot rely on (REACH-2-FLOW P1-2).
    */
   scopedFeatureIds?: readonly string[];
-  /** One click selects, as on the tree (see `FeatureTreePanel`). */
+  /** One click selects, as on the tree (see `PartBrowser`). */
   onSelectFeature: (feature: FeatureResponse) => void;
   /** Double-click, or Enter / Space on the focused chip, opens the editor. */
   onEditFeature?: (feature: FeatureResponse) => void;
@@ -98,7 +99,7 @@ export interface TimelineStripProps {
    */
   previewing?: boolean;
   /** Right-click a chip: open the same row menu the tree offers. */
-  onChipContextMenu?: (feature: FeatureResponse, x: number, y: number) => void;
+  onChipContextMenu?: (feature: FeatureResponse, at: MenuPlace) => void;
 }
 
 /** Build-order ordinal, zero-padded — the tabular `01 / 02` of the title block. */
@@ -129,6 +130,14 @@ export function TimelineStrip({
   const held = busy || previewing;
   const features = tree?.features ?? [];
   const count = features.length;
+  const openChipMenu = (target: Element, at: MenuPlace): boolean => {
+    const chip = target.closest<HTMLElement>("[data-chip]");
+    const feature = features[Number(chip?.dataset["chip"] ?? NaN)];
+    if (feature === undefined || onChipContextMenu === undefined) return false;
+    onChipContextMenu(feature, at);
+    return true;
+  };
+  const press = useMenuPress(openChipMenu);
   const committedSlot = barSlotIndex(
     features,
     tree?.rollback_feature_id ?? null,
@@ -352,6 +361,18 @@ export function TimelineStrip({
         role="group"
         aria-label="Build order"
         data-testid="timeline-way"
+        {...press}
+        onKeyDown={(event) => {
+          const menuKey =
+            event.key === "ContextMenu" ||
+            (event.key === "F10" && event.shiftKey);
+          if (!menuKey || !(event.target instanceof Element)) return;
+          const box = event.target.getBoundingClientRect();
+          if (openChipMenu(event.target, { x: box.left, y: box.top })) {
+            event.preventDefault();
+            event.stopPropagation();
+          }
+        }}
         className="flex grow items-center overflow-x-auto px-2"
       >
         {tree === undefined ? (
@@ -415,18 +436,7 @@ export function TimelineStrip({
                   onDoubleClick={
                     onEditFeature ? () => onEditFeature(feature) : undefined
                   }
-                  onContextMenu={
-                    onChipContextMenu
-                      ? (event) => {
-                          event.preventDefault();
-                          onChipContextMenu(
-                            feature,
-                            event.clientX,
-                            event.clientY,
-                          );
-                        }
-                      : undefined
-                  }
+                  data-chip={index}
                   className={cx(
                     "flex min-h-target shrink-0 items-center gap-1.5 rounded-sm border px-2",
                     "motion-safe:transition-colors motion-safe:duration-fast",

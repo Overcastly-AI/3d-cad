@@ -2,6 +2,7 @@ import { expectSolved, openBuildTool, openCutList } from "./buildFlow";
 import { expect, type Page, test } from "./fixtures";
 import { createFeature } from "./partSeed";
 import { SCREENSHOT_DIR, seedSession } from "./support";
+import { showFeature } from "./partBrowser";
 
 /**
  * CEILING-JOISTS: B7's gable (docs/reference-parts/buildings.md) tied by its
@@ -103,7 +104,7 @@ function side(page: Page, input: string, name: string) {
 
 /** Open the outline sketch, set its *from* length dimension, save it. */
 async function editLength(page: Page, from: string, typed: string) {
-  await page.getByTestId("feature-select-0").dblclick();
+  await (await showFeature(page, 0)).dblclick();
   await expect(page.getByTestId("sketch-save")).toBeVisible({
     timeout: 30_000,
   });

@@ -11,6 +11,7 @@ import {
 } from "./buildFlow";
 import { expect, test } from "./fixtures";
 import { SCREENSHOT_DIR, seedSession } from "./support";
+import { openGroup } from "./partBrowser";
 
 /**
  * QA-B7-HOUSE: B7 of docs/reference-parts/buildings.md, the 24 x 16 ft house,
@@ -399,6 +400,7 @@ test.describe("B7 house — built, priced and edited from Build features", () =>
     // HEADER-PLIES' six third plies and the openings' 12 spacers) after its feature and member, as the
     // unfolded tree and the cut list do and as Fusion's browser names every
     // body; no row reads "Body n".
+    await openGroup(page, "bodies");
     const bodyNames = page.locator('[data-testid^="body-name-"]');
     await expect(bodyNames).toHaveCount(235);
     const names = await bodyNames.allTextContents();
@@ -563,10 +565,12 @@ test.describe("B7 house — built, priced and edited from Build features", () =>
     await expectPrice(page, PRICE_28);
     await shoot(page, "b7-edit-length", "iso");
 
-    // A reload keeps it, the ridge's rename included.
+    // A reload keeps it, the ridge's rename included. So many bodies start
+    // folded away.
     await page.reload();
     await expect(rows).toHaveCount(12);
     await expectSolved(page);
+    await openGroup(page, "bodies");
     await expect(
       page
         .locator('[data-testid^="body-name-"]')

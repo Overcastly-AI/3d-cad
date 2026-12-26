@@ -20,6 +20,7 @@ import { installSceneProbe, waitForCameraStill } from "./invariants";
 import { expect, test, type Page } from "./fixtures";
 import { createFeature, rectangleSketch } from "./partSeed";
 import { createPartViaApi, SCREENSHOT_DIR, seedSession } from "./support";
+import { lastFeatureRow, showFeature } from "./partBrowser";
 
 test.use({ viewport: { width: 1280, height: 800 }, deviceScaleFactor: 2 });
 
@@ -202,7 +203,7 @@ test("a gusset and a crossing web grow from short lines to the walls and the flo
   await page.getByTestId("rib-thickness").press("Enter");
   await expect(editor).toHaveCount(0);
   await waitSolved(page);
-  await expect(page.getByTestId("feature-row").last()).toContainText("Rib1");
+  await expect(lastFeatureRow(page)).toContainText("Rib1");
   expect(await apiVolume(page, part)).toBeCloseTo(SHELL + GUSSET_AREA * 1.5, 3);
 
   // The command search knows it by its other name. Escape writes nothing.
@@ -212,7 +213,7 @@ test("a gusset and a crossing web grow from short lines to the walls and the flo
   await expect(editor).toBeVisible();
   await page.keyboard.press("Escape");
   await expect(editor).toHaveCount(0);
-  await expect(page.getByTestId("feature-row").last()).toContainText("Rib1");
+  await expect(lastFeatureRow(page)).toContainText("Rib1");
 
   // The crossing lines as one Web.
   await page.getByTestId("create-more").click();
@@ -229,7 +230,7 @@ test("a gusset and a crossing web grow from short lines to the walls and the flo
   await page.getByTestId("rib-submit").click();
   await expect(editor).toHaveCount(0);
   await waitSolved(page);
-  await expect(page.getByTestId("feature-row").last()).toContainText("Web1");
+  await expect(lastFeatureRow(page)).toContainText("Web1");
   expect(await apiVolume(page, part)).toBeCloseTo(
     SHELL + GUSSET_AREA * 1.5 + GRID,
     3,
@@ -238,7 +239,7 @@ test("a gusset and a crossing web grow from short lines to the walls and the flo
   await page.screenshot({ path: `${SHOTS}/enclosure-with-ribs-1280.png` });
 
   // Edit in place: the stored values come back and the rebuild follows.
-  await page.getByTestId("feature-select-7").dblclick();
+  await (await showFeature(page, 7)).dblclick();
   await expect(editor).toContainText("Edit rib");
   await expect(page.getByTestId("rib-thickness")).toHaveValue("1.5");
   await expectPreview(page, GUSSET_AREA * 1.5);
@@ -292,14 +293,14 @@ test("in an inch document a rib is typed, drawn, built and reopened in inches", 
   expect(await apiVolume(page, part)).toBeCloseTo(SHELL + gusset + web, 3);
 
   // Reopened, the stored millimetres read back as the inches typed.
-  await page.getByTestId("feature-select-8").dblclick();
+  await (await showFeature(page, 8)).dblclick();
   await expect(editor).toContainText("Edit web");
   await expect(page.getByTestId("rib-thickness")).toHaveValue("0.05");
   await expect(page.getByTestId("rib-depth")).toHaveValue("0.25");
   await page.getByTestId("rib-cancel").click();
 
   // A fast Enter on a rib the kernel refuses: the reason, and nothing written.
-  await page.getByTestId("feature-select-7").dblclick();
+  await (await showFeature(page, 7)).dblclick();
   await expect(page.getByTestId("rib-thickness")).toHaveValue("0.125");
   await page.getByTestId("rib-flip").click();
   await page.getByTestId("rib-thickness").press("Enter");
@@ -355,7 +356,7 @@ test("a web for a moulded part takes its draft in the same dialog", async ({
   await page.screenshot({ path: `${SHOTS}/web-draft-finished-1280.png` });
 
   // Reopened, the draft and where the thickness is measured come back.
-  await page.getByTestId("feature-row").last().dblclick();
+  await lastFeatureRow(page).dblclick();
   await expect(editor).toContainText("Edit web");
   await expect(page.getByTestId("rib-draft")).toHaveValue("2");
   await expect(page.getByTestId("rib-thickness-at-top")).toHaveAttribute(

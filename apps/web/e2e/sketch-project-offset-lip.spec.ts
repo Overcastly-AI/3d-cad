@@ -12,6 +12,7 @@ import {
   seedSession,
 } from "./support";
 import { screenOfOcct } from "./worldScreen";
+import { showFeature } from "./partBrowser";
 
 /**
  * SKETCH-OFFSET-CHAIN, end to end: SolidWorks' Convert Entities + Offset
@@ -373,7 +374,7 @@ test.describe("SKETCH-OFFSET-CHAIN — a lip from the projected rim, offset", ()
       await page.screenshot({
         path: `${SCREENSHOT_DIR}/${housing.shots}-4-widened-130.png`,
       });
-      await page.getByTestId("feature-row").nth(rim).click({ button: "right" });
+      await (await showFeature(page, rim)).click({ button: "right" });
       await page.getByTestId("tree-ctx-edit").click();
       await expect(page.getByTestId("sketch-strip")).toBeVisible();
       await expect(page.locator('[data-kind="offset"]')).toHaveCount(1);

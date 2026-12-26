@@ -2,6 +2,7 @@ import { expectSolved, openBuildTool } from "./buildFlow";
 import { expect, test, type Page } from "./fixtures";
 import { createFeature } from "./partSeed";
 import { expectSeatsSettled, SCREENSHOT_DIR, seedSession } from "./support";
+import { showFeature } from "./partBrowser";
 
 /**
  * BUILDING-OUTLINE: B7 (docs/reference-parts/buildings.md) from ONE outline
@@ -114,8 +115,8 @@ async function frameShot(page: Page, name: string): Promise<void> {
 }
 
 async function expectBodies(page: Page, count: number): Promise<void> {
-  await expect(page.getByTestId("bodies-section")).toContainText(
-    `Bodies · ${count}`,
+  await expect(page.getByTestId("browser-group-bodies")).toHaveAccessibleName(
+    `Bodies, ${count}`,
     { timeout: 120_000 },
   );
 }
@@ -129,7 +130,7 @@ async function choose(page: Page, input: string, value: string): Promise<void> {
 
 /** Open the outline sketch, set its *from* length dimension, save it. */
 async function editLength(page: Page, from: string, typed: string) {
-  await page.getByTestId("feature-select-0").dblclick();
+  await (await showFeature(page, 0)).dblclick();
   await expect(page.getByTestId("sketch-save")).toBeVisible({
     timeout: 30_000,
   });
@@ -190,7 +191,7 @@ test.describe("B7 from one outline sketch", () => {
     await expect(page.getByTestId("plugin-input-width_mm")).toBeVisible();
     // A part holding only the sketch opens framed on it.
     await expect(page.getByTestId(`outline-pick-${sketchId}`)).toBeInViewport();
-    await page.getByTestId("feature-select-0").dblclick();
+    await (await showFeature(page, 0)).dblclick();
     await expect(outline).toHaveValue(sketchId);
     await expect(page.getByTestId("plugin-editor")).toContainText("New Floor");
     await expect(page.getByTestId("plugin-input-width_mm")).toHaveCount(0);

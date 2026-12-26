@@ -28,8 +28,6 @@ import { drawing, font, viewport } from "@loft/design";
 
 import type {
   ComposedBendTable,
-  ComposedDimension,
-  ComposedMeasuredDimension,
   ComposedPoint,
   ComposedSheet,
   ComposedTitleBlock,
@@ -47,16 +45,18 @@ import {
   vertexPaintMm,
   type Point2D,
 } from "../drawing/layout";
-import {
-  GHOST_FIGURE_MM,
-  GHOST_TARGET_MM,
-  type PlacementGhost,
-} from "../drawing/placement";
-import { valueStampBox } from "../drawing/textBreak";
+import type { PlacementGhost } from "../drawing/placement";
 import { KIND_CAPTION, titleBlockFields } from "../drawing/titleBlock";
 import { viewKey, viewRowsByKey } from "../drawing/views";
 import { clientPointToSvg, nearestEdge } from "../drawing/edgePick";
+import { SHEET_TOUCH, isSecondFinger } from "../drawing/sheetTouch";
 import { CentreMarks, type CentrePickEvent } from "./CentreMarks";
+import {
+  DimensionGrab,
+  grabUnderPointer,
+  pressPoint,
+  type DimensionGrabEvent,
+} from "./DimensionGrab";
 import { DimensionGlyph, HatchClearings } from "./DimensionGlyph";
 import { MaterialsTable } from "./MaterialsTable";
 import { SectionHatch, SectionLines } from "./SectionMarks";
@@ -68,11 +68,12 @@ import {
   type EdgePickEvent,
 } from "./PickableEdge";
 import { PlacementFrame } from "./PlacementFrame";
+import { PlacementGhostLayer } from "./PlacementGhostLayer";
 import { SheetBlocks, SheetCells } from "./SheetBlocks";
-import { SheetNote } from "./SheetNote";
+import { type NoteEditing, SheetNotes } from "./SheetNotes";
 import { alongHeld, dragCursor } from "./heldDrag";
 
-export { edgeKey, type EdgePickEvent };
+export { edgeKey, type DimensionGrabEvent, type EdgePickEvent };
 
 /** A pick on a straight edge's endpoint handle — the seed of a point-to-point
  * dimension (design §3.3 names a vertex THROUGH an edge + a canonical end). */
@@ -89,43 +90,6 @@ export interface EndpointPickEvent {
   at: Point2D;
   /** The view's composed centre (mm) — the PLACE stage's outward reference. */
   viewAnchor: Point2D;
-}
-
-/**
- * The id of the dimension grab under a viewport point, or null.
- *
- * The grab layer is painted ahead of every view so that GEOMETRY always wins a
- * contest with annotation chrome (frontend-QA P2-B). That ordering also puts it
- * behind each view's drag PLATE, and a view's frame is padded out into the
- * gutter — which is exactly where a draughtsman puts dimensions. SVG has no
- * z-index to express the three tiers the sheet actually needs (plate < grab <
- * geometry), so the plate asks the DOM what is really beneath it.
- */
-function grabUnderPointer(clientX: number, clientY: number): string | null {
-  for (const el of document.elementsFromPoint(clientX, clientY)) {
-    const grab = el.closest('[data-testid="dimension-grab"]');
-    if (grab !== null) return grab.getAttribute("data-dimension-id");
-  }
-  return null;
-}
-
-/** A placed dimension picked up to be moved — it re-enters the PLACE stage. */
-export interface DimensionGrabEvent {
-  dimensionId: string;
-  viewId: string;
-  projection: ViewProjection;
-  /** The composed annotation, which is what the placement is recovered FROM. */
-  dim: ComposedMeasuredDimension;
-  /** The view's composed centre (mm) — the placement's outward reference. */
-  viewAnchor: Point2D;
-  /** Where the press landed (sheet mm); absent for a keyboard or panel grab. */
-  press?: Point2D;
-}
-
-/** A press on the sheet in sheet mm, or undefined off an `<svg>`. */
-function pressPoint(event: ReactPointerEvent<SVGElement>): Point2D | undefined {
-  const svg = event.currentTarget.ownerSVGElement;
-  return svg ? clientPointToSvg(svg, event.clientX, event.clientY) : undefined;
 }
 
 /** A stable key for an edge endpoint — `projection:signature:end_a|end_b`. */
@@ -197,6 +161,11 @@ export interface DrawingSheetProps {
   movingDimensionId?: string | null;
   /** Fired when a title block or revision cell is clicked to be edited. */
   onEditCell?: (key: string) => void;
+  /** The open right-click menu, or null: what it is about is lit, and a press
+   * still held from opening it drags nothing. */
+  menu?: { id: string | null } | null;
+  /** Editing and moving the notes; without it they are only printed. */
+  notes?: NoteEditing;
   /** Handle on the root `<svg>` so the editor can serialize it to a file (#5). */
   svgRef?: Ref<SVGSVGElement>;
 }
@@ -338,113 +307,6 @@ function VertexHandle({
           />
         </>
       ) : null}
-    </g>
-  );
-}
-
-/**
- * The ONE part of a placed dimension a pointer can touch: its value stamp,
- * which is what a draughtsman reaches for in every tool that has ever let you
- * move a dimension. Press it (or focus it and press Enter) and the dimension
- * re-enters the PLACE stage it was born in — same ghost, same readout, same
- * arrow keys, same typed field, same Escape.
- *
- * It is a target of real geometry rather than the text's own paint, and it
- * lives in ONE layer painted ahead of every view (see `DrawingSheet`), so an
- * edge pick always wins where the two overlap — in any view, not just its own.
- * That ordering is what lets the rest of the annotation be
- * `pointer-events: none` without a dimension becoming untouchable, and being
- * able to move a dimension out of a view's way is the cure P2-B was missing.
- */
-function DimensionGrab({
-  dim,
-  projection,
-  viewId,
-  viewAnchor,
-  hoveredFromPlate,
-  onGrab,
-}: {
-  dim: ComposedDimension;
-  projection: ViewProjection;
-  viewId: string;
-  viewAnchor: Point2D;
-  /** The pointer is over this grab but a view's drag plate is on top of it, so
-   * the plate reports the hover on its behalf. Without this the affordance
-   * would be invisible exactly where dimensions usually sit — the gutter — and
-   * a control nobody can see is a control nobody uses. */
-  hoveredFromPlate: boolean;
-  onGrab: (event: DimensionGrabEvent) => void;
-}) {
-  const [selfHover, setSelfHover] = useState(false);
-  const hover = selfHover || hoveredFromPlate;
-  const [focus, setFocus] = useState(false);
-  // An errored dimension recovers in the panel, not by a drag; one with no id
-  // (an automatic house string, HOUSE-DRAWINGS) has no row, so it stays ink.
-  const id = dim.dimension_id;
-  if (dim.kind === "error" || id === null || id === undefined) return null;
-  const { w, h } = valueStampBox(dim.text);
-  const pad = drawing.pickHitMm / 2;
-  const fire = (press?: Point2D) =>
-    onGrab({
-      dimensionId: id,
-      viewId,
-      projection,
-      dim,
-      viewAnchor,
-      ...(press !== undefined ? { press } : {}),
-    });
-  return (
-    <g
-      role="button"
-      tabIndex={0}
-      aria-label={`Move the ${dim.text.value} ${dim.dimension_type} dimension in the ${VIEW_LABEL[projection]} view`}
-      data-testid="dimension-grab"
-      data-dimension-id={id}
-      data-view={projection}
-      style={{ cursor: "grab", outline: "none" }}
-      transform={`rotate(${dim.text.angle} ${dim.text.x} ${dim.text.y})`}
-      onMouseEnter={() => setSelfHover(true)}
-      onMouseLeave={() => setSelfHover(false)}
-      onFocus={() => setFocus(true)}
-      onBlur={() => setFocus(false)}
-      // POINTER DOWN, not click: a press-drag is what a user tries first, and
-      // starting the stage on the press means the ghost is already following
-      // the pointer by the time they have moved a millimetre. A press with no
-      // drag simply leaves the ghost up, and the next click drops it — the
-      // same two-step the authoring flow already teaches.
-      onPointerDown={(event) => {
-        event.preventDefault();
-        fire(pressPoint(event));
-      }}
-      onKeyDown={(event) => {
-        if (event.key === "Enter" || event.key === " ") {
-          event.preventDefault();
-          fire();
-        }
-      }}
-    >
-      {/* A visible seat only while engaged — a placed sheet must not sprout a
-          box around every number the moment it is drawn. */}
-      {hover || focus ? (
-        <rect
-          data-testid="dimension-grab-seat"
-          x={dim.text.x - w / 2 - pad}
-          y={dim.text.y - h / 2 - pad}
-          width={w + pad * 2}
-          height={h + pad * 2}
-          fill="none"
-          stroke={drawing.pickSelected}
-          strokeWidth={focus ? drawing.pickFocusRingMm / 2 : 0.3}
-          opacity={focus ? 0.55 : 0.8}
-        />
-      ) : null}
-      <rect
-        x={dim.text.x - w / 2 - pad}
-        y={dim.text.y - h / 2 - pad}
-        width={w + pad * 2}
-        height={h + pad * 2}
-        fill="transparent"
-      />
     </g>
   );
 }
@@ -643,6 +505,8 @@ function SheetView({
   endpointPickActive,
   placementBusy,
   movingDimensionId,
+  menuOpen,
+  lit,
   onPickEdge,
   onPickEndpoint,
   centres,
@@ -667,6 +531,9 @@ function SheetView({
   placementBusy: boolean;
   /** The dimension being re-placed — drawn as the ghost, not as ink. */
   movingDimensionId: string | null;
+  menuOpen: boolean;
+  /** The open right-click menu is about this view. */
+  lit: boolean;
   onPickEdge?: (event: EdgePickEvent) => void;
   onPickEndpoint?: (event: EndpointPickEvent) => void;
   centres?: CentrePicks;
@@ -722,6 +589,17 @@ function SheetView({
     if (!pending.current) setPlace(null);
   }, [composedView]);
 
+  /** The drag was taken away, or a held finger opened the menu: no move. */
+  const abandonDrag = () => {
+    if (dragStart.current === null) return;
+    dragStart.current = null;
+    pending.current = false;
+    setPlace(null);
+  };
+  useEffect(() => {
+    if (menuOpen) abandonDrag();
+  }, [menuOpen]);
+
   const commitPlacement = () => {
     const cur = placementRef.current;
     if (
@@ -747,6 +625,7 @@ function SheetView({
 
   const onFramePointerDown = (event: ReactPointerEvent<SVGElement>) => {
     if (!placeable || placementBusy || event.button !== 0) return;
+    if (isSecondFinger(event)) return;
     // STAND ASIDE FOR A DIMENSION GRAB. The sheet needs three tiers of pick
     // priority — view drag plate < dimension grab < geometry — and SVG has no
     // z-index, so paint order can only express two of them. The grab layer is
@@ -758,7 +637,6 @@ function SheetView({
       grabbed !== null &&
       onGrabDimensionId?.(grabbed, pressPoint(event)) === true
     ) {
-      event.stopPropagation();
       return;
     }
     const svg = event.currentTarget.ownerSVGElement;
@@ -766,10 +644,11 @@ function SheetView({
     dragStart.current = clientPointToSvg(svg, event.clientX, event.clientY);
     pending.current = true;
     setPlace({ dx: 0, dy: 0 });
+    // The press goes on up to the page: held still, it opens the menu.
     event.currentTarget.setPointerCapture(event.pointerId);
-    event.stopPropagation();
   };
   const onFramePointerMove = (event: ReactPointerEvent<SVGElement>) => {
+    if (isSecondFinger(event)) return;
     if (dragStart.current === null) {
       // Not dragging: report whether a dimension grab lies UNDER this plate, so
       // the grab can show its own affordance through it (see `DimensionGrab`).
@@ -784,7 +663,7 @@ function SheetView({
     setPlace({ dx: p.x - dragStart.current.x, dy: p.y - dragStart.current.y });
   };
   const onFramePointerUp = (event: ReactPointerEvent<SVGElement>) => {
-    if (dragStart.current === null) return;
+    if (dragStart.current === null || isSecondFinger(event)) return;
     dragStart.current = null;
     try {
       event.currentTarget.releasePointerCapture(event.pointerId);
@@ -970,12 +849,14 @@ function SheetView({
     h: bounds.h + pad * 2,
   };
   const dragging = placement !== null;
-  const frameRevealed = placeable && (frameHover || frameFocus || dragging);
+  const frameRevealed =
+    placeable && (frameHover || frameFocus || dragging || lit);
 
   return (
     <g
       ref={viewGroup}
       data-testid="drawing-view"
+      data-view-id={viewId ?? undefined}
       data-view={projection}
       data-view-error={failed ? "true" : "false"}
       data-edge-count={composedEdges.length}
@@ -1005,7 +886,8 @@ function SheetView({
           onPointerDown={onFramePointerDown}
           onPointerMove={onFramePointerMove}
           onPointerUp={onFramePointerUp}
-          onPointerCancel={onFramePointerUp}
+          onPointerCancel={abandonDrag}
+          onLostPointerCapture={abandonDrag}
           onPointerLeave={() => onHoverGrabId?.(null)}
         />
       ) : null}
@@ -1121,6 +1003,7 @@ function SheetView({
           onGripPointerDown={onFramePointerDown}
           onGripPointerMove={onFramePointerMove}
           onGripPointerUp={onFramePointerUp}
+          onGripCancel={abandonDrag}
           onGripKeyDown={onFrameKeyDown}
           onGripFocus={() => setFrameFocus(true)}
           onGripBlur={() => {
@@ -1330,117 +1213,6 @@ function BendTable({ table }: { table: ComposedBendTable }) {
   );
 }
 
-/**
- * The in-progress dimension — where it will land if you click here.
- *
- * Drawn in the pick blue the edge under it is already wearing, never the
- * graphite of a placed dimension: a ghost must be unmistakably not-yet-ink. The
- * `rule` tick from the measured midpoint out to the dimension line is the mark
- * that says "you are setting this distance" — the draughtsman's rule on the
- * paper, and the only thing here a finished dimension does not have.
- */
-function PlacementGhostLayer({
-  ghost,
-  testId = "dimension-ghost",
-}: {
-  ghost: PlacementGhost;
-  testId?: string;
-}) {
-  return (
-    <g
-      data-testid={testId}
-      // Editor-only, exactly like the drag frame: an export taken mid-gesture
-      // must carry drafting geometry, never an un-committed proposal.
-      data-placement-chrome="ghost"
-      pointerEvents="none"
-    >
-      {ghost.lines.map((l, i) => (
-        <line
-          key={i}
-          data-ghost-role={l.role}
-          x1={l.x1}
-          y1={l.y1}
-          x2={l.x2}
-          y2={l.y2}
-          stroke={drawing.pickSelected}
-          strokeWidth={
-            l.role === "dimension"
-              ? drawing.dimensionWeightMm
-              : drawing.extensionWeightMm
-          }
-          strokeDasharray={
-            l.role === "rule" || l.role === "leader" ? "1.2 1.2" : undefined
-          }
-          opacity={l.role === "rule" ? 0.65 : 0.9}
-        />
-      ))}
-      {ghost.arrows.map((a, i) => (
-        <polygon
-          key={i}
-          points={a.points.map((p) => `${p.x},${p.y}`).join(" ")}
-          fill={drawing.pickSelected}
-          opacity={0.9}
-        />
-      ))}
-      {ghost.target ? (
-        <g
-          stroke={drawing.pickSelected}
-          strokeWidth={drawing.dimensionWeightMm}
-        >
-          <line
-            x1={ghost.target.x - GHOST_TARGET_MM}
-            y1={ghost.target.y}
-            x2={ghost.target.x + GHOST_TARGET_MM}
-            y2={ghost.target.y}
-          />
-          <line
-            x1={ghost.target.x}
-            y1={ghost.target.y - GHOST_TARGET_MM}
-            x2={ghost.target.x}
-            y2={ghost.target.y + GHOST_TARGET_MM}
-          />
-        </g>
-      ) : null}
-      {/* THE READING, ON THE PAPER. Set upright rather than along the dimension
-          line: a placed value stamp rotates with its rule, and a ghost figure
-          that does the same would read as ink already laid down. This one is
-          the draughtsman's own pencilled note beside the rule — blueprint blue,
-          never graphite, on a paper halo so the ghost's own lines cannot cross
-          the digits. */}
-      {ghost.figure
-        ? (() => {
-            const w = ghost.figure.text.length * GHOST_FIGURE_MM * 0.62 + 2;
-            const h = GHOST_FIGURE_MM + 1.6;
-            return (
-              <g data-testid="dimension-ghost-offset">
-                <rect
-                  x={ghost.figure.at.x - w / 2}
-                  y={ghost.figure.at.y - h / 2}
-                  width={w}
-                  height={h}
-                  fill={drawing.paper}
-                  opacity={0.92}
-                />
-                <text
-                  x={ghost.figure.at.x}
-                  y={ghost.figure.at.y}
-                  textAnchor="middle"
-                  dominantBaseline="central"
-                  fill={drawing.pickSelected}
-                  fontFamily={font.data}
-                  fontSize={GHOST_FIGURE_MM}
-                  letterSpacing={0.1}
-                >
-                  {ghost.figure.text}
-                </text>
-              </g>
-            );
-          })()
-        : null}
-    </g>
-  );
-}
-
 export function DrawingSheet({
   composed,
   views,
@@ -1463,6 +1235,8 @@ export function DrawingSheet({
   onGrabDimension,
   onResetView,
   onEditCell,
+  menu = null,
+  notes,
   svgRef,
 }: DrawingSheetProps) {
   const width = composed.width_mm;
@@ -1514,6 +1288,7 @@ export function DrawingSheet({
     <svg
       ref={svgRef}
       data-testid="drawing-sheet"
+      data-menu-surface
       role="img"
       aria-label={`Drawing sheet — ${composed.title}, ${composedViews.length} views at ${composed.scale_label}`}
       viewBox={`0 0 ${width} ${height}`}
@@ -1522,6 +1297,7 @@ export function DrawingSheet({
       // Seat the sheet on the bench — a drop-shadow follows the paper's alpha
       // (the letterbox stays transparent). Colour from the scene abyss token.
       style={{
+        touchAction: SHEET_TOUCH,
         filter: `drop-shadow(0 14px 34px ${viewport.atmosphere.abyss}bf)`,
       }}
     >
@@ -1572,6 +1348,7 @@ export function DrawingSheet({
                   viewId={row.id}
                   viewAnchor={anchor}
                   hoveredFromPlate={dim.dimension_id === hoveredGrabId}
+                  lit={menu !== null && menu.id === dim.dimension_id}
                   onGrab={onGrabDimension}
                 />
               ),
@@ -1597,6 +1374,8 @@ export function DrawingSheet({
             endpointPickActive={endpointPickActive ?? false}
             placementBusy={placementBusy ?? false}
             movingDimensionId={movingDimensionId ?? null}
+            menuOpen={menu !== null}
+            lit={menu !== null && menu.id === row?.id}
             onPickEdge={onPickEdge}
             onPickEndpoint={onPickEndpoint}
             centres={centres}
@@ -1608,7 +1387,7 @@ export function DrawingSheet({
         );
       })}
       {/* Sheet-level ink — the title block, the bend schedule, a house set's
-          materials list and the notes — painted AFTER every view and never
+          materials list — painted AFTER every view and never
           interactive, so none of it takes a pointer (frontend-QA P2-B/P3-D),
           in the server serializers' order. */}
       <g data-sheet-ink="true" pointerEvents="none">
@@ -1622,13 +1401,17 @@ export function DrawingSheet({
         {composed.materials_table ? (
           <MaterialsTable table={composed.materials_table} />
         ) : null}
-        {(composed.notes ?? []).map((note, i) => (
-          <SheetNote key={i} note={note} />
-        ))}
       </g>
       {onEditCell ? (
         <SheetCells composed={composed} onEdit={onEditCell} />
       ) : null}
+      <SheetNotes
+        notes={composed.notes ?? []}
+        paper={{ width, height }}
+        editing={notes}
+        menuOpen={menu !== null}
+        litId={menu?.id ?? null}
+      />
       {/* The placement gesture: a full-sheet capture plate that owns the pointer
           for as long as the ghost is up, with the ghost painted over it. Nothing
           underneath can take the click — the next click means "here", full
@@ -1648,6 +1431,7 @@ export function DrawingSheet({
             fill="transparent"
             style={{ cursor: "crosshair" }}
             onPointerMove={(event) => {
+              if (isSecondFinger(event)) return;
               const svg = event.currentTarget.ownerSVGElement;
               if (!svg || !onPlacePointer) return;
               onPlacePointer(
@@ -1661,7 +1445,8 @@ export function DrawingSheet({
             // discrete, so it flushes before the click, at the same coordinate.
             onPointerDown={(event) => {
               const svg = event.currentTarget.ownerSVGElement;
-              if (!svg || !onPlacePointer) return;
+              if (event.button !== 0 || !svg || !onPlacePointer) return;
+              if (isSecondFinger(event)) return;
               onPlacePointer(
                 clientPointToSvg(svg, event.clientX, event.clientY),
               );
@@ -1671,7 +1456,11 @@ export function DrawingSheet({
             // only if the placement actually moved, so a bare press (the
             // click-to-grab half of the same gesture) leaves the ghost up and
             // the next click drops it.
-            onPointerUp={() => onPlaceRelease?.()}
+            onPointerUp={(event) => {
+              if (event.button === 0 && !isSecondFinger(event)) {
+                onPlaceRelease?.();
+              }
+            }}
             onClick={() => onPlaceCommit?.()}
           />
           <PlacementGhostLayer ghost={dimensionGhost} />

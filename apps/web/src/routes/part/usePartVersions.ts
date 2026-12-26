@@ -7,7 +7,7 @@
  * `refreshTreeAndBody` path every feature save uses, so the tree, the
  * timeline and the viewport all move together and Ctrl+Z undoes it.
  */
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCallback, useState } from "react";
 
 import { StaleTreeVersionError } from "../../api/parts";
@@ -59,6 +59,7 @@ export function usePartVersions({
   noteWrittenTreeVersion,
   historyBusy,
 }: PartVersionsParams) {
+  const queryClient = useQueryClient();
   const [panelOpen, setPanelOpen] = useState(false);
   const [saveOpen, setSaveOpen] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -156,6 +157,12 @@ export function usePartVersions({
       if (restoringSeq !== null || restoreBlockedReason !== undefined) return;
       setRestoringSeq(seq);
       setRestoreError(null);
+      // The materials and colors are on the part's row, not in its tree.
+      const refreshAll = () =>
+        Promise.all([
+          refreshTreeAndBody(),
+          queryClient.invalidateQueries({ queryKey: ["part", partId] }),
+        ]);
       beginTreeWrite();
       void (async () => {
         try {
@@ -169,10 +176,10 @@ export function usePartVersions({
           setSelectedFeatureId(null);
           // Close first: the model is what the user wants to see change.
           setPanelOpen(false);
-          await refreshTreeAndBody();
+          await refreshAll();
         } catch (error) {
           if (error instanceof StaleTreeVersionError) {
-            await refreshTreeAndBody();
+            await refreshAll();
             setRestoreError(STALE_RESTORE_MESSAGE);
           } else {
             setRestoreError(
@@ -189,6 +196,7 @@ export function usePartVersions({
     },
     [
       partId,
+      queryClient,
       restoringSeq,
       restoreBlockedReason,
       beginTreeWrite,

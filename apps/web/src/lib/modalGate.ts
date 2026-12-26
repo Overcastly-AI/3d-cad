@@ -65,8 +65,8 @@
  * ## Why this is not `stopPropagation()` in the modal
  *
  * A `stopPropagation()` in the panel's own `onKeyDown` closes the bubble-phase
- * leaks and nothing else: `FeatureTreePanel` already registers a window
- * listener with `capture: true`, which runs BEFORE the event ever reaches the
+ * leaks and nothing else: a window
+ * listener registered with `capture: true` runs BEFORE the event ever reaches the
  * panel. And a per-listener guard is a rule every future listener has to
  * remember — this repo has paid five times for a check that could not observe
  * its subject.
@@ -383,6 +383,8 @@ const ACTIVATES_ON_ENTER_OR_SPACE = [
   '[role="checkbox"]',
   '[role="radio"]',
   '[role="option"]',
+  // A browser row: Enter edits it and Space selects it.
+  '[role="treeitem"]',
 ].join(",");
 
 /** …and the ones only `Enter` presses. A link does nothing on `Space`. */
@@ -563,9 +565,8 @@ interface CancelEntry {
    * filter field belongs to the field — and ON for a gesture in flight, which
    * is the case that taught this: selecting a fillet row leaves focus in
    * `fillet-radius`, so a drag started from that row could not be abandoned by
-   * a handler that bailed on any `<input>`. `FeatureTreePanel` had already
-   * written that reasoning down for its reorder chord; the cascade would have
-   * quietly thrown it away.
+   * a handler that bailed on any `<input>`. The reorder chord
+   * (`partBrowser/useRowReorder`) is the same case.
    */
   whileTyping: boolean;
 }

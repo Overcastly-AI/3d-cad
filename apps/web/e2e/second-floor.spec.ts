@@ -94,8 +94,8 @@ async function choose(page: Page, input: string, value: string): Promise<void> {
 }
 
 async function expectBodies(page: Page, count: number): Promise<void> {
-  await expect(page.getByTestId("bodies-section")).toContainText(
-    `Bodies · ${count}`,
+  await expect(page.getByTestId("browser-group-bodies")).toHaveAccessibleName(
+    `Bodies, ${count}`,
     { timeout: 180_000 },
   );
 }

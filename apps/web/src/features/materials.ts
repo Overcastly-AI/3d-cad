@@ -22,13 +22,13 @@ import type {
   MaterialAssignment,
   MaterialKey,
 } from "../api/materials";
-import { type BodyInfo, bodyRowName } from "./bodies";
+import type { BodyInfo } from "./bodies";
 
 /** One body's material row: what it is made of, what it weighs, and its name. */
 export interface BodyMaterialRow {
   /** The body's identity — its §MB-0 base (creating) feature id. */
   readonly baseFeatureId: string;
-  /** The base feature's name, as the tree shows it ("Extrude1"). */
+  /** What the tree calls it: its own name, or "Body 2". */
   readonly name: string;
   /** 1-based order among bodies — the "Body N" label. */
   readonly ordinal: number;
@@ -71,7 +71,7 @@ export function bodyMaterialRows(
     const lump = byId.get(body.baseFeatureId);
     return {
       baseFeatureId: body.baseFeatureId,
-      name: bodyRowName(body),
+      name: body.label,
       ordinal: body.ordinal,
       material: lump?.material ?? null,
       massG: lump?.mass_g ?? null,
@@ -192,6 +192,19 @@ export function withBodyMaterial(
     bodies.push({ base_feature_id: baseFeatureId, material });
   }
   return { default_material: assignment?.default_material ?? null, bodies };
+}
+
+/** The same materials, whatever order the bodies are listed in. */
+export function sameAssignment(
+  a: MaterialAssignment,
+  b: MaterialAssignment,
+): boolean {
+  const said = ({ default_material, bodies }: MaterialAssignment) =>
+    JSON.stringify([
+      default_material ?? null,
+      (bodies ?? []).map((one) => [one.base_feature_id, one.material]).sort(),
+    ]);
+  return said(a) === said(b);
 }
 
 /** True when the part has no material anywhere — the honest empty state. */

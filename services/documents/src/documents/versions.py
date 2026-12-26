@@ -12,10 +12,10 @@ whole life in ``part_versions`` (never pruned; :class:`documents.db.PartVersion`
   ``part_version_limit``), never made room for by dropping an old one.
 * **Restore** writes the version's features, their order and suppression, the
   rollback bar and the parameter table back as ONE edit through the part's history ring
-  (:data:`documents.history.PART_HISTORY`), with the colours of its bodies and
-  faces: the pre-restore tree is the undo step, ``tree_version`` bumps under the
-  usual stale guard, and no version is deleted. The whole tree is validated
-  first with the ``.loft`` import's
+  (:data:`documents.history.PART_HISTORY`), with the materials of its bodies
+  and the colors of its bodies and faces: the pre-restore tree is the undo step,
+  ``tree_version`` bumps under the usual stale guard, and no version is deleted.
+  The whole tree is validated first with the ``.loft`` import's
   ``POST /features`` rules (:func:`documents.loft_file.validated_rows`), params
   are upcast to the current version, and the same cross-document guard as
   undo applies (a drawing section view must not lose its cutting plane). The
@@ -261,7 +261,15 @@ async def _version_state(
         ).tuples()
     }
     now = datetime.now(UTC)
+    # A version saved with no material restores to none. A tree without the key
+    # (a hand-made file) says nothing, so the part keeps its material.
+    materials: dict[str, Any] = {}
+    if "materials" in tree.model_fields_set:
+        materials["materials"] = (
+            None if tree.materials is None else tree.materials.model_dump(mode="json")
+        )
     return {
+        **materials,
         "rollback_feature_id": (
             str(tree.rollback_feature_id)
             if tree.rollback_feature_id is not None
@@ -328,8 +336,8 @@ async def restore_version(
     state = await _version_state(session, part, saved)
 
     pre_op = await history.PART_HISTORY.baseline_state(session, part)
-    # The step to undo to must hold the colours the restore replaces; one written
-    # before colours were part of the history does not.
+    # The step to undo to must hold the materials and colours the restore
+    # replaces; one written before they were part of the history does not.
     await history.PART_HISTORY.amend_head(session, part)
     await history.PART_HISTORY.apply_state(session, part, state)
     await reject_restore_feature_orphans(session, owner_id, part)

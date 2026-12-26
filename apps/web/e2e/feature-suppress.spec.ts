@@ -7,6 +7,7 @@ import {
   SCREENSHOT_DIR,
   seedSession,
 } from "./support";
+import { featureRow, toggleSuppressed } from "./partBrowser";
 
 /**
  * Feature suppress (slice 2b) — the tree-row toggle, driven through the real
@@ -86,10 +87,9 @@ test.describe("feature suppress", () => {
       .poll(() => bodyVolume(page), { timeout: 30_000 })
       .toBeLessThan(8000);
 
-    const filletRow = page.getByTestId("feature-row").nth(2);
-    const suppressToggle = page.getByTestId("feature-suppress-2");
-    await expect(filletRow).toContainText("fillet");
-    await expect(suppressToggle).toHaveAttribute("aria-pressed", "false");
+    const filletRow = featureRow(page, 2);
+    const fillet = page.getByTestId("feature-select-2");
+    await expect(fillet).toHaveAccessibleName(/, fillet$/);
 
     // Before: the fillet is active (bright row, rounded body).
     await page.screenshot({
@@ -98,10 +98,10 @@ test.describe("feature suppress", () => {
 
     // Suppress the fillet: the row stays but reads dimmed/suppressed and the
     // body rebuilds off the non-suppressed prefix — a clean 8,000 mm³ cube.
-    await suppressToggle.click();
-    await expect(suppressToggle).toHaveAttribute("aria-pressed", "true");
+    await toggleSuppressed(page, 2);
+    await expect(fillet).toHaveAccessibleName(/, fillet, suppressed$/);
     await expect(filletRow).toHaveAttribute("data-suppressed", "true");
-    await expect(filletRow).toContainText("SUPP");
+    await expect(filletRow).toContainText("Suppressed");
     await expect(page.getByTestId("feature-row")).toHaveCount(3); // reversible
     await expect(page.getByTestId("eval-status")).toHaveText("Solved", {
       timeout: 30_000,
@@ -115,8 +115,8 @@ test.describe("feature suppress", () => {
     });
 
     // Un-suppress: the fillet returns and the body loses material again.
-    await suppressToggle.click();
-    await expect(suppressToggle).toHaveAttribute("aria-pressed", "false");
+    await toggleSuppressed(page, 2);
+    await expect(fillet).toHaveAccessibleName(/, fillet$/);
     await expect(filletRow).not.toHaveAttribute("data-suppressed", "true");
     await expect(page.getByTestId("eval-status")).toHaveText("Solved", {
       timeout: 30_000,
@@ -141,10 +141,9 @@ test.describe("feature suppress", () => {
       await expect(page.getByTestId("feature-row")).toHaveCount(3);
       await waitForSolvedBody(page);
 
-      const suppressToggle = page.getByTestId("feature-suppress-2");
-      await suppressToggle.click();
-      await expect(suppressToggle).toHaveAttribute("aria-pressed", "true");
-      await expect(page.getByTestId("feature-row").nth(2)).toHaveAttribute(
+      await toggleSuppressed(page, 2);
+      await expect(featureRow(page, 2)).toContainText("Suppressed");
+      await expect(featureRow(page, 2)).toHaveAttribute(
         "data-suppressed",
         "true",
       );

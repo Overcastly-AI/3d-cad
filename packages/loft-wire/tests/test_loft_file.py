@@ -622,9 +622,9 @@ def test_a_lying_entry_count_cannot_make_the_directory_parse_expensive() -> None
     data = bytearray(_zip([(f"x{index}", b"") for index in range(20_000)]))
     eocd = data.rfind(b"PK\x05\x06")
     data[eocd + 8 : eocd + 12] = (1).to_bytes(2, "little") * 2
-    started = time.perf_counter()
+    started = time.process_time()
     assert _refused(bytes(data)) == "loft_too_many_members"
-    assert time.perf_counter() - started < 0.5
+    assert time.process_time() - started < 0.5
 
 
 @pytest.mark.parametrize(

@@ -22,6 +22,7 @@ import {
 } from "../viewport/instanceVisibility";
 import { placementToScene } from "./placement";
 import { nestedPlacement, type NestedPart } from "./subAssemblies";
+import { occurrenceLooks, type PartLooks } from "./usePartLooks";
 import { occurrenceTints, type PartColours } from "./usePartColours";
 
 export interface SceneInputs {
@@ -37,6 +38,8 @@ export interface SceneInputs {
   visibility: VisibilityState;
   /** Each part's colours (APPEARANCE); a part not in it is the default grey. */
   colours?: ReadonlyMap<string, PartColours>;
+  /** What each part is drawn as in the realistic display style. */
+  looks?: ReadonlyMap<string, PartLooks>;
 }
 
 export function buildSceneInstances(input: SceneInputs): SceneInstance[] {
@@ -57,7 +60,7 @@ export function buildSceneInstances(input: SceneInputs): SceneInstance[] {
   const coloursOf = (
     partDocumentId: string,
     row: InstancePlacementResult | undefined,
-  ): Pick<SceneInstance, "tint" | "faceTints"> => {
+  ): Pick<SceneInstance, "tint" | "faceTints" | "looks"> => {
     const colours = input.colours?.get(partDocumentId);
     return {
       tint: colours?.tint ?? null,
@@ -66,6 +69,15 @@ export function buildSceneInstances(input: SceneInputs): SceneInstance[] {
         row?.part_mesh_glb_id ?? null,
         row?.mirror?.opposite_hand === true,
       ),
+      ...(input.looks === undefined
+        ? {}
+        : {
+            looks: occurrenceLooks(
+              input.looks.get(partDocumentId),
+              row?.part_mesh_glb_id ?? null,
+              row?.mirror?.opposite_hand === true,
+            ),
+          }),
     };
   };
 

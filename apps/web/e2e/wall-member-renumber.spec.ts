@@ -2,6 +2,7 @@ import { expectSolved } from "./buildFlow";
 import { expect, test, type Page } from "./fixtures";
 import { createFeature } from "./partSeed";
 import { seedSession } from "./support";
+import { showFeature } from "./partBrowser";
 
 /**
  * WALL-MEMBER-RENUMBER: a hole in B2's front-wall stud at 128 along the wall
@@ -169,7 +170,7 @@ async function seedWall(
 
 /** Open the door's editor and type its offset; the caller saves. */
 async function moveDoor(page: Page, offset: string): Promise<void> {
-  await page.getByTestId("feature-select-1").dblclick();
+  await (await showFeature(page, 1)).dblclick();
   const editor = page.getByTestId("plugin-editor");
   await expect(editor).toContainText("Edit Door");
   const field = page.getByTestId("plugin-input-offset_mm");

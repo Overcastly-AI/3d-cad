@@ -7,6 +7,7 @@ import {
   SCREENSHOT_DIR,
   seedSession,
 } from "./support";
+import { expectFeatureSays } from "./partBrowser";
 
 /**
  * Ready #1 — the Fillet/Chamfer authoring UI, driven through the real browser
@@ -100,9 +101,7 @@ test.describe("fillet authoring", () => {
 
     // The fillet is the third feature and the body rebuilds — no rebuild error.
     await expect(page.getByTestId("feature-row")).toHaveCount(3);
-    await expect(page.getByTestId("feature-row").nth(2)).toContainText(
-      "fillet",
-    );
+    await expectFeatureSays(page, 2, /, fillet/);
     await expect(page.getByTestId("eval-status")).toHaveText("Solved", {
       timeout: 30_000,
     });
@@ -144,9 +143,7 @@ test.describe("chamfer authoring", () => {
     await page.getByTestId("chamfer-distance").press("Enter");
 
     await expect(page.getByTestId("feature-row")).toHaveCount(3);
-    await expect(page.getByTestId("feature-row").nth(2)).toContainText(
-      "chamfer",
-    );
+    await expectFeatureSays(page, 2, /, chamfer/);
     await expect(page.getByTestId("eval-status")).toHaveText("Solved", {
       timeout: 30_000,
     });
