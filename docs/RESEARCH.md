@@ -1470,11 +1470,13 @@ that is not a plane, or whose surface object is new, keeps all its wires.
    the orientation across those edges. The rest was closed before.
 6. *Classification.* One classifier per body, kept while the body is.
 
-**What it can reach.** At N=200 the made faces of 124 admissions hold 8098 wires, 744
-of them not far, and the check falls from 2.97 s to 0.18 s of OCCT plus about
-0.5 s of finding the set. The six passes above are
-57 % of the rebuild and the 10 s target needs 55 %, so the target is met only if
-nearly all of them come down as far. Each pass says here what it bought.
+**What it can reach.** After the validity pass a cold N=200 costs 15.5 CPU s, and
+10 s needs 35 % less. A profile (native py-spy, one run) puts names at 14.9 %, the
+merge at 13.0 %, the General Fuse at 12.9 %, volumes at 7.2 %, classification at
+3.8 % and the shell check at 3.1 %. The five passes left are 42 %, and none goes to
+zero: the merge prototype still spends 0.8 s of 1.2 s, nearly all of it finding the
+patch. An estimate of what they save is a quarter, so about 11.5 s. Going below
+10 s also needs the General Fuse to get the big face without its far wires.
 
 **What still runs in full.** The published body is checked whole
 (`body_is_valid`), as today. A pass is a function of the operands alone, never of
