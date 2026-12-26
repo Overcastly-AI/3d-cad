@@ -1009,8 +1009,8 @@ feature, so the report after an open builds nothing (2026-12: it used to build
 the part again from feature 0). Because a named pick is always an exact one, the
 named part is the same part: the report also files what is cached under the named
 tree's keys, up to the first failure, so the next edit resumes instead of
-starting over (`tests/test_ref_backfill_builds.py` holds every golden with a
-pick to the bytes of a rebuild from nothing). Documents writes under
+starting over (`tests/test_ref_backfill.py` holds every golden with a pick to the
+bytes of a rebuild from nothing). Documents writes under
 the part-row lock, only into null fields, only while the report's
 `tree_version` and each pick's signature digest still match, amends the head
 history snapshot instead of adding an undo step, and journals the write.

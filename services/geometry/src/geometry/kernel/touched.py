@@ -26,12 +26,11 @@ from OCP.BRep import BRep_Builder, BRep_Tool
 from OCP.BRepAdaptor import BRepAdaptor_Surface
 from OCP.BRepTools import BRepTools
 from OCP.GeomAbs import GeomAbs_Plane
-from OCP.TopAbs import TopAbs_EDGE, TopAbs_FACE, TopAbs_WIRE
+from OCP.TopAbs import TopAbs_FACE, TopAbs_WIRE
 from OCP.TopExp import TopExp
 from OCP.TopLoc import TopLoc_Location
 from OCP.TopoDS import TopoDS, TopoDS_Face, TopoDS_Iterator, TopoDS_Shape
 from OCP.TopTools import (
-    TopTools_IndexedDataMapOfShapeListOfShape,
     TopTools_IndexedMapOfShape,
 )
 
@@ -46,21 +45,18 @@ _MANY_WIRES = 4
 _CLEAR_MM = 1e-2
 
 
-def _all(shape: TopoDS_Shape, kind: object) -> list[TopoDS_Shape]:
-    found = TopTools_IndexedMapOfShape()
-    TopExp.MapShapes_s(shape, kind, found)  # pyright: ignore[reportArgumentType]
-    return [found.FindKey(i) for i in range(1, found.Extent() + 1)]
-
-
-def _children(face: TopoDS_Face) -> list[TopoDS_Shape]:
-    """The face's own wires, as it stores them (no orientation or location of the
-    face applied), so they can be added to an emptied copy of it."""
-    walk = TopoDS_Iterator(face, False, False)
+def _children(shape: TopoDS_Shape) -> list[TopoDS_Shape]:
+    walk = TopoDS_Iterator(shape)
     children: list[TopoDS_Shape] = []
     while walk.More():
         children.append(walk.Value())
         walk.Next()
     return children
+
+
+def _loop(wire: TopoDS_Shape) -> frozenset[int]:
+    """Which edges *wire* runs along, to tell whether two wires are one."""
+    return frozenset(hash(edge) for edge in _children(wire))
 
 
 @dataclass(frozen=True)
@@ -96,12 +92,14 @@ class Touched:
         )
 
     @cached_property
-    def _gone_at(self) -> TopTools_IndexedDataMapOfShapeListOfShape:
-        """The gone faces round each edge they had."""
-        at = TopTools_IndexedDataMapOfShapeListOfShape()
+    def _gone_loops(self) -> list[tuple[TopoDS_Face, set[frozenset[int]]]]:
+        """The wires of each gone face that has many, as :func:`_loop` reads them."""
+        found: list[tuple[TopoDS_Face, set[frozenset[int]]]] = []
         for face in self.gone:
-            TopExp.MapShapesAndAncestors_s(face, TopAbs_EDGE, TopAbs_FACE, at)
-        return at
+            wires = _children(face)
+            if len(wires) >= _MANY_WIRES - 1:
+                found.append((TopoDS.Face_s(face), {_loop(wire) for wire in wires}))
+        return found
 
     def without_far_wires(self, made: TopoDS_Shape) -> TopoDS_Face:
         """*made* less the wires the feature neither made nor came near.
@@ -123,7 +121,7 @@ class Touched:
         old = self._from_one_face(face, wires)
         new = [_box(face, w) for w, was in zip(wires, old, strict=True) if not was]
         near = [
-            not was or any(not _box(face, wire).IsOut(box) for box in new)
+            not was or not all(_box(face, wire).IsOut(box) for box in new)
             for wire, was in zip(wires, old, strict=True)
         ]
         if not new or all(near):
@@ -138,41 +136,17 @@ class Touched:
     def _from_one_face(
         self, face: TopoDS_Face, wires: Sequence[TopoDS_Shape]
     ) -> list[bool]:
-        """Which of *wires* are whole wires of the ONE gone face that gave *face*
-        the most of them (two gone faces' wires never met before)."""
-        at = self._gone_at
-        homes: list[set[int]] = []
-        for wire in wires:
-            shared: set[int] | None = None
-            for edge in _all(wire, TopAbs_EDGE):
-                here = (
-                    {
-                        i
-                        for i, gone in enumerate(self.gone)
-                        if any(gone.IsSame(f) for f in at.FindFromKey(edge))
-                    }
-                    if at.Contains(edge)
-                    else set[int]()
-                )
-                shared = here if shared is None else shared & here
-                if not shared:
-                    break
-            homes.append(shared or set())
-        votes = [sum(i in home for home in homes) for i in range(len(self.gone))]
-        if not votes or max(votes) == 0:
-            return [False] * len(wires)
-        home = votes.index(max(votes))
-        if not _on_one_surface(face, TopoDS.Face_s(self.gone[home])):
-            return [False] * len(wires)
-        edges = {
-            frozenset(hash(e) for e in _all(wire, TopAbs_EDGE))
-            for wire in _children(TopoDS.Face_s(self.gone[home]))
-        }
-        return [
-            home in shared
-            and frozenset(hash(e) for e in _all(wire, TopAbs_EDGE)) in edges
-            for wire, shared in zip(wires, homes, strict=True)
-        ]
+        """Which of *wires* are whole wires of the ONE gone face, on the same
+        surface, that gave *face* the most of them (the wires of two gone faces
+        never met before)."""
+        loops = [_loop(wire) for wire in wires]
+        best = [False] * len(wires)
+        for gone, held in self._gone_loops:
+            if _on_one_surface(face, gone):
+                shared = [loop in held for loop in loops]
+                if sum(shared) > sum(best):
+                    best = shared
+        return best
 
 
 def _on_one_surface(a: TopoDS_Face, b: TopoDS_Face) -> bool:
