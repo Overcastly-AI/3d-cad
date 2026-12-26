@@ -23,9 +23,11 @@ import type {
 } from "../../api/assemblies";
 import { fetchMaterials, type MaterialAssignment } from "../../api/materials";
 import type { ComponentActions } from "../../assembly/assemblyMenus";
+import type { FeatureTreeResponse } from "../../api/parts";
 import { componentNumbers } from "../../assembly/componentNumbers";
 import { useMadeOf } from "../../assembly/useMadeOf";
 import { componentPose } from "../../assembly/sceneInstances";
+import { isCustomRow } from "../../features/customFeature";
 import { materialName } from "../../features/materials";
 import { formatExtents, formatVec3, formatVolume } from "../../lib/format";
 import { useDocumentLengthUnit } from "../../units/documentUnit";
@@ -38,6 +40,7 @@ export function ComponentCard({
   evaluation,
   subPoses,
   materials,
+  tree,
   verbs: { state, actions },
   onClear,
 }: {
@@ -46,6 +49,8 @@ export function ComponentCard({
   subPoses: ReadonlyMap<string, Placement>;
   /** What its part is made of; it is set in the part. */
   materials: MaterialAssignment | null | undefined;
+  /** Its part's features. */
+  tree?: Pick<FeatureTreeResponse, "features"> | undefined;
   verbs: {
     state: { visibility: VisibilityMode; busy: boolean };
     actions: ComponentActions;
@@ -65,6 +70,7 @@ export function ComponentCard({
     instance.ref_document_id,
     numbers.meshGlbId,
     isPart ? materials : null,
+    tree?.features.some(isCustomRow),
   );
   return (
     <div

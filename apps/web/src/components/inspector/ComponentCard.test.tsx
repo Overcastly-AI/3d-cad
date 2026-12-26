@@ -52,6 +52,7 @@ function show(
   kind: "part" | "assembly",
   rows: object[],
   materials: MaterialAssignment | null = null,
+  features: object[] = [],
 ) {
   render(
     <QueryClientProvider client={new QueryClient()}>
@@ -69,6 +70,7 @@ function show(
           evaluation={{ instances: rows } as unknown as EvaluateAssemblyResult}
           subPoses={new Map()}
           materials={materials}
+          tree={{ features } as never}
           verbs={{
             state: { visibility: "solid", busy: false },
             actions: { setVisibility: () => {} } as never,
@@ -145,5 +147,16 @@ describe("ComponentCard", () => {
     });
     expect(await screen.findByText("Steel (AISI 1018)")).toBeInTheDocument();
     expect(placeAppearances).not.toHaveBeenCalled();
+  });
+
+  it("asks what an add-on's members are made of", async () => {
+    bodiesAre("steel_1018");
+    show(
+      "part",
+      [steel("c")],
+      { default_material: "aluminium_6061", bodies: [] },
+      [{ feature: { type: "custom" } }],
+    );
+    expect(await screen.findByText("Steel (AISI 1018)")).toBeInTheDocument();
   });
 });

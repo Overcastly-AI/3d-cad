@@ -1455,6 +1455,7 @@ export function AssemblyPage() {
                     materials={partMaterials?.get(
                       selectedInstance.ref_document_id,
                     )}
+                    tree={partTrees?.get(selectedInstance.ref_document_id)}
                     verbs={menus.component(selectedInstance)}
                     onClear={() => setSelectedInstanceId(null)}
                   />

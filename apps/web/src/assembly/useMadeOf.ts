@@ -8,15 +8,17 @@ import { fetchEvaluationRequest } from "../api/measure";
 /**
  * Each material once. The part's own material counts only while a body without
  * one of its own uses it, and a body's own only while the body exists; which
- * bodies there are is geometry's to say, so a part with such overrides is null
- * until it has answered.
+ * bodies there are is geometry's to say, so a part with such overrides, or
+ * an add-on's members, is null until it has answered.
  */
 export function useMadeOf(
   partId: string,
   meshGlbId: string | null,
   materials: MaterialAssignment | null | undefined,
+  /** It has an add-on's feature (a wall), which gives members materials. */
+  addOn = false,
 ): readonly MaterialKey[] | null {
-  const mixed = (materials?.bodies ?? []).length > 0;
+  const mixed = addOn || (materials?.bodies ?? []).length > 0;
   const placed = useQuery({
     queryKey: ["part-made-of", partId, meshGlbId, JSON.stringify(materials)],
     enabled: mixed && meshGlbId !== null,
