@@ -31,5 +31,8 @@ pnpm --filter @loft/web e2e         # Playwright (needs gateway + geometry up)
 
 The e2e suite (`e2e/first-light.spec.ts`) drives the real stack in Chromium,
 asserts real mass properties (6 000 mm³ for the 10×20×30 reference box),
-verifies the canvas actually rendered, and captures the founder screenshots
-into `docs/screenshots/`.
+and verifies the canvas actually rendered.
+
+With `UPDATE_SCREENSHOTS=1` the specs also write PNGs into `docs/screenshots/`.
+Git ignores them: to commit a picture, save it as a small JPEG (at most 1600 px
+wide) and link it from a doc.
