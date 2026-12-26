@@ -965,4 +965,3 @@ without work.
 - The file-size check exempts any `fixtures/` folder and does not measure .js or .mjs.
 - `regionsCentroid` has no production caller; `docs/design/twisted-extrude.md` still describes the Extrude twist.
 - Code comments cite deleted design docs; read them with `git show 5b6fd28:<path>`.
-- README's "What does NOT exist yet" still lists sub-assemblies and scripting, which have shipped.
