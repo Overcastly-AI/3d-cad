@@ -62,21 +62,16 @@ of truth for what phase we're in.
 - **Assemblies** — a distinct document type: part instances + mates
   (coincident / concentric / lock) solved by an in-house, GPL-free 6-DOF
   rigid-body solver, byte-deterministic across machines. Includes
-  interference/clash detection and assembly STEP import/export. **The mate
-  solver is solid; picking the face you want to mate is not always possible
-  today** — see "Known correctness gaps" below (`MATE-1`).
+  interference/clash detection and assembly STEP import/export.
 - **Drawings** — associative standard views (front / top / right / iso) via
   exact OCCT HLR, section views, model-true dimensions, and SVG / PDF / DXF
-  export. The DXF unit-header bug below (`DXF-5`) applies here too, not just
-  to sheet metal.
+  export.
 - **Sheet metal (v1)** — base flange + edge flange, provenance-driven
   flat-pattern unfold (bend allowance / K-factor), the flat pattern as a
   drawing view with a bend table, and a one-click **profile-only flat-pattern
   DXF** — cut geometry alone, no border/title/bend-table text on the layer a
   fabricator's nesting software selects — for handoff to shop tooling.
-  **Do not trust that DXF as-is today: it can drop through-holes entirely
-  and its unit header is wrong by 1000x** — see "Known correctness gaps"
-  below (`DXF-4`, `DXF-5`) before sending anything to a shop.
+  It carries the part's through holes and cutouts at full size, in millimeters.
 - **Materials & mass properties** — assign a material and get real mass and a
   mass-weighted center of mass. Both are `null` — never zero — until a
   material is assigned, on purpose.
