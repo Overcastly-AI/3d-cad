@@ -2,6 +2,7 @@ import { expect, type Locator, type Page, test } from "./fixtures";
 
 import { centreMm, dim, layOutPlate, sideEdge } from "./drawingBench";
 import { middleOf, type Point, swipe, touch } from "./menuFlow";
+import { quiet } from "./quiet";
 import { seedSession } from "./support";
 
 /**
@@ -30,7 +31,7 @@ async function bench(page: Page) {
   await page.getByTestId("note-input").fill("DEBURR");
   await page.getByTestId("note-add").click();
   await expect(note(page)).toHaveCount(1, { timeout: 30_000 });
-  await page.waitForLoadState("networkidle");
+  await quiet(page);
 }
 
 const by = (at: Point, x: number, y: number): Point => ({
@@ -74,7 +75,7 @@ for (const [name, thing, press] of things) {
     expect((await centreMm(thing(page))).x).toBeGreaterThan(wanted - near);
     await expect(page.getByTestId("dimension-ghost")).toHaveCount(0);
     await expect(undo(page)).toBeEnabled({ timeout: 30_000 });
-    await page.waitForLoadState("networkidle");
+    await quiet(page);
     await undo(page).click();
     await expect
       .poll(async () => (await centreMm(thing(page))).x, { timeout: 30_000 })

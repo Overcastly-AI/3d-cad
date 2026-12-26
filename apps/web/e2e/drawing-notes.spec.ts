@@ -4,6 +4,7 @@ import { expect, type Page, test } from "./fixtures";
 
 import { centreMm, layOutPlate } from "./drawingBench";
 import { menuAt, middleOf, rightClick } from "./menuFlow";
+import { quiet } from "./quiet";
 import { SCREENSHOT_DIR, seedSession } from "./support";
 
 /**
@@ -27,12 +28,12 @@ async function withNote(page: Page) {
   await page.getByTestId("note-input").fill("DEBURR");
   await page.getByTestId("note-add").click();
   await expect(grab(page)).toHaveCount(1, { timeout: 30_000 });
-  await page.waitForLoadState("networkidle");
+  await quiet(page);
   return token;
 }
 
 /** The edits have been saved and the sheet drawn again. */
-const settled = (page: Page) => page.waitForLoadState("networkidle");
+const settled = (page: Page) => quiet(page);
 
 test("a double-click edits the text, Esc leaves it, and one undo takes it back", async ({
   page,

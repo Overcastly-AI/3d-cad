@@ -1,6 +1,7 @@
 /** A bracket plate on the drawing sheet: making it, and finding its views, edges,
  * dimensions and title-block cells. Shared by the drawing specs. */
 import { expect, type Locator, type Page } from "./fixtures";
+import { quiet } from "./quiet";
 
 export function plate(width: number) {
   const pts: [number, number][] = [
@@ -100,7 +101,7 @@ export async function layOutPlate(page: Page, token: string) {
   await expect(page.getByTestId("drawing-sheet")).toBeVisible({
     timeout: 30_000,
   });
-  await page.waitForLoadState("networkidle");
+  await quiet(page);
   return part;
 }
 
