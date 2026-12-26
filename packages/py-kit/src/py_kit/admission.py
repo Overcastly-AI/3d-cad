@@ -63,9 +63,10 @@ a 2 ms sketch check behind every rebuild already queued, up to ``max_wait_s``,
 or refuses it. Letting it pass costs each of those rebuilds 2 ms. So a kind
 marked ``quick`` goes ahead of waiting jobs that are not, as long as its measured
 average really is short (:data:`QUICK_MAX_S`), and each waiting job can be held
-back by :data:`OVERTAKE_MAX_S` in total, after which nothing passes it: a stream
-of sketch edits cannot starve a rebuild. Nothing overtakes the RUNNING job, and
-nothing runs beside it: this changes the order, never the concurrency.
+back by :data:`OVERTAKE_MAX_S` of PREDICTED time in total, after which nothing
+passes it: a stream of sketch edits cannot starve a rebuild. Nothing overtakes the
+RUNNING job, and nothing runs beside it: this changes the order, never the
+concurrency.
 
 STATE, AND WHY IT CANNOT CROSS REQUESTS. Correctness under load is currently
 clean (96 audited responses, zero crossed bodies —
@@ -136,12 +137,17 @@ OTHER_KIND: Final = "other"
 #: and what one is expected to take before the first has finished.
 QUICK_MAX_S: Final = 0.5
 
-#: The longest a waiting job is held back by quick jobs passing it, in total.
+#: The longest a waiting job is held back by quick jobs passing it, in total, by
+#: what those jobs are expected to take.
 OVERTAKE_MAX_S: Final = 2.0
 
 #: The least one overtaking is charged, so that jobs measured at a millisecond
 #: cannot pass the same waiting job without end.
 _OVERTAKE_MIN_S: Final = 0.05
+
+
+#: How often a waiting job looks whether its caller is still there.
+_GONE_POLL_S: Final = 0.2
 
 
 @dataclass(frozen=True)
@@ -372,11 +378,10 @@ class AdmissionGate:
         Yields the seconds spent queueing (0.0 when admitted immediately).
         *kind* decides which average the job is judged by and adds to.
 
-        ``is_disconnected`` is checked once, AFTER admission: a request that
-        waited its turn while the browser gave up would otherwise burn a full
-        core producing an answer with no reader. Checking it here rather than
-        while waiting is deliberate — a queued request costs a coroutine, a
-        running one costs the machine.
+        ``is_disconnected`` is asked while the job waits and once more when its
+        turn comes: a request whose browser gave up would otherwise burn a full
+        core producing an answer with no reader, and until then hold a place in
+        the queue and count as work ahead of everybody behind it.
         """
         # The depth cap governs WAITING, not arriving: a free slot is served
         # even at ``queue_depth=0``, which is what makes 0 mean "never queue,
@@ -393,7 +398,7 @@ class AdmissionGate:
         slack = min(OVERTAKE_MAX_S, self._max_wait_s - predicted)
         job = _Job(kind=kind, slack_s=slack)
         if self._full:
-            await self._wait_turn(job, place)
+            await self._wait_turn(job, place, is_disconnected)
         else:
             self._give_slot(job)
         waited = time.monotonic() - arrived
@@ -401,9 +406,7 @@ class AdmissionGate:
 
         try:
             if is_disconnected is not None and await is_disconnected():
-                ADMISSION_ABANDONED.inc()
-                _logger.info("admission_abandoned", waited_s=round(waited, 3))
-                raise ClientGoneError("Client disconnected before its turn came up.")
+                raise self._abandon(waited)
             async with self._running_job(job):
                 yield waited
         finally:
@@ -426,23 +429,44 @@ class AdmissionGate:
             self._running -= 1
             ADMISSION_IN_FLIGHT.dec()
 
-    async def _wait_turn(self, job: _Job, place: int) -> None:
-        """Queue *job* at *place* until it is handed a slot, or refuse it."""
+    def _abandon(self, waited: float) -> ClientGoneError:
+        ADMISSION_ABANDONED.inc()
+        _logger.info("admission_abandoned", waited_s=round(waited, 3))
+        return ClientGoneError("Client disconnected before its turn came up.")
+
+    async def _wait_turn(
+        self,
+        job: _Job,
+        place: int,
+        is_disconnected: Callable[[], Awaitable[bool]] | None,
+    ) -> None:
+        """Queue *job* at *place* until it is handed a slot; refuse it when that
+        takes too long, and forget it when its caller leaves."""
         cost = self._overtake_cost_s(job.kind)
         for passed in self._waiting[place:]:
             passed.slack_s -= cost
-        job.turn = asyncio.get_running_loop().create_future()
+        loop = asyncio.get_running_loop()
+        job.turn = loop.create_future()
+        arrived = loop.time()
         self._waiting.insert(place, job)
         ADMISSION_QUEUED.inc()
         try:
-            await asyncio.wait_for(job.turn, self._max_wait_s)
-        except TimeoutError as exc:
-            # Handed a slot in the same instant: then it is served, not refused.
-            if job not in self._holding:
-                self._leave_queue(job)
-                raise self._refuse(
-                    "wait_timeout", job.kind, self.estimated_wait_s(job.kind)
-                ) from exc
+            while not job.turn.done():
+                waited = loop.time() - arrived
+                if waited >= self._max_wait_s:
+                    self._leave_queue(job)
+                    raise self._refuse(
+                        "wait_timeout", job.kind, self.estimated_wait_s(job.kind)
+                    )
+                left = self._max_wait_s - waited
+                await asyncio.wait({job.turn}, timeout=min(left, _GONE_POLL_S))
+                if job.turn.done() or is_disconnected is None:
+                    continue
+                # The turn may come during this very question, and then the
+                # check after admission gives the slot on.
+                if await is_disconnected() and not job.turn.done():
+                    self._leave_queue(job)
+                    raise self._abandon(loop.time() - arrived)
         except BaseException:
             # Canceled while waiting, or just as its turn came: the slot must go
             # to the next in line, or the gate is one slot short for good.

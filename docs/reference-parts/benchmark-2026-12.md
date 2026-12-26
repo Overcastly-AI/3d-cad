@@ -343,7 +343,7 @@ A SolidWorks user would have built the lip from Convert Entities + Offset
 and the bosses from dimensions to the edges, and both would follow; Loft
 gave me no quick way to make those references.
 
-![Enclosure after the 120 -> 130 edit](../screenshots/benchmark-2026-12/06-enclosure-finished-after-edit-130.png)
+![Enclosure after the 120 -> 130 edit](../screenshots/benchmark-2026-12/06-enclosure-finished-after-edit-130.jpg)
 
 ## First ten minutes as a SolidWorks user
 
@@ -388,8 +388,8 @@ Path:
 3. Press L: front, top, right and iso views land on A4 at 1:1 in third
    angle, with hidden lines dashed and center marks on every hole.
 
-Screenshots: 07-drawing-bracket-sheet1.png and
-07b-drawing-section-sheet2.png. Total: 9 gestures to four views and a title
+Screenshots: 07-drawing-bracket-sheet1.jpg and
+07b-drawing-section-sheet2.jpg. Total: 9 gestures to four views and a title
 block.
 
 Dimensions: click an edge and choose Linear / Angle / Distance to edge /
@@ -437,7 +437,7 @@ Results:
 - Combined volume 66 316.44 = 64 078.44 + 2 237.99.
 - From the centroid shift, the bolt's centroid lands at x = 10.1,
   y = 10.1, which matches the (10, 10) hole.
-- About 12 gestures. Screenshot 08-assembly-bracket-bolt.png.
+- About 12 gestures. Screenshot 08-assembly-bracket-bolt.jpg.
 
 This is the strongest flow in the benchmark: the Fusion-style joint, with
 snap origins on hole centers, is quick and the result was right first time.

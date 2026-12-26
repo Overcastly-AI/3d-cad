@@ -18,7 +18,7 @@ in `services/geometry/goldens/` and the acceptance tests in
 `services/geometry/tests/`.
 
 ![B7 sided and roofed in asphalt shingles: 361 bodies from one outline sketch
-and nine Build features](./screenshots/roofing-iso.png)
+and nine Build features](./screenshots/roofing-iso.jpg)
 
 ## How Build features work
 
@@ -44,7 +44,7 @@ B7's outline is **288 x 192**, the long side along X.
 
 The walls, floor, slab, foundation and roof all pick this one sketch. Change
 the 288 dimension to 336 and the floor, walls and roof rebuild at 28 ft
-([`outline-b7-336.png`](./screenshots/outline-b7-336.png)).
+([`outline-b7-336.jpg`](./screenshots/outline-b7-336.jpg)).
 
 The outline reader needs:
 
@@ -86,8 +86,8 @@ ordered**. Two #4 loops of 912 in take **10 sticks**. The bottom plates take
 **19 bolts**: the front wall's two 125 in pieces (cut at the door) 3 each,
 the back 5, and each side 4.
 
-![The Slab form](./screenshots/slab-form.png)
-![B8's slab takeoff in the cut list](./screenshots/slab-cut-list.png)
+![The Slab form](./screenshots/slab-form.jpg)
+![B8's slab takeoff in the cut list](./screenshots/slab-cut-list.jpg)
 
 ### Foundation (crawl space)
 
@@ -121,8 +121,8 @@ It checks:
 take **10 sticks**. The floor's sills take **18 bolts**. The cut list prices
 **5 vents** and **1 access door** Each.
 
-![The Foundation form](./screenshots/crawl-space-form.png)
-![B9's footing, stem, vents and access in the cut list](./screenshots/crawl-space-cut-list.png)
+![The Foundation form](./screenshots/crawl-space-form.jpg)
+![B9's footing, stem, vents and access in the cut list](./screenshots/crawl-space-cut-list.jpg)
 
 **Limits:** vents and access doors are priced with a steel placeholder
 material. A stem is poured concrete only (no block).
@@ -152,7 +152,7 @@ offcut.
 The subfloor is 14 panels cut from **12 sheets**. The framing top is
 10.75 in and the subfloor top 11.46875 in.
 
-![B7's floor framed with Long walls](./screenshots/floor-joist-span-long.png)
+![B7's floor framed with Long walls](./screenshots/floor-joist-span-long.jpg)
 
 ### Second floor and stairwell
 
@@ -177,8 +177,8 @@ put the roof on those upper walls.
 (subfloor top 118.5625). The joists at X 32 and 48 become 4 tails of 31.5 on
 4 header plies of 43.5. The golden `b7-second-floor` is 470 bodies.
 
-![B7 with a second story, its well and a stair](./screenshots/second-floor-iso.png)
-![The second floor's well framing in the cut list](./screenshots/second-floor-cut-list.png)
+![B7 with a second story, its well and a stair](./screenshots/second-floor-iso.jpg)
+![The second floor's well framing in the cut list](./screenshots/second-floor-cut-list.jpg)
 
 **Limits:**
 
@@ -249,7 +249,7 @@ Units are listed Each under Walls, one line per kind and size.
 181 in side wall). Headers are 41 over the door, 39.5 over each 3040 and
 27.5 over each 2030. The 12 spacers come from one 4x8 sheet of 1/2 plywood.
 
-![A window picked by call size](./screenshots/opening-units-form-3040.png)
+![A window picked by call size](./screenshots/opening-units-form-3040.jpg)
 
 **Limits:** foam in an insulated header is listed but not priced. Changing
 **Measured from** moves the opening instead of keeping it in place.
@@ -283,7 +283,7 @@ runs from the right wall to P1, with a 2868 door. The walls frame **4
 ladders, 12 blocks**. The 20 gypsum panels are cut from **12 4x8 sheets** (11
 by area).
 
-![B10's partitions](./screenshots/interior-walls-partitions.png)
+![B10's partitions](./screenshots/interior-walls-partitions.jpg)
 
 **Refused**, naming the line: a line that is not horizontal or vertical or not
 fully defined; a partition that meets no wall one way, meets a wall at its
@@ -337,7 +337,7 @@ warns `ceiling_joists_omitted`, naming the deepest joist that fits.
 
 **B7:** **11** 2x8 joists of 192 in, each on one 16 ft stock (13 at 28 ft).
 
-![B7's ceiling joists](./screenshots/ceiling-joists-end.png)
+![B7's ceiling joists](./screenshots/ceiling-joists-end.jpg)
 
 ### Gable ends
 
@@ -349,7 +349,7 @@ Exterior finish, the siding goes up the gable too.
 **B7:** **22** gable studs (2 of each of 11 lengths) and 12 OSB panels cut
 from **4 4x8 sheets**.
 
-![B7's gable end framed](./screenshots/gable-studs-end.png)
+![B7's gable end framed](./screenshots/gable-studs-end.jpg)
 
 ### Roofing
 
@@ -381,8 +381,8 @@ from **4 4x8 sheets**.
 At 8/12 the roof takes 18 bundles. The golden `b7-roofing` (B7 sided and
 roofed) is 361 bodies.
 
-![The Roof form with Roofing picked](./screenshots/roofing-form.png)
-![B7's roofing in the cut list](./screenshots/roofing-cut-list.png)
+![The Roof form with Roofing picked](./screenshots/roofing-form.jpg)
+![B7's roofing in the cut list](./screenshots/roofing-cut-list.jpg)
 
 **Roof limits:**
 
@@ -416,8 +416,8 @@ and door gets 5/4x4 picture-frame casing. Trim is nested on stock.
 1 099.5 in, on **14** 8 ft sticks. In vinyl B7 takes 8 squares; in cedar,
 122 boards.
 
-![B7 sided in fiber-cement lap](./screenshots/siding-iso.png)
-![B7's siding and trim in the cut list](./screenshots/siding-cut-list.png)
+![B7 sided in fiber-cement lap](./screenshots/siding-iso.jpg)
+![B7's siding and trim in the cut list](./screenshots/siding-cut-list.jpg)
 
 **Limits:** a typed (non-outline) wall gets no corner boards. Inside corners
 get no trim. Fiber-cement lap is modeled as a flat 5/16 in board, about 15%
@@ -442,8 +442,8 @@ layer under the ceiling joists, across them, every end joint on a joist.
 course 140 + 137 with the joint on the joist at X 145.5: **8 sheets** of 4x12.
 Under B10 the partitions and their board are cut out: 13 panels.
 
-![The Ceiling form](./screenshots/gypsum-ceiling-form.png)
-![B7's ceiling in the cut list](./screenshots/gypsum-ceiling-cut-list.png)
+![The Ceiling form](./screenshots/gypsum-ceiling-form.jpg)
+![B7's ceiling in the cut list](./screenshots/gypsum-ceiling-cut-list.jpg)
 
 **Refused:** a roof that is not a gable on an outline, a roof before 1.6.0,
 Ceiling joists set to None or not framed, and joists farther apart than a
@@ -476,7 +476,7 @@ by the foot, hinges and drawer slides Each.
 board, and a wall run (W2430, W2730) with its bottom 54 in up: **91 panels**,
 26 266.109 in³ ([`casework.md`](./reference-parts/casework.md)).
 
-![A wall run of cabinets](./screenshots/casework-wall-run.png)
+![A wall run of cabinets](./screenshots/casework-wall-run.jpg)
 
 **Limits:** these are shop models, not joinery: panels butt, and dados,
 dowels, screws and hinge cups are not modeled. A run that would pass a
@@ -509,8 +509,8 @@ the guard opens between the stair's stringers.
 3 posts of 10.5, 26 deck boards of 192. 3 piers: 4.19 ft³ x 1.05 / 0.60 ft³
 a bag = 7.33, **8 bags** and **3 post bases**.
 
-![B1 on its pier footings](./screenshots/deck-footings-front.png)
-![B1's guard opened at its stair](./screenshots/deck-guard-opening-iso.png)
+![B1 on its pier footings](./screenshots/deck-footings-front.jpg)
+![B1's guard opened at its stair](./screenshots/deck-guard-opening-iso.jpg)
 
 **Limits:** the post base's standoff is not modeled. A corner pier
 overhangs the deck's edge in plan.
@@ -551,8 +551,8 @@ each 45.2547 in on 8 ft stock, with a 5.0533 in throat.
 stairwell opening typed as 118.125 in, the headroom is **80.39 in**, just
 over R311.7.2's 80.
 
-![The Stair form](./screenshots/stairs-form.png)
-![B1's stair](./screenshots/stairs-b1.png)
+![The Stair form](./screenshots/stairs-form.jpg)
+![B1's stair](./screenshots/stairs-b1.jpg)
 
 **Limits:** a deck stair has no landing pad, and its rail posts stand on
 grade. A stair frames no guard of its own. A free stair's handrail stands on
@@ -578,7 +578,7 @@ windows and the roof). One Update all adds each header's middle ply and two
 spacers, 11 ceiling joists, 22 gable studs and 12 gable panels. The result is
 the golden `b7-update-all`, 280 bodies.
 
-![B7 with 7 Build features out of date](./screenshots/update-all-tree.png)
+![B7 with 7 Build features out of date](./screenshots/update-all-tree.jpg)
 
 Releases with no update path: Wall 1.0.0, Deck 1.0.0, Floor 1.0.0 and 1.1.0,
 and Roof 1.0.0 and 1.1.0.
@@ -602,7 +602,7 @@ square. Click a blank price to open the Price book with that line's
 material, profile and stock filled in. A line with no price stays blank,
 never $0, and the total counts the unpriced lines.
 
-![B7's cut list, priced](./screenshots/b7-cut-list-priced.png)
+![B7's cut list, priced](./screenshots/b7-cut-list-priced.jpg)
 
 **Drawings.** Create > **Drawing** on the part, then **House set** (H) lays
 out on ANSI B at 1:48:
@@ -618,8 +618,8 @@ out on ANSI B at 1:48:
 elevations give the plate at 8'-1 1/8" and the heads at 6'-10 1/2" above the
 subfloor.
 
-![B7's plan](./screenshots/house-drawings-plan.png)
-![B7's elevations](./screenshots/house-drawings-elevations.png)
+![B7's plan](./screenshots/house-drawings-plan.jpg)
+![B7's elevations](./screenshots/house-drawings-elevations.jpg)
 
 **Limits:** elevations have no width strings. An L-shaped plan is strung as
 its bounding box. Base cabinets and steps below the cut are not drawn. The
