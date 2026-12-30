@@ -384,7 +384,6 @@ without work.
 - PICK-TOOLS-SCOPE: Select Other and box select work for edge picks only, not faces, hole points or measure.
 - SELECT-OTHER-UNIT: Select Other names edge lengths in mm whatever the document unit.
 - Measure panel deltas still read mm in an inch document (as SKETCH-DRO-UNITS).
-- PICK-DRAG-RELEASE: an orbit drag that starts and ends on the model can pick an edge on release.
 - PICK-BOX-GAPS: a box can miss an edge seen only through a narrow gap or with a vertex behind the camera.
 - PICK-HOLD-CANCEL: pointercancel does not clear the hold timer, so a canceled pen press can open Select Other.
 - PICK-TOUCH-HYBRID: on a touch laptop a tap can land on a faded, unseen pick mark.
