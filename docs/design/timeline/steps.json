@@ -1,0 +1,430 @@
+{
+ "small": [
+  {
+   "name": "Base",
+   "type": "extrude",
+   "op": "add",
+   "d": 8.0,
+   "suppressed": false,
+   "status": "ok",
+   "dv": 48000
+  },
+  {
+   "name": "Upright",
+   "type": "extrude",
+   "op": "add",
+   "d": 70.0,
+   "suppressed": false,
+   "status": "ok",
+   "dv": 49600
+  },
+  {
+   "name": "Left gusset",
+   "type": "extrude",
+   "op": "add",
+   "d": 26.0,
+   "suppressed": false,
+   "status": "ok",
+   "dv": 3168
+  },
+  {
+   "name": "Right gusset",
+   "type": "extrude",
+   "op": "add",
+   "d": 26.0,
+   "suppressed": false,
+   "status": "ok",
+   "dv": 3168
+  },
+  {
+   "name": "Motor mount",
+   "type": "extrude",
+   "op": "cut",
+   "d": 62.0,
+   "suppressed": false,
+   "status": "ok",
+   "dv": -6415
+  },
+  {
+   "name": "Bolt slots",
+   "type": "extrude",
+   "op": "cut",
+   "d": 8.0,
+   "suppressed": false,
+   "status": "ok",
+   "dv": -2880
+  },
+  {
+   "name": "Cable slot",
+   "type": "extrude",
+   "op": "cut",
+   "d": 8.0,
+   "suppressed": false,
+   "status": "ok",
+   "dv": -1440
+  },
+  {
+   "name": "Corner rounds",
+   "type": "fillet",
+   "d": 3.0,
+   "suppressed": false,
+   "status": "ok",
+   "dv": -355
+  }
+ ],
+ "big": [
+  {
+   "name": "Flange",
+   "type": "extrude",
+   "op": "add",
+   "d": 12.0,
+   "suppressed": false,
+   "status": "ok",
+   "dv": 432000
+  },
+  {
+   "name": "Housing",
+   "type": "extrude",
+   "op": "add",
+   "d": 80.0,
+   "suppressed": false,
+   "status": "ok",
+   "dv": 1632000
+  },
+  {
+   "name": "Casting rounds",
+   "type": "fillet",
+   "d": 8.0,
+   "suppressed": false,
+   "status": "ok",
+   "dv": -4395
+  },
+  {
+   "name": "Top face plane",
+   "type": "datum",
+   "d": 80.0,
+   "suppressed": false,
+   "status": "ok",
+   "dv": 0
+  },
+  {
+   "name": "Cavity",
+   "type": "extrude",
+   "op": "cut",
+   "d": 70.0,
+   "suppressed": false,
+   "status": "ok",
+   "dv": -1260000
+  },
+  {
+   "name": "Bearing boss layout",
+   "type": "sketch",
+   "suppressed": false,
+   "status": "ok",
+   "dv": 0
+  },
+  {
+   "name": "Bearing bosses",
+   "type": "extrude",
+   "op": "add",
+   "d": 22.0,
+   "suppressed": false,
+   "status": "ok",
+   "dv": 77660
+  },
+  {
+   "name": "Outer bosses",
+   "type": "extrude",
+   "op": "add",
+   "d": 6.0,
+   "suppressed": false,
+   "status": "ok",
+   "dv": 38830
+  },
+  {
+   "name": "Seat plane",
+   "type": "datum",
+   "d": 22.0,
+   "suppressed": false,
+   "status": "ok",
+   "dv": 0
+  },
+  {
+   "name": "Input bearing seat",
+   "type": "extrude",
+   "op": "cut",
+   "d": 12.0,
+   "suppressed": false,
+   "status": "ok",
+   "dv": -10895
+  },
+  {
+   "name": "Input shaft bore",
+   "type": "extrude",
+   "op": "cut",
+   "d": 30.0,
+   "suppressed": false,
+   "status": "ok",
+   "dv": -3217
+  },
+  {
+   "name": "Idler bearing seat",
+   "type": "extrude",
+   "op": "cut",
+   "d": 12.0,
+   "suppressed": false,
+   "status": "ok",
+   "dv": -16625
+  },
+  {
+   "name": "Idler shaft bore",
+   "type": "extrude",
+   "op": "cut",
+   "d": 30.0,
+   "suppressed": false,
+   "status": "ok",
+   "dv": -5027
+  },
+  {
+   "name": "Output bearing seat",
+   "type": "extrude",
+   "op": "cut",
+   "d": 12.0,
+   "suppressed": false,
+   "status": "ok",
+   "dv": -23562
+  },
+  {
+   "name": "Output shaft bore",
+   "type": "extrude",
+   "op": "cut",
+   "d": 30.0,
+   "suppressed": false,
+   "status": "ok",
+   "dv": -11310
+  },
+  {
+   "name": "Cover bolt holes",
+   "type": "extrude",
+   "op": "cut",
+   "d": 16.0,
+   "suppressed": false,
+   "status": "ok",
+   "dv": -1773
+  },
+  {
+   "name": "Dowel holes",
+   "type": "extrude",
+   "op": "cut",
+   "d": 10.0,
+   "suppressed": true,
+   "status": "suppressed",
+   "dv": 0
+  },
+  {
+   "name": "Foot front left",
+   "type": "extrude",
+   "op": "add",
+   "d": 18.0,
+   "suppressed": false,
+   "status": "ok",
+   "dv": 15525
+  },
+  {
+   "name": "Foot bolt front left",
+   "type": "extrude",
+   "op": "cut",
+   "d": 18.0,
+   "suppressed": false,
+   "status": "ok",
+   "dv": -1711
+  },
+  {
+   "name": "Foot front right",
+   "type": "extrude",
+   "op": "add",
+   "d": 18.0,
+   "suppressed": false,
+   "status": "ok",
+   "dv": 15525
+  },
+  {
+   "name": "Foot bolt front right",
+   "type": "extrude",
+   "op": "cut",
+   "d": 18.0,
+   "suppressed": false,
+   "status": "ok",
+   "dv": -1711
+  },
+  {
+   "name": "Foot rear left",
+   "type": "extrude",
+   "op": "add",
+   "d": 18.0,
+   "suppressed": false,
+   "status": "ok",
+   "dv": 15525
+  },
+  {
+   "name": "Foot bolt rear left",
+   "type": "extrude",
+   "op": "cut",
+   "d": 18.0,
+   "suppressed": false,
+   "status": "ok",
+   "dv": -1711
+  },
+  {
+   "name": "Foot rear right",
+   "type": "extrude",
+   "op": "add",
+   "d": 18.0,
+   "suppressed": false,
+   "status": "ok",
+   "dv": 15525
+  },
+  {
+   "name": "Foot bolt rear right",
+   "type": "extrude",
+   "op": "cut",
+   "d": 18.0,
+   "suppressed": false,
+   "status": "ok",
+   "dv": -1711
+  },
+  {
+   "name": "Front rib 1",
+   "type": "extrude",
+   "op": "add",
+   "d": 60.0,
+   "suppressed": false,
+   "status": "ok",
+   "dv": 4608
+  },
+  {
+   "name": "Front rib 2",
+   "type": "extrude",
+   "op": "add",
+   "d": 60.0,
+   "suppressed": false,
+   "status": "ok",
+   "dv": 4608
+  },
+  {
+   "name": "Front rib 3",
+   "type": "extrude",
+   "op": "add",
+   "d": 60.0,
+   "suppressed": false,
+   "status": "ok",
+   "dv": 4608
+  },
+  {
+   "name": "Rear rib 1",
+   "type": "extrude",
+   "op": "add",
+   "d": 60.0,
+   "suppressed": false,
+   "status": "ok",
+   "dv": 4608
+  },
+  {
+   "name": "Rear rib 2",
+   "type": "extrude",
+   "op": "add",
+   "d": 60.0,
+   "suppressed": false,
+   "status": "ok",
+   "dv": 4608
+  },
+  {
+   "name": "Drain boss plane",
+   "type": "datum",
+   "d": 150.0,
+   "suppressed": false,
+   "status": "ok",
+   "dv": 0
+  },
+  {
+   "name": "Breather boss",
+   "type": "extrude",
+   "op": "add",
+   "d": 12.0,
+   "suppressed": false,
+   "status": "error",
+   "dv": 0
+  },
+  {
+   "name": "Outer edge rounds",
+   "type": "fillet",
+   "d": 1.0,
+   "suppressed": false,
+   "status": "skipped",
+   "dv": 0
+  },
+  {
+   "name": "Level window",
+   "type": "extrude",
+   "op": "cut",
+   "d": 28.0,
+   "suppressed": false,
+   "status": "ok",
+   "dv": -6000
+  },
+  {
+   "name": "Oil drain hole",
+   "type": "extrude",
+   "op": "cut",
+   "d": 30.0,
+   "suppressed": false,
+   "status": "ok",
+   "dv": -4861
+  },
+  {
+   "name": "Sensor port",
+   "type": "extrude",
+   "op": "cut",
+   "d": 28.0,
+   "suppressed": false,
+   "status": "ok",
+   "dv": -1131
+  },
+  {
+   "name": "Sensor screws",
+   "type": "extrude",
+   "op": "cut",
+   "d": 28.0,
+   "suppressed": false,
+   "status": "ok",
+   "dv": -161
+  },
+  {
+   "name": "Lifting hole left",
+   "type": "extrude",
+   "op": "cut",
+   "d": 12.0,
+   "suppressed": false,
+   "status": "ok",
+   "dv": -603
+  },
+  {
+   "name": "Lifting hole right",
+   "type": "extrude",
+   "op": "cut",
+   "d": 12.0,
+   "suppressed": false,
+   "status": "ok",
+   "dv": -603
+  },
+  {
+   "name": "Label pocket",
+   "type": "extrude",
+   "op": "cut",
+   "d": 12.0,
+   "suppressed": false,
+   "status": "ok",
+   "dv": -2880
+  }
+ ]
+}
