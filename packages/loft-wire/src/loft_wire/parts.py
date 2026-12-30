@@ -31,6 +31,9 @@ from loft_wire.units import (
     DecimalPlaces,
     LengthUnit,
     MassUnit,
+    NewDocumentDisplay,
+    SizeDisplayChoice,
+    SizeDisplayUpdate,
     decimal_places_of,
 )
 
@@ -189,7 +192,7 @@ StoredPartName = Annotated[
 ]
 
 
-class PartCreate(BaseModel):
+class PartCreate(NewDocumentDisplay):
     """Create a part owned by the calling user."""
 
     name: PartName = Field(
@@ -211,7 +214,7 @@ class PartCreate(BaseModel):
     )
 
 
-class PartUpdate(BaseModel):
+class PartUpdate(SizeDisplayUpdate):
     """Rename, re-unit and/or re-material a part. Bumps ``tree_version`` (any
     document edit bumps — the feature-tree.md §1.2 pattern applied to the part
     header).
@@ -306,7 +309,7 @@ class PartEvaluationRecord(BaseModel):
     )
 
 
-class PartResponse(BaseModel):
+class PartResponse(SizeDisplayChoice):
     """A part as stored — identity, ownership, unit, timestamps, rebuild health.
 
     The feature tree itself is not inlined here (it is its own

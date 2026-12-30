@@ -3275,10 +3275,23 @@ export interface components {
          */
         AssemblyCreate: {
             /**
+             * Decimal Places
+             * @description How many decimals values are shown with; 'auto' is as many as the unit needs. Display metadata only: values keep their full precision.
+             * @default auto
+             */
+            decimal_places: number | "auto";
+            /**
              * Folder Id
              * @description File it into this folder on creation, or null (the default) to leave it unfiled at the root of its drawer. Present so filing inside a folder is ONE call: a create-then-move pair could fail between the two and leave the document somewhere the user did not put it. Must be the caller's own folder OF THIS DOCUMENT'S KIND.
              */
             folder_id?: string | null;
+            /**
+             * Fraction Denominator
+             * @description The finest fraction shown, as in the nearest 1/16.
+             * @default 16
+             * @enum {integer}
+             */
+            fraction_denominator: 2 | 4 | 8 | 16 | 32 | 64 | 128;
             /**
              * Length Unit
              * @description Document display unit (docs/design/units.md §1); DISPLAY metadata only — storage stays canonical mm. Defaults to 'mm'.
@@ -3291,6 +3304,19 @@ export interface components {
              * @description Assembly name; unique per FOLDER (#WS2), whitespace-trimmed, 1-200 characters
              */
             name: string;
+            /**
+             * Significant Digits
+             * @description How many digits 'significant' shows.
+             * @default 4
+             */
+            significant_digits: number;
+            /**
+             * Size Display
+             * @description How sizes are written: with 'decimals' (`decimal_places`), as 'fractions' of an inch, in feet and inches ('feet_fractions'), or to a number of 'significant' digits. A metric document shows decimals in place of fractions. Display metadata only: values keep their full precision.
+             * @default decimals
+             * @enum {string}
+             */
+            size_display: "decimals" | "fractions" | "feet_fractions" | "significant";
         };
         /**
          * AssemblyExtentsResponse
@@ -3466,6 +3492,13 @@ export interface components {
              */
             folder_id?: string | null;
             /**
+             * Fraction Denominator
+             * @description The finest fraction shown, as in the nearest 1/16.
+             * @default 16
+             * @enum {integer}
+             */
+            fraction_denominator: 2 | 4 | 8 | 16 | 32 | 64 | 128;
+            /**
              * Id
              * Format: uuid
              */
@@ -3491,6 +3524,19 @@ export interface components {
              * @description Owning user id (gateway-verified)
              */
             owner_id: string;
+            /**
+             * Significant Digits
+             * @description How many digits 'significant' shows.
+             * @default 4
+             */
+            significant_digits: number;
+            /**
+             * Size Display
+             * @description How sizes are written: with 'decimals' (`decimal_places`), as 'fractions' of an inch, in feet and inches ('feet_fractions'), or to a number of 'significant' digits. A metric document shows decimals in place of fractions. Display metadata only: values keep their full precision.
+             * @default decimals
+             * @enum {string}
+             */
+            size_display: "decimals" | "fractions" | "feet_fractions" | "significant";
             /**
              * Updated At
              * Format: date-time
@@ -3588,6 +3634,11 @@ export interface components {
              */
             expected_version: number;
             /**
+             * Fraction Denominator
+             * @description The finest fraction shown, as in the nearest 1/16.
+             */
+            fraction_denominator?: (2 | 4 | 8 | 16 | 32 | 64 | 128) | null;
+            /**
              * Length Unit
              * @description New document display unit (metadata only)
              */
@@ -3602,6 +3653,16 @@ export interface components {
              * @description New assembly name
              */
             name?: string | null;
+            /**
+             * Significant Digits
+             * @description How many digits 'significant' shows.
+             */
+            significant_digits?: number | null;
+            /**
+             * Size Display
+             * @description How sizes are written: with 'decimals' (`decimal_places`), as 'fractions' of an inch, in feet and inches ('feet_fractions'), or to a number of 'significant' digits. A metric document shows decimals in place of fractions. Display metadata only: values keep their full precision.
+             */
+            size_display?: ("decimals" | "fractions" | "feet_fractions" | "significant") | null;
         };
         /**
          * AuthTokenResponse
@@ -13209,10 +13270,23 @@ export interface components {
          */
         PartCreate: {
             /**
+             * Decimal Places
+             * @description How many decimals values are shown with; 'auto' is as many as the unit needs. Display metadata only: values keep their full precision.
+             * @default auto
+             */
+            decimal_places: number | "auto";
+            /**
              * Folder Id
              * @description File it into this folder on creation, or null (the default) to leave it unfiled at the root of its drawer. Present so filing inside a folder is ONE call: a create-then-move pair could fail between the two and leave the document somewhere the user did not put it. Must be the caller's own folder OF THIS DOCUMENT'S KIND.
              */
             folder_id?: string | null;
+            /**
+             * Fraction Denominator
+             * @description The finest fraction shown, as in the nearest 1/16.
+             * @default 16
+             * @enum {integer}
+             */
+            fraction_denominator: 2 | 4 | 8 | 16 | 32 | 64 | 128;
             /**
              * Length Unit
              * @description Document display unit (docs/design/units.md §1); DISPLAY metadata only — storage stays canonical mm. Defaults to 'mm'.
@@ -13225,6 +13299,19 @@ export interface components {
              * @description Part name; unique per FOLDER (#WS2), whitespace-trimmed, 1-200 characters
              */
             name: string;
+            /**
+             * Significant Digits
+             * @description How many digits 'significant' shows.
+             * @default 4
+             */
+            significant_digits: number;
+            /**
+             * Size Display
+             * @description How sizes are written: with 'decimals' (`decimal_places`), as 'fractions' of an inch, in feet and inches ('feet_fractions'), or to a number of 'significant' digits. A metric document shows decimals in place of fractions. Display metadata only: values keep their full precision.
+             * @default decimals
+             * @enum {string}
+             */
+            size_display: "decimals" | "fractions" | "feet_fractions" | "significant";
         };
         /**
          * PartListResponse
@@ -13387,6 +13474,13 @@ export interface components {
              */
             folder_id?: string | null;
             /**
+             * Fraction Denominator
+             * @description The finest fraction shown, as in the nearest 1/16.
+             * @default 16
+             * @enum {integer}
+             */
+            fraction_denominator: 2 | 4 | 8 | 16 | 32 | 64 | 128;
+            /**
              * Id
              * Format: uuid
              */
@@ -13429,6 +13523,19 @@ export interface components {
              * @description Owning user id (gateway-verified)
              */
             owner_id: string;
+            /**
+             * Significant Digits
+             * @description How many digits 'significant' shows.
+             * @default 4
+             */
+            significant_digits: number;
+            /**
+             * Size Display
+             * @description How sizes are written: with 'decimals' (`decimal_places`), as 'fractions' of an inch, in feet and inches ('feet_fractions'), or to a number of 'significant' digits. A metric document shows decimals in place of fractions. Display metadata only: values keep their full precision.
+             * @default decimals
+             * @enum {string}
+             */
+            size_display: "decimals" | "fractions" | "feet_fractions" | "significant";
             /**
              * Tree Version
              * @description The part's CURRENT monotonic optimistic-concurrency counter (feature-tree.md §1.2) — bumped in the same transaction as any tree write. Two uses: the `expected_tree_version` a write echoes, and the DENOMINATOR of the staleness comparison (`is_stale_for_tree`) — a consumer holding a result stamped with the version it was built from (EvaluateTreeResult.tree_version) knows whether what it displays is still current. Mirrors AssemblyResponse.doc_version on the assembly header row.
@@ -13479,6 +13586,11 @@ export interface components {
              */
             face_appearances?: components["schemas"]["FaceAppearance"][] | null;
             /**
+             * Fraction Denominator
+             * @description The finest fraction shown, as in the nearest 1/16.
+             */
+            fraction_denominator?: (2 | 4 | 8 | 16 | 32 | 64 | 128) | null;
+            /**
              * Length Unit
              * @description New document display unit (metadata only)
              */
@@ -13495,6 +13607,16 @@ export interface components {
              * @description New part name
              */
             name?: string | null;
+            /**
+             * Significant Digits
+             * @description How many digits 'significant' shows.
+             */
+            significant_digits?: number | null;
+            /**
+             * Size Display
+             * @description How sizes are written: with 'decimals' (`decimal_places`), as 'fractions' of an inch, in feet and inches ('feet_fractions'), or to a number of 'significant' digits. A metric document shows decimals in place of fractions. Display metadata only: values keep their full precision.
+             */
+            size_display?: ("decimals" | "fractions" | "feet_fractions" | "significant") | null;
         };
         /**
          * PartVersion
@@ -18392,6 +18514,29 @@ export interface components {
              */
             invert_zoom: boolean;
             /**
+             * New Document Decimal Places
+             * @default auto
+             */
+            new_document_decimal_places: number | "auto";
+            /**
+             * New Document Fraction Denominator
+             * @default 16
+             * @enum {integer}
+             */
+            new_document_fraction_denominator: 2 | 4 | 8 | 16 | 32 | 64 | 128;
+            /**
+             * New Document Significant Digits
+             * @default 4
+             */
+            new_document_significant_digits: number;
+            /**
+             * New Document Size Display
+             * @description How new documents write sizes.
+             * @default decimals
+             * @enum {string}
+             */
+            new_document_size_display: "decimals" | "fractions" | "feet_fractions" | "significant";
+            /**
              * New Document Unit
              * @description The length unit new parts and assemblies are made in.
              * @default mm
@@ -18453,6 +18598,14 @@ export interface components {
             group_components?: boolean | null;
             /** Invert Zoom */
             invert_zoom?: boolean | null;
+            /** New Document Decimal Places */
+            new_document_decimal_places?: number | "auto" | null;
+            /** New Document Fraction Denominator */
+            new_document_fraction_denominator?: (2 | 4 | 8 | 16 | 32 | 64 | 128) | null;
+            /** New Document Significant Digits */
+            new_document_significant_digits?: number | null;
+            /** New Document Size Display */
+            new_document_size_display?: ("decimals" | "fractions" | "feet_fractions" | "significant") | null;
             /** New Document Unit */
             new_document_unit?: ("mm" | "cm" | "m" | "in" | "ft") | null;
             /** Orbit Speed */

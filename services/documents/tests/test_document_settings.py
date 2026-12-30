@@ -18,8 +18,22 @@ from py_kit.db import async_dsn
 from sqlalchemy.ext.asyncio import create_async_engine
 
 _AS = {PRINCIPAL_HEADER: "6f3f6b64-0000-4000-8000-0000000040cc"}
-SET = {"length_unit": "in", "mass_unit": "oz", "decimal_places": 2}
-FRESH = {"length_unit": "mm", "mass_unit": "auto", "decimal_places": "auto"}
+SET = {
+    "length_unit": "in",
+    "mass_unit": "oz",
+    "decimal_places": 2,
+    "size_display": "fractions",
+    "fraction_denominator": 32,
+    "significant_digits": 6,
+}
+FRESH = {
+    "length_unit": "mm",
+    "mass_unit": "auto",
+    "decimal_places": "auto",
+    "size_display": "decimals",
+    "fraction_denominator": 16,
+    "significant_digits": 4,
+}
 VERSION_KEY = {"parts": "expected_tree_version", "assemblies": "expected_version"}
 
 
@@ -108,7 +122,8 @@ def test_the_first_change_undoes_over_a_history_from_before(
         connection.execute(
             sa.text(
                 f"UPDATE {table} SET state = "
-                "json_remove(state, '$.mass_unit', '$.decimal_places')"
+                "json_remove(state, '$.mass_unit', '$.decimal_places', "
+                "'$.size_display', '$.fraction_denominator', '$.significant_digits')"
             )
         )
     engine.dispose()
@@ -127,6 +142,10 @@ def test_a_stale_window_and_junk_are_refused(client: TestClient, kind: str) -> N
         {VERSION_KEY[kind]: 1, "decimal_places": 9},
         {VERSION_KEY[kind]: 1, "decimal_places": True},
         {VERSION_KEY[kind]: 1, "mass_unit": "stone"},
+        {VERSION_KEY[kind]: 1, "size_display": "thirds"},
+        {VERSION_KEY[kind]: 1, "fraction_denominator": 3},
+        {VERSION_KEY[kind]: 1, "significant_digits": 1},
+        {VERSION_KEY[kind]: 1, "significant_digits": 9},
         {VERSION_KEY[kind]: 1},
     ):
         assert client.patch(path, json=body, headers=_AS).status_code == 422
@@ -164,7 +183,20 @@ def test_a_loft_tree_leaves_them_out_while_automatic_and_reads_without_them() ->
     old: dict[str, Any] = {"name": "Lid", "length_unit": "in", "features": []}
     tree = LoftTree.model_validate(old)
     assert (tree.mass_unit, tree.decimal_places) == ("auto", "auto")
-    assert not {"mass_unit", "decimal_places"} & tree.model_dump(mode="json").keys()
+    assert not (FRESH.keys() - {"length_unit"}) & tree.model_dump(mode="json").keys()
     new = LoftTree.model_validate({**old, "mass_unit": "lb", "decimal_places": 0})
     assert LoftTree.model_validate_json(new.model_dump_json()) == new
     assert new.model_dump(mode="json")["decimal_places"] == 0
+    all_set = LoftTree.model_validate({**old, **SET})
+    assert LoftTree.model_validate_json(all_set.model_dump_json()) == all_set
+    assert SET.items() <= all_set.model_dump(mode="json").items()
+
+
+@pytest.mark.parametrize("kind", ["parts", "assemblies"])
+def test_a_document_is_made_with_the_sizes_it_is_asked_to_show(
+    client: TestClient, kind: str
+) -> None:
+    asked = {name: value for name, value in SET.items() if name != "mass_unit"}
+    body = {"name": "Stud", **asked}
+    made = _ok(client.post(f"/api/v1/{kind}", json=body, headers=_AS))
+    assert _shown(made) == {**SET, "mass_unit": "auto"}
