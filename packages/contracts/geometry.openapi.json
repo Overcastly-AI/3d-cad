@@ -18998,7 +18998,7 @@
     },
     "/api/v1/ref-names": {
       "post": {
-        "description": "History names for a tree's stored picks that lack them\n(DESIGN-INTENT-BACKFILL; RESEARCH \u00a714, \"Backfill\").\n\nRebuilds the WHOLE request cold, without reading or writing the rebuild\ncache, and reports one outcome per stored face or edge reference. A name\nis reported only for a reference the strict signature tier matches to\nexactly one subshape whose name alone pins it back (the round trip);\nnever from the durable, adjacent or named tiers. Stateless and read-only:\ndocuments decides whether to write, under its part-row lock.",
+        "description": "History names for a tree's stored picks that lack them\n(DESIGN-INTENT-BACKFILL; RESEARCH \u00a714, \"Backfill\").\n\nReports one outcome per stored face or edge reference of the WHOLE request,\nnoted while each feature was built, so a part that was just evaluated is\nanswered from the rebuild cache and anything else is built first. A name\nis reported only for a reference the strict signature tier matches to\nexactly one subshape whose name alone pins it back (the round trip);\nnever from the durable, adjacent or named tiers. Stateless and read-only:\ndocuments decides whether to write, under its part-row lock.",
         "operationId": "ref_names_api_v1_ref_names_post",
         "requestBody": {
           "content": {

@@ -30,6 +30,7 @@ from fastapi import FastAPI
 from gateway.db import Base as GatewayBase
 from gateway.main import GatewaySettings
 from gateway.main import build_app as build_gateway_app
+from geometry.features import tree as tree_module
 from geometry.main import GeometrySettings
 from geometry.main import build_app as build_geometry_app
 from loft_wire.features import FEATURE_REGISTRY
@@ -291,6 +292,37 @@ def test_opening_an_old_part_names_its_picks_and_the_edit_then_rebuilds(
             assert edited["properties"]["volume"] == pytest.approx(
                 want, rel=1e-12, abs=1e-9
             )
+
+    asyncio.run(scenario())
+
+
+def test_opening_an_old_part_builds_it_once(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Through the real services: the open builds every feature, the backfill
+    behind it builds none, and neither does the next open of the named part."""
+    built: list[str] = []
+    dispatch = tree_module._dispatch  # pyright: ignore[reportPrivateUsage, reportPrivateImportUsage]
+
+    def counted(item: Any, state: Any) -> Any:
+        built.append(str(item.id))
+        return dispatch(item, state)
+
+    monkeypatch.setattr(tree_module, "_dispatch", counted)
+    builder = _load("_bracket_builder")
+
+    async def scenario() -> None:
+        async with _gateway(tmp_path) as client:
+            tree = _strip(builder.authored_tree(builder.AUTHORED_W))
+            part_id, ids = await _store(client, "bracket", tree)
+            built.clear()
+            await _evaluate(client, part_id)
+            assert all(
+                s.get("topo_name") for s in _picks(await _params(client, part_id))
+            )
+            assert sorted(built) == sorted(ids.values())
+            await _evaluate(client, part_id)
+            assert len(built) == len(ids)
 
     asyncio.run(scenario())
 

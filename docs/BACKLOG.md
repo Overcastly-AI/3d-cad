@@ -606,6 +606,7 @@ without work.
 - DUPLICATE-NAMES-NULLED: `duplicate.py` clears names in assembly and drawing copies, which did not need it.
 - DESIGN-INTENT-REFS: sweeps, twists, a body-scope cut pattern, `mirror_cut`, the corner-relief notch and curved shell walls have no face names.
 - DESIGN-INTENT-BACKFILL: mates and drawing anchors are not backfilled; names lost by undo, or past the rollback bar, wait for the sweep or `--part`.
+- BACKFILL-PROJECTED-SKETCH: a sketch that projects an old pick repeats it in its result, so the first rebuild after naming restarts from the checkpoint before it.
 - BACKFILL-GIVEUP-ACTIVE: an active editor can stale three backfill runs and give the part up.
 - BACKFILL-JOURNAL-TRIGGER: the `gave_up` row stores its reason in `trigger`; give it a column.
 - BACKFILL-FAILURE-VERSION: a late failure report counts against the current version.
