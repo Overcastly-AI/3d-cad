@@ -367,24 +367,24 @@ describe("a sub-assembly opened in place", () => {
     open("Wheel, sub-assembly");
     expect(names().slice(1, 4)).toEqual([
       "Wheel, sub-assembly",
-      "Rim <1>",
-      "Hub <1>, sub-assembly",
+      "Rim",
+      "Hub, sub-assembly",
     ]);
-    open("Hub <1>, sub-assembly");
-    expect(row("Axle <1>")).toHaveAttribute("aria-level", "4");
+    open("Hub, sub-assembly");
+    expect(row("Axle")).toHaveAttribute("aria-level", "4");
   });
 
   it("picks the part and not the sub-assembly, and Delete asks about that part", () => {
     const { props } = showWheel();
     open("Wheel, sub-assembly");
-    fireEvent.click(row("Rim <1>"));
+    fireEvent.click(row("Rim"));
     expect(props.onSelect).toHaveBeenLastCalledWith(null);
-    expect(row("Rim <1>")).toHaveAttribute("aria-selected", "true");
-    fireEvent.keyDown(row("Rim <1>"), { key: "Delete" });
+    expect(row("Rim")).toHaveAttribute("aria-selected", "true");
+    fireEvent.keyDown(row("Rim"), { key: "Delete" });
     expect(props.onRemove).toHaveBeenCalledTimes(1);
     expect(props.onRemove).toHaveBeenCalledWith({
       is: "inner",
-      part: inner.of(["w1"])[0],
+      row: inner.rows(["w1"])[0],
     });
   });
 
@@ -395,13 +395,13 @@ describe("a sub-assembly opened in place", () => {
         .getState()
         .pick(inner.drawnAs("occ-axle")?.key ?? ""),
     );
-    expect(row("Axle <1>")).toHaveAttribute("aria-selected", "true");
+    expect(row("Axle")).toHaveAttribute("aria-selected", "true");
     unmount();
     useAssemblyBrowserStore.setState({ open: new Map() });
     showWheel();
     act(() => useAssemblyBrowserStore.getState().setQuery("axle"));
-    expect(row("Axle <1>")).toBeInTheDocument();
-    expect(screen.queryByRole("treeitem", { name: "Rim <1>" })).toBeNull();
+    expect(row("Axle")).toBeInTheDocument();
+    expect(screen.queryByRole("treeitem", { name: "Rim" })).toBeNull();
   });
 
   it("says it is still being read, or why it cannot be", () => {

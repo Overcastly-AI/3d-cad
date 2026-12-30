@@ -465,8 +465,8 @@ export function AssemblyPage() {
   const pickedIds = useAssemblyBrowserStore((s) => s.pickedIds);
   const copies = useAssemblyBrowserStore(pickedCopies);
   const pick = useAssemblyBrowserStore((s) => s.pick);
-  const pickedPart = selectedInstanceId === null ? inner.at(picked) : null;
-  const litInView = pickedPart ? inner.drawn(pickedPart.path) : pickedIds;
+  const pickedRow = selectedInstanceId === null ? inner.at(picked) : null;
+  const litInView = pickedRow ? inner.drawn(pickedRow) : pickedIds;
   const selectInstance = useCallback((id: string) => {
     setSelectedInstanceId((current) => (current === id ? null : id));
   }, []);
@@ -1021,7 +1021,7 @@ export function AssemblyPage() {
     selectedInstanceId,
     copies,
     hiddenCount,
-    inside: pickedPart === null ? null : menus.inside(pickedPart).actions,
+    inside: pickedRow === null ? null : menus.inside(pickedRow).actions,
     isolate,
     showAll,
     toggleVisibility,
@@ -1306,8 +1306,8 @@ export function AssemblyPage() {
                   onShowAll={showAll}
                 />
                 <ElsewhereNotice
-                  part={pickedPart}
-                  openOwner={(part) => menus.inside(part).actions.openOwner()}
+                  row={pickedRow}
+                  openOwner={(row) => menus.inside(row).actions.openOwner()}
                 />
                 <HistoryErrorAlert
                   error={historyError}
@@ -1452,11 +1452,11 @@ export function AssemblyPage() {
                     onVisibility={viewVerbs.setModeOfSeveral}
                     onClear={() => pick(null)}
                   />
-                ) : pickedPart !== null ? (
+                ) : pickedRow !== null ? (
                   <InnerCard
-                    part={pickedPart}
+                    row={pickedRow}
                     inner={inner}
-                    view={menus.inside(pickedPart)}
+                    view={menus.inside(pickedRow)}
                     onClear={() => pick(null)}
                   />
                 ) : selectedInstance === null ? null : (

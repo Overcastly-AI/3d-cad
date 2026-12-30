@@ -12,13 +12,19 @@ import { formatExtents, formatVolume } from "../../lib/format";
 import { useDocumentLengthUnit } from "../../units/documentUnit";
 import { BigNumber, CARD_NOTE } from "./pieces";
 
-export function MassRow({ numbers }: { numbers: ComponentNumbers }) {
+export function MassRow({
+  numbers,
+  label = "Mass",
+}: {
+  numbers: ComponentNumbers;
+  label?: string;
+}) {
   const unit = useDocumentLengthUnit();
   return (
     <>
       {numbers.massG === null ? null : (
         <BigNumber
-          label="Mass"
+          label={label}
           unit={massUnitFor(unit, numbers.massG)}
           data-testid="selected-mass"
         >

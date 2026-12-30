@@ -3,11 +3,10 @@
  * failed pinned above it. Works out what the rows say from the graph and the
  * solve, and hands what they ask for to the page's own menus and verbs.
  */
-import { useQuery } from "@tanstack/react-query";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 
 import type { AssemblyGraphResponse } from "../api/assemblies";
-import { fetchMaterials, type MaterialAssignment } from "../api/materials";
+import type { MaterialAssignment } from "../api/materials";
 import type { FeatureTreeResponse } from "../api/parts";
 import {
   AssemblyBrowser,
@@ -45,8 +44,9 @@ import {
   freedoms,
   outOfDateComponents,
 } from "./assemblyTree";
+import { useMaterialName } from "./useMaterialName";
 import { copiesMenu, foldMenu, innerMenu, repeatMenu } from "./assemblyMenus";
-import type { InnerPart, InnerParts } from "./innerParts";
+import { type InnerParts, type InnerRow, madeOf } from "./innerParts";
 import { mateInstanceIds, mateNamesById } from "./mates";
 import { mirrorTitle } from "./mirrors";
 import type { FailedPart } from "./partFailures";
@@ -103,8 +103,8 @@ export interface AssemblyBrowserRailProps {
     setModeOfSeveral: (ids: readonly string[], mode: VisibilityMode) => void;
     isolate: (ids: readonly string[]) => void;
     showAll: () => void;
-    modeInside: (part: InnerPart) => VisibilityMode;
-    toggleInside: (part: InnerPart) => void;
+    modeInside: (row: InnerRow) => VisibilityMode;
+    toggleInside: (row: InnerRow) => void;
   };
   selectedInstanceId: string | null;
   onSelect: (instanceId: string | null) => void;
@@ -184,33 +184,15 @@ export function AssemblyBrowserRail(props: AssemblyBrowserRailProps) {
   const trees = useLastSettled(partTrees ?? null, assemblyId);
   const partNames = useLastSettled(props.partNames ?? null, assemblyId);
   const partMaterials = useLastSettled(props.partMaterials ?? null, assemblyId);
-  const library = useQuery({
-    queryKey: ["materials"],
-    queryFn: () => fetchMaterials(),
-    staleTime: Infinity,
-    retry: false,
-  });
-  const materialName = useCallback(
-    (key: string) =>
-      library.data?.find((material) => material.key === key)?.name ?? key,
-    [library.data],
-  );
+  const materialName = useMaterialName();
   const groups = useMemo(
     () =>
       componentGroups(
         instances,
         ({ ref_document_id }) => trees?.get(ref_document_id)?.fastener != null,
         ({ ref_document_id }) => partNames?.get(ref_document_id),
-        ({ ref_document_id }) => {
-          const made = partMaterials?.get(ref_document_id);
-          const keys = new Set([
-            ...(made?.default_material ? [made.default_material] : []),
-            ...(made?.bodies ?? []).map((body) => body.material),
-          ]);
-          return keys.size === 0
-            ? undefined
-            : [...keys].map((key) => materialName(key)).join(" and ");
-        },
+        ({ ref_document_id }) =>
+          madeOf(partMaterials?.get(ref_document_id), materialName),
       ),
     [instances, trees, partNames, partMaterials, materialName],
   );
@@ -379,8 +361,8 @@ export function AssemblyBrowserRail(props: AssemblyBrowserRailProps) {
       (actions.editFastener ?? actions.editInPlace ?? actions.open)?.();
     }
     if (thing.is === "inner") {
-      const { actions } = menus.inside(thing.part);
-      (actions.editInPlace ?? actions.open)?.();
+      const { actions } = menus.inside(thing.row);
+      (actions.editInPlace ?? actions.open?.run)?.();
     }
     if (thing.is === "mate" && thing.mate.mate.type === "joint")
       props.jointDialog.openEdit(thing.mate);
@@ -544,10 +526,10 @@ export function AssemblyBrowserRail(props: AssemblyBrowserRailProps) {
         });
       }
       case "inner": {
-        const part = inner.at(thing.part.key);
-        if (part === null) return null;
-        const { visibility, actions } = menus.inside(part);
-        return innerMenu(part, visibility, actions);
+        const row = inner.at(thing.row.key);
+        if (row === null) return null;
+        const { visibility, actions } = menus.inside(row);
+        return innerMenu(row, visibility, actions);
       }
       // The page has these two; they are the 3D view's as well.
       case "component":
@@ -561,8 +543,8 @@ export function AssemblyBrowserRail(props: AssemblyBrowserRailProps) {
   const { groupRowsRef } = menus;
   useEffect(() => {
     groupRowsRef.current = (key, live) => {
-      const part = inner.at(key);
-      if (part !== null) return latestMenu.current({ is: "inner", part }, live);
+      const row = inner.at(key);
+      if (row !== null) return latestMenu.current({ is: "inner", row }, live);
       const shared = sharedThing(groups, key);
       if (shared === null) return null;
       // The ones that are lit: a copy added since is not one of them.

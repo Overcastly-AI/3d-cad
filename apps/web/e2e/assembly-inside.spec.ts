@@ -98,6 +98,8 @@ async function open(page: Page) {
     unitId,
     cartId,
     shaftId,
+    cart: cart.id,
+    token: unit.token,
     housing: part("Housing <1>"),
     ids: unit.ids,
     version: async () => (await graphOf(stand.id)).doc_version,
@@ -113,13 +115,16 @@ test("a sub-assembly opens in the tree, and a part of it is picked on its own", 
   const { unitId, stand, housing } = await open(page);
   const unit = row(page, "Drive unit, sub-assembly");
   await expect(unit).toHaveAttribute("aria-expanded", "false");
-  await expect(row(page, "Housing <1>")).toHaveCount(0);
+  await expect(row(page, "Housing")).toHaveCount(0);
   await page.getByTestId(`instance-toggle-${unitId}`).click();
-  await expect(page.getByTestId("inner-row")).toHaveCount(12);
+  // As its own tree lists it: four feet on one row, the screws under another.
+  await expect(row(page, "Rubber foot, 4 of them")).toBeVisible();
+  await expect(row(page, "Fasteners, 4 of them")).toBeVisible();
+  await expect(page.getByTestId("inner-row")).toHaveCount(4);
   // Opening it is not picking it.
   await expect(lit(page)).toHaveCount(0);
 
-  await row(page, "Housing <1>").click();
+  await row(page, "Housing").click();
   await expect(lit(page)).toHaveCount(1);
   await expect(lit(page)).toHaveAttribute("data-group-id", unitId);
   const card = page.getByTestId("selected-inner");
@@ -133,7 +138,7 @@ test("a sub-assembly opens in the tree, and a part of it is picked on its own", 
   );
   await shoot(page, "inside-picked");
 
-  await row(page, "Housing <1>").click({ button: "right" });
+  await row(page, "Housing").click({ button: "right" });
   await expect(page.getByTestId("inner-ctx-note")).toHaveText(
     "Remove it, ground it or change its joints in Drive unit.",
   );
@@ -152,9 +157,9 @@ test("two levels down: picked from the 3D view, hidden, isolated and brought bac
   await page.getByTestId(`instance-toggle-${cartId}`).click();
   const nested = page
     .getByTestId("inner-row")
-    .filter({ has: page.getByRole("treeitem", { name: /^Drive unit <1>/ }) });
+    .filter({ has: page.getByRole("treeitem", { name: /^Drive unit, sub/ }) });
   await nested.locator('[data-testid^="inner-toggle-"]').first().click();
-  await nested.getByRole("treeitem", { name: "End cap <1>" }).click();
+  await nested.getByRole("treeitem", { name: "End cap" }).click();
   await expect(lit(page)).toHaveCount(1);
   await expect(page.getByTestId("selected-inner-owner")).toContainText(
     "Cart <1> / Drive unit <1>",
@@ -169,7 +174,7 @@ test("two levels down: picked from the 3D view, hidden, isolated and brought bac
   const at = await onBody(page, id);
   await page.mouse.click(at.x, at.y, { button: "right" });
   await page.getByTestId("instance-ctx-select-inside").click();
-  const picked = row(page, "End cap <1>");
+  const picked = row(page, "End cap");
   await expect(picked).toHaveAttribute("aria-selected", "true");
   await expect(picked).toBeInViewport();
 
@@ -196,9 +201,69 @@ test("two levels down: picked from the 3D view, hidden, isolated and brought bac
   await page
     .locator('[data-testid="inner-row"][data-name="Shaft <1>"]')
     .first()
-    .getByRole("button", { name: "Show Shaft <1>" })
+    .getByRole("button", { name: "Show Shaft" })
     .click();
   await expect(drawn(page)).toHaveCount(all - 11);
+});
+
+test("copies inside share a row, and a pattern's and a mirror's have rows of their own", async ({
+  page,
+}) => {
+  const { cartId, cart, token, stand } = await open(page);
+  const path = `/api/v1/assemblies/${cart}`;
+  const { instances } = await get<Graph>(page, token, path);
+  const deck = instances.find(({ name }) => name === "Deck <1>")?.id;
+  for (const [version, [what, body]] of Object.entries({
+    patterns: {
+      pattern: {
+        type: "linear",
+        seed_instance_ids: [deck],
+        direction: { kind: "origin_axis", axis: "y" },
+        count: 3,
+        spacing_mm: 140,
+      },
+    },
+    mirrors: {
+      mirror: {
+        seed_instance_ids: [deck],
+        plane: { kind: "origin_plane", plane: "yz", offset_mm: 90 },
+      },
+    },
+  }).entries()) {
+    const response = await page.request.post(`${path}/${what}`, {
+      headers: { Authorization: `Bearer ${token}` },
+      data: { expected_version: 2 + version, ...body },
+    });
+    if (!response.ok()) throw new Error(await response.text());
+  }
+  await page.goto(`/assemblies/${stand}`);
+  await waitForSolved(page);
+  await page.getByTestId(`instance-toggle-${cartId}`).click();
+  const pattern = row(page, "Linear pattern 1, 2 of them");
+  await expect(row(page, "Mirror 1, 1 of them")).toBeVisible();
+  await pattern.click();
+  await expect(pattern).toHaveAttribute("aria-expanded", "true");
+  await row(page, "Deck <1>, copy 2").click();
+  await expect(lit(page)).toHaveCount(1);
+  await expect(page.getByTestId("panel-subject")).toHaveText(
+    "Deck <1>, copy 2",
+  );
+
+  await pattern.click({ button: "right" });
+  await page.getByTestId("inner-ctx-select").click();
+  await expect(lit(page)).toHaveCount(2);
+  await expect(page.getByTestId("panel-subject")).toHaveText(
+    "Linear pattern 1",
+  );
+  await shoot(page, "inside-copies");
+  const all = await drawn(page).count();
+  await page.keyboard.press("v");
+  await expect(drawn(page)).toHaveCount(all - 2);
+  await page.keyboard.press("v");
+  await page.keyboard.press("Delete");
+  await expect(page.getByTestId("done-elsewhere")).toContainText(
+    "These 2 are part of Cart. Open Cart to remove them.",
+  );
 });
 
 test("Delete on a part inside deletes nothing and says where to do it", async ({
@@ -207,7 +272,7 @@ test("Delete on a part inside deletes nothing and says where to do it", async ({
   const { unitId, unit, version } = await open(page);
   const before = await version();
   await page.getByTestId(`instance-toggle-${unitId}`).click();
-  await row(page, "Housing <1>").click();
+  await row(page, "Housing").click();
   await page.keyboard.press("Delete");
   const notice = page.getByTestId("done-elsewhere");
   await expect(notice).toContainText(
@@ -219,7 +284,7 @@ test("Delete on a part inside deletes nothing and says where to do it", async ({
   await row(page, "Shaft, grounded").click();
   await expect(notice).toHaveCount(0);
 
-  await row(page, "Housing <1>").click();
+  await row(page, "Housing").click();
   await page.keyboard.press("Delete");
   await page.getByTestId("done-elsewhere-open").click();
   await expect(page).toHaveURL(new RegExp(`/assemblies/${unit}$`));

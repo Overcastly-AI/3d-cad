@@ -14,18 +14,18 @@ import { mateInstanceIds } from "./mates";
 import { partNameOf } from "./partFailures";
 
 /** One part, and every component that is a copy of it. */
-export interface ComponentGroup {
+export interface ComponentGroup<T = InstanceResponse> {
   readonly key: string;
   /** The part's name. A component alone is shown by its own name instead. */
   readonly name: string;
   readonly fastener: boolean;
   /** In the order they were added; never empty. */
-  readonly instances: readonly InstanceResponse[];
+  readonly instances: readonly T[];
 }
 
-export interface ComponentGroups {
-  readonly parts: readonly ComponentGroup[];
-  readonly fasteners: readonly ComponentGroup[];
+export interface ComponentGroups<T = InstanceResponse> {
+  readonly parts: readonly ComponentGroup<T>[];
+  readonly fasteners: readonly ComponentGroup<T>[];
 }
 
 /**
@@ -34,21 +34,24 @@ export interface ComponentGroups {
  * those are matched by their designation and by what they are made of, which is
  * said where one size comes in several.
  */
-export function componentGroups(
-  instances: readonly InstanceResponse[],
-  isFastener: (instance: InstanceResponse) => boolean,
-  documentName: (instance: InstanceResponse) => string | undefined = () =>
-    undefined,
-  materialOf: (instance: InstanceResponse) => string | undefined = () =>
-    undefined,
-): ComponentGroups {
+export function componentGroups<
+  T extends Pick<
+    InstanceResponse,
+    "name" | "ref_document_id" | "ref_document_kind"
+  >,
+>(
+  instances: readonly T[],
+  isFastener: (instance: T) => boolean,
+  documentName: (instance: T) => string | undefined = () => undefined,
+  materialOf: (instance: T) => string | undefined = () => undefined,
+): ComponentGroups<T> {
   const groups = new Map<
     string,
     {
       name: string;
       fastener: boolean;
       material?: string | undefined;
-      instances: InstanceResponse[];
+      instances: T[];
     }
   >();
   for (const instance of instances) {
