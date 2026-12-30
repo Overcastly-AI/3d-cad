@@ -169,6 +169,32 @@ UI-RIGHT-PANEL (5), UI-SELECT-FACE (6).
       pans, and each menu also opens by keyboard and long press.
 - [ ] **UI-SLICES** (frontend-builder): the other slices, in the README's order.
 
+### Workspace, second round (founder, 2026-12-30)
+
+- [ ] **COMPACT**: Render and Export move to a drawer, Units moves to Document
+      settings (a quiet readout stays), header, ribbon, tree and panels get a
+      little tighter. Mock-ups first.
+- [ ] **TIMELINE-2**: three directions as mock-ups; the founder picks one.
+- [ ] **NUMBER-FORMAT**: sizes as decimals, fractions of an inch or significant
+      digits; fractions typed in any size field (closes B7-MIXED-FRACTION).
+
+### Equations (founder, 2026-12-30; in this order, after COMPACT)
+
+1. [ ] **EXPR-IF-POWER**: `if(test, a, b)` with comparisons, `and`, `or`, `not`,
+       and `^` in formulas. _Accept:_ `if(L > 500 mm, 6, 4)` drives a pattern's
+       count, and the build follows L across 500; units are checked in both
+       branches and in the test; `W^2` of a length is refused in plain words.
+2. [ ] **ASM-PARAMETERS**: a parameter table on the assembly that drives mates,
+       patterns and the parameters of its parts. _Accept:_ one width changed in
+       the assembly resizes three parts and undo is one step; a part that is
+       used in two assemblies is never changed without saying so.
+3. [ ] **EQUATION-CURVE**: a sketch curve from x(t), y(t) or r(t). _Accept:_ an
+       involute and a cam profile within 0.001 mm, with goldens and STEP
+       round-trip.
+4. [ ] **CONFIGURATIONS**: one part in many sizes from a table of parameters and
+       suppressed features, picked when it is placed in an assembly. _Accept:_
+       a flat washer with 8 sizes; the parts list names the size.
+
 ### Agents (founder, 2026-12-25; ranked by measured trials, `docs/design/agents/`)
 
 Shipped, IDs kept: DUPLICATE-NESTED-UUIDS (Duplicate renames ids inside nested
