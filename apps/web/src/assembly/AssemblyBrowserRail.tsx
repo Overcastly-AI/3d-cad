@@ -164,7 +164,7 @@ export function AssemblyBrowserRail(props: AssemblyBrowserRailProps) {
     [drawn, current],
   );
   const canMove = useLastSettled(
-    settled ? (solve.diagnosis?.remaining_dof ?? 0) > 0 : null,
+    settled ? solve.status !== "well_constrained" : null,
     assemblyId,
   );
   const loose = useMemo(

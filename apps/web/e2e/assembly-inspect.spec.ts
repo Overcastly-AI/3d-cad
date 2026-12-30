@@ -3,7 +3,7 @@ import { readFile } from "node:fs/promises";
 import { expect, test, type Page } from "./fixtures";
 import { clickExport } from "./header";
 
-import { setupTwoInstances, waitForSolved } from "./assemblyFlow";
+import { setupTwoInstances, waitForSolved, componentRow } from "./assemblyFlow";
 import { SCREENSHOT_DIR } from "./support";
 
 /**
@@ -113,6 +113,7 @@ test.describe("Assembly inspect — export + interference", () => {
     expect(Number.parseFloat(text)).toBeGreaterThan(0);
 
     // The clashing instance is badged in the tree and flagged in the viewport.
+    await componentRow(page, idB);
     await expect(page.getByTestId(`instance-clash-${idB}`)).toBeVisible();
     await expect(
       page.locator(`[data-testid="assembly-balloon-${idB}"]`),

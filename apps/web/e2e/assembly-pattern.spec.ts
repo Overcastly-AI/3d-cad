@@ -238,8 +238,8 @@ test.describe("Assemblies — component patterns", () => {
     const linearRow = page
       .getByTestId("pattern-row")
       .filter({ hasText: "Linear pattern 1" });
-    const linearId = (await linearRow.getAttribute("data-pattern-id")) ?? "";
-    await page.getByTestId(`pattern-delete-${linearId}`).click();
+    await linearRow.click({ button: "right" });
+    await page.getByTestId("pattern-ctx-remove").click();
     await expect(page.getByTestId("pattern-row")).toHaveCount(2, {
       timeout: 30_000,
     });

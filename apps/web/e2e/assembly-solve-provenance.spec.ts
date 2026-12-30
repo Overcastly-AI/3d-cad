@@ -4,6 +4,7 @@ import {
   armMate,
   authorConflictingMates,
   balloonPose,
+  fromRowMenu,
   pickDispatch,
   setupTwoInstances,
   waitForSolved,
@@ -566,7 +567,7 @@ test.describe("MATE-OBS-2 — a mate badge is a claim, so a superseded solve mak
 
     // A graph write that supersedes the solve and KEEPS both mate rows, so the
     // subject of the badge exists throughout: ground the free instance.
-    await page.getByTestId(`instance-ground-${idB}`).click();
+    await fromRowMenu(page, idB, "ground");
 
     await expect
       .poll(async () => (await readBadges(page)).settledAt, {

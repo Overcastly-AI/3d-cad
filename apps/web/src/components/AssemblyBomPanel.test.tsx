@@ -116,6 +116,6 @@ it("says which screws are too short, and how to put it right", () => {
   );
   expect(screen.getAllByTestId("bom-short")).toHaveLength(1);
   expect(screen.getByTestId("bom-short")).toHaveTextContent(
-    "Too short: it ends 0.4 mm before the nut's outer face. Click Edit in the component list and set Length to From the parts.",
+    "Too short: it ends 0.4 mm before the nut's outer face. Edit the fastener and set Length to From the parts.",
   );
 });

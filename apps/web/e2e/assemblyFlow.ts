@@ -1,4 +1,4 @@
-import { expect, type Page } from "./fixtures";
+import { expect, type Locator, type Page } from "./fixtures";
 
 import { distinctCanvasColors, seedSession } from "./support";
 
@@ -395,4 +395,32 @@ export async function authorConflictingMates(
     timeout: 30_000,
   });
   await waitForSolved(page);
+}
+
+/** A component's row in the browser, with what it is folded under opened. */
+export async function componentRow(page: Page, id: string): Promise<Locator> {
+  const row = page.getByTestId(`instance-select-${id}`);
+  await expect(row).toBeAttached({ timeout: 20_000 });
+  for (const holder of ["fasteners-row", "copies-row"]) {
+    const head = page
+      .getByTestId(holder)
+      .filter({ has: row })
+      .getByRole("treeitem")
+      .first();
+    if ((await head.count()) === 0) continue;
+    if ((await head.getAttribute("aria-expanded")) === "false")
+      await head.click();
+  }
+  await expect(row).toBeVisible();
+  return row;
+}
+
+/** Choose `item` in a component's right-click menu, from its row. */
+export async function fromRowMenu(
+  page: Page,
+  id: string,
+  item: string,
+): Promise<void> {
+  await (await componentRow(page, id)).click({ button: "right" });
+  await page.getByTestId(`instance-ctx-${item}`).click();
 }

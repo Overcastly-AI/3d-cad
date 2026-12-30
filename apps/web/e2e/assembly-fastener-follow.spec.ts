@@ -1,3 +1,4 @@
+import { componentRow, fromRowMenu } from "./assemblyFlow";
 import {
   billed,
   drill,
@@ -90,8 +91,9 @@ test("says when a screw no longer reaches through its nut", async ({
 
   // The way out it names, with the lower plate hidden: it is still clamped,
   // and the nuts stay on it.
+  await (await componentRow(page, baseId)).hover();
   await page.getByTestId(`instance-visibility-${baseId}`).click();
-  await page.getByTestId(`instance-edit-fastener-${screw}`).click();
+  await fromRowMenu(page, screw, "edit-fastener");
   await page.getByTestId("fastener-scope-identical").click();
   await page.getByTestId("fastener-length").selectOption("auto");
   await previewed(page, 8);
@@ -146,7 +148,12 @@ test("seats the next size flush in a countersink made wider", async ({
   await resize(page, token, part, "hole", { diameter_mm: 9, ...csk(17.92) });
   await page.reload();
   await solved(page);
-  await page.locator('[data-testid^="instance-edit-fastener-"]').click();
+  const placed = await get<Graph>(
+    page,
+    token,
+    `/api/v1/assemblies/${assemblyId}`,
+  );
+  await fromRowMenu(page, placed.instances[1]?.id ?? "", "edit-fastener");
   await page.getByTestId("fastener-size").selectOption("m8");
   await page.getByTestId("fastener-length").selectOption("30");
   await previewed(page, 1);

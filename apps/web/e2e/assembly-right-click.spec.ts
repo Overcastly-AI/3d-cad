@@ -1,6 +1,7 @@
 import { expect, type Page, test } from "./fixtures";
 
 import {
+  componentRow,
   createPlateWithHoleViaApi,
   setupTwoInstances,
   waitForSolved,
@@ -33,7 +34,7 @@ const balloon = (page: Page, id: string) =>
 const row = (page: Page, id: string) =>
   page.locator(`[data-testid="instance-row"][data-instance-id="${id}"]`);
 const selected = (page: Page, id: string) =>
-  page.getByTestId(`instance-opacity-${id}`);
+  page.locator(`[data-testid="instance-select-${id}"][aria-selected="true"]`);
 const component = (page: Page) => menuAt(page, "instance-context-menu");
 const viewport = (page: Page) => menuAt(page, "viewport-context-menu");
 const joint = (page: Page) => menuAt(page, "joint-context-menu");
@@ -99,7 +100,7 @@ test("a component in the 3D view: Remove takes the one named, one undo restores 
 }) => {
   const [idA, idB] = await seedPlates(page, [0, 80]);
   // A is selected; the menu is about B all the same.
-  await page.getByTestId(`instance-select-${idA}`).click();
+  await (await componentRow(page, idA)).click();
   await expect(selected(page, idA)).toBeVisible();
   await rightClick(page, await onBody(page, idB));
   const { menu, heading } = component(page);
@@ -131,7 +132,7 @@ test("a right-drag over a component pans: no menu, and the selection stays", asy
   page,
 }) => {
   const [idA, idB] = await seedPlates(page, [0, 80]);
-  await page.getByTestId(`instance-select-${idA}`).click();
+  await (await componentRow(page, idA)).click();
   const from = await onBody(page, idB);
   const before = await middleOf(balloon(page, idB));
   await page.mouse.move(from.x, from.y);
@@ -157,7 +158,7 @@ test("two components in one place: the selected one is meant", async ({
     [idB, "Hole plate <2>"],
     [idA, "Hole plate <1>"],
   ] as const) {
-    await page.getByTestId(`instance-select-${id}`).click();
+    await (await componentRow(page, id)).click();
     await expect(selected(page, id)).toBeVisible();
     await rightClick(page, at);
     await expect(heading).toContainText(name);
@@ -170,7 +171,7 @@ test("each edit acts on the component named, whatever is selected", async ({
   page,
 }) => {
   const [idA, idB] = await seedPlates(page, [0, 80]);
-  await page.getByTestId(`instance-select-${idA}`).click();
+  await (await componentRow(page, idA)).click();
   const open = async () => {
     await rightClick(page, await onBody(page, idB));
     await expect(component(page).heading).toContainText("Hole plate <2>");
@@ -228,7 +229,7 @@ test("a held finger opens it and gives the selection back; a tap still selects",
   page,
 }) => {
   const [idA, idB] = await seedPlates(page, [0, 80]);
-  await page.getByTestId(`instance-select-${idA}`).click();
+  await (await componentRow(page, idA)).click();
   const at = await onBody(page, idB);
   await hold(page, at, 800);
   await expect(component(page).heading).toContainText("Hole plate <2>");
@@ -244,17 +245,13 @@ test("the tree row has the same menu, by the key and by a held finger", async ({
   page,
 }) => {
   const [idA, idB] = await seedPlates(page, [0, 80]);
-  await page.getByTestId(`instance-visibility-${idB}`).focus();
+  await (await componentRow(page, idB)).focus();
   await page.keyboard.press("Shift+F10");
   const { heading, menu } = component(page);
   await expect(heading).toContainText("Hole plate <2>");
   await page.keyboard.press("Escape");
   await expect(menu).toHaveCount(0);
-  await hold(
-    page,
-    await middleOf(page.getByTestId(`instance-select-${idA}`)),
-    800,
-  );
+  await hold(page, await middleOf(await componentRow(page, idA)), 800);
   await expect(heading).toContainText("Hole plate <1>");
   await expect(heading).toContainText("Grounded");
   await expect(selected(page, idA)).toHaveCount(0);
@@ -322,7 +319,7 @@ test("a joint's row: Edit, Drive and Remove are that joint's", async ({
   await page.getByTestId("joint-cancel").click();
 
   // From the keyboard, on the focused row.
-  await mate.focus();
+  await mate.getByRole("treeitem").focus();
   await page.keyboard.press("Shift+F10");
   await page.getByTestId("joint-ctx-drive").click();
   await expect(page.getByTestId("move-instance")).toHaveAttribute(

@@ -1,6 +1,11 @@
 import { expect, test, type Page } from "./fixtures";
 
-import { setupTwoInstances, waitForSolved } from "./assemblyFlow";
+import {
+  componentRow,
+  fromRowMenu,
+  setupTwoInstances,
+  waitForSolved,
+} from "./assemblyFlow";
 import { SCREENSHOT_DIR, waitForFrames } from "./support";
 
 /**
@@ -85,6 +90,7 @@ test.describe("UI-W2 — per-instance visibility moves the render", () => {
     expect(both.bright).toBeGreaterThan(0);
 
     // --- HIDE (the eye) --------------------------------------------------
+    await componentRow(page, idB);
     const eyeB = page.getByTestId(`instance-visibility-${idB}`);
     await expect(eyeB).toHaveAttribute("aria-pressed", "true");
     await eyeB.click();
@@ -108,16 +114,16 @@ test.describe("UI-W2 — per-instance visibility moves the render", () => {
     expect(restored.bright).toBeGreaterThan(hidden.bright * 1.1);
 
     // --- GHOST (the opacity stop) -----------------------------------------
-    // The three-stop control is disclosed under the ADDRESSED row. Selecting
+    // The three-stop control is the right panel's, on the selection. Selecting
     // also warms the body toward brass, which moves pixels on its own — so the
     // ghost baseline is taken AFTER the selection, never before it, or the
     // assertion would pass on the selection tint alone.
-    await page.getByTestId(`instance-select-${idB}`).click();
-    const opacity = page.getByTestId(`instance-opacity-${idB}`);
+    await (await componentRow(page, idB)).click();
+    const opacity = page.getByTestId("selected-component");
     await expect(opacity).toBeVisible();
     const selectedSolid = await settledBands(page);
 
-    await opacity.getByTestId("instance-opacity-ghost").click();
+    await opacity.getByTestId("show-as-ghost").click();
     await expect(
       page.locator(`[data-testid="instance-row"][data-instance-id="${idB}"]`),
     ).toHaveAttribute("data-visibility", "ghost");
@@ -145,7 +151,7 @@ test.describe("UI-W2 — per-instance visibility moves the render", () => {
     ).toHaveAttribute("data-visibility", "ghost");
 
     // Back to solid for the isolate leg.
-    await opacity.getByTestId("instance-opacity-solid").click();
+    await opacity.getByTestId("show-as-solid").click();
     await expect(
       page.locator(`[data-testid="instance-row"][data-instance-id="${idB}"]`),
     ).toHaveAttribute("data-visibility", "solid");
@@ -162,9 +168,7 @@ test.describe("UI-W2 — per-instance visibility moves the render", () => {
     await expect(page.getByTestId("visibility-stamp")).toHaveCount(0);
 
     // Right-click the component row → the view verbs at the pointer.
-    const rowA = page.locator(
-      `[data-testid="instance-row"][data-instance-id="${idA}"]`,
-    );
+    const rowA = await componentRow(page, idA);
     await rowA.click({ button: "right" });
     await expect(page.getByTestId("instance-context-menu")).toBeVisible();
     await page.getByTestId("instance-ctx-isolate").click();
@@ -211,7 +215,7 @@ test.describe("UI-W2 — per-instance visibility moves the render", () => {
     const rowB = page.locator(
       `[data-testid="instance-row"][data-instance-id="${idB}"]`,
     );
-    await page.getByTestId(`instance-select-${idB}`).click();
+    await (await componentRow(page, idB)).click();
 
     await page.keyboard.press("v");
     await expect(rowB).toHaveAttribute("data-visibility", "hidden");
@@ -245,6 +249,8 @@ test.describe("UI-W2 — per-instance visibility moves the render", () => {
     // `target.dense` (24px) is the product's written floor for a data row's
     // inline verbs. Measured, because a 16px button and a correct one
     // photograph identically (tokens.ts `target`).
+    const row = await componentRow(page, idB);
+    await row.hover();
     const eye = page.getByTestId(`instance-visibility-${idB}`);
     const eyeBox = await eye.boundingBox();
     expect(eyeBox?.width ?? 0).toBeGreaterThanOrEqual(24);
@@ -263,24 +269,34 @@ test.describe("UI-W2 — per-instance visibility moves the render", () => {
     );
     expect(reachable).toBe(true);
 
-    await page.getByTestId(`instance-select-${idB}`).click();
+    await (await componentRow(page, idB)).click();
     for (const stop of ["solid", "ghost", "hidden"]) {
       const box = await page
-        .getByTestId(`instance-opacity-${idB}`)
-        .getByTestId(`instance-opacity-${stop}`)
+        .getByTestId("selected-component")
+        .getByTestId(`show-as-${stop}`)
         .boundingBox();
       expect(box?.height ?? 0).toBeGreaterThanOrEqual(24);
     }
 
-    // Keyboard focus is visible — the eye takes a real ring, not a UA default
-    // that the token reset removed.
-    await eye.focus();
-    const outline = await eye.evaluate((el) => {
+    // Keyboard focus is visible, a real ring and not a UA default that the token
+    // reset removed. It is on the row: the eye is V there.
+    await row.click();
+    await page.keyboard.press("ArrowUp");
+    await page.keyboard.press("ArrowDown");
+    await expect(row).toBeFocused();
+    const outline = await row.evaluate((el) => {
       const s = getComputedStyle(el);
       return { width: s.outlineWidth, style: s.outlineStyle };
     });
     expect(outline.style).not.toBe("none");
     expect(parseFloat(outline.width)).toBeGreaterThan(0);
+    const listed = page.locator(
+      `[data-testid="instance-row"][data-instance-id="${idB}"]`,
+    );
+    await page.keyboard.press("v");
+    await expect(listed).toHaveAttribute("data-visibility", "hidden");
+    await page.keyboard.press("v");
+    await expect(listed).toHaveAttribute("data-visibility", "solid");
   });
 });
 
@@ -304,12 +320,12 @@ test.describe("UI-W2 — founder shots", () => {
       // Addressing moves to the OTHER component afterwards so the ghost reads
       // in its own colour (a selected body warms toward brass, which would sell
       // the shot as a preview rather than as a ghost).
-      await page.getByTestId(`instance-select-${idB}`).click();
+      await (await componentRow(page, idB)).click();
       await page
-        .getByTestId(`instance-opacity-${idB}`)
-        .getByTestId("instance-opacity-ghost")
+        .getByTestId("selected-component")
+        .getByTestId("show-as-ghost")
         .click();
-      await page.getByTestId(`instance-select-${idA}`).click();
+      await (await componentRow(page, idA)).click();
       await page.waitForTimeout(500);
       await page.mouse.move(width - 40, 860);
       await page.screenshot({
@@ -317,10 +333,7 @@ test.describe("UI-W2 — founder shots", () => {
       });
 
       // ISOLATE: one component kept, the ISOLATED stamp offering the way back.
-      await page
-        .locator(`[data-testid="instance-row"][data-instance-id="${idA}"]`)
-        .click({ button: "right" });
-      await page.getByTestId("instance-ctx-isolate").click();
+      await fromRowMenu(page, idA, "isolate");
       await expect(page.getByTestId("visibility-stamp")).toBeVisible();
       await page.waitForTimeout(500);
       await page.mouse.move(width - 40, 860);

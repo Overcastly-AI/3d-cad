@@ -160,8 +160,10 @@ test.describe("Assemblies — nested sub-assemblies", () => {
     await page.reload();
     await waitForSolved(page);
     await expect(page.getByTestId("mate-row")).toHaveCount(1);
-    // Numbered by component: the nested plate is in wheel 1, the plate is 3.
-    await expect(page.getByTestId("mate-row")).toContainText("①1 · ②3");
+    // Named by component: the nested plate is in the first wheel.
+    await expect(page.getByTestId("mate-row")).toContainText(
+      /Bolted plates <1>, Hole plate <\d>/,
+    );
     const reread = (await (
       await page.request.get(`/api/v1/assemblies/${bikeId}`, { headers: auth })
     ).json()) as { mates: { mate: { a: { instance_id: string } } }[] };

@@ -1,3 +1,4 @@
+import { fromRowMenu } from "./assemblyFlow";
 import { expect, test, type Page } from "./fixtures";
 
 import {
@@ -364,12 +365,11 @@ test.describe("assembly fit (Batch 1, P1)", () => {
     // evaluation exactly like authoring/deleting a mate does. The held-open eval
     // guarantees a rendered frame with the evaluation absent.
     delayEval = true;
-    await page.getByTestId(`instance-ground-${ids[1]}`).click();
-    // The mutation lands (button flips to Grounded) → the eval refetched.
-    await expect(page.getByTestId(`instance-ground-${ids[1]}`)).toHaveText(
-      "Grounded",
-      { timeout: 20_000 },
-    );
+    await fromRowMenu(page, ids[1] ?? "", "ground");
+    // The mutation lands (the row wears its pin) → the eval refetched.
+    await expect(page.getByTestId(`instance-grounded-${ids[1]}`)).toBeVisible({
+      timeout: 20_000,
+    });
     // Let the delayed eval resolve and any (buggy) re-fit settle before asserting.
     await page.waitForTimeout(1200);
 

@@ -686,7 +686,7 @@ export function AssemblyBrowser(props: AssemblyBrowserProps) {
           kind={kindOf(group)}
           copies={1}
         />
-        {notesFor([instance], { parts: alone, own: true })}
+        {listed ? notesFor([instance], { parts: alone, own: true }) : null}
       </li>
     );
   };
@@ -723,7 +723,9 @@ export function AssemblyBrowser(props: AssemblyBrowserProps) {
               !open && group.instances.some((i) => i.id === selectedInstanceId)
             }
           />
-          {notesFor(group.instances, { parts: true, own: !open })}
+          {listed && kept.size > 0
+            ? notesFor(group.instances, { parts: true, own: !open })
+            : null}
           <ul role="none" hidden={!open}>
             {group.instances.map((instance) =>
               componentRow(
@@ -797,7 +799,7 @@ export function AssemblyBrowser(props: AssemblyBrowserProps) {
                     open={fastenersOpen}
                     holdsSelected={!fastenersOpen && inFasteners}
                   />
-                  {fastenersOpen
+                  {fastenersOpen || !componentsOpen
                     ? null
                     : notesFor(allFasteners, { parts: true, own: true })}
                   <ul role="none" hidden={!fastenersOpen}>

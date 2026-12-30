@@ -4,6 +4,7 @@ import {
   armMate,
   authorBoltMates,
   balloonX,
+  fromRowMenu,
   setupTwoInstances,
 } from "./assemblyFlow";
 import { expectHistoryGates, SCREENSHOT_DIR } from "./support";
@@ -97,7 +98,7 @@ test.describe("Assembly undo/redo (UR3)", () => {
     await expectHistoryGates(page, { undo: true, redo: false });
 
     // Delete the free instance: its mates cascade away with it.
-    await page.getByTestId(`instance-delete-${idB}`).click();
+    await fromRowMenu(page, idB, "remove");
     await expect(page.getByTestId("instance-row")).toHaveCount(1, {
       timeout: 30_000,
     });

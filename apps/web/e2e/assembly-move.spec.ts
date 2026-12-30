@@ -21,7 +21,12 @@
  */
 import { expect, test, type Page } from "./fixtures";
 
-import { balloonPose, setupTwoInstances, waitForSolved } from "./assemblyFlow";
+import {
+  balloonPose,
+  componentRow,
+  setupTwoInstances,
+  waitForSolved,
+} from "./assemblyFlow";
 import { cameraPose, installSceneProbe } from "./invariants";
 import { SCREENSHOT_DIR } from "./support";
 
@@ -219,7 +224,7 @@ test.describe("Assembly Move (S5a)", () => {
     await expect(
       page.getByTestId(`assembly-balloon-${idA}`).locator("svg"),
     ).toHaveCount(1);
-    await page.getByTestId(`instance-select-${idA}`).click();
+    await (await componentRow(page, idA)).click();
     await expect(page.getByTestId("move-instance")).toHaveAttribute(
       "aria-disabled",
       "true",
@@ -229,7 +234,7 @@ test.describe("Assembly Move (S5a)", () => {
     );
 
     // Select the free plate and open Move from the command band.
-    await page.getByTestId(`instance-select-${idB}`).click();
+    await (await componentRow(page, idB)).click();
     await page.getByTestId("move-instance").click();
     await expect(page.getByTestId("move-panel")).toBeVisible();
     await expect(page.getByTestId("move-y")).toHaveValue("0");
@@ -293,7 +298,7 @@ test.describe("Assembly Move (S5a)", () => {
     // Esc MID-DRAG: the drag is dropped, nothing is written, and the camera
     // still orbits. drei's handles switch the orbit off on press and on again
     // only in their own pointer-up, which an unmounted triad never receives.
-    await page.getByTestId(`instance-select-${idB}`).click();
+    await (await componentRow(page, idB)).click();
     await page.getByTestId("move-instance").click();
     await page.getByTestId("view-top").click();
     const seedTriad = await triadAt(page, [80, 0, 0]);
@@ -334,7 +339,7 @@ test.describe("Assembly Move (S5a)", () => {
     const patches = countPatches(page);
 
     // M on the selected part opens Move; the first cell has focus.
-    await page.getByTestId(`instance-select-${idB}`).click();
+    await (await componentRow(page, idB)).click();
     await page.keyboard.press("m");
     await expect(page.getByTestId("move-panel")).toBeVisible();
     await expect(page.getByTestId("move-x")).toBeFocused();
@@ -382,11 +387,11 @@ test.describe("Assembly Move (S5a)", () => {
 
     // The grounded anchor refuses Move but offers Copy: in the Component
     // group and in its row's menu, both with the chord.
-    await page.getByTestId(`instance-select-${idA}`).click();
+    await (await componentRow(page, idA)).click();
     const copyButton = page.getByTestId("copy-instance");
     await expect(copyButton).not.toHaveAttribute("aria-disabled", "true");
     await expect(copyButton).toHaveAccessibleName(/^Copy — (Ctrl\+D|⌘D)$/);
-    await page.getByTestId(`instance-select-${idA}`).click({ button: "right" });
+    await (await componentRow(page, idA)).click({ button: "right" });
     await expect(page.getByTestId("instance-ctx-copy")).toBeVisible();
     await page.keyboard.press("Escape");
     await expect(page.getByTestId("instance-context-menu")).toHaveCount(0);
@@ -404,9 +409,7 @@ test.describe("Assembly Move (S5a)", () => {
       );
     const idC = ids.find((id) => id !== idA && id !== idB);
     if (idC === undefined) throw new Error("no copy row");
-    await expect(page.getByTestId(`instance-select-${idC}`)).toHaveText(
-      /Hole plate <3>$/,
-    );
+    await expect(await componentRow(page, idC)).toHaveText(/Hole plate <3>$/);
 
     // Fusion's paste: the copy is selected and Move is open ON IT.
     await expect(page.getByTestId("move-panel")).toBeVisible();

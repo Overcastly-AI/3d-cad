@@ -3,7 +3,11 @@ import { readFile } from "node:fs/promises";
 import { expect, test, type Page } from "./fixtures";
 
 import { clickExport, expectExportNotice } from "./header";
-import { createPlateWithHoleViaApi, waitForSolved } from "./assemblyFlow";
+import {
+  createPlateWithHoleViaApi,
+  fromRowMenu,
+  waitForSolved,
+} from "./assemblyFlow";
 import { pickHoleCentres } from "./jointFlow";
 import { SCREENSHOT_DIR, seedSession } from "./support";
 
@@ -217,10 +221,7 @@ test.describe("an assembly with a part that failed to build", () => {
     expect(partial.occurrences).toBe(2);
 
     // ---- Edit in Place on a good plate still offers the others' edges -------
-    await page
-      .locator(`[data-testid="instance-row"][data-instance-id="${idA}"]`)
-      .click({ button: "right" });
-    await page.getByTestId("instance-ctx-edit-in-place").click();
+    await fromRowMenu(page, idA, "edit-in-place");
     await expect(page).toHaveURL(new RegExp(`/parts/${good.id}\\?context=`));
     await expect(page.getByTestId("eval-status")).toHaveText("Solved", {
       timeout: 60_000,

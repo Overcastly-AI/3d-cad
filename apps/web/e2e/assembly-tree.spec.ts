@@ -1,0 +1,188 @@
+import { componentRow, waitForSolved } from "./assemblyFlow";
+import { breakJoint, seedDriveUnit, type DriveUnit } from "./driveUnit";
+import { expect, test } from "./fixtures";
+import type { Page } from "./fixtures";
+import { hold, middleOf } from "./menuFlow";
+
+/**
+ * The assembly's tree (docs/design/workspace-redesign, slice 3), over a drive
+ * unit of twelve components: a base, four feet, a housing, a cap on a hinge, a
+ * loose shaft and four library screws, with nine joints.
+ */
+
+test.use({ panelFolds: "closed", viewport: { width: 1440, height: 900 } });
+test.setTimeout(240_000);
+
+/** Pictures for the founder; kept only when a folder is named. */
+const shoot = async (page: Page, name: string) => {
+  const folder = process.env.TREE_SHOTS;
+  if (folder === undefined) return;
+  await page.waitForTimeout(1500);
+  await page.screenshot({ path: `${folder}/${name}.png` });
+};
+
+const row = (page: Page, name: string) =>
+  page.getByRole("tree").getByRole("treeitem", { name });
+
+async function open(
+  page: Page,
+): Promise<DriveUnit & { id: (n: string) => string }> {
+  const unit = await seedDriveUnit(page);
+  await page.goto(`/assemblies/${unit.assemblyId}`);
+  await waitForSolved(page);
+  return { ...unit, id: (name) => unit.ids.get(name) as string };
+}
+
+test("copies share a row, and one selection is in the tree, the view and the panel", async ({
+  page,
+}) => {
+  const { id } = await open(page);
+  const feet = row(page, "Rubber foot, 4 of them");
+  await expect(feet).toHaveAttribute("aria-expanded", "false");
+  await expect(row(page, "Base plate, grounded")).toBeVisible();
+  await expect(row(page, "Shaft, under-constrained")).toBeVisible();
+  // On a hinge: it is meant to turn.
+  await expect(row(page, "End cap")).toHaveAccessibleName("End cap");
+  await expect(row(page, "Fasteners, 4")).toBeVisible();
+  await expect(row(page, "Joints, 9")).toHaveAttribute(
+    "aria-expanded",
+    "false",
+  );
+  await shoot(page, "after");
+
+  // Picked in the view: its row is opened to, and the panel is about it.
+  const third = id("Rubber foot <3>");
+  await page.getByTestId(`assembly-balloon-${third}`).click();
+  const copy = page.getByTestId(`instance-select-${third}`);
+  await expect(copy).toBeInViewport();
+  await expect(copy).toHaveAttribute("aria-selected", "true");
+  await expect(page.getByTestId("selected-component")).toContainText(
+    "Rubber foot <3>",
+  );
+  // A screw is two folds down.
+  await page
+    .getByTestId(`assembly-balloon-${id("ISO 4762 M8 x 16 <2>")}`)
+    .click();
+  await expect(
+    page.getByTestId(`instance-select-${id("ISO 4762 M8 x 16 <2>")}`),
+  ).toBeInViewport();
+  await expect(copy).toHaveAttribute("aria-selected", "false");
+
+  // Picked in the tree: the view and the panel follow.
+  await (await componentRow(page, id("Rubber foot <2>"))).click();
+  await expect(page.getByTestId("selected-component")).toContainText(
+    "Rubber foot <2>",
+  );
+  await shoot(page, "group-open");
+  await page.keyboard.press("Escape");
+  await expect(page.getByTestId("selected-component")).toHaveCount(0);
+});
+
+test("a shared row hides, isolates and shows all of its copies", async ({
+  page,
+}) => {
+  const { id } = await open(page);
+  const feet = row(page, "Rubber foot, 4 of them");
+  const drawn = page.locator('[data-testid^="assembly-balloon-"]');
+  await expect(drawn).toHaveCount(12);
+  await feet.hover();
+  await page.getByTestId(`copies-visibility-${id("Rubber foot <1>")}`).click();
+  await expect(drawn).toHaveCount(8);
+  await expect(feet).toHaveAccessibleName(/hidden/);
+
+  await feet.click({ button: "right" });
+  const menu = page.getByTestId("tree-context-menu");
+  await expect(menu).toContainText("Rubber foot");
+  await shoot(page, "group-menu");
+  await page.getByTestId("copies-ctx-isolate").click();
+  await expect(drawn).toHaveCount(4);
+  await page.getByTestId("browser-group-components").click({ button: "right" });
+  await page.getByTestId("ctx-show-all").click();
+  await expect(drawn).toHaveCount(12);
+
+  // One of them alone: the shared row says how many are not drawn.
+  await (await componentRow(page, id("Rubber foot <4>"))).hover();
+  await page
+    .getByTestId(`instance-visibility-${id("Rubber foot <4>")}`)
+    .click();
+  await expect(feet).toHaveAccessibleName(/1 hidden/);
+});
+
+test("a joint that cannot hold is pinned, and its row is one click away", async ({
+  page,
+}) => {
+  const unit = await open(page);
+  await expect(page.getByTestId("assembly-failure")).toHaveCount(0);
+  const mate = await breakJoint(page, unit);
+  await page.reload();
+  await waitForSolved(page);
+  const pinned = page.getByTestId("assembly-failure");
+  await expect(pinned).toContainText("Revolute 2 cannot hold");
+  // Joints was folded; it opens for the one that failed.
+  const failed = page.locator(
+    `[data-testid="mate-row"][data-mate-id="${mate}"]`,
+  );
+  await expect(failed).toHaveAttribute("data-mate-state", "conflict");
+  await expect(failed).toBeVisible();
+  // The loose part is still loose, whatever the joints say.
+  await expect(row(page, "Shaft, under-constrained")).toBeVisible();
+  await shoot(page, "failing");
+
+  await page.getByTestId("browser-group-joints").click();
+  await expect(failed).toBeHidden();
+  await page.getByTestId("assembly-show-failure").click();
+  const item = failed.getByRole("treeitem");
+  await expect(item).toBeFocused();
+  await expect(item).toHaveAttribute("aria-selected", "true");
+
+  // From the keyboard: Delete takes it out, and the notice goes with it.
+  await page.keyboard.press("Delete");
+  await expect(failed).toHaveCount(0);
+  await waitForSolved(page);
+  await expect(pinned).toHaveCount(0);
+});
+
+test("find, filter and the keyboard; a held finger opens the menu", async ({
+  page,
+}) => {
+  const { id } = await open(page);
+  await page.getByTestId("browser-search").fill("foot <2>");
+  await expect(row(page, "Rubber foot <2>").first()).toBeVisible();
+  await expect(
+    page.getByTestId("instance-row").filter({ visible: true }),
+  ).toHaveCount(1);
+  await page.keyboard.press("Escape");
+  await page.getByTestId("browser-filter").click();
+  await page.getByTestId("browser-filter-loose").click();
+  await expect(
+    page.getByTestId("instance-row").filter({ visible: true }),
+  ).toHaveCount(1);
+  await expect(row(page, "Shaft, under-constrained")).toBeVisible();
+  await page.getByTestId("browser-filter-clear").click();
+
+  // Down, open, in, hide, out.
+  await page.getByTestId("browser-group-components").focus();
+  await page.keyboard.press("ArrowDown");
+  await expect(row(page, "Base plate, grounded")).toBeFocused();
+  await page.keyboard.press("ArrowDown");
+  await page.keyboard.press("ArrowRight");
+  await page.keyboard.press("ArrowRight");
+  const first = page.getByTestId(`instance-select-${id("Rubber foot <1>")}`);
+  await expect(first).toBeFocused();
+  await page.keyboard.press("v");
+  await expect(first).toHaveAccessibleName(/hidden/);
+  await page.keyboard.press("v");
+  await page.keyboard.press("Shift+F10");
+  await expect(page.getByTestId("instance-context-menu-heading")).toContainText(
+    "Rubber foot <1>",
+  );
+  await page.keyboard.press("Escape");
+  await expect(first).toBeFocused();
+  await page.keyboard.press("ArrowLeft");
+  await expect(row(page, "Rubber foot, 4 of them")).toBeFocused();
+
+  await hold(page, await middleOf(row(page, "Housing, grounded")), 800);
+  await expect(page.getByTestId("instance-context-menu-heading")).toContainText(
+    "Housing <1>",
+  );
+});

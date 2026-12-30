@@ -250,7 +250,9 @@ export function BrowserRow({
       <span
         className={cx(
           "min-w-0 items-baseline",
-          renaming ? "hidden" : "flex shrink",
+          renaming ? "hidden" : "flex",
+          // What it is about gives way first, and all of the way.
+          about === undefined ? "shrink" : "shrink-0",
           group && "font-semibold",
           bad
             ? "text-flag"
@@ -273,7 +275,7 @@ export function BrowserRow({
         </span>
       )}
       {about === undefined ? null : (
-        <span className="ml-2 min-w-0 shrink-[99] text-2xs text-gauge">
+        <span className="ml-2 min-w-0 shrink text-2xs text-gauge">
           <Truncated text={about} />
         </span>
       )}

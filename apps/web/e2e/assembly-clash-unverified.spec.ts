@@ -1,7 +1,7 @@
 import { expect, test, type Page } from "./fixtures";
 
 import { setUnit } from "./header";
-import { setupTwoInstances, waitForSolved } from "./assemblyFlow";
+import { setupTwoInstances, waitForSolved, componentRow } from "./assemblyFlow";
 import { SCREENSHOT_DIR } from "./support";
 
 /**
@@ -164,6 +164,8 @@ test.describe("clash schedule — measured vs unverified (1440)", () => {
 
     // The tree agrees: a measured clash is badged CLASH, an unmeasurable pair
     // UNVERIFIED — the badge never claims a measurement the kernel never took.
+    await componentRow(page, idB);
+    await componentRow(page, idC);
     await expect(page.getByTestId(`instance-clash-${idB}`)).toBeVisible();
     await expect(page.getByTestId(`instance-unverified-${idC}`)).toBeVisible();
     await expect(page.getByTestId(`instance-clash-${idC}`)).toHaveCount(0);
