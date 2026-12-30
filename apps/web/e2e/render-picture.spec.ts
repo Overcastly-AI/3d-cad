@@ -419,7 +419,10 @@ test("a picture waits for the model, and says when it has changed or failed", as
   // Another size is of the model as it is now, also asked for in mid-rebuild.
   await page.getByTestId("redo-button").click();
   await page.getByTestId("render-size").selectOption("hd");
-  await firstPass(page);
+  await expect(page.getByTestId("render-status")).toContainText(
+    /graphics card ready|Pass \d/,
+    { timeout: 60_000 },
+  );
   await page.getByTestId("undo-button").click();
   await expect(page.getByTestId("eval-status")).toHaveText("Solved", {
     timeout: 60_000,
