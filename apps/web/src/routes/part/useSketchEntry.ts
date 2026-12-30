@@ -16,7 +16,7 @@ import {
 } from "../../api/parts";
 import { basisOf } from "../../lib/saveOver";
 import { addFeature, type LastFeature } from "./writeFromFresh";
-import { usePreselectStore } from "../../features/preselect";
+import { type LostFace, usePreselectStore } from "../../features/preselect";
 import { faceSpecFromDatum, offsetSpecFromDatum } from "../../sketch/plane";
 import { lastBodyFeatureId, onFaceDatumParams } from "../../features/face";
 import { useSketchStore } from "../../sketch/store";
@@ -49,8 +49,9 @@ type SketchEntryParams = Pick<PartDocument, "partId" | "queryClient" | "tree"> &
 /** Why New sketch asks for a plane when a face had been selected. */
 const LOST_FACE = {
   gone: "That face is gone. Pick a plane or a face.",
-  changed: "The part changed. Pick a plane or a face.",
-} as const;
+  changed: "That face changed. Pick it again.",
+  unread: "The part changed. Pick a plane or a face.",
+} as const satisfies Record<LostFace, string>;
 
 export function useSketchEntry({
   partId,

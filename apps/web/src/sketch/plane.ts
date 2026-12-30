@@ -87,6 +87,10 @@ export type AnyDatumParams =
 export type PlanarFaceSignature = components["schemas"]["PlanarFaceSignature"];
 /** Where an on-face datum's plane and its face are on the last rebuild. */
 export type SeatedFace = components["schemas"]["SeatedFace"];
+/** The same, kept by an open sketch; no center once a rebuild lost the face. */
+export type Seat = Omit<SeatedFace, "center"> & {
+  center: SeatedFace["center"] | null;
+};
 
 export type Vec3Tuple = readonly [number, number, number];
 
@@ -160,7 +164,7 @@ export type SketchPlaneSpec =
        * signature is the face as it was PICKED: the part may have changed
        * before the pick was saved, or since.
        */
-      seat?: SeatedFace;
+      seat?: Seat;
     }
   | {
       /**
@@ -637,7 +641,10 @@ export function faceBasis(
 }
 
 /** The basis of an on-face datum as the kernel placed it, offset included. */
-export function seatBasis({ normal, origin }: SeatedFace): PlaneBasis {
+export function seatBasis({
+  normal,
+  origin,
+}: Omit<Seat, "center">): PlaneBasis {
   return faceBasis({ normal, centroid: origin }, 0);
 }
 

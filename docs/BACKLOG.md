@@ -297,6 +297,8 @@ without work.
 
 - SELECT-GAP: after an undo or another window's edit, a clicked face stays lit,
   and tools start from it, until this window has the new tree.
+- FACE-CENTER-TIE: a circle snapped to a face center is not tied to it: it stays
+  when the face is resized. Fusion projects the center point.
 - SELECT-EDGES: edges picked in a saved command still seed the next one after an
   undo, if the body has them, though nothing lights them.
 - Material picker: a swatch cannot be dragged onto a body or face; pick the target, then click.

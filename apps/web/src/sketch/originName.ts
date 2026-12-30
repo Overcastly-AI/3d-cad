@@ -28,9 +28,10 @@ const ORIGIN: OriginIdentity = { label: "Origin", note: null };
 /** Nearer than this (mm), the face's center is the sketch's zero. */
 const AT_ZERO_MM = 1e-3;
 
-/** The center of the face a sketch sits on, or null until a rebuild tells. */
+/** The center of the face a sketch sits on, or null while no rebuild tells. */
 export function faceCenterOf(plane: SketchPlaneSpec | null): Point2D | null {
-  if (plane?.kind !== "on_face" || plane.seat === undefined) return null;
+  if (plane?.kind !== "on_face" || plane.seat == null) return null;
+  if (plane.seat.center === null) return null;
   const { x, y, z } = plane.seat.center;
   const at = worldToPlane(resolveSpecBasis(plane), occtToSceneTuple([x, y, z]));
   return Math.hypot(at.x, at.y) < AT_ZERO_MM ? { x: 0, y: 0 } : at;

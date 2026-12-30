@@ -337,9 +337,33 @@ describe("with no command open", () => {
       }),
     );
     // New sketch says so; Escape, or the next selection, forgets it.
-    expect(tool().lost).toBe("gone");
+    expect(tool().lost).toBe("changed");
     act(() => result.current.selectedFaces.clear());
     expect(tool().lost).toBeNull();
+  });
+
+  it("says a face is gone only when nothing left could be it", async () => {
+    const down = { ...moved, normal: { x: 0, y: 0, z: -1 } };
+    const other = { index: 0, planar: true, signature: down, feature_id: "h" };
+    for (const [faces, lost] of [
+      [[other], "gone"],
+      // Its feature still has a face, or one still faces that way.
+      [[{ ...other, feature_id: "e" }], "changed"],
+      [[other, { ...other, signature: moved }], "changed"],
+      // Nobody says which feature made what.
+      [[{ ...other, feature_id: null }], "changed"],
+    ] as const) {
+      const hook = idle(null);
+      const { selectedFaces } = hook.result.current;
+      act(() => selectedFaces.click({ face: 0, bodyFace: 0 }));
+      await waitFor(() =>
+        expect(usePreselectStore.getState().faces).toHaveLength(1),
+      );
+      rebuild([...faces], hook);
+      await waitFor(() => expect(usePreselectStore.getState().lost).toBe(lost));
+      hook.unmount();
+      act(() => usePreselectStore.getState().clear());
+    }
   });
 
   it("finds the clicked face again under its new number", async () => {
@@ -371,7 +395,7 @@ describe("with no command open", () => {
       rebuild(FACES, hook);
       expect(usePreselectStore.getState()).toMatchObject({
         clicked: null,
-        lost: face === 1 ? null : "changed",
+        lost: face === 1 ? null : "unread",
       });
       unmount();
     }

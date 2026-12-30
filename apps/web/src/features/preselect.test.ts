@@ -146,6 +146,7 @@ describe("a face clicked with no command open", () => {
     const { signature } = picked(10, "extrude-1");
     now().describeClicked(click, {
       anchorId: "extrude-1",
+      madeBy: null,
       signature,
       edges: [edge(20)],
     });
@@ -159,6 +160,7 @@ describe("a face clicked with no command open", () => {
     now().clickFace(click);
     now().describeClicked(click, {
       anchorId: "extrude-1",
+      madeBy: null,
       signature: null,
       edges: [edge(20)],
     });
@@ -172,6 +174,7 @@ describe("a face clicked with no command open", () => {
     now().clickFace(later);
     now().describeClicked(click, {
       anchorId: "extrude-1",
+      madeBy: null,
       signature: picked(10, "extrude-1").signature,
       edges: [],
     });

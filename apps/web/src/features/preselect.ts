@@ -70,6 +70,8 @@ export interface ClickedFaceFacts {
   anchorId: string;
   /** Null for a curved face, which no command can take as a face yet. */
   signature: PlanarFaceSignature | null;
+  /** The feature that made it, if the server says. */
+  madeBy: string | null;
   edges: readonly EdgeSignature[];
 }
 
@@ -91,13 +93,18 @@ export interface PreselectSelection {
    * edges (a flange, a pipe) does not, because no edge was picked. */
   clickedEdges: readonly EdgeSignature[];
   clickedAnchorId: string | null;
-  /**
-   * Why nothing is selected any more, when the part and not the user let go of
-   * it: the face is gone, or the part changed before it could be read. The next
-   * New sketch says so; anything else selected or opened forgets it.
-   */
-  lost: "gone" | "changed" | null;
+  clickedMadeBy: string | null;
+  /** Why nothing is selected any more, when the part and not the user let go of
+   * it. The next New sketch says so; anything else selected or opened forgets
+   * it. */
+  lost: LostFace | null;
 }
+
+/**
+ * What became of a selected face: it is known to be gone; the body has no such
+ * face now, so it changed; or the part changed before the face could be read.
+ */
+export type LostFace = "gone" | "changed" | "unread";
 
 /** How a pick was made: inside a still-open command, or as a settled one. */
 export interface RememberOptions {
@@ -126,7 +133,7 @@ export interface PreselectState extends PreselectSelection {
   /** The open command ended without a save: forget what it picked. */
   dropProvisional: () => void;
   /** The part let go of the selection. */
-  lose: (why: "gone" | "changed") => void;
+  lose: (why: LostFace) => void;
   /** Drop everything. */
   clear: () => void;
 }
@@ -140,6 +147,7 @@ const EMPTY: PreselectSelection = {
   clicked: null,
   clickedEdges: [],
   clickedAnchorId: null,
+  clickedMadeBy: null,
   lost: null,
 };
 
@@ -153,6 +161,7 @@ export const usePreselectStore = create<PreselectState>((set, get) => ({
       clicked: null,
       clickedEdges: [],
       clickedAnchorId: null,
+      clickedMadeBy: null,
     }),
   rememberEdges: (edges, anchorId, options = {}) =>
     set({
@@ -162,13 +171,14 @@ export const usePreselectStore = create<PreselectState>((set, get) => ({
       edgesProvisional: options.provisional === true,
     }),
   clickFace: (clicked) => set({ ...EMPTY, clicked }),
-  describeClicked: (clicked, { anchorId, signature, edges }) => {
+  describeClicked: (clicked, { anchorId, signature, madeBy, edges }) => {
     if (get().clicked !== clicked) return;
     set({
       faces: signature === null ? [] : [{ signature, anchorId }],
       facesProvisional: false,
       clickedEdges: edges,
       clickedAnchorId: anchorId,
+      clickedMadeBy: madeBy,
     });
   },
   settle: () => set({ facesProvisional: false, edgesProvisional: false }),

@@ -103,7 +103,7 @@ for (const by of ["an undo", "another window"] as const) {
   });
 }
 
-test("New sketch says why it asks for a plane when the face is gone", async ({
+test("New sketch says why it asks for a plane when the face changed", async ({
   page,
 }) => {
   const { id, setHeight } = await seedBlock(page);
@@ -116,7 +116,7 @@ test("New sketch says why it asks for a plane when the face is gone", async ({
   await quiet(page);
   await page.getByTestId("new-sketch").click();
   await expect(page.getByTestId("plane-note")).toHaveText(
-    "That face is gone. Pick a plane or a face.",
+    "That face changed. Pick it again.",
   );
   // Once said, it is not said again.
   await page.keyboard.press("Escape");

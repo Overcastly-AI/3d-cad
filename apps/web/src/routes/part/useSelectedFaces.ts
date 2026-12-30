@@ -16,6 +16,7 @@ import { faceSignatureKey, isPickableFace } from "../../features/face";
 import { usePartBrowserStore } from "../../features/partBrowserStore";
 import {
   type ClickedFace,
+  type LostFace,
   preselectedEdges,
   preselectedFaces,
   type PreselectedFace,
@@ -42,7 +43,30 @@ export interface LitSelection {
    * its body is being replaced. */
   readonly awaited: ClickedFace | null;
   /** The part, not the user, let go of the face that was selected. */
-  readonly lost: "gone" | "changed" | null;
+  readonly lost: LostFace | null;
+}
+
+/**
+ * Whether the body can be said to have lost these faces for good. A resized face
+ * looks as new as another one does, so it takes both: nothing on the body faces
+ * that way, and the feature that made the face has none left.
+ */
+function isGone(
+  faces: readonly PreselectedFace[],
+  madeBy: string | null,
+  overlay: { faces: readonly OverlayFace[] } | null,
+): boolean {
+  if (overlay === null || madeBy === null) return false;
+  return !overlay.faces.some(
+    (face) =>
+      face.feature_id == null ||
+      face.feature_id === madeBy ||
+      (isPickableFace(face) &&
+        faces.some(({ signature: { normal } }) => {
+          const { x, y, z } = face.signature.normal;
+          return x * normal.x + y * normal.y + z * normal.z > 1 - 1e-6;
+        })),
+  );
 }
 
 export function useSelectedFaces({
@@ -162,7 +186,7 @@ export function useSelectedFaces({
         clicked !== null &&
         clicked.mesh !== meshId &&
         flat.length === 0
-          ? "changed"
+          ? "unread"
           : held.lost,
     };
   }, [
@@ -203,7 +227,11 @@ export function useSelectedFaces({
       const known = clicked === null || store.clickedAnchorId !== null;
       if (there || clicked?.mesh === meshId || (known && live.length === 0))
         store.clear();
-      else store.lose(known ? "gone" : "changed");
+      else if (!known) store.lose("unread");
+      else
+        store.lose(
+          isGone(live, store.clickedMadeBy, overlay) ? "gone" : "changed",
+        );
     } else if (clicked !== null && meshId !== null)
       usePreselectStore
         .getState()
@@ -225,6 +253,7 @@ export function useSelectedFaces({
     usePreselectStore.getState().describeClicked(clickedFace, {
       anchorId: bodyFeatureId,
       signature: isPickableFace(face) ? face.signature : null,
+      madeBy: face.feature_id ?? null,
       edges: around.flatMap((index) => {
         const edge = edges[index];
         return edge === undefined || edge.seam ? [] : [edge.signature];

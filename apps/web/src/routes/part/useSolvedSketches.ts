@@ -70,14 +70,25 @@ export function useSolvedSketches({
   }, [evaluation.data]);
 
   // The open sketch was seated on the face as it was picked; the rebuild says
-  // where that face is.
+  // where that face is, or that it is not found: then the sheet stays where it
+  // is, and no center is offered. A result that is still to come changes nothing.
   const openPlane = useSketchStore((state) => state.plane);
   useEffect(() => {
     if (openPlane?.kind !== "on_face") return;
-    const seat = seatedFaces.get(openPlane.datumFeatureId);
-    if (seat !== undefined && !sameValue(seat, openPlane.seat))
-      useSketchStore.setState({ plane: { ...openPlane, seat } });
-  }, [openPlane, seatedFaces]);
+    const result = evaluation.data?.features.find(
+      (one) => one.feature_id === openPlane.datumFeatureId,
+    );
+    if (result === undefined) return;
+    const held = openPlane.seat;
+    const seat = result.seated_face ?? (held && { ...held, center: null });
+    if (seat === undefined || sameValue(seat, held)) return;
+    useSketchStore.setState({ plane: { ...openPlane, seat } });
+    // A mark under a mouse held still names the old center until it is re-aimed.
+    const { aimRaw, aimToleranceMm, aim, snapSuppressed, axisLock } =
+      useSketchStore.getState();
+    if (aimRaw !== null)
+      aim(aimRaw, aimToleranceMm, { suppressed: snapSuppressed, axisLock });
+  }, [openPlane, evaluation.data]);
 
   /** Solved sketch layers: tree feature (plane) × evaluate result (geometry). */
   const solved = useMemo<SolvedSketchLayer[]>(() => {
