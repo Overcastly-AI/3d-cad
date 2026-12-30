@@ -385,7 +385,8 @@ describe("text that was refused", () => {
     expect(world.doc.note?.text).toBe("theirs");
     const { editing } = world.hook.result.current;
     expect(editing).toMatchObject({ text: "theirs", refused: "mine" });
-    expect(world.said.at(-1)).toContain('now says "theirs"');
+    expect(new Set(world.said).size).toBe(1);
+    expect(world.said[0]).toContain('now says "theirs"');
     // Told once: the same again is the user's own choice.
     await world.take(mine);
     expect(world.doc.note?.text).toBe("mine");

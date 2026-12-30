@@ -106,10 +106,9 @@ export function noteEdit(
     was: (now) => {
       const stored = noteIn(now, id);
       const { drawn, version, own } = seen;
-      const ownVersions = own.map((change) => change.version);
       // One that is gone is the server's to refuse.
       return stored === null ||
-        onlyOwnSince(drawingId, version, now.doc_version, ownVersions)
+        onlyOwnSince(drawingId, version, now.doc_version)
         ? parts(stored)
         : parts(
             own

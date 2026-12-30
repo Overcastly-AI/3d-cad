@@ -140,7 +140,16 @@ export function useDrawingNotes(
     const own: OwnNoteChange = { id, patch, version: Infinity };
     setMade((all) => [...all, own]);
     setSaving((n) => n + 1);
+    const { text } = patch;
+    const says = (now: string) =>
+      `This note was changed in another window and now says "${now}". ${
+        openedNow.current === null
+          ? "Your text is still open: Enter saves it over theirs, Esc keeps theirs."
+          : "Your text was not saved."
+      }`;
     const edit = noteEdit(drawingId, id, patch, seen);
+    if (text !== undefined)
+      edit.message = (tree) => says(noteIn(tree, id)?.text ?? "");
     void write(
       async ({ version }) => {
         try {
@@ -162,7 +171,6 @@ export function useDrawingNotes(
       setMade((all) =>
         all.filter((e) => e.version > 0 || e.unansweredAt !== undefined),
       );
-      const { text } = patch;
       if (version !== null || text === undefined) return;
       // The text goes back into the editor. If another window's is stored, the
       // user is told what it says: Enter now is a click by somebody who knows.
@@ -177,9 +185,7 @@ export function useDrawingNotes(
       }
       const theirs = !sameValue(edit.was?.(tree), edit.of(tree));
       if (theirs) {
-        setActionError(
-          `This note was changed in another window and now says "${now.text}". Your text is still open: Enter saves it over theirs, Esc keeps theirs.`,
-        );
+        setActionError(says(now.text));
       }
       setCarried(null);
       setOpened({

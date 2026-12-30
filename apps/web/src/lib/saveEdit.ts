@@ -27,7 +27,7 @@ export interface EditOf<D> {
   /** Whether the edit is already in a document. */
   done: (doc: D) => boolean;
   /** Said instead of {@link changedMeanwhile}. */
-  message?: string;
+  message?: string | ((now: D) => string);
 }
 
 export function changedMeanwhile(what: string): string {
@@ -109,7 +109,9 @@ export function saveEdit<D, R>({
       new ChangedElsewhereError(
         edit.what,
         now,
-        edit.message ?? changedMeanwhile(edit.what),
+        (typeof edit.message === "function"
+          ? edit.message(now)
+          : edit.message) ?? changedMeanwhile(edit.what),
       ),
   });
 }

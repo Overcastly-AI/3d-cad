@@ -142,6 +142,7 @@ test("two windows keep each other's notes, views and dimensions", async ({
       `${CHANGED} and now says "THEIR ${words}"`,
       SLOW,
     );
+    await expect(error(mine)).not.toContainText("nothing was done here");
     await expect(editor).toHaveValue(`MY ${words}`);
     await expect(editor).toBeFocused();
     await expect(mine.getByTestId("drawing-note")).toHaveText(

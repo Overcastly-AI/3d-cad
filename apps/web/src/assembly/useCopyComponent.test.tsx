@@ -6,6 +6,7 @@ import {
   type InstanceResponse,
   StaleAssemblyVersionError,
 } from "../api/assemblies";
+import { forgetInMemory } from "../api/ownWrites";
 import { copyBlocker, useCopyComponent } from "./useCopyComponent";
 
 const copyMock = vi.spyOn(api, "copyInstance");
@@ -53,7 +54,11 @@ function setup() {
   return { hook, refreshGraph, onError };
 }
 
-afterEach(() => copyMock.mockReset());
+afterEach(() => {
+  copyMock.mockReset();
+  sessionStorage.clear();
+  forgetInMemory();
+});
 
 describe("copyBlocker", () => {
   it("needs a selection, and offers a grounded one", () => {

@@ -8,7 +8,7 @@
 import { expect, it, vi } from "vitest";
 
 import { fetchPart, type PartResponse } from "../../api/parts";
-import { noteOwnVersion, ownVersions } from "../../api/ownWrites";
+import { noteOwnVersion } from "../../api/ownWrites";
 import { ChangedElsewhereError } from "../../lib/saveOver";
 import { type LastSave, savePart, setsUnseen } from "./savePart";
 
@@ -81,14 +81,20 @@ class World {
     this.history.push(list);
   }
 
+  /** The versions A was told it made; the rule may count more as A's own. */
+  readonly answered = new Set<number>();
+  heard() {
+    this.answered.add(this.version);
+    noteOwnVersion(this.id, this.version);
+  }
+
   arrive(version: number, list: List): boolean {
     if (version !== this.version) return false;
     const [was, next] = [this.list.post, list.post];
     // Set in the one version ours could be in, and the same: not to be told
     // from ours.
-    const own = ownVersions(this.id);
     let made = version;
-    while (own.has(made)) made -= 1;
+    while (this.answered.has(made)) made -= 1;
     const twin = this.sentFor.get(made - 1)?.includes(was ?? "") ?? false;
     if (was !== this.known && was !== next && !twin)
       this.wrong = `${next} replaced ${was} unseen`;
@@ -146,7 +152,7 @@ class World {
           if (!this.arrive(version, next)) throw new Error("stale");
           offline = met === "stored, cut";
           if (met !== "answered") throw new TypeError("Failed to fetch");
-          noteOwnVersion(this.id, this.version);
+          this.heard();
           return {
             tree_version: this.version,
             list: this.list,
@@ -174,7 +180,7 @@ class World {
       else if (step.does === "sees") this.see();
       else {
         this.version += 1;
-        noteOwnVersion(this.id, this.version);
+        this.heard();
       }
     } else if ("sets" in step) {
       this.store({ ...this.list, [step.sets[0]]: step.sets[1] });

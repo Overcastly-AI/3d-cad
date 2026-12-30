@@ -32,15 +32,9 @@ const all = () => (made ??= new Map(read()));
 export const ownVersions = (doc: string): ReadonlySet<number> =>
   new Set(all().get(doc));
 
-/** Whether this window made every version after *from*, up to *to*. `found`: ones
- * it made too, though the reply that said so was lost. */
-export function onlyOwnSince(
-  doc: string,
-  from: number,
-  to: number,
-  found: readonly number[] = [],
-): boolean {
-  const own = new Set([...ownVersions(doc), ...found]);
+/** Whether this window made every version after *from*, up to *to*. */
+export function onlyOwnSince(doc: string, from: number, to: number): boolean {
+  const own = ownVersions(doc);
   for (let version = from + 1; version <= to; version += 1) {
     if (!own.has(version)) return false;
   }
