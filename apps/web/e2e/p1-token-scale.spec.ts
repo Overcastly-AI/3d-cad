@@ -243,8 +243,8 @@ test.describe("design-system P1 — measured, 1440x900", () => {
     report("travel stop", stop);
     expect.soft(stop?.width ?? 0).toBeGreaterThanOrEqual(24);
     expect.soft(stop?.height ?? 0).toBeGreaterThanOrEqual(24);
-    const slot = await box(page, "rollback-slot-0");
-    report("way slot 0", slot);
+    const slot = await box(page, "rollback-slot-1");
+    report("way slot 1", slot);
     expect.soft(slot?.width ?? 0).toBeGreaterThanOrEqual(24);
     expect.soft(slot?.height ?? 0).toBeGreaterThanOrEqual(24);
     // The strip is docked at the bottom of the frame, under the viewport.
