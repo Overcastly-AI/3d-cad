@@ -27,7 +27,9 @@ export function api(page: Page, token: string, root: string) {
   };
 }
 
-/** The first such write from here on is saved by the server, and its reply lost. */
+/** The first such write from here on is saved by the server, and its reply lost.
+ * Leave the route in place: a request sent while Playwright takes the page's last
+ * route away can be held for good (`full` run of 2026-12-30: "Solving…" for 30 s). */
 export async function loseOneReply(
   page: Page,
   glob: string,
