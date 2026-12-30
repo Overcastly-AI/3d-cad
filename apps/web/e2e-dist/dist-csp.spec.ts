@@ -185,4 +185,25 @@ test.describe("the production CSP", () => {
         consoleReports.join("\n"),
     ).toHaveLength(0);
   });
+
+  test("Render makes and saves a picture", async ({ page }) => {
+    // Its code loads on demand and compiles large shaders: without a graphics
+    // card the first pass takes a minute or two.
+    test.setTimeout(300_000);
+    await page.setViewportSize({ width: 640, height: 480 });
+    await armCspRecorder(page);
+    await openSeededPart(page, "CSP render");
+    await page.getByTestId("render-open").click();
+    const stage = page.getByTestId("render-stage");
+    await expect
+      .poll(async () => Number(await stage.getAttribute("data-samples")), {
+        timeout: 240_000,
+      })
+      .toBeGreaterThan(0);
+    const saved = page.waitForEvent("download");
+    await page.getByRole("button", { name: "Save as PNG" }).click();
+    expect((await saved).suggestedFilename()).toMatch(/\.png$/i);
+    const violations = await readCspViolations(page);
+    expect(violations, describeViolations(violations)).toHaveLength(0);
+  });
 });
