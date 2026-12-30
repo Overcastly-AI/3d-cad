@@ -133,6 +133,8 @@ from OCP.TopTools import (
     TopTools_IndexedMapOfShape,
 )
 
+from geometry.kernel.degenerate import find_half_wall
+
 Points = NDArray[np.float64]
 
 #: Samples are about ``t`` apart, in each parameter direction of each kept face
@@ -922,12 +924,12 @@ class ShellDefinition:
     ) -> None:
         self._body = body
         self.thickness_mm = thickness_mm
-        self._sharp = sharp
+        self.sharp = sharp
         faces = [face.wrapped for face in body.faces()]
         kept = [not any(face.IsSame(o.wrapped) for o in opened) for face in faces]
         self._kept = [face for face, keep in zip(faces, kept, strict=True) if keep]
         self._open = bool(opened)
-        self.opened = opened
+        self._opened = opened
         self._faces = faces
         self._near = _Nearest(faces, 2 * thickness_mm, kept)
         # The opened faces' edges and vertices: the rim, where OCCT extends the
@@ -937,6 +939,17 @@ class ShellDefinition:
             TopExp.MapShapes_s(face.wrapped, TopAbs_ShapeEnum.TopAbs_EDGE, self._rim)
             TopExp.MapShapes_s(face.wrapped, TopAbs_ShapeEnum.TopAbs_VERTEX, self._rim)
         self._classifier: BRepClass3d_SolidClassifier | None = None
+
+    def clearance(self, points: Points) -> Points:
+        """Each point's distance to the kept faces, capped at the thickness."""
+        return self._near.many(points, self.thickness_mm, True)
+
+    @cached_property
+    def half_wall(self) -> tuple[float, float, float] | None:
+        """Where a wall of twice the thickness closes the cavity to a slit."""
+        return find_half_wall(
+            self._body, self._opened, self.thickness_mm, self.clearance
+        )
 
     # --- the true cavity -----------------------------------------------------
 
@@ -1257,7 +1270,7 @@ class ShellDefinition:
         sharp cavity extends."""
         shapes = TopTools_IndexedMapOfShape()
         found: dict[int, list[TopoDS_Face]] = {}
-        if not self._sharp:
+        if not self.sharp:
             return shapes, {}
         t = self.thickness_mm
         # The angle BRepOffset_MakeOffset classifies edges at (kernel/shell.py,
@@ -1303,7 +1316,7 @@ class ShellDefinition:
         concave edge between two kept faces, about ``t`` apart, that are at
         least ``t`` from every kept face and inside the body: where the two
         extended walls meet, which a sharp result must have on it."""
-        if not self._sharp:
+        if not self.sharp:
             return np.zeros((0, 3))
         t = self.thickness_mm
         shapes, walls_of = self._concave_walls
@@ -1364,7 +1377,7 @@ class ShellDefinition:
     def _wedges(self) -> list[_Wedge]:
         """For a sharp shell, the wall a sharp cavity keeps behind each concave
         edge between two kept faces (:class:`_Wedge`)."""
-        if not self._sharp:
+        if not self.sharp:
             return []
         t = self.thickness_mm
         shapes, walls_of = self._concave_walls
@@ -1434,7 +1447,7 @@ class ShellDefinition:
         """Whether a cavity point of a sharp shell, nearest a concave edge or a
         vertex of one, is on the extended inward wall of a kept face along it:
         ``t`` inside that face's untrimmed surface (module docstring)."""
-        if not self._sharp or foot is None or foot.support is _Support.FACE:
+        if not self.sharp or foot is None or foot.support is _Support.FACE:
             return False
         shapes, walls_of = self._concave_walls
         walls = walls_of.get(shapes.FindIndex(foot.shape))

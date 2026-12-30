@@ -175,8 +175,16 @@ def _imports(b: Builder) -> None:
     _extrude(b, b.sketch([*_square(0, 30), *_square(20, 30)]))
 
 
+def _wall(length_mm: float) -> Json:
+    return {
+        "plugin_id": "loft.wall",
+        "plugin_version": "1.1.0",
+        "inputs": {"length_mm": length_mm},
+    }
+
+
 def _members(b: Builder) -> None:
-    b.add("custom", plugin_id="loft.wall", plugin_version="1.1.0", inputs={})
+    b.add("custom", **_wall(2438.4))
 
 
 def _changed_regions(b: Builder) -> None:
@@ -393,3 +401,47 @@ def test_a_copys_bodies_survive_a_version_restored_and_an_edit(
     made = next(f.id for f in twin.features() if f.feature.type == "extrude")
     twin.set_extrude_distance(made, 20)
     assert _seen(twin) == high
+
+
+def _resize_wall(part: loft.Part, length_mm: float) -> None:
+    (wall,) = [f for f in part.features() if f.feature.type == "custom"]
+    feature = _FEATURE.validate_python(
+        {"type": "custom", "version": 1, "params": _wall(length_mm)}
+    )
+    part.update_feature(wall.id, feature=feature)  # type: ignore[arg-type]
+
+
+COPIES: dict[str, Callable[[loft.Part], loft.Part]] = {
+    "duplicate": _duplicate,
+    "loft": _loft_copy,
+    "duplicate-twice": lambda part: _duplicate(_duplicate(part)),
+    "loft-of-duplicate": lambda part: _loft_copy(_duplicate(part)),
+    "duplicate-of-loft": lambda part: _duplicate(_loft_copy(part)),
+}
+
+
+@pytest.mark.parametrize("copier", COPIES)
+def test_a_member_that_comes_back_on_a_copy_is_what_it_was(
+    session: loft.Session, copier: str
+) -> None:
+    """COPY-DORMANT-MEMBERS: dressed studs, gone while the wall is short."""
+    copy = COPIES[copier]
+    builder = Builder(session)
+    _members(builder)
+    part = builder.part
+    _dress(part)
+    full = _seen(part)
+    _resize_wall(part, 1219.2)
+    short = part.evaluate(strict=True).result.bodies
+    assert len(short) < len(full["bodies"])
+    twin = copy(part)
+    assert len(twin.evaluate(strict=True).result.bodies) == len(short)
+    _resize_wall(part, 2438.4)
+    _resize_wall(twin, 2438.4)
+    assert _seen(part) == full
+    assert _seen(twin) == full
+    # Away again on the copy, copied again, and back.
+    _resize_wall(twin, 1219.2)
+    third = copy(twin)
+    _resize_wall(third, 2438.4)
+    assert _seen(third) == full
