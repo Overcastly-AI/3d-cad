@@ -323,7 +323,8 @@ test("Render that can't be loaded, or loses its card, leaves the page as it is",
   await expect(page.getByTestId("render-load-error")).toBeVisible();
   await page.unroute("**/RenderStage*");
   await page.getByTestId("render-load-retry").click();
-  await expect(stage(page)).toBeVisible();
+  // The dev server serves its code file by file.
+  await expect(stage(page)).toBeVisible({ timeout: 60_000 });
   await expect(typed).toHaveValue("bore");
 
   // The graphics card goes away in the middle.
