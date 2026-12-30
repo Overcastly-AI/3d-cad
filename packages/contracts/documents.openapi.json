@@ -20967,7 +20967,7 @@
     },
     "/api/v1/assemblies/{assembly_id}/instances/batch": {
       "post": {
-        "description": "Ground, unground or remove several instances; returns the updated graph.\n\nAn id that is not an instance of this assembly is a 404 and nothing is\nwritten; a stale ``expected_version`` is 422 ``stale_assembly_version``.",
+        "description": "Ground, unground or remove several instances; returns the updated graph.\n\nAn id that is not an instance of this assembly is a 404 and nothing is\nwritten; a stale ``expected_version`` is 422 ``stale_assembly_version``. A\nwrite past the request's budget is 503 with nothing written: the gateway\nhas stopped waiting by then, and it must not land after that.",
         "operationId": "batch_instances_api_v1_assemblies__assembly_id__instances_batch_post",
         "parameters": [
           {
