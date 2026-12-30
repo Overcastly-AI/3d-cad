@@ -35,6 +35,7 @@ import { useRegisterFiling } from "../components/useRegisterFiling";
 import { WorkspaceNav } from "../components/WorkspaceNav";
 import { precheckStepFile, stepFeatureName } from "../features/import";
 import { usePreferencesStore } from "../settings/preferences";
+import { newDocumentSettings } from "../settings/newDocument";
 import { KEY_IMPORT } from "../shortcuts/registry";
 
 /**
@@ -95,9 +96,6 @@ function isTextEntry(target: EventTarget | null): boolean {
 export function AssembliesPage() {
   const queryClient = useQueryClient();
   // The user's "units for new documents" preference (#58), stamped at creation.
-  const newDocumentUnit = usePreferencesStore(
-    (state) => state.new_document_unit,
-  );
   const assemblies = useQuery({
     queryKey: ["assemblies"],
     queryFn: () => fetchAssemblies(),
@@ -320,7 +318,11 @@ export function AssembliesPage() {
             )}
             filing={filing}
             onCreate={async (name, folderId) => {
-              await createAssembly(name, newDocumentUnit, folderId);
+              await createAssembly(
+                name,
+                newDocumentSettings(usePreferencesStore.getState()),
+                folderId,
+              );
               await queryClient.invalidateQueries({ queryKey: ["assemblies"] });
             }}
             onRename={async (assembly, name) => {

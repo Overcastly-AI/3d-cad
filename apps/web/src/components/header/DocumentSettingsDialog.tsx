@@ -1,6 +1,5 @@
 import {
   Button,
-  DECIMAL_PLACES,
   Kbd,
   LENGTH_UNITS,
   type LengthUnit,
@@ -14,6 +13,7 @@ import { useCallback, useEffect, useRef } from "react";
 import { useModalLayer } from "../../lib/modalGate";
 import type { DocumentSettingControls } from "../../lib/useDocumentSettings";
 import { containFocus } from "../dialogKeys";
+import { SizeDisplayFields } from "../SizeDisplayFields";
 
 const UNITS = LENGTH_UNITS.map((unit) => ({
   value: unit,
@@ -23,10 +23,6 @@ const MASS_UNITS = MASS_UNIT_CHOICES.map((unit) => ({
   value: unit,
   label: unit === "auto" ? "Automatic" : unit,
 }));
-const PLACES = DECIMAL_PLACES.map((places) => ({
-  value: String(places),
-  label: places === "auto" ? "Automatic" : String(places),
-}));
 
 /**
  * What is saved with the document, for everyone who opens it. All of it is
@@ -35,7 +31,7 @@ const PLACES = DECIMAL_PLACES.map((places) => ({
  */
 export function DocumentSettingsDialog({
   documentName,
-  settings: { length, mass, places },
+  settings: { length, mass, sizes },
   onClose,
 }: {
   documentName: string;
@@ -102,6 +98,11 @@ export function DocumentSettingsDialog({
               length.choose(event.target.value as LengthUnit)
             }
           />
+          <SizeDisplayFields
+            unit={length.value}
+            fields={sizes}
+            testId="document"
+          />
           <SelectField
             label="Mass unit"
             data-testid="document-mass-unit-select"
@@ -112,18 +113,6 @@ export function DocumentSettingsDialog({
             onChange={(event) =>
               mass.choose(event.target.value as MassUnitChoice)
             }
-          />
-          <SelectField
-            label="Decimal places"
-            data-testid="document-decimals-select"
-            aria-busy={places.busy}
-            value={String(places.value)}
-            options={PLACES}
-            error={places.error}
-            onChange={(event) => {
-              const chosen = event.target.value;
-              places.choose(chosen === "auto" ? chosen : Number(chosen));
-            }}
           />
           <p
             id="document-settings-note"

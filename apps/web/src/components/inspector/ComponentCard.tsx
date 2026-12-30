@@ -3,11 +3,11 @@
  * are the ones its right-click menu has, bound to the same component.
  */
 import {
+  readoutUnit,
   Button,
   ExpandIcon,
   FastenerIcon,
   formatMass,
-  lengthUnitLabel,
   massUnitFor,
   PanelRow,
   RenameIcon,
@@ -29,7 +29,13 @@ import { useMadeOf } from "../../assembly/useMadeOf";
 import { componentPose } from "../../assembly/sceneInstances";
 import { isCustomRow } from "../../features/customFeature";
 import { materialName } from "../../features/materials";
-import { formatExtents, formatVec3, formatVolume } from "../../lib/format";
+import {
+  exactExtents,
+  exactVec3,
+  formatExtents,
+  formatVec3,
+  formatVolume,
+} from "../../lib/format";
 import { useReadoutUnits } from "../../units/documentUnit";
 import type { VisibilityMode } from "../../viewport/instanceVisibility";
 import { BigNumber, CARD_ACTIONS, CARD_NOTE, PanelHead } from "./pieces";
@@ -58,6 +64,7 @@ export function ComponentCard({
   onClear: () => void;
 }) {
   const { unit, massUnit, places } = useReadoutUnits();
+  const { position } = componentPose(instance, evaluation, subPoses);
   const library = useQuery({
     queryKey: ["materials"],
     queryFn: () => fetchMaterials(),
@@ -118,7 +125,8 @@ export function ComponentCard({
       {numbers.box === null ? null : (
         <PanelRow
           label="Size"
-          unit={lengthUnitLabel(unit)}
+          unit={readoutUnit(unit, places)}
+          title={exactExtents(numbers.box, unit, places)}
           data-testid="selected-size"
         >
           {formatExtents(numbers.box.min, numbers.box.max, unit, places)}
@@ -135,14 +143,11 @@ export function ComponentCard({
       )}
       <PanelRow
         label="Position"
-        unit={lengthUnitLabel(unit)}
+        unit={readoutUnit(unit, places)}
+        title={exactVec3(position, unit, places)}
         data-testid="selected-position"
       >
-        {formatVec3(
-          componentPose(instance, evaluation, subPoses).position,
-          unit,
-          places,
-        )}
+        {formatVec3(position, unit, places)}
       </PanelRow>
       <SegmentedControl<VisibilityMode>
         label="Show as"

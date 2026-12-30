@@ -8,6 +8,7 @@
  * ONE `PATCH`; Esc or Cancel drops it and the part returns. Keyboard-first:
  * the first cell takes focus, so `M`, a number and Enter is a whole move.
  */
+import { carpenterHint } from "../units/length";
 import { NumberField, Panel, PanelActionCell } from "@loft/design";
 import { type RefObject, useLayoutEffect, useState } from "react";
 
@@ -143,6 +144,7 @@ export function MoveInstancePanel({
               key={key}
               label={label}
               unit={index < 3 ? unit : "°"}
+              hint={index < 3 ? carpenterHint(seeded.fields[key], unit) : null}
               data-testid={`move-${key}`}
               autoFocus={index === 0}
               value={seeded.fields[key]}

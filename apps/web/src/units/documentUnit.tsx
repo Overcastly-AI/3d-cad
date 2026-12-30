@@ -13,11 +13,17 @@
  * a legacy surface) behaves exactly as before this slice — canonical mm in, mm
  * out — which keeps the change backward compatible.
  *
- * The document's mass unit and decimals come along for READOUTS only
+ * The document's mass unit and number format come along for READOUTS only
  * ({@link useReadoutUnits}): text in a field that can be edited always shows
  * the value it holds.
  */
-import type { DecimalPlaces, LengthUnit, MassUnitChoice } from "@loft/design";
+import {
+  type LengthUnit,
+  type MassUnitChoice,
+  type NumberFormat,
+  numberFormatOf,
+  type SizeDisplaySettings,
+} from "@loft/design";
 import {
   createContext,
   type ReactNode,
@@ -29,21 +35,27 @@ import {
 export interface ReadoutUnits {
   unit: LengthUnit;
   massUnit: MassUnitChoice;
-  places: DecimalPlaces;
+  /** How sizes are written: decimals, fractions or significant digits. */
+  places: NumberFormat;
 }
 
-const DocumentUnitsContext = createContext<ReadoutUnits>({
-  unit: "mm",
-  massUnit: "auto",
-  places: "auto",
-});
+const DEFAULTS: SizeDisplaySettings & { mass_unit: MassUnitChoice } = {
+  mass_unit: "auto",
+  decimal_places: "auto",
+  size_display: "decimals",
+  fraction_denominator: 16,
+  significant_digits: 4,
+};
+
+const DocumentUnitsContext = createContext<
+  ReadoutUnits & { settings: typeof DEFAULTS }
+>({ unit: "mm", massUnit: "auto", places: "auto", settings: DEFAULTS });
 
 export interface DocumentUnitProviderProps {
   /** The loaded document's display unit; `undefined`/`null` falls back to mm. */
   unit: LengthUnit | null | undefined;
   /** The loaded document, for its other display settings. */
-  document?:
-    { mass_unit: MassUnitChoice; decimal_places: DecimalPlaces } | undefined;
+  document?: Partial<typeof DEFAULTS> | undefined;
   children: ReactNode;
 }
 
@@ -53,12 +65,36 @@ export function DocumentUnitProvider({
   document,
   children,
 }: DocumentUnitProviderProps) {
-  const massUnit = document?.mass_unit ?? "auto";
-  const places = document?.decimal_places ?? "auto";
-  const units = useMemo(
-    () => ({ unit: unit ?? "mm", massUnit, places }),
-    [unit, massUnit, places],
-  );
+  const {
+    mass_unit = DEFAULTS.mass_unit,
+    decimal_places = DEFAULTS.decimal_places,
+    size_display = DEFAULTS.size_display,
+    fraction_denominator = DEFAULTS.fraction_denominator,
+    significant_digits = DEFAULTS.significant_digits,
+  } = document ?? DEFAULTS;
+  const units = useMemo(() => {
+    const settings = {
+      mass_unit,
+      decimal_places,
+      size_display,
+      fraction_denominator,
+      significant_digits,
+    };
+    const shown = unit ?? "mm";
+    return {
+      unit: shown,
+      massUnit: mass_unit,
+      places: numberFormatOf(settings, shown),
+      settings,
+    };
+  }, [
+    unit,
+    mass_unit,
+    decimal_places,
+    size_display,
+    fraction_denominator,
+    significant_digits,
+  ]);
   return (
     <DocumentUnitsContext.Provider value={units}>
       {children}
@@ -71,7 +107,7 @@ export function useDocumentLengthUnit(): LengthUnit {
   return useContext(DocumentUnitsContext).unit;
 }
 
-/** How the document shows values: its units and its decimals. */
+/** How the document shows values: its units and how it writes sizes. */
 export function useReadoutUnits(): ReadoutUnits {
   return useContext(DocumentUnitsContext);
 }
@@ -102,16 +138,10 @@ export function HeldUnits({
   about: unknown;
   children: ReactNode;
 }) {
-  const document = useReadoutUnits();
+  const document = useContext(DocumentUnitsContext);
   const unit = useHeldUnit(document.unit, about);
   return (
-    <DocumentUnitProvider
-      unit={unit}
-      document={{
-        mass_unit: document.massUnit,
-        decimal_places: document.places,
-      }}
-    >
+    <DocumentUnitProvider unit={unit} document={document.settings}>
       {children}
     </DocumentUnitProvider>
   );

@@ -54,7 +54,7 @@ import {
 } from "../../features/assemblyBrowserStore";
 import type { AssemblySolve } from "../../features/assemblySolve";
 import { matchesSearch } from "../../features/partBrowser";
-import { useDocumentLengthUnit } from "../../units/documentUnit";
+import { useReadoutUnits } from "../../units/documentUnit";
 import {
   sharedMode,
   visibilityModeOf,
@@ -232,7 +232,7 @@ export function AssemblyBrowser(props: AssemblyBrowserProps) {
     menuKey,
     commandOpen,
   } = props;
-  const unit = useDocumentLengthUnit();
+  const { unit, places } = useReadoutUnits();
   const opened = useAssemblyBrowserStore((state) => state.open);
   const query = useAssemblyBrowserStore((state) => state.query);
   const filter = useAssemblyBrowserStore((state) => state.filter);
@@ -1102,7 +1102,7 @@ export function AssemblyBrowser(props: AssemblyBrowserProps) {
                           label={row.label}
                           tag={row.tag}
                           joins={row.joins}
-                          value={mateDetail(mate.mate, unit)}
+                          value={mateDetail(mate.mate, unit, places)}
                           atLimit={probe?.atLimit === true}
                           fault={row.fault}
                         />

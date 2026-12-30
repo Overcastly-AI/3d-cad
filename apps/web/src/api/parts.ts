@@ -3,6 +3,11 @@
  * `@loft/ts-client` (pydantic → OpenAPI → TS; CLAUDE.md DRY rule). Errors
  * surface the server envelope's own message.
  */
+import type { DocumentSettings } from "../lib/useDocumentSettings";
+import {
+  NEW_DOCUMENT_DEFAULTS,
+  type NewDocumentSettings,
+} from "../settings/newDocument";
 import type { components, GatewayClient } from "@loft/ts-client/gateway";
 
 import { gatewayClient } from "./client";
@@ -35,7 +40,6 @@ import type {
   FilletParams,
   HoleFeature,
   HoleParams,
-  LengthUnit,
   LoftFeature,
   LoftParams,
   MirrorFeature,
@@ -193,7 +197,8 @@ export async function fetchParts(
  */
 export async function createPart(
   name: string,
-  lengthUnit: LengthUnit = "mm",
+  /** How it shows its values; the document owns them from then on. */
+  settings: NewDocumentSettings = NEW_DOCUMENT_DEFAULTS,
   /**
    * File it into this folder on creation (#WS2), or null for unfiled. ONE call
    * on purpose: a create-then-move pair could fail between the two and leave a
@@ -203,11 +208,7 @@ export async function createPart(
   client: GatewayClient = gatewayClient,
 ): Promise<PartResponse> {
   const { data, error } = await client.POST("/api/v1/parts", {
-    // length_unit is DISPLAY metadata (docs/design/units.md §U1) stamped at
-    // creation. The default is canonical mm; the caller passes the user's
-    // "units for new documents" preference (#58) when there is one, and the
-    // document-unit selector (U2) changes it afterwards via the update route.
-    body: { name, length_unit: lengthUnit, folder_id: folderId },
+    body: { name, ...settings, folder_id: folderId },
   });
   if (error !== undefined) {
     if (envelopeCode(error) === "part_name_taken") {
@@ -1415,9 +1416,7 @@ export async function renameFeature(
  */
 export async function updatePartSettings(
   partId: string,
-  change: Partial<
-    Pick<PartResponse, "length_unit" | "mass_unit" | "decimal_places">
-  >,
+  change: Partial<DocumentSettings>,
   expectedTreeVersion: number,
   client: GatewayClient = gatewayClient,
 ): Promise<PartResponse> {

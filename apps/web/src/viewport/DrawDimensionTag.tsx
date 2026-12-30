@@ -45,6 +45,7 @@
  * abandon anything.
  */
 import {
+  readoutUnit,
   DimensionTag,
   DimensionTagCell,
   formatAngle,
@@ -80,7 +81,7 @@ import { chainAngleReference } from "../sketch/lineChain";
 import { placeSized } from "../sketch/placeSized";
 import { planeToWorld, type PlaneBasis, type Point2D } from "../sketch/plane";
 import { useSketchStore, type SketchState } from "../sketch/store";
-import { useDocumentLengthUnit, useHeldUnit } from "../units/documentUnit";
+import { useHeldUnit, useReadoutUnits } from "../units/documentUnit";
 import { AngleCallout, angleReferenceName } from "./AngleCallout";
 import {
   bufferDrawKey,
@@ -242,7 +243,7 @@ export function DrawDimensionTag({ basis }: { basis: PlaneBasis }) {
   // cells, so a new rectangle never inherits the numbers typed into the last.
   const draftKey =
     draft !== null ? draft.ids.join(",") : typingLive ? sizingId : "live";
-  const partUnit = useDocumentLengthUnit();
+  const { unit: partUnit, places } = useReadoutUnits();
   const unit = useHeldUnit(partUnit, draftKey === "live" ? null : draftKey);
 
   /** The live draft's identity, read from the STORE (it leads the render). */
@@ -556,12 +557,14 @@ export function DrawDimensionTag({ basis }: { basis: PlaneBasis }) {
   // when they differ (SKETCH-LINE-ANGLE); otherwise the strip states it once.
   const lengthLabel = lengthUnitLabel(unit);
   const mixedUnits = fields.some((field) => field.kind === "angle");
+  // A live size in fractions carries its marks; a cell to type in has none.
+  const lengthUnit = editable ? lengthLabel : readoutUnit(unit, places);
   const unitOf = (field: DrawDimensionField) =>
-    field.kind === "angle" ? "°" : lengthLabel;
+    field.kind === "angle" ? "°" : lengthUnit;
   const readoutOf = (field: DrawDimensionField) =>
     field.kind === "angle"
       ? formatAngle(field.measured, { unitSuffix: false, maxFractionDigits: 2 })
-      : sizeText(field.measured, unit);
+      : sizeText(field.measured, unit, places);
   const spokenUnit = (field: DrawDimensionField) =>
     field.kind === "angle" ? "degrees" : lengthLabel;
   const reference = fields.find((f) => f.reference !== undefined)?.reference;
@@ -590,7 +593,7 @@ export function DrawDimensionTag({ basis }: { basis: PlaneBasis }) {
                   : undefined
             }
           >
-            <DimensionTag unit={mixedUnits ? undefined : lengthLabel}>
+            <DimensionTag unit={mixedUnits ? undefined : lengthUnit}>
               {fields.map((field, index) =>
                 editable ? (
                   <ValueField

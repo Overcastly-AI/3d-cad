@@ -88,6 +88,9 @@ export function makePart(treeVersion: number): PartResponse {
     length_unit: "mm",
     mass_unit: "auto",
     decimal_places: "auto",
+    size_display: "decimals",
+    fraction_denominator: 16,
+    significant_digits: 4,
     // No material assigned — the honest empty assignment every part starts
     // with (docs/design/materials.md), which reports NO mass rather than 0 g.
     materials: { default_material: null, bodies: [] },

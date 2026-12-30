@@ -30,6 +30,7 @@
  *    chosen from the row's Unit cell.
  */
 import {
+  type NumberFormat,
   formatAngle,
   formatLength,
   isCarpenterLength,
@@ -617,9 +618,11 @@ export function formatParameterValue(
   value: number | null,
   unit: ParameterUnit,
   documentUnit: LengthUnit,
+  places?: NumberFormat,
 ): string {
   if (value === null) return "—";
-  if (unit === "length") return formatLength(value, documentUnit);
+  if (unit === "length")
+    return formatLength(value, documentUnit, { decimalPlaces: places });
   if (unit === "angle") return formatAngle(value);
   return formatAngle(value, { unitSuffix: false });
 }

@@ -15,7 +15,7 @@ import { type KeyboardEvent, useEffect, useState } from "react";
 import { isParametricMate, useMateAuthoringStore } from "../assembly/mateStore";
 import { mateToolLabel, parseMateValue } from "../assembly/mates";
 import { useDocumentLengthUnit, useHeldUnit } from "../units/documentUnit";
-import { lengthInputValue } from "../units/length";
+import { carpenterHint, lengthInputValue } from "../units/length";
 import { RailDock } from "./ChromeRail";
 
 const FIRST: Record<string, string> = {
@@ -125,6 +125,7 @@ export function MateHud({ submitError, submitting, onCommit }: MateHudProps) {
             <NumberField
               label={mateToolLabel(tool)}
               unit={unit}
+              hint={isDistance ? carpenterHint(draft, docUnit) : null}
               className="w-[7rem]"
               data-testid="mate-value"
               autoFocus

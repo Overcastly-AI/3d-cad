@@ -23,6 +23,7 @@ import {
   usePreferences,
   usePreferencesStore,
 } from "../settings/preferences";
+import { SizeDisplayFields } from "./SizeDisplayFields";
 
 /** The three named steps, once — every sensitivity row offers the same set. */
 const SENSITIVITY_OPTIONS: readonly {
@@ -96,6 +97,38 @@ export function SettingsSheet() {
                 if (next !== undefined) set("new_document_unit", next);
               }}
             />
+          }
+        />
+        <SettingRow
+          note="How new documents write sizes. A document's own settings change it at any time; the sizes themselves are kept in full."
+          control={
+            <div className="flex flex-col gap-3">
+              <SizeDisplayFields
+                unit={prefs.new_document_unit}
+                testId="settings-new-document"
+                fields={{
+                  size_display: {
+                    value: prefs.new_document_size_display,
+                    choose: (value) => set("new_document_size_display", value),
+                  },
+                  decimal_places: {
+                    value: prefs.new_document_decimal_places,
+                    choose: (value) =>
+                      set("new_document_decimal_places", value),
+                  },
+                  fraction_denominator: {
+                    value: prefs.new_document_fraction_denominator,
+                    choose: (value) =>
+                      set("new_document_fraction_denominator", value),
+                  },
+                  significant_digits: {
+                    value: prefs.new_document_significant_digits,
+                    choose: (value) =>
+                      set("new_document_significant_digits", value),
+                  },
+                }}
+              />
+            </div>
           }
         />
       </SettingsGroup>

@@ -4,7 +4,8 @@
  * a DOM or a WebGL context. Types come from the generated client (DRY rule).
  */
 import {
-  type DecimalPlaces,
+  readoutUnit,
+  type NumberFormat,
   formatLength,
   type LengthUnit,
 } from "@loft/design";
@@ -400,7 +401,7 @@ export function minimumReadingLabel(kind: MeasureResult["kind"]): string {
  * A coordinate triple for a LABEL, in the document unit at readout precision.
  * Sub-tolerance round-off (a centre computed as -1e-15) reads 0, never "-0".
  */
-function labelVec3(v: Vec3, unit: LengthUnit, places?: DecimalPlaces): string {
+function labelVec3(v: Vec3, unit: LengthUnit, places?: NumberFormat): string {
   const clean = (n: number) => (Math.abs(n) < EDGE_POINT_TOL_MM ? 0 : n);
   return formatVec3(
     { x: clean(v.x), y: clean(v.y), z: clean(v.z) },
@@ -413,7 +414,7 @@ function labelVec3(v: Vec3, unit: LengthUnit, places?: DecimalPlaces): string {
 function labelLength(
   mm: number,
   unit: LengthUnit,
-  places?: DecimalPlaces,
+  places?: NumberFormat,
 ): string {
   return formatLength(mm, unit, {
     unitSuffix: false,
@@ -434,10 +435,12 @@ export function describePick(
   pick: MeasurePick,
   overlay: OverlayResult | null = null,
   unit: LengthUnit = "mm",
-  places?: DecimalPlaces,
+  places?: NumberFormat,
 ): string {
+  const label = readoutUnit(unit, places);
+  const after = label === "" ? "" : ` ${label}`;
   if (pick.kind === "vertex") {
-    return `Vertex ${labelVec3(pick.position, unit, places)} ${unit}`;
+    return `Vertex ${labelVec3(pick.position, unit, places)}${after}`;
   }
   const name = `Edge ${pick.index + 1}`;
   const edge = pickedEdge(pick, overlay);
@@ -447,14 +450,14 @@ export function describePick(
     const size = circle.closed
       ? `Ø${labelLength(circle.radius * 2, unit, places)} circle`
       : `R${labelLength(circle.radius, unit, places)} arc`;
-    return `${name} · ${size}, center ${labelVec3(circle.centre, unit, places)} ${unit}`;
+    return `${name} · ${size}, center ${labelVec3(circle.centre, unit, places)}${after}`;
   }
   const mid = labelVec3(edge.signature.midpoint, unit, places);
   if (edge.signature.curve === "line") {
     const length = labelLength(edge.signature.length_mm, unit, places);
-    return `${name} · ${length} ${unit} line, mid ${mid} ${unit}`;
+    return `${name} · ${length}${after} line, mid ${mid}${after}`;
   }
-  return `${name} · curve, mid ${mid} ${unit}`;
+  return `${name} · curve, mid ${mid}${after}`;
 }
 
 /**

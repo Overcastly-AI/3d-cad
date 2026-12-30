@@ -10,6 +10,7 @@
     "./looks": "./src/looks.ts",
     "./gauge": "./src/gauge.ts",
     "./units": "./src/units.ts",
+    "./number-format": "./src/numberFormat.ts",
     "./tailwind-preset": "./src/tailwind-preset.ts",
     "./fonts": "./src/fonts.ts"
   },

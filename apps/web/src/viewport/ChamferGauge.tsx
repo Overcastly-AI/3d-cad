@@ -37,6 +37,8 @@ import {
   type EdgeAnchor,
 } from "./edgeAnchor";
 import { Segments } from "./overlaySegments";
+import { useReadoutUnits } from "../units/documentUnit";
+import { withLengths } from "./gaugeText";
 import { ParametricGauge } from "./ParametricGauge";
 
 export interface ChamferGaugeProps {
@@ -56,10 +58,14 @@ export function ChamferGauge({
   unit,
   onDistanceChange,
 }: ChamferGaugeProps) {
+  const { places } = useReadoutUnits();
   const seat = anchors.at(-1) ?? null;
   const track = useMemo(
-    () => (seat === null ? null : edgeGaugeTrack(seat, unit)),
-    [seat, unit],
+    () =>
+      seat === null
+        ? null
+        : withLengths(edgeGaugeTrack(seat, unit), unit, places),
+    [seat, unit, places],
   );
   const previews = useMemo(
     () => anchors.map((anchor) => chamferPreview(anchor, distanceMm)),

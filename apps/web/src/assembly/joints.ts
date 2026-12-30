@@ -7,7 +7,12 @@
  * its part. Every wire shape comes from the generated client; nothing here
  * touches the DOM, so it unit-tests in node.
  */
-import { formatLength, type LengthUnit, parseLength } from "@loft/design";
+import {
+  type NumberFormat,
+  formatLength,
+  type LengthUnit,
+  parseLength,
+} from "@loft/design";
 
 import type {
   JointMate,
@@ -97,7 +102,11 @@ export function formatDegrees(deg: number): string {
  * The value echo on a joint's tree row, or null while it is undriven: each
  * driven axis, rotation first ("30° · 12 mm" on a cylindrical joint).
  */
-export function jointDetail(joint: JointMate, unit: LengthUnit): string | null {
+export function jointDetail(
+  joint: JointMate,
+  unit: LengthUnit,
+  places?: NumberFormat,
+): string | null {
   const value = joint.value;
   if (value === undefined) return null;
   const parts: string[] = [];
@@ -105,7 +114,7 @@ export function jointDetail(joint: JointMate, unit: LengthUnit): string | null {
     parts.push(formatDegrees(value.rot_deg));
   }
   if (slides(joint.motion) && value.lin_mm != null) {
-    parts.push(formatLength(value.lin_mm, unit));
+    parts.push(formatLength(value.lin_mm, unit, { decimalPlaces: places }));
   }
   return parts.length > 0 ? parts.join(" · ") : null;
 }
