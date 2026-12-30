@@ -20,6 +20,7 @@ import {
   type CommandAction,
   type PartCommandId,
 } from "../../shortcuts/commands";
+import { openRender } from "../../viewport/render/renderOpen";
 import { useShortcutSheetStore } from "../../shortcuts/sheetStore";
 
 type BandVerb = Exclude<
@@ -182,6 +183,7 @@ export function partCommands(
       extras.exportBlocked,
       useExportRequestStore.getState().ask,
     ),
+    render: { run: openRender },
     "edit-feature": onFeature(extras.editFeature),
     "rename-feature": onFeature(extras.renameFeature),
     "suppress-feature": onFeature(extras.suppressFeature),

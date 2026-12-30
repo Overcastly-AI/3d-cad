@@ -6,7 +6,7 @@ it runs the backfill's three hops (docs/OPERATIONS.md §5, RESEARCH §14
 
 1. documents ``GET /parts/{id}/ref-names-request``: is the part pending, and
    if so its WHOLE tree (rollback ignored, params upcast);
-2. geometry ``POST /ref-names``: a cold rebuild that reports, per stored pick
+2. geometry ``POST /ref-names``: what its rebuild noted, per stored pick
    without a name, the name a fresh pick would store, but only where the
    strict tier pins one subshape and the round trip holds;
 3. documents ``POST /parts/{id}/ref-names``: the locked, guarded write.

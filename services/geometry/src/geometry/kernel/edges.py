@@ -78,6 +78,7 @@ import json
 import math
 import uuid
 from collections.abc import Callable, Sequence
+from contextvars import ContextVar
 from dataclasses import dataclass
 from typing import Literal
 
@@ -1151,6 +1152,7 @@ def resolve_edge_durable(
     *,
     tally: ResolutionTally | None = None,
     face_names: Sequence[str | None] | None = None,
+    records: list[EdgeRecord] | None = None,
 ) -> ResolvedEdge:
     """Resolve a picked-edge reference against *body* — strict, then durable.
 
@@ -1168,7 +1170,9 @@ def resolve_edge_durable(
             longer exists (deleted, or moved off its own supporting line).
         SubshapeAmbiguousError: some tier found more than one candidate.
     """
-    matches, tier = _match_edge_records(body, enumerate_edges(body), target, face_names)
+    matches, tier = _match_edge_records(
+        body, enumerate_edges(body) if records is None else records, target, face_names
+    )
     if not matches:
         raise SubshapeUnresolvedError(_UNRESOLVED_MESSAGE)
     if len(matches) > 1:
@@ -1200,6 +1204,7 @@ def resolve_edges_each(
     *,
     tally: ResolutionTally | None = None,
     face_names: Sequence[str | None] | None = None,
+    records: list[EdgeRecord] | None = None,
 ) -> list[ResolvedEdge | SubshapeUnresolvedError | SubshapeAmbiguousError]:
     """:func:`resolve_edge_durable` for many references at once, NON-RAISING.
 
@@ -1221,7 +1226,8 @@ def resolve_edges_each(
     consumer (a projection would otherwise move sketch geometry with no error;
     Fusion 360 marks it sick instead).
     """
-    records = enumerate_edges(body)
+    if records is None:
+        records = enumerate_edges(body)
     named: list[EdgeRecord] | None = None
     out: list[ResolvedEdge | SubshapeUnresolvedError | SubshapeAmbiguousError] = []
     for target in targets:
@@ -1280,6 +1286,17 @@ def _resolve_picked_edges(
     return [chosen[index] for index in sorted(chosen)]
 
 
+_looked_ahead: ContextVar[tuple[BodyShape, list[EdgeRecord]] | None] = ContextVar(
+    "_looked_ahead_edges", default=None
+)
+
+
+def look_ahead_edges(body: BodyShape | None, records: list[EdgeRecord]) -> None:
+    """Hand the next picked-edge resolve the *records* of *body*, which it uses if
+    it asks for the same body. Used once: an operation after it may change it."""
+    _looked_ahead.set(None if body is None else (body, records))
+
+
 def picked_edges_by_ref(
     body: BodyShape,
     selector: PickedEdgesSelector,
@@ -1288,7 +1305,11 @@ def picked_edges_by_ref(
 ) -> list[list[tuple[int, Edge]]]:
     """The edges each ref of *selector* resolves to, with their ``body.edges()``
     positions, one list per ref in ref order (:func:`_resolve_picked_edges`)."""
-    records = enumerate_edges(body)
+    ahead = _looked_ahead.get()
+    _looked_ahead.set(None)
+    records = (
+        ahead[1] if ahead is not None and ahead[0] is body else enumerate_edges(body)
+    )
     out: list[list[tuple[int, Edge]]] = []
     for ref in selector.refs:
         matches, tier = _match_edge_records(

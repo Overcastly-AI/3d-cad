@@ -179,6 +179,7 @@ const NAMES: Record<keyof typeof WORKSPACES, Record<string, string>> = {
     "section analysis": "section",
     "zoom to fit": "view-fit",
     stl: "export-stl",
+    screenshot: "render",
     "edit sketch": "edit-feature",
     unsuppress: "suppress-feature",
     save: "save-version",

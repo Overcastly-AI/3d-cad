@@ -742,16 +742,7 @@ class PrefixCache[CheckpointT: Detachable]:
             self._rungs[key] = _Rung(checkpoint, speculative, nbytes)
             self._rung_bytes += nbytes
             self._rung_stores += 1
-            while (
-                len(self._rungs) > self._rung_capacity
-                or self._rung_bytes > self._rung_byte_budget
-            ):
-                victim = next(
-                    (k for k, r in self._rungs.items() if r.speculative),
-                    next(iter(self._rungs)),
-                )
-                self._drop_rung(victim)
-                self._rung_evictions += 1
+            self._bound_rungs()
             return key in self._rungs
 
     def _touch_rungs(self, keys: Sequence[str], length: int) -> None:
@@ -951,6 +942,39 @@ class PrefixCache[CheckpointT: Detachable]:
     def _budgeted_bytes(self) -> int:
         """What counts against the byte budget (caller holds the lock)."""
         return sum(e.nbytes for e in self._entries.values() if not e.beside)
+
+    def file_under(self, chain: Sequence[str], same: Sequence[str]) -> None:
+        """Serve what is held for *chain* to *same* too: two requests, equally
+        long, that build the same thing at every length.
+
+        A frontier checkpoint has one owner, so it moves. A rung is only ever
+        forked, so both chains share it, and it is weighed for each.
+        """
+        with self._lock:
+            for old, new in zip(chain, same, strict=True):
+                if old == new:
+                    continue
+                entry = self._entries.get(old)
+                if entry is not None and new not in self._entries:
+                    self._entries[new] = self._entries.pop(old)
+                rung = self._rungs.get(old)
+                if rung is not None and new not in self._rungs:
+                    self._rungs[new] = rung
+                    self._rung_bytes += rung.nbytes
+            self._bound_rungs()
+
+    def _bound_rungs(self) -> None:
+        """Drop rungs until both bounds hold, guesses first (caller holds the lock)."""
+        while (
+            len(self._rungs) > self._rung_capacity
+            or self._rung_bytes > self._rung_byte_budget
+        ):
+            victim = next(
+                (k for k, r in self._rungs.items() if r.speculative),
+                next(iter(self._rungs)),
+            )
+            self._drop_rung(victim)
+            self._rung_evictions += 1
 
     def _room_without_live(self, nbytes: int) -> bool:
         """Could an entry of *nbytes* fit by evicting speculative entries only?
