@@ -1,6 +1,7 @@
 import { expect, test, type Page } from "./fixtures";
 
 import { createPartViaApi, SCREENSHOT_DIR, seedSession } from "./support";
+import { chooseMaterial } from "./rightPanel";
 
 /**
  * T-18 — the inspector at the documented 1280x800 floor.
@@ -139,6 +140,8 @@ test.describe("inspector at the 1280x800 floor — nothing is silently cut", () 
   test("the clipped panel says so, and every readout is reachable", async ({
     page,
   }) => {
+    // The whole panel fits at 800, so a shorter window is what clips it.
+    await page.setViewportSize({ width: 1280, height: 600 });
     const partId = await seedPlate(page);
     await page.goto(`/parts/${partId}`);
     await expect(page.getByTestId("prop-volume")).toContainText("96,000", {
@@ -147,9 +150,7 @@ test.describe("inspector at the 1280x800 floor — nothing is silently cut", () 
 
     // Assign a material — the audit measured a FINISHED part, and a material
     // adds the Mass row that pushed Min below the fold in the first place.
-    await page
-      .getByTestId("material-default-select")
-      .selectOption("steel_1018");
+    await chooseMaterial(page, "steel_1018");
     await expect(page.getByTestId("prop-mass")).toBeVisible({
       timeout: 30_000,
     });
@@ -252,9 +253,7 @@ test.describe("inspector at the 1280x800 floor — nothing is silently cut", () 
     });
     // The audit measured a FINISHED part: a material adds Mass and Centre of
     // mass, the two rows that pushed the bounding box down into the strip.
-    await page
-      .getByTestId("material-default-select")
-      .selectOption("steel_1018");
+    await chooseMaterial(page, "steel_1018");
     await expect(page.getByTestId("prop-mass")).toBeVisible({
       timeout: 30_000,
     });

@@ -32,11 +32,14 @@ import { PICK_BODY_UNREAD, pickRefusal } from "../../viewport/pickTargets";
 import { highlightedFeatureIds } from "../../viewport/scopeHighlight";
 import { withMemberIds } from "../../features/customFeature";
 import { useDrawnOverlay, useOnScreen } from "./bodyOverlay";
+import type { OverlayFace } from "../../api/parts";
 import type { PartDocument } from "./usePartDocument";
 import type { PartBody } from "./usePartBody";
 import type { PickState } from "./usePickState";
 import type { MeasureSession } from "./useMeasureSession";
 import type { EditorSeat } from "./useEditorSeat";
+
+const NO_LIT_FACES: readonly OverlayFace[] = [];
 
 type PickOverlaysParams = Pick<
   PartDocument,
@@ -433,25 +436,30 @@ export function usePickOverlays({
     selectedFeatureId === null &&
     livePreselectedFaces.length > 0;
   const preselectOverlay = useDrawnOverlay(drawnBody, preselectHighlightActive);
-  const preselectedFaceIndices = useMemo<number[] | null>(() => {
-    if (!preselectHighlightActive) return null;
+  /** The lit faces themselves; the right panel is about them. */
+  const preselectedOverlayFaces = useMemo<readonly OverlayFace[]>(() => {
+    if (!preselectHighlightActive) return NO_LIT_FACES;
     const faces = preselectOverlay.overlay?.faces;
-    if (faces === undefined) return null;
+    if (faces === undefined) return NO_LIT_FACES;
     const keys = new Set(
       livePreselectedFaces.map((face) => faceSignatureKey(face.signature)),
     );
-    const lit = faces
-      .filter(
-        (face) =>
-          isPickableFace(face) && keys.has(faceSignatureKey(face.signature)),
-      )
-      .map((face) => face.index);
-    return lit.length > 0 ? lit : null;
+    return faces.filter(
+      (face) =>
+        isPickableFace(face) && keys.has(faceSignatureKey(face.signature)),
+    );
   }, [
     preselectHighlightActive,
     livePreselectedFaces,
     preselectOverlay.overlay,
   ]);
+  const preselectedFaceIndices = useMemo<number[] | null>(
+    () =>
+      preselectedOverlayFaces.length > 0
+        ? preselectedOverlayFaces.map((face) => face.index)
+        : null,
+    [preselectedOverlayFaces],
+  );
   /** The lit face New sketch sits on: the LAST pick (`preselectedFace`). */
   const preselectedSketchFace = useMemo(() => {
     const last = livePreselectedFaces.at(-1);
@@ -492,6 +500,7 @@ export function usePickOverlays({
     shellPicking,
     highlightFeatureIds,
     selectedFaceIndices,
+    preselectedOverlayFaces,
     preselectedFaceIndices,
     preselectedSketchFace,
     onScreen,

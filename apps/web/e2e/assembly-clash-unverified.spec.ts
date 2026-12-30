@@ -1,5 +1,6 @@
 import { expect, test, type Page } from "./fixtures";
 
+import { setUnit } from "./header";
 import { setupTwoInstances, waitForSolved } from "./assemblyFlow";
 import { SCREENSHOT_DIR } from "./support";
 
@@ -93,9 +94,10 @@ async function inchAssemblyWithBothClashStates(page: Page): Promise<{
   if (idC === undefined || idC === "") throw new Error("expected a third id");
 
   // Inches: the readout under test.
-  const unitSelect = page.getByTestId("document-unit-select");
-  await unitSelect.selectOption("in");
-  await expect(unitSelect).toHaveValue("in", { timeout: 30_000 });
+  await setUnit(page, "in");
+  await expect(page.getByTestId("document-unit-value")).toHaveText("in", {
+    timeout: 30_000,
+  });
   await waitForSolved(page);
 
   await page.route(

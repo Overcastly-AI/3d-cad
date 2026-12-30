@@ -1,6 +1,7 @@
 import { readFile } from "node:fs/promises";
 
 import { expect, type Page, test } from "./fixtures";
+import { clickExport } from "./header";
 
 import { centreMm, layOutPlate } from "./drawingBench";
 import { menuAt, middleOf, rightClick } from "./menuFlow";
@@ -169,7 +170,7 @@ test("SVG, PDF and DXF print the edited text where the note was put", async ({
 
   const [download] = await Promise.all([
     page.waitForEvent("download"),
-    page.getByTestId("drawing-export-svg").click(),
+    clickExport(page, "svg"),
   ]);
   const own = await readFile((await download.path())!, "utf8");
   expect(own).not.toContain("note-grab");

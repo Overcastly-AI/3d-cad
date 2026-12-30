@@ -2,6 +2,7 @@ import type { ReactNode } from "react";
 import { useId } from "react";
 
 import { cx } from "../cx";
+import { CaretDownIcon } from "./icons";
 
 export interface DisclosureProps {
   /** Tracked-caps section name, e.g. "Thread". */
@@ -23,6 +24,9 @@ export interface DisclosureProps {
   onOpenChange: (open: boolean) => void;
   /** Test hook on the trigger; the panel gets `${id}-panel`. */
   "data-testid"?: string;
+  /** The row runs edge to edge in a panel whose other rows pad themselves:
+   * it pads itself too, and takes the full target height. */
+  inset?: boolean;
   children: ReactNode;
 }
 
@@ -44,6 +48,7 @@ export function Disclosure({
   open,
   onOpenChange,
   "data-testid": testId,
+  inset = false,
   children,
 }: DisclosureProps) {
   const id = useId();
@@ -57,25 +62,24 @@ export function Disclosure({
         aria-controls={panelId}
         onClick={() => onOpenChange(!open)}
         className={cx(
-          "flex min-h-target-dense w-full items-center gap-2 py-1 text-left",
+          "flex w-full items-center gap-2 py-1 text-left",
+          inset ? "min-h-target px-3 hover:bg-carbide" : "min-h-target-dense",
           "transition-colors duration-fast",
           "focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brass",
           "group",
         )}
       >
-        <span
-          aria-hidden
+        <CaretDownIcon
+          size={12}
           className={cx(
-            "inline-block shrink-0 font-data text-2xs leading-none text-gauge",
+            "shrink-0 text-gauge",
             "transition-transform duration-fast motion-reduce:transition-none",
-            open ? "rotate-90" : "rotate-0",
+            open ? "rotate-0" : "-rotate-90",
           )}
-        >
-          ▸
-        </span>
+        />
         <span className="grow font-display text-2xs uppercase tracking-[0.14em] text-mist">
           {label}
-        </span>
+        </span>{" "}
         <span
           className={cx(
             "shrink-0 font-data text-xs",

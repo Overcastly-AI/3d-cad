@@ -10,6 +10,7 @@
  * workspace and passed down, so switching views never refetches.
  */
 import { SegmentedControl } from "@loft/design";
+import type { ReactNode } from "react";
 
 import type { AssemblyBomResponse } from "../api/bom";
 import type { AssemblySolve } from "../features/assemblySolve";
@@ -25,10 +26,7 @@ import { CutListPanel } from "./CutListPanel";
 import type { NestedPart } from "../assembly/subAssemblies";
 import type { SubFaultNote } from "../assembly/subFaults";
 import { AssemblyInspector } from "./AssemblyInspector";
-import { ExportRow } from "./ExportRow";
 import type { FloatingPanelProps } from "./FloatingPanel";
-import type { ExportedFile, ExportFormat } from "../api/exportPart";
-import type { AssemblyExportGate } from "../features/assemblyExport";
 
 export type InspectorView = "solve" | "bom" | "cut" | "clash";
 
@@ -72,18 +70,16 @@ export interface AssemblyInspectorPanelProps {
   onDeleteMate: (mate: MateResponse) => void;
   /** Sub-assemblies whose own mates failed, named. */
   subFaults?: readonly SubFaultNote[];
+  /** The assembly's name. */
+  name: string;
+  /** The selected component's card; null when none is selected. */
+  selected: ReactNode;
   /** A graph write is in flight; the diagnosis's remove actions are inert. */
   busy: boolean;
   /** The last interference check's result, or null before the first run. */
   clashResult: InterferenceResult | null;
   clashBusy: boolean;
   clashError: string | null;
-  /** Export the solved assembly as one file; undefined disables the strip. */
-  exporter: (format: ExportFormat) => Promise<ExportedFile>;
-  /** Why export is inert (no body to write), or undefined when ready. */
-  exportDisabledReason?: string;
-  /** Partial (a mate or joint did not solve) — the strip says so and asks. */
-  exportGate?: AssemblyExportGate;
   /** Parts inside sub-assemblies, by occurrence id (clash names). */
   nested?: ReadonlyMap<string, NestedPart>;
   /** Screws too short for their nut, by library part: the BOM says so. */
@@ -131,13 +127,12 @@ export function AssemblyInspectorPanel({
   mates,
   onDeleteMate,
   subFaults,
+  name,
+  selected,
   busy,
   clashResult,
   clashBusy,
   clashError,
-  exporter,
-  exportDisabledReason,
-  exportGate,
   nested,
   failedDocumentIds,
   shortDocumentIds,
@@ -161,6 +156,8 @@ export function AssemblyInspectorPanel({
           mates={mates}
           onDeleteMate={onDeleteMate}
           subFaults={subFaults}
+          name={name}
+          selected={selected}
           busy={busy}
         />
       ) : view === "bom" ? (
@@ -186,26 +183,6 @@ export function AssemblyInspectorPanel({
           error={clashError}
         />
       )}
-      {/* The EXPORT strip is a STICKY footer: a long clash schedule (or BOM)
-          scrolls under it inside the panel's overflow, but export stays pinned
-          to the fold and always reachable. `-mt-3 pt-3` reclaims the flex gap as
-          a bg-anvil buffer so scrolling rows never bleed through above it. */}
-      <div className="sticky bottom-0 z-10 -mt-3 bg-anvil pt-3">
-        <ExportRow
-          testIdPrefix="assembly-export"
-          exporter={exporter}
-          disabledReason={exportDisabledReason}
-          statusLabel={exportGate?.statusLabel}
-          notice={
-            exportGate?.notice == null
-              ? null
-              : { text: exportGate.notice, tone: "flag" }
-          }
-          state={exportGate?.state}
-          confirmReason={exportGate?.confirmReason ?? null}
-          confirmLabel={exportGate?.confirmLabel ?? null}
-        />
-      </div>
     </div>
   );
 }

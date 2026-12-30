@@ -1,3 +1,4 @@
+import { turnOnAddons } from "./addons";
 import { expectSolved, openBuildTool, openCutList } from "./buildFlow";
 import { expect, type Page, test } from "./fixtures";
 import { createFeature } from "./partSeed";
@@ -110,6 +111,7 @@ test.describe("Deck guard opening — B1's guard opens at its stair", () => {
   }) => {
     test.setTimeout(420_000);
     const account = await seedSession(page);
+    await turnOnAddons(page, account.token, "construction");
     const fresh = await seed(page, account.token, "B1 guard opening", "1.3.0");
 
     await page.goto(`/parts/${fresh.partId}`);

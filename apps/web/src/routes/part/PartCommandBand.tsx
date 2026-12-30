@@ -6,6 +6,7 @@
 
 import { useEffect } from "react";
 
+import { AddonSearchLine } from "../../components/AddonSearchLine";
 import { BuildToolGroup } from "../../components/BuildToolGroup";
 import { CommandSearchHost } from "../../components/CommandSearch";
 import {
@@ -14,7 +15,9 @@ import {
 } from "../../components/CreateStrip";
 import { SketchCommandSearch } from "../../components/SketchCommandSearch";
 import type { PluginManifest } from "../../api/plugins";
+import { offeredPlugins } from "../../features/addons";
 import { useCommandActionStore } from "../../features/commandActions";
+import { useAddons } from "../../settings/useAddons";
 import { SketchStrip } from "../../components/SketchStrip";
 import {
   commandEntries,
@@ -164,9 +167,12 @@ export function PartCommandBand({
   /** Draft this part on a new drawing (QA-PART-DRAWING-CMD). */
   partDrawing?: { drawingBusy: boolean; openDrawing: () => void };
   /** The tree's verbs for the `/` search; absent while a command is open. */
-  search?: PartSearchExtras | undefined;
+  search?: Omit<PartSearchExtras, "exportBlocked"> | undefined;
 }) {
   const { mode, tree } = partDocument;
+  // The tools of the add-ons that are on. Saved features read the whole catalog.
+  const addons = useAddons();
+  const offered = offeredPlugins(pluginCatalog, addons.addons);
   const { canUndo, canRedo, historyStep, triggerUndo, triggerRedo } =
     timelineHistory;
   const { rollbackBusy, scopeSubject, setSelectedFeatureId } = editorSeat;
@@ -286,16 +292,11 @@ export function PartCommandBand({
     activeCommand: activeCommand,
     onCommandOk: () => useCommandActionStore.getState().requestSubmit(),
     onCommandCancel: closeEditor,
-    onExport: partExport.exporter,
-    exportDisabledReason: partExport.gate.blockedReason,
-    exportPartial: partExport.gate.partial,
-    exportPartialQualifier: partExport.gate.qualifier ?? undefined,
-    exportState: partExport.gate.state,
     nextStep: nextStep,
     buildGroup:
       openCreatePlugin !== undefined ? (
         <BuildToolGroup
-          catalog={pluginCatalog}
+          catalog={offered}
           treeReady={tree.data !== undefined}
           activeCommand={activeCommand ?? null}
           onOpen={openCreatePlugin}
@@ -304,7 +305,13 @@ export function PartCommandBand({
   };
 
   const commands =
-    search === undefined || mode !== "off" ? null : partCommands(strip, search);
+    search === undefined || mode !== "off"
+      ? null
+      : partCommands(strip, {
+          ...search,
+          plugins: offered,
+          exportBlocked: partExport.gate.blockedReason ?? null,
+        });
   // For the right-click menu: only the views while a command is open, and
   // nothing while a sketch is drawn.
   useEffect(() => {
@@ -322,6 +329,13 @@ export function PartCommandBand({
         <>
           <CommandSearchHost
             commands={commands === null ? null : lastFirst(commands, last)}
+            footer={(query) => (
+              <AddonSearchLine
+                query={query}
+                plugins={pluginCatalog}
+                addons={addons}
+              />
+            )}
           />
           <CreateStrip {...strip} />
         </>

@@ -479,8 +479,10 @@ Entities + Offset Entities, Fusion 360's Project + Offset.
 **Copies (DUPLICATE-NESTED-UUIDS).** A name is made of feature ids, and a copy
 has new ones. Readable ids are rewritten (`loft_wire.topo_names`). Digests
 cannot be, so a copy stores the id each feature had when its faces were first
-named (`parts.naming_ids`), and geometry makes digests from those. _Rejected:_
-rebuilding the source on every copy.
+named (`parts.naming_ids`), and geometry makes digests from those. Body ids of
+later regions (`region_body_id`) come from the same first ids, so a copy keeps
+its materials, names and colors; they are unique within one part only.
+_Rejected:_ rebuilding the source on every copy.
 
 **Backfill (DESIGN-INTENT-BACKFILL).** Picks stored before names existed get
 the fields a pick made today would store, computed on a cold rebuild at the

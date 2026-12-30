@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "./fixtures";
+import { setUnit } from "./header";
 import { createPartViaApi, SCREENSHOT_DIR, seedSession } from "./support";
 
 /**
@@ -134,7 +135,6 @@ for (const size of [
     // (0.01 mm) is longer still. A fixed column must hold them all: the panel
     // does not clip, so a label that did not fit spilled over the canvas while
     // the DRO's own box stayed put (review B1 on `e3bd6aa`).
-    const units = page.getByTestId("document-unit-select");
     const step = page.getByTestId("sketch-grid-step");
     for (const [unit, mm] of [
       ["in", "1"],
@@ -142,10 +142,10 @@ for (const size of [
       ["ft", "0.01"],
       ["in", "0.01"],
     ] as const) {
-      await units.selectOption("mm");
+      await setUnit(page, "mm");
       await expect(step).toContainText("mm");
       await step.selectOption(mm);
-      await units.selectOption(unit);
+      await setUnit(page, unit);
       await expect(step).toContainText(unit);
       if (unit === "in" && mm === "1") {
         await page.screenshot({
@@ -154,7 +154,7 @@ for (const size of [
       }
       await expectGridHolds(page, `${mm} mm in a ${unit} document`);
     }
-    await units.selectOption("mm");
+    await setUnit(page, "mm");
     await expect(step).toContainText("mm");
     await step.selectOption("1");
 

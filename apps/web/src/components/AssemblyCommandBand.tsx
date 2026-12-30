@@ -29,8 +29,6 @@ import {
 } from "@loft/design";
 import { type ReactNode, useEffect } from "react";
 
-import type { ExportedFile, ExportFormat } from "../api/exportPart";
-import type { AssemblyExportGate } from "../features/assemblyExport";
 import {
   assemblyCommands,
   type AssemblySearchExtras,
@@ -46,7 +44,6 @@ import { CHORD_COPY_INSTANCE } from "../shortcuts/registry";
 import { publishCommands } from "../shortcuts/workspaceCommands";
 import type { HistoryStep } from "../lib/undoRedoShortcut";
 import { CommandSearchHost } from "./CommandSearch";
-import { ExportToolGroup } from "./ExportToolGroup";
 import { HistoryGroup } from "./HistoryGroup";
 
 export interface AssemblyCommandBandProps {
@@ -95,23 +92,6 @@ export interface AssemblyCommandBandProps {
   /** A check is in flight (the tool holds with a "Scanning…" caption). */
   interferenceBusy: boolean;
   onCheckInterference: () => void;
-  /**
-   * Write the solved assembly as one file. Omit it and the EXPORT group is not
-   * rendered at all.
-   *
-   * The assembly repeated the part workspace's defect at a second address: its
-   * `ExportRow` sat inside the Inspect panel, under a Solve / Parts / Clash
-   * segmented control, so the only way to a file went away with the panel
-   * (EXPORT-1). The strip stays; this is the copy that survives a collapse.
-   */
-  exporter?: (format: ExportFormat) => Promise<ExportedFile>;
-  /** Why export is inert (no assembly / no body), or undefined when ready. */
-  exportDisabledReason?: string;
-  /**
-   * The solve did not honour every mate (QA 2026-10-10): the cells say the file
-   * would be partial and a click asks once before writing.
-   */
-  exportGate?: AssemblyExportGate;
   /** The tree's verbs, which make the `/` search complete; absent = no search. */
   search?: AssemblySearchExtras;
 }
@@ -171,9 +151,6 @@ export function AssemblyCommandBand(props: AssemblyCommandBandProps) {
     canCheckInterference,
     interferenceBusy,
     onCheckInterference,
-    exporter,
-    exportDisabledReason,
-    exportGate,
     search,
   } = props;
   const mateReason = canMate ? undefined : "Add two parts first";
@@ -327,27 +304,6 @@ export function AssemblyCommandBand(props: AssemblyCommandBandProps) {
           onClick={onCheckInterference}
         />
       </ToolGroup>
-      {/* The deliverable closes the band — same position, same primitive and
-          same eyebrow as the part and drawing workspaces, so the verb is in one
-          place across all three (EXPORT-1). */}
-      {exporter !== undefined ? (
-        <ExportToolGroup
-          testIdPrefix="assembly-export-band"
-          // Export outranks the verb groups here for the same reason it does
-          // on the part band: "STEP" is an identifier no glyph can spell,
-          // while a mate glyph IS the vocabulary this workspace teaches. The
-          // other groups stay at the default and shed together — this band
-          // still fits its labels, so ranking them further would be guessing.
-          labelPriority={40}
-          exporter={exporter}
-          disabledReason={exportDisabledReason}
-          partial={exportGate?.partial ?? false}
-          partialQualifier={exportGate?.qualifier ?? undefined}
-          confirmReason={exportGate?.confirmReason ?? null}
-          confirmLabel={exportGate?.confirmLabel ?? null}
-          state={exportGate?.state}
-        />
-      ) : null}
     </div>
   );
 }
