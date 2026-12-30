@@ -247,13 +247,25 @@ export function formulaKinds(
 }
 
 /**
- * *formulas* with every one typed in this editor saying the unit it was typed
- * in, when the part's has changed since. One left as stored keeps its text.
+ * *formulas* as a save to a part in *unit* must send them, so each keeps what
+ * it meant in the editor. Typed there, its bare numbers are in *readIn*; as it
+ * was when the editor opened (*opened*), they are millimeters. The server reads
+ * them in millimeters where the feature has that very text now (*stored*), and
+ * in the part's unit otherwise. Where the two differ the unit is written in.
  */
 export function formulasReadIn(
   formulas: Readonly<Record<string, string>>,
-  stored: Readonly<Record<string, string>>,
-  readIn: LengthUnit,
+  {
+    opened,
+    stored,
+    readIn,
+    unit,
+  }: {
+    opened: Readonly<Record<string, string>>;
+    stored: Readonly<Record<string, string>>;
+    readIn: LengthUnit;
+    unit: LengthUnit;
+  },
 ): Record<string, string> {
   const kinds = formulaKinds();
   return Object.fromEntries(
@@ -265,11 +277,11 @@ export function formulasReadIn(
         : field.endsWith("_deg")
           ? "angle"
           : "unitless";
+      const meant = opened[pointer] === text ? "mm" : readIn;
+      const read = stored[pointer] === text ? "mm" : unit;
       return [
         pointer,
-        stored[pointer] === text
-          ? text
-          : formulaReadIn(text, kinds, kind, readIn),
+        meant === read ? text : formulaReadIn(text, kinds, kind, meant),
       ];
     }),
   );
@@ -351,6 +363,8 @@ export interface FormulaSession {
 interface FormulaSessionState {
   key: string | null;
   formulas: Readonly<Record<string, string>>;
+  /** The formulas as they were before the first edit. */
+  opened: Readonly<Record<string, string>>;
   /** The server's refusal of the last save, by the field it names. */
   fieldErrors: Readonly<Record<string, string>>;
   /** How many mounted fields carry each pointer. */
@@ -362,6 +376,7 @@ const NONE: Readonly<Record<string, string>> = {};
 export const useFormulaSessionStore = create<FormulaSessionState>()(() => ({
   key: null,
   formulas: NONE,
+  opened: NONE,
   fieldErrors: NONE,
   mounted: {},
 }));
@@ -373,6 +388,15 @@ export function sessionFormulas(
   seed: Readonly<Record<string, string>>,
 ): Readonly<Record<string, string>> {
   return state.key === key ? state.formulas : seed;
+}
+
+/** Those formulas as they were before any edit. */
+export function openedFormulas(
+  state: Pick<FormulaSessionState, "key" | "opened">,
+  key: string,
+  seed: Readonly<Record<string, string>>,
+): Readonly<Record<string, string>> {
+  return state.key === key ? state.opened : seed;
 }
 
 /** The session's server refusals (none for another session). */
@@ -388,10 +412,10 @@ function adopt(
   state: FormulaSessionState,
   key: string,
   seed: Readonly<Record<string, string>>,
-): Pick<FormulaSessionState, "key" | "formulas" | "fieldErrors"> {
+): Pick<FormulaSessionState, "key" | "formulas" | "opened" | "fieldErrors"> {
   return state.key === key
     ? state
-    : { key, formulas: { ...seed }, fieldErrors: NONE };
+    : { key, formulas: { ...seed }, opened: seed, fieldErrors: NONE };
 }
 
 /** Set (or with null, drop) the formula at `pointer`. */
@@ -449,6 +473,7 @@ export function clearFormulaSession(): void {
   useFormulaSessionStore.setState({
     key: null,
     formulas: NONE,
+    opened: NONE,
     fieldErrors: NONE,
   });
 }

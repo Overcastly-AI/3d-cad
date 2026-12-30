@@ -83,6 +83,7 @@ import {
   formulaFieldMounted,
   formulasReadIn,
   inputErrorSentence,
+  openedFormulas,
   sessionFormulas,
   setSessionFieldError,
   useFormulaSessionStore,
@@ -194,29 +195,27 @@ export function useFeatureSubmit({
       setEditorError(null);
       // The editor's formulas ride on the envelope (PART-PARAMETERS step 8).
       const session = formulaSession;
-      const typed =
-        session === null
-          ? {}
-          : sessionFormulas(
-              useFormulaSessionStore.getState(),
-              session.key,
-              session.seed,
-            );
-      const seed = session?.seed ?? {};
+      const { key = "", seed = {} } = session ?? {};
+      const edits = useFormulaSessionStore.getState();
+      const formulas = sessionFormulas(edits, key, seed);
+      const opened = openedFormulas(edits, key, seed);
+      const basis = isCreate ? created.current : base.current;
+      const stored = () => basis.opened?.feature.expressions ?? {};
       const formulasIn = (unit: LengthUnit) =>
-        unit === readIn ? typed : formulasReadIn(typed, seed, readIn);
+        formulasReadIn(formulas, { opened, stored: stored(), readIn, unit });
       const bodyIn = (unit: LengthUnit) =>
         withFormulas(
           isCreate ? createEnvelope(0) : updateEnvelope(0),
           formulasIn(unit),
         ).feature as FeatureResponse["feature"];
-      const anyTyped = Object.entries(typed).some(
-        ([pointer, text]) => seed[pointer] !== text,
+      // The part's unit matters to a formula the feature does not have as it is.
+      const before = stored();
+      const anyNew = Object.entries(formulas).some(
+        ([pointer, text]) => before[pointer] !== text,
       );
       // The body on screen is superseded from HERE, not from when the reply
       // lands — see the tree-write block above.
       beginTreeWrite();
-      const basis = isCreate ? created.current : base.current;
       void (async () => {
         try {
           const attempt = async (
@@ -238,7 +237,7 @@ export function useFeatureSubmit({
             partId,
             queryClient,
             basis,
-            anyTyped ? bodyIn : bodyIn(readIn),
+            anyNew ? bodyIn : bodyIn(readIn),
             attempt,
           );
           // The reply carries the version the write PRODUCED: the staleness
