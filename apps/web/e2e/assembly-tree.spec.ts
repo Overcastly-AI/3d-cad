@@ -251,6 +251,21 @@ test("select, ground and delete all the copies, each in one undo step", async ({
     "4 components",
   );
   await shoot(page, "all-selected");
+  // A right-click on one of them in the view is about all of them; on another
+  // component it is about that one, and neither changes the selection.
+  const near = await onBody(page, unit.id("Rubber foot <2>"));
+  await page.mouse.click(near.x, near.y, { button: "right" });
+  await expect(page.getByTestId("copies-ctx-remove")).toHaveText(
+    /Delete all 4/,
+  );
+  await shoot(page, "group-menu-in-view");
+  await page.keyboard.press("Escape");
+  await expect(page.getByTestId("copies-ctx-remove")).toHaveCount(0);
+  const other = await onBody(page, unit.id("Housing <1>"));
+  await page.mouse.click(other.x, other.y, { button: "right" });
+  await expect(page.getByTestId("instance-ctx-remove")).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(feet).toHaveAttribute("aria-selected", "true");
   // The keys act on all of them, as on one.
   await page.keyboard.press("v");
   await expect(feet).toHaveAccessibleName(/hidden/);

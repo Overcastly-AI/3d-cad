@@ -454,6 +454,27 @@ export function AssemblyBrowserRail(props: AssemblyBrowserRailProps) {
   // An open menu asks again on every render, with what is true by then.
   const latestMenu = useRef(menuOf);
   latestMenu.current = menuOf;
+  const { groupRowsRef } = menus;
+  useEffect(() => {
+    groupRowsRef.current = (key, live) => {
+      const group = [...groups.parts, ...groups.fasteners].find(
+        (group) => copiesKey(group.key) === key,
+      );
+      const shared =
+        key === FASTENERS_KEY
+          ? {
+              name: "Fasteners",
+              instances: groups.fasteners.flatMap((group) => group.instances),
+            }
+          : group;
+      if (shared === undefined) return null;
+      const { name, instances } = shared;
+      return latestMenu.current({ is: "copies", key, name, instances }, live);
+    };
+    return () => {
+      groupRowsRef.current = null;
+    };
+  }, [groupRowsRef, groups]);
 
   return (
     // A rail of its own: the view is fitted beside a whole column, so it does

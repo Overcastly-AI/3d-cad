@@ -295,7 +295,6 @@ without work.
 
 ### Interface and picking
 
-- ASM-GROUP-MENU-IN-VIEW: with all the copies of a part selected, a right-click on one in the 3D view opens the menu for that one; the menu for all of them is on their row in the tree.
 - Material picker: a swatch cannot be dragged onto a body or face; pick the target, then click.
 - Material picker: clicking a body in the viewport does not change the target while the picker is open.
 - ADDONS-MATERIALS: the material picker always lists building products; they should follow the Construction switch.

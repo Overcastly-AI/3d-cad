@@ -10,7 +10,11 @@ import type { InstanceResponse, MateResponse } from "../api/assemblies";
 import type { RowMenuRequest } from "../components/MenuRow";
 import type { MenuPlace } from "../components/useMenuPress";
 import { RightClickMenu } from "../components/RightClickMenu";
-import { componentKey } from "../features/assemblyBrowserStore";
+import {
+  componentKey,
+  pickedCopies,
+  useAssemblyBrowserStore,
+} from "../features/assemblyBrowserStore";
 import { useLastCommandStore } from "../shortcuts/lastCommand";
 import { useWorkspaceCommands } from "../shortcuts/workspaceCommands";
 import type { ComponentProbe } from "../viewport/AssemblyMenuProbe";
@@ -32,6 +36,12 @@ export type LiveCommands = Pick<
   Parameters<typeof emptyAssemblyMenu>[0],
   "commands"
 >;
+
+/** The menu of a row that copies of a part share, as the tree builds it. */
+export type GroupRows = (
+  key: string,
+  live: LiveCommands,
+) => AssemblyMenu | null;
 
 type Asked =
   | { about: "component"; id: string; inTree: boolean }
@@ -170,16 +180,29 @@ export function useAssemblyMenus(input: AssemblyMenusInput) {
   const { selectedInstanceId, command } = input;
   const [menu, setMenu] = useState<OpenMenu | null>(null);
   const probeRef = useRef<ComponentProbe | null>(null);
+  const groupRowsRef = useRef<GroupRows | null>(null);
   /** The selection when the finger went down: the tap itself toggles it. */
-  const beforePress = useRef<string | null>(null);
+  const beforePress = useRef<{
+    selected: string | null;
+    picked: string | null;
+    pickedIds: readonly string[];
+  }>({ selected: null, picked: null, pickedIds: [] });
 
   const openViewMenu = (request: MenuRequest) => {
     const touch = request.from === "touch";
-    const selected = touch ? beforePress.current : selectedInstanceId;
+    const before = beforePress.current;
+    const selected = touch ? before.selected : selectedInstanceId;
     if (touch) {
       input.dropPress();
       input.setSelected(selected);
+      if (selected === null)
+        useAssemblyBrowserStore
+          .getState()
+          .pick(before.picked, before.pickedIds);
     }
+    const browser = useAssemblyBrowserStore.getState();
+    const group = pickedCopies(browser);
+    let rowKey: string | undefined;
     let at: { x: number; y: number } | null = null;
     let asked: Asked = { about: "empty" };
     if (command !== null) {
@@ -187,22 +210,39 @@ export function useAssemblyMenus(input: AssemblyMenusInput) {
     } else {
       const id =
         request.from === "keyboard"
-          ? selected
+          ? (selected ?? group[0] ?? null)
           : (probeRef.current?.(request.x, request.y, selected) ?? null);
       if (id !== null) {
-        asked = { about: "component", id, inTree: false };
+        const key = browser.picked;
+        if (key !== null && group.includes(id)) {
+          // One of the copies selected together: the menu is for all of them.
+          rowKey = key;
+          asked = {
+            about: "row",
+            rows: (live) => groupRowsRef.current?.(key, live) ?? null,
+          };
+        } else asked = { about: "component", id, inTree: false };
         if (request.from === "keyboard") at = atName(id);
       }
     }
-    setMenu({ x: at?.x ?? request.x, y: at?.y ?? request.y, touch, asked });
+    setMenu({
+      x: at?.x ?? request.x,
+      y: at?.y ?? request.y,
+      touch,
+      asked,
+      ...(rowKey === undefined ? {} : { rowKey }),
+    });
   };
   const close = useCallback(() => setMenu(null), []);
 
   const asked = menu?.asked ?? null;
   return {
     probeRef,
+    /** The tree says how a shared row's menu is built. */
+    groupRowsRef,
     notePress: () => {
-      beforePress.current = selectedInstanceId;
+      const { picked, pickedIds } = useAssemblyBrowserStore.getState();
+      beforePress.current = { selected: selectedInstanceId, picked, pickedIds };
     },
     openViewMenu,
     /** A row of the tree: a component, a joint, or anything `rows` lists. */
