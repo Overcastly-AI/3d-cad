@@ -7,7 +7,7 @@
 import type { InstanceResponse } from "../api/assemblies";
 import { useGlobalKeys } from "../lib/modalGate";
 import { KEY_COPY_INSTANCE, KEY_MOVE_INSTANCE } from "../shortcuts/registry";
-import { moveBlocker } from "./assemblyMenus";
+import { type InnerActions, moveBlocker } from "./assemblyMenus";
 import type { MateTool } from "./mateStore";
 
 export function useAssemblyKeys({
@@ -18,6 +18,7 @@ export function useAssemblyKeys({
   selectedInstanceId,
   copies,
   hiddenCount,
+  inside,
   isolate,
   showAll,
   toggleVisibility,
@@ -36,6 +37,8 @@ export function useAssemblyKeys({
   /** Selected together in the tree ("Select all"). */
   copies: readonly string[];
   hiddenCount: number;
+  /** The same two for the component picked inside a sub-assembly. */
+  inside: Pick<InnerActions, "isolate" | "toggleVisibility"> | null;
   isolate: (ids: string | readonly string[]) => void;
   showAll: () => void;
   toggleVisibility: (id: string) => void;
@@ -87,9 +90,11 @@ export function useAssemblyKeys({
       event.preventDefault();
       if (event.shiftKey) {
         if (hiddenCount > 0) showAll();
+        else if (inside !== null) inside.isolate();
         else if (selectedInstanceId !== null) isolate(selectedInstanceId);
         else if (copies.length > 0) isolate(copies);
-      } else if (copies.length > 0) toggleSeveral(copies);
+      } else if (inside !== null) inside.toggleVisibility();
+      else if (copies.length > 0) toggleSeveral(copies);
       else if (selectedInstanceId !== null) {
         toggleVisibility(selectedInstanceId);
       }

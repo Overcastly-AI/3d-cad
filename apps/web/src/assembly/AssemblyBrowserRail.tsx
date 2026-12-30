@@ -11,6 +11,7 @@ import { fetchMaterials, type MaterialAssignment } from "../api/materials";
 import type { FeatureTreeResponse } from "../api/parts";
 import {
   AssemblyBrowser,
+  type AssemblyBrowserProps,
   type AssemblyRowThing,
 } from "../components/assemblyBrowser/AssemblyBrowser";
 import { litThing, sharedThing } from "../components/assemblyBrowser/litThing";
@@ -44,7 +45,8 @@ import {
   freedoms,
   outOfDateComponents,
 } from "./assemblyTree";
-import { copiesMenu, foldMenu, repeatMenu } from "./assemblyMenus";
+import { copiesMenu, foldMenu, innerMenu, repeatMenu } from "./assemblyMenus";
+import type { InnerPart, InnerParts } from "./innerParts";
 import { mateInstanceIds, mateNamesById } from "./mates";
 import { mirrorTitle } from "./mirrors";
 import type { FailedPart } from "./partFailures";
@@ -74,6 +76,10 @@ export interface AssemblyBrowserRailProps {
   graph: AssemblyGraphResponse | undefined;
   graphError: Error | null;
   nested: ReadonlyMap<string, NestedPart>;
+  /** What the sub-assemblies hold, for their rows. */
+  inner: InnerParts;
+  innerMissing: string | null;
+  clashingInside: AssemblyBrowserProps["clashingInside"];
   solve: AssemblySolve;
   /** The parts' features; undefined while they are being read again. */
   partTrees: ReadonlyMap<string, FeatureTreeResponse> | undefined;
@@ -97,6 +103,8 @@ export interface AssemblyBrowserRailProps {
     setModeOfSeveral: (ids: readonly string[], mode: VisibilityMode) => void;
     isolate: (ids: readonly string[]) => void;
     showAll: () => void;
+    modeInside: (part: InnerPart) => VisibilityMode;
+    toggleInside: (part: InnerPart) => void;
   };
   selectedInstanceId: string | null;
   onSelect: (instanceId: string | null) => void;
@@ -113,8 +121,10 @@ export interface AssemblyBrowserRailProps {
   onBatch: (
     instanceIds: readonly string[],
     action: "ground" | "unground" | "remove",
-  ) => unknown;
-  onRemoveMate: (mate: AssemblyGraphResponse["mates"][number]) => unknown;
+  ) => Promise<boolean>;
+  onRemoveMate: (
+    mate: AssemblyGraphResponse["mates"][number],
+  ) => Promise<boolean>;
 }
 
 export function AssemblyBrowserRail(props: AssemblyBrowserRailProps) {
@@ -122,6 +132,7 @@ export function AssemblyBrowserRail(props: AssemblyBrowserRailProps) {
     assemblyId,
     graph,
     nested,
+    inner,
     solve,
     partTrees,
     subStamp,
@@ -145,11 +156,19 @@ export function AssemblyBrowserRail(props: AssemblyBrowserRailProps) {
     if (renaming !== null) setAsked((times) => times + 1);
   }, [renaming]);
   const { selectedInstanceId } = props;
+  const pickedInside = useAssemblyBrowserStore(
+    (state) => inner.at(state.picked) !== null,
+  );
   useGlobalKeys(
     "rename the selected component",
-    selectedInstanceId !== null && !props.commandOpen && !busy
+    (selectedInstanceId !== null || pickedInside) && !props.commandOpen && !busy
       ? (event) => {
           if (event.key !== "F2") return;
+          if (selectedInstanceId === null) {
+            event.preventDefault();
+            useAssemblyBrowserStore.getState().askElsewhere("rename");
+            return;
+          }
           const instance = instances.find((i) => i.id === selectedInstanceId);
           if (instance === undefined) return;
           event.preventDefault();
@@ -359,24 +378,50 @@ export function AssemblyBrowserRail(props: AssemblyBrowserRailProps) {
       const { actions } = menus.component(thing.instance);
       (actions.editFastener ?? actions.editInPlace ?? actions.open)?.();
     }
+    if (thing.is === "inner") {
+      const { actions } = menus.inside(thing.part);
+      (actions.editInPlace ?? actions.open)?.();
+    }
     if (thing.is === "mate" && thing.mate.mate.type === "joint")
       props.jointDialog.openEdit(thing.mate);
     if (thing.is === "pattern") patterns.openEdit(thing.pattern);
     if (thing.is === "mirror") mirrors.openEdit(thing.mirror);
   };
+  /** Nothing is lit once it is gone, so a second Delete finds nothing. What
+   * was refused is still there, and is lit again. */
+  const unlit = (removal: () => Promise<boolean>) => {
+    const { picked, pickedIds, pick } = useAssemblyBrowserStore.getState();
+    pick(null);
+    void removal().then((done) => {
+      const now = useAssemblyBrowserStore.getState();
+      if (!done && now.picked === null && now.assemblyId === assemblyId)
+        now.pick(picked, pickedIds);
+    });
+  };
   const remove = (thing: AssemblyRowThing) => {
     if (busy) return;
-    // Nothing is lit once it is gone, so a second Delete finds nothing.
+    if (thing.is === "inner") {
+      // It is not this assembly's to delete, and nobody asked for the whole
+      // sub-assembly to go.
+      useAssemblyBrowserStore.getState().askElsewhere("remove");
+      return;
+    }
+    if (thing.is === "copies") {
+      unlit(() =>
+        props.onBatch(
+          thing.instances.map((i) => i.id),
+          "remove",
+        ),
+      );
+      return;
+    }
+    if (thing.is === "mate") {
+      unlit(() => props.onRemoveMate(thing.mate));
+      return;
+    }
     useAssemblyBrowserStore.getState().pick(null);
     if (thing.is === "component")
       menus.component(thing.instance).actions.remove();
-    if (thing.is === "copies") {
-      void props.onBatch(
-        thing.instances.map((i) => i.id),
-        "remove",
-      );
-    }
-    if (thing.is === "mate") void props.onRemoveMate(thing.mate);
     if (thing.is === "pattern") patterns.remove(thing.pattern);
     if (thing.is === "mirror") mirrors.remove(thing.mirror);
   };
@@ -393,6 +438,7 @@ export function AssemblyBrowserRail(props: AssemblyBrowserRailProps) {
     mates,
     patterns: graph?.patterns ?? [],
     mirrors: graph?.mirrors ?? [],
+    inner,
   });
   useGlobalKeys(
     "delete what is selected in the assembly",
@@ -456,10 +502,7 @@ export function AssemblyBrowserRail(props: AssemblyBrowserRailProps) {
           },
           ground: (grounded) =>
             void props.onBatch(ids, grounded ? "ground" : "unground"),
-          remove: () => {
-            useAssemblyBrowserStore.getState().pick(null);
-            void props.onBatch(ids, "remove");
-          },
+          remove: () => unlit(() => props.onBatch(ids, "remove")),
           alone: ids.length === instances.length,
           open:
             alike && open !== undefined
@@ -500,6 +543,12 @@ export function AssemblyBrowserRail(props: AssemblyBrowserRailProps) {
           busy,
         });
       }
+      case "inner": {
+        const part = inner.at(thing.part.key);
+        if (part === null) return null;
+        const { visibility, actions } = menus.inside(part);
+        return innerMenu(part, visibility, actions);
+      }
       // The page has these two; they are the 3D view's as well.
       case "component":
       case "mate":
@@ -512,6 +561,8 @@ export function AssemblyBrowserRail(props: AssemblyBrowserRailProps) {
   const { groupRowsRef } = menus;
   useEffect(() => {
     groupRowsRef.current = (key, live) => {
+      const part = inner.at(key);
+      if (part !== null) return latestMenu.current({ is: "inner", part }, live);
       const shared = sharedThing(groups, key);
       if (shared === null) return null;
       // The ones that are lit: a copy added since is not one of them.
@@ -524,7 +575,7 @@ export function AssemblyBrowserRail(props: AssemblyBrowserRailProps) {
     return () => {
       groupRowsRef.current = null;
     };
-  }, [groupRowsRef, groups]);
+  }, [groupRowsRef, groups, inner]);
 
   return (
     // A rail of its own: the view is fitted beside a whole column, so it does
@@ -554,6 +605,11 @@ export function AssemblyBrowserRail(props: AssemblyBrowserRailProps) {
             mates={mates}
             patterns={graph?.patterns ?? []}
             mirrors={graph?.mirrors ?? []}
+            inner={inner}
+            innerMissing={props.innerMissing}
+            clashingInside={props.clashingInside}
+            modeInside={view.modeInside}
+            onToggleInside={view.toggleInside}
             componentName={componentName}
             componentOf={componentOf}
             solve={solve}

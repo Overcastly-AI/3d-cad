@@ -6,6 +6,7 @@ import type { InstanceResponse, MateResponse } from "../../api/assemblies";
 import type { MirrorResponse } from "../../api/mirrors";
 import type { PatternResponse } from "../../api/patterns";
 import type { ComponentGroups } from "../../assembly/assemblyTree";
+import type { InnerParts } from "../../assembly/innerParts";
 import {
   copiesKey,
   FASTENERS_KEY,
@@ -44,6 +45,7 @@ export function litThing({
   mates,
   patterns,
   mirrors,
+  inner,
 }: {
   selectedInstanceId: string | null;
   picked: string | null;
@@ -53,12 +55,15 @@ export function litThing({
   mates: readonly MateResponse[];
   patterns: readonly PatternResponse[];
   mirrors: readonly MirrorResponse[];
+  inner: InnerParts;
 }): AssemblyRowThing | null {
   if (selectedInstanceId !== null) {
     const instance = instances.find((i) => i.id === selectedInstanceId);
     return instance === undefined ? null : { is: "component", instance };
   }
   if (picked === null) return null;
+  const part = inner.at(picked);
+  if (part !== null) return { is: "inner", part };
   const mate = mates.find((m) => mateKey(m.id) === picked);
   if (mate !== undefined) return { is: "mate", mate };
   const pattern = patterns.find((p) => patternKey(p.id) === picked);

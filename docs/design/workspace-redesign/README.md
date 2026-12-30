@@ -62,7 +62,7 @@ Each slice ships alone.
 | 5 | Right panel by selection; Details; material and appearance together | Material picker owns this card: build on it. `PartSidePanels`, `AppearancePanel` |
 | 6 | Select a face with no tool open, both ways between model and browser. Built | Roll-back: `usePickOverlays`, `ModelMesh`. Material picker: face looks |
 | 7 | Timeline: one mark per feature, icons when crowded | Roll-back: `TimelineStrip` |
-| 8 | Sub-assemblies open in place (backlog ASM-SUB-TREE) | None |
+| 8 | Sub-assemblies open in place. Built | None |
 | 9 | Folders, parts then assemblies | None in the web; migrations share numbering with drawing work |
 | 10 | Document settings, and your settings on the account | Material picker: `SettingsSheet`, `preferences.ts` |
 

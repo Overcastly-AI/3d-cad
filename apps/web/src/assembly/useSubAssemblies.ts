@@ -22,6 +22,7 @@ import type {
   EvaluateAssemblyResult,
   Placement,
 } from "../api/assemblies";
+import { innerParts, type InnerParts } from "./innerParts";
 import {
   nestedParts,
   subAssemblyPoses,
@@ -29,6 +30,7 @@ import {
   uniqueSubAssemblyIds,
   type NestedPart,
 } from "./subAssemblies";
+import { useLastSettled } from "./useLastSettled";
 
 const NO_REQUESTS: ReadonlyMap<string, SubAssemblyRequest> = new Map();
 
@@ -88,4 +90,21 @@ export function useNestedSolve(
   );
   const subPoses = useMemo(() => subAssemblyPoses(evaluation), [evaluation]);
   return { nested, subPoses };
+}
+
+/** What the sub-assemblies hold, for the tree and what is picked in it. It is
+ * kept while a part is read again, so the rows that are open stay. */
+export function useInnerParts(
+  assemblyId: string,
+  request: EvaluateAssemblyRequest | null,
+  evaluation: EvaluateAssemblyResult | undefined,
+  error: Error | null,
+): {
+  inner: InnerParts;
+  /** Why there is nothing to list: "" while it is read, null once it is. */
+  missing: string | null;
+} {
+  const held = useLastSettled(request, assemblyId);
+  const inner = useMemo(() => innerParts(held, evaluation), [held, evaluation]);
+  return { inner, missing: held === null ? (error?.message ?? "") : null };
 }

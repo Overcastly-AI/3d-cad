@@ -34,6 +34,8 @@ import {
 import { AssemblyBrowserRail } from "../assembly/AssemblyBrowserRail";
 import { useGlobalKeys } from "../lib/modalGate";
 import { ComponentCard } from "../components/inspector/ComponentCard";
+import { ElsewhereNotice } from "../components/ElsewhereNotice";
+import { InnerCard } from "../components/inspector/InnerCard";
 import { CopiesCard } from "../components/inspector/CopiesCard";
 import {
   pickedCopies,
@@ -77,7 +79,11 @@ import {
 import { componentClashIds, componentName } from "../assembly/subAssemblies";
 import { subFaultNotes } from "../assembly/subFaults";
 import { usePublishAssemblyModel } from "../assembly/usePublishAssemblyModel";
-import { useNestedSolve, useSubAssemblies } from "../assembly/useSubAssemblies";
+import {
+  useInnerParts,
+  useNestedSolve,
+  useSubAssemblies,
+} from "../assembly/useSubAssemblies";
 import { usePartColours } from "../assembly/usePartColours";
 import { usePartLooks } from "../assembly/usePartLooks";
 import {
@@ -259,6 +265,12 @@ export function AssemblyPage() {
     [graph, partTrees, partMaterials, subs.ready, subs.requests],
   );
   const { nested, subPoses } = useNestedSolve(evaluation, evaluateRequest);
+  const { inner, missing: innerMissing } = useInnerParts(
+    assemblyId,
+    evaluateRequest,
+    evaluation,
+    subs.error,
+  );
   const colourInputs = {
     assemblyId,
     colours: partDocsQuery.data?.colours,
@@ -310,7 +322,7 @@ export function AssemblyPage() {
   // derives its claim from it.
   // ---------------------------------------------------------------------
   const { visibility, hiddenCount, isolatedName, ...viewVerbs } =
-    useInstanceVisibility(instances);
+    useInstanceVisibility(instances, inner);
   const { toggleVisibility, toggleSeveral, isolate, showAll } = viewVerbs;
 
   const [actionError, setActionError] = useState<string | null>(null);
@@ -453,6 +465,8 @@ export function AssemblyPage() {
   const pickedIds = useAssemblyBrowserStore((s) => s.pickedIds);
   const copies = useAssemblyBrowserStore(pickedCopies);
   const pick = useAssemblyBrowserStore((s) => s.pick);
+  const pickedPart = selectedInstanceId === null ? inner.at(picked) : null;
+  const litInView = pickedPart ? inner.drawn(pickedPart.path) : pickedIds;
   const selectInstance = useCallback((id: string) => {
     setSelectedInstanceId((current) => (current === id ? null : id));
   }, []);
@@ -585,8 +599,13 @@ export function AssemblyPage() {
 
   const handleDeleteInstance = useCallback(
     (instance: InstanceResponse) => {
-      if (selectedInstanceId === instance.id) setSelectedInstanceId(null);
-      return removeInstance(instance);
+      const was = selectedInstanceId === instance.id;
+      if (was) setSelectedInstanceId(null);
+      return removeInstance(instance).then((done) => {
+        // Refused: it is still there, and still what is selected.
+        if (!done && was && useAssemblyBrowserStore.getState().picked === null)
+          setSelectedInstanceId((now) => now ?? instance.id);
+      });
     },
     [removeInstance, selectedInstanceId],
   );
@@ -919,24 +938,6 @@ export function AssemblyPage() {
 
   const canMate = instances.length >= 2;
   const canCheckInterference = evaluateRequest !== null && canMate;
-  useAssemblyKeys({
-    canMate,
-    canCheckInterference,
-    runInterference,
-    toggleTool,
-    selectedInstanceId,
-    copies,
-    hiddenCount,
-    isolate,
-    showAll,
-    toggleVisibility,
-    toggleSeveral,
-    selectedInstance,
-    startMove,
-    jointDialogOpen: jointDialog.open,
-    copyComponent,
-    toggleAdd,
-  });
 
   // One predicate owns "who holds Ctrl+Z right now": an armed mate tool or the
   // open part picker. Both the keyboard effect below and the band's disabled
@@ -991,6 +992,7 @@ export function AssemblyPage() {
     moving: movingInstance,
     writing: copyWriting,
     view: { visibility, hiddenCount, ...viewVerbs },
+    inner,
     jointDialog,
     drive,
     fasteners,
@@ -1010,6 +1012,25 @@ export function AssemblyPage() {
     },
     adding: addOpen,
     checking: clashBusy,
+  });
+  useAssemblyKeys({
+    canMate,
+    canCheckInterference,
+    runInterference,
+    toggleTool,
+    selectedInstanceId,
+    copies,
+    hiddenCount,
+    inside: pickedPart === null ? null : menus.inside(pickedPart).actions,
+    isolate,
+    showAll,
+    toggleVisibility,
+    toggleSeveral,
+    selectedInstance,
+    startMove,
+    jointDialogOpen: jointDialog.open,
+    copyComponent,
+    toggleAdd,
   });
 
   // ---------------------------------------------------------------------
@@ -1284,6 +1305,10 @@ export function AssemblyPage() {
                   hiddenCount={hiddenCount}
                   onShowAll={showAll}
                 />
+                <ElsewhereNotice
+                  part={pickedPart}
+                  openOwner={(part) => menus.inside(part).actions.openOwner()}
+                />
                 <HistoryErrorAlert
                   error={historyError}
                   onDismiss={() => setHistoryError(null)}
@@ -1334,7 +1359,7 @@ export function AssemblyPage() {
               reducedMotion={reducedMotion}
               selectedInstanceId={menus.menuInstanceId ?? selectedInstanceId}
               // An open command lights what it is about itself.
-              {...(command === null ? { alsoLit: pickedIds } : {})}
+              {...(command === null ? { alsoLit: litInView } : {})}
               onSelectInstance={selectInstance}
               overlaysByInstance={overlaysByInstance}
               clashingInstanceIds={clashIds.measured}
@@ -1373,6 +1398,9 @@ export function AssemblyPage() {
             graph={graph}
             graphError={graphQuery.error}
             nested={nested}
+            inner={inner}
+            innerMissing={innerMissing}
+            clashingInside={clashIds}
             solve={solve}
             partTrees={partTrees}
             partNames={partNames}
@@ -1422,6 +1450,13 @@ export function AssemblyPage() {
                     evaluation={evaluation}
                     visibility={visibility}
                     onVisibility={viewVerbs.setModeOfSeveral}
+                    onClear={() => pick(null)}
+                  />
+                ) : pickedPart !== null ? (
+                  <InnerCard
+                    part={pickedPart}
+                    inner={inner}
+                    view={menus.inside(pickedPart)}
                     onClear={() => pick(null)}
                   />
                 ) : selectedInstance === null ? null : (

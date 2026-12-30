@@ -72,6 +72,7 @@ export const ComponentRow = memo(function ComponentRow({
   open,
   holdsSelected = false,
   renaming = false,
+  inside = false,
   grounded,
   loose,
   moves,
@@ -91,11 +92,14 @@ export const ComponentRow = memo(function ComponentRow({
     /** More than one: this row stands for all of them. */
     copies: number;
     open?: boolean | undefined;
-    /** Folded over the selected copy. */
+    /** Folded over the selected copy, or over a part inside. */
     holdsSelected?: boolean;
     renaming?: boolean;
+    /** It belongs to a sub-assembly: *id* is the path down to it. */
+    inside?: boolean;
   }) {
   const shared = copies > 1;
+  const prefix = inside ? "inner" : shared ? "copies" : "instance";
   const said = [
     shared ? `${copies} of them` : "",
     kind === "part" ? "" : kind,
@@ -126,11 +130,9 @@ export const ComponentRow = memo(function ComponentRow({
       dim={view === "hidden" || outOfDate !== null}
       view={view}
       count={shared ? `×${copies}` : undefined}
-      testId={shared ? `copies-select-${id}` : `instance-select-${id}`}
-      toggleTestId={shared ? `copies-toggle-${id}` : undefined}
-      viewTestId={
-        shared ? `copies-visibility-${id}` : `instance-visibility-${id}`
-      }
+      testId={`${prefix}-select-${id}`}
+      toggleTestId={open === undefined ? undefined : `${prefix}-toggle-${id}`}
+      viewTestId={`${prefix}-visibility-${id}`}
       end={
         <>
           {someHidden > 0 ? <Word>{someHidden} hidden</Word> : null}

@@ -1,6 +1,7 @@
 /** One component's own mass, volume and size, from the assembly's result. */
 import type {
   EvaluateAssemblyResult,
+  InstancePlacementResult,
   InstanceResponse,
 } from "../api/assemblies";
 import type { ShapeProperties } from "../api/tessellate";
@@ -32,9 +33,17 @@ export function componentNumbers(
         ? row.path?.[0] === instance.id
         : row.instance_id === instance.id),
   );
+  return innerNumbers(rows, { single: !nested });
+}
+
+/** The same of what was solved for one: a part, or all that is in it. */
+export function innerNumbers(
+  rows: readonly InstancePlacementResult[],
+  { single }: { single: boolean },
+): ComponentNumbers {
   const built = rows.flatMap((row) => (row.properties ? [row.properties] : []));
-  const without = withoutNote(rows, { single: !nested });
-  const meshGlbId = nested ? null : (rows[0]?.part_mesh_glb_id ?? null);
+  const without = withoutNote(rows, { single });
+  const meshGlbId = single ? (rows[0]?.part_mesh_glb_id ?? null) : null;
   if (built.length === 0) {
     return { massG: null, volume: null, box: null, without, meshGlbId };
   }
@@ -47,7 +56,7 @@ export function componentNumbers(
   return {
     massG: sum(built.map((one) => one.mass_g)),
     volume: sum(built.map((one) => one.volume)),
-    box: nested ? null : (built[0]?.bounding_box ?? null),
+    box: single ? (built[0]?.bounding_box ?? null) : null,
     without,
     meshGlbId,
   };
