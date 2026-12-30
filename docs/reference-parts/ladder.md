@@ -18,6 +18,9 @@ finding.** A part **passes** when all three hold:
 Units are mm. The axes are X right, Y back and Z up, unless a part says
 otherwise.
 
+**Level 1 again (2026-12-30, [bench-3.md](bench-3.md)):** 5/5 built, and every
+edit exact on the exported STEP. The duct still needs a workaround (LOFT-SHELL).
+
 **Status (2026-10-01):** level 1 is built 5/5 but has not passed.
 EDGE-MARK-OVERLAP and SHELL-WRONG-SOLID are open wrong-geometry findings, and
 the gear's edit is unchecked in the UI. The gear script re-drives from one

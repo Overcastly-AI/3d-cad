@@ -335,6 +335,11 @@ without work.
 
 ### Interface and picking
 
+- PICK-HIDDEN-MARKS: Draft and Fillet mark hidden faces, but a click there takes the face in front (BENCH-3).
+- KEY-AFTER-FINISH: a command key pressed right after Finish sketch is dropped while the sketch still solves (BENCH-3).
+- VIEW-AFTER-FACE-SKETCH: the view stays at Top after a sketch on a face; Home and Iso ignore the property panel's width (BENCH-3).
+- PICK-DRAG-SKETCH-RETURN: on the sketch sheet an orbit that comes back to its start still counts as a click (`gestureOf`).
+- PICK-HOLD-WANDER: after a Select Other hold that wanders and comes back, the list can miss its first click.
 - SELECT-GAP: after an undo or another window's edit, a clicked face stays lit,
   and tools start from it, until this window has the new tree.
 - FACE-CENTER-TIE: a circle snapped to a face center is not tied to it: it stays
@@ -431,6 +436,8 @@ without work.
 
 ### Sketching
 
+- COLLINEAR-VERTICAL: Collinear on two lines that are both vertical reads over-constrained (BENCH-3).
+- PROFILE-ON-AXIS: a point clicked on a sketch axis is not constrained to it (BENCH-3).
 - LINE-LOOP-BY-POSITION: if a save or the solver moves the chain's first point, clicking it joins the lines but leaves the Line tool drawing (was also CHAIN-CLOSE-MOVED-START).
 - CHAINSTART-NOT-CLEARED: `chainStart` is never cleared by setTool, Escape or undo; harmless today.
 - CHAIN-PRESS-DRAG: a press-drag mid-chain places only the press point.
@@ -588,6 +595,10 @@ without work.
 
 ### Part modeling: hole, extrude, cut, pattern, boolean
 
+- SWEEP-LOFT-DEFAULTS: Sweep and Loft open on the part's first two sketches, even ones another feature already used (BENCH-3).
+- REVOLVE-AXIS-DEFAULT: the default axis moves from Z to X once heights are dimensioned to the X axis (BENCH-3).
+- LOFT-RING-SECTIONS (decided as SolidWorks does): a section with a hole is refused, with a second loft cut as the way; it used to build a solid.
+- HOLE-FACE-ORIGIN: Hole measures a face from the part origin, a sketch on it from the face center (BENCH-3).
 - HOLE-EXTRA-FORMULA: extra Hole points take clicked positions only, and do not follow a formula-driven first point (HOLE-EXTRA-EXPRESSION).
 - HOLE-POINT-NAMES: hole face names still count (`hole:<n>`), so a fillet or mate follows the renumbered neighbor after a point is removed.
 - HOLE-POINT-IDS-IMPORT: import does not repair duplicate hole ids in a hand-edited file; a script that sends no ids can read as the row moving.
