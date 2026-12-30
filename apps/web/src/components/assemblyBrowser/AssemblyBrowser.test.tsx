@@ -1,0 +1,160 @@
+/**
+ * AssemblyBrowser: what each row says, what a click asks for, and that nothing
+ * is claimed of a joint while the solve on screen is of an older graph. The
+ * whole page is driven in `e2e/assembly-tree.spec.ts`.
+ */
+import { fireEvent, render, screen } from "@testing-library/react";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+import type { InstanceResponse, MateResponse } from "../../api/assemblies";
+import { componentGroups } from "../../assembly/assemblyTree";
+import { useAssemblyBrowserStore } from "../../features/assemblyBrowserStore";
+import type { AssemblySolve } from "../../features/assemblySolve";
+import { AssemblyBrowser, type AssemblyBrowserProps } from "./AssemblyBrowser";
+
+const instance = (id: string, name: string, grounded = false) =>
+  ({
+    id,
+    name,
+    grounded,
+    ref_document_id: name.replace(/ <\d+>$/, ""),
+    ref_document_kind: "part",
+  }) as InstanceResponse;
+
+const INSTANCES = [
+  instance("base", "Base <1>", true),
+  instance("f1", "Foot <1>"),
+  instance("f2", "Foot <2>"),
+  instance("s1", "ISO 4762 M6 x 20 <1>"),
+];
+const MATE = {
+  id: "m1",
+  mate: {
+    type: "joint",
+    motion: "revolute",
+    a: { instance_id: "base" },
+    b: { instance_id: "f1" },
+  },
+} as unknown as MateResponse;
+
+const SOLVED = {
+  stale: false,
+  activity: "idle",
+  status: "well_constrained",
+  diagnosis: null,
+  mateErrors: [],
+  failedRows: [],
+  incompleteRows: [],
+  subFaults: [],
+  patternStates: [],
+} as AssemblySolve;
+
+function show(more: Partial<AssemblyBrowserProps> = {}) {
+  const props: AssemblyBrowserProps = {
+    name: "Unit",
+    loaded: true,
+    error: null,
+    groups: componentGroups(INSTANCES, (i) => i.name.startsWith("ISO")),
+    instances: INSTANCES,
+    mates: [MATE],
+    patterns: [],
+    mirrors: [],
+    componentName: (id) => INSTANCES.find((i) => i.id === id)?.name ?? "",
+    solve: SOLVED,
+    patternStates: new Map(),
+    mirrorStates: new Map(),
+    jointsFailed: false,
+    loose: new Set(),
+    outOfDate: new Set(),
+    clashing: new Set(),
+    unverified: new Set(),
+    failedByComponent: new Map(),
+    subFaults: [],
+    shortScrews: new Map(),
+    visibility: {},
+    selectedInstanceId: null,
+    menuKey: null,
+    commandOpen: false,
+    onSelect: vi.fn(),
+    onEdit: vi.fn(),
+    onRemove: vi.fn(),
+    onToggleView: vi.fn(),
+    onMenu: vi.fn(),
+    ...more,
+  };
+  return { ...render(<AssemblyBrowser {...props} />), props };
+}
+
+const row = (name: string) => screen.getByRole("treeitem", { name });
+const names = () =>
+  screen.getAllByRole("treeitem").map((r) => r.getAttribute("aria-label"));
+
+beforeEach(() => {
+  useAssemblyBrowserStore.setState({ assemblyId: null });
+  useAssemblyBrowserStore.getState().setAssembly("a1");
+});
+
+describe("AssemblyBrowser", () => {
+  it("lists copies once and fasteners apart, and says each row's state", () => {
+    show({ loose: new Set(["f2"]), outOfDate: new Set(["base"]) });
+    expect(names()).toEqual([
+      "Components, 4",
+      "Base, grounded, out of date",
+      "Foot, 2 of them, some under-constrained",
+      "Fasteners, 1",
+      "Joints, 1",
+      "Revolute 1, M1, between Base <1>, Foot <1>",
+    ]);
+    fireEvent.click(row("Foot, 2 of them, some under-constrained"));
+    expect(row("Foot <2>, under-constrained")).toBeInTheDocument();
+  });
+
+  it("says what is wrong with a screw while its rows are folded away", () => {
+    show({ shortScrews: new Map([["s1", 0.4]]) });
+    expect(row("Fasteners, 1, failed")).toBeInTheDocument();
+    expect(screen.getAllByTestId("instance-short-s1")).toHaveLength(1);
+    fireEvent.click(row("Fasteners, 1, failed"));
+    expect(screen.getAllByTestId("instance-short-s1")).toHaveLength(1);
+  });
+
+  it("claims no fault of a joint until the solve is of this graph", () => {
+    const failed = {
+      ...SOLVED,
+      mateErrors: [{ mate_id: "m1" }],
+    } as unknown as AssemblySolve;
+    const { unmount } = show({ solve: failed });
+    expect(screen.getByTestId("mate-row")).toHaveAttribute(
+      "data-mate-state",
+      "unresolved",
+    );
+    unmount();
+    show({ solve: { ...SOLVED, stale: true, activity: "solving" } });
+    expect(screen.getByTestId("mate-row")).toHaveAttribute(
+      "data-mate-state",
+      "pending",
+    );
+    expect(screen.queryByText("unresolved")).toBeNull();
+  });
+
+  it("opens what holds a component picked elsewhere", () => {
+    show({ selectedInstanceId: "s1" });
+    expect(row("ISO 4762 M6 x 20, fastener")).toHaveAttribute(
+      "aria-selected",
+      "true",
+    );
+  });
+
+  it("edits on a double-click, but not from under an open command", () => {
+    const { props, unmount } = show();
+    fireEvent.doubleClick(row("Base, grounded"));
+    expect(props.onEdit).toHaveBeenCalledWith({
+      is: "component",
+      instance: INSTANCES[0],
+    });
+    unmount();
+    const { props: busy } = show({ commandOpen: true });
+    fireEvent.doubleClick(row("Base, grounded"));
+    fireEvent.keyDown(row("Base, grounded"), { key: "Enter" });
+    expect(busy.onEdit).not.toHaveBeenCalled();
+  });
+});
