@@ -26,12 +26,12 @@ from build123d import (
     Cylinder,
     Face,
     GeomType,
-    Part,
     Plane,
     Polyline,
     Pos,
     Rectangle,
     Rot,
+    Shape,
     fillet,
     import_step,
     loft,
@@ -42,7 +42,7 @@ from build123d import (
 VOLUME_REL_TOL = 1e-4
 
 
-def bracket(plate: float) -> Part:
+def bracket(plate: float) -> Shape:
     """100 x 60 plate, four 9 mm holes, a 30 x 15 boss with a 14 mm bore."""
     body = Pos(50, 30, plate / 2) * Box(100, 60, plate)
     body = fillet(body.edges().filter_by(Axis.Z), 5)
@@ -58,11 +58,11 @@ def bracket(plate: float) -> Part:
     return fillet(root, 2) - Pos(50, 30, 0) * Cylinder(7, 200)
 
 
-def enclosure(length: float) -> Part:
+def enclosure(length: float) -> Shape:
     """A block drafted 2 degrees from its base, shelled 2 mm, open at the top."""
     slope, cosine = math.tan(math.radians(2)), math.cos(math.radians(2))
 
-    def frustum(half_x: float, half_y: float, low: float, high: float) -> Part:
+    def frustum(half_x: float, half_y: float, low: float, high: float) -> Shape:
         return loft(
             [
                 Pos(0, 0, z)
@@ -88,7 +88,7 @@ def enclosure(length: float) -> Part:
     return fillet(rim, 1)
 
 
-def hub(rim: float) -> Part:
+def hub(rim: float) -> Shape:
     """A revolved half profile, six 18 mm holes at radius 35, R2 on the rims."""
     points = [(10, 0), (20, 0), (20, 15), (50, 15), (50, 5), (rim, 5), (rim, 35)]
     points += [(50, 35), (50, 25), (20, 25), (20, 40), (10, 40)]
@@ -105,7 +105,7 @@ def hub(rim: float) -> Part:
     return fillet(rims, 2)
 
 
-def duct(diameter: float) -> Part:
+def duct(diameter: float) -> Shape:
     """Round to 60 mm square over 80 mm, 2 mm wall, a flange on each end."""
     bore = diameter / 2 - 2
     outer = loft([Circle(diameter / 2), Pos(0, 0, 80) * Rectangle(60, 60)])
@@ -115,7 +115,7 @@ def duct(diameter: float) -> Part:
     return bottom + (outer - inner) + top
 
 
-PARTS: dict[str, tuple[Callable[[float], Part], float, float]] = {
+PARTS: dict[str, tuple[Callable[[float], Shape], float, float]] = {
     "bracket": (bracket, 8, 10),
     "enclosure": (enclosure, 100, 120),
     "hub": (hub, 60, 65),

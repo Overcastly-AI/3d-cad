@@ -1013,6 +1013,7 @@ without work.
 
 ### Tests, CI and docs
 
+- PICKING-SPEC-LOAD: on a busy 4-core machine `rib-root-picking` loses one of 8 quick edge clicks, and the box-select case in `picking-tools` picks nothing; both also at `d5a46411`.
 - E2E-PORT: web port :5173 is hard-coded and Playwright reuses a running server, so parallel agents test each other's code (was ENV-E2E-PORT).
 - ENV-GATEWAY-ORIGIN: `scripts/e2e.sh` with a custom `GATEWAY_PORT` also needs `GATEWAY_ORIGIN`, else register returns 500.
 - E2E-LOAD-TIMEOUTS: under load some specs time out in setup: craft9c, fillet-chamfer, constraints, `assembly-undo-redo` (UNDO-REDO-E2E-60S), `feature-dialog-keys` (DIALOG-KEYS-HOLE-ROW), qa-sel4-verify (QA-SEL4-LOAD), the 2x lip shots (FIT-2X-SLOW).
