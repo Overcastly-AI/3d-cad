@@ -184,6 +184,11 @@ UI-RIGHT-PANEL (5), UI-SELECT-FACE (6).
       across a centerline for revolve profiles, and an infinite construction
       line. _Accept:_ a shaft's half-profile is dimensioned by its diameters.
 
+- [ ] **ONE-FILE** (founder: "assemblies from a single open file", as Fusion): a
+      design holds several parts, each drawn in place beside the others, saved,
+      versioned, copied and exported as one file; parts from elsewhere can still
+      be linked. Plan and mock-ups first: `docs/design/one-file/`.
+
 ### Equations (founder, 2026-12-30; in this order, after COMPACT)
 
 1. [ ] **EXPR-IF-POWER**: `if(test, a, b)` with comparisons, `and`, `or`, `not`,
