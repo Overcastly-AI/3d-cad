@@ -41,6 +41,8 @@ export interface JointDialogState {
   draft: JointDraft;
   /** The unit the draft is typed in, whatever the document turns to. */
   unit: LengthUnit;
+  /** The joint the draft was filled from; null for a new one. */
+  opened: JointMate | null;
   /** A refusal from the server (e.g. a value past a limit), verbatim. */
   error: string | null;
   submitting: boolean;
@@ -67,6 +69,7 @@ export const useJointDialogStore = create<JointDialogState>((set) => ({
   target: null,
   draft: newJointDraft(),
   unit: "mm",
+  opened: null,
   error: null,
   submitting: false,
   openCreate: (a, b, unit) =>
@@ -74,6 +77,7 @@ export const useJointDialogStore = create<JointDialogState>((set) => ({
       target: { mode: "create", a, b, basis: basisOf<JointMate>(null) },
       draft: newJointDraft(),
       unit,
+      opened: null,
       error: null,
       submitting: false,
     }),
@@ -82,6 +86,7 @@ export const useJointDialogStore = create<JointDialogState>((set) => ({
       target: { mode: "edit", mateId, label, joint, basis: basisOf(joint) },
       draft: draftFromJoint(joint, unit),
       unit,
+      opened: joint,
       error: null,
       submitting: false,
     }),

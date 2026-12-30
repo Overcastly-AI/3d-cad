@@ -15,6 +15,7 @@ import type { Placement } from "../assembly/placement";
 import { JointDialog } from "../components/JointDialog";
 import { MateHud } from "../components/MateHud";
 import { MoveInstancePanel } from "../components/MoveInstancePanel";
+import { degreesToOrientation } from "../assembly/movePose";
 import { useParameterScopeStore } from "../features/fieldFormulas";
 import { commitCell, type DraftRow } from "../features/parameters";
 import type { SketchConstraint } from "../sketch/constraints";
@@ -255,5 +256,155 @@ describe("the unit changes while a cell is open", () => {
     expect(typed("40")).toBe("40 mm");
     expect(typed("wall + 5")).toBe("wall + 5 mm");
     expect(typed("wall / 2")).toBe("wall / 2");
+  });
+});
+
+/** 12.3456 read "12.35" and Enter stored it; 7.123456789012 has no inch text
+ * that multiplies back to itself. */
+const EXACT = [12.3456, 7.123456789012, 12.345678901234, 1 / 3];
+
+describe.each(["mm", "in"] as const)("a stored number in %s", (unit) => {
+  const draw = (children: ReactNode) =>
+    render(<DocumentUnitProvider unit={unit}>{children}</DocumentUnitProvider>);
+
+  it.each(EXACT)("dimension %d: Enter untouched writes nothing", (value) => {
+    openSketch([distance(value)]);
+    const before = sketch().constraints;
+    draw(<ConstraintGlyphs basis={PLANE_BASES.XY} />);
+    act(() => sketch().editDimension(0));
+    enter("dimension-input");
+    expect(sketch().dimensionEdit).toBeNull();
+    expect(sketch().constraints).toBe(before);
+    expect(sketch().revision).toBe(7);
+  });
+
+  it.each(EXACT)("dimension %d: naming it keeps the number", (value) => {
+    openSketch([distance(value)]);
+    draw(<ConstraintGlyphs basis={PLANE_BASES.XY} />);
+    act(() => sketch().editDimension(0));
+    fireEvent.change(screen.getByTestId("dimension-name"), {
+      target: { value: "width" },
+    });
+    enter("dimension-input");
+    expect(sketch().constraints[0]).toMatchObject({
+      name: "width",
+      value_mm: value,
+    });
+  });
+
+  it.each([12.3456, 33.333333333333336, 45.00000000000001])(
+    "angle %d: Enter untouched writes nothing",
+    (value_deg) => {
+      openSketch([
+        {
+          kind: "angle",
+          a: "a",
+          b: "b",
+          value_deg,
+          expression: null,
+          name: null,
+          driving: null,
+        } as SketchConstraint,
+      ]);
+      const before = sketch().constraints;
+      draw(<ConstraintGlyphs basis={PLANE_BASES.XY} />);
+      act(() => sketch().editDimension(0));
+      enter("dimension-input");
+      expect(sketch().constraints).toBe(before);
+      act(() => sketch().editDimension(0));
+      fireEvent.change(screen.getByTestId("dimension-name"), {
+        target: { value: "slope" },
+      });
+      enter("dimension-input");
+      expect(sketch().constraints[0]).toMatchObject({ value_deg });
+    },
+  );
+
+  it.each(EXACT)("offset %d: Enter untouched writes nothing", (value) => {
+    openSketch([{ ...offset(value), expression: "wall" } as SketchConstraint]);
+    const before = sketch().constraints;
+    draw(<ConstraintGlyphs basis={PLANE_BASES.XY} />);
+    const open = () =>
+      act(() =>
+        useSketchStore.setState({ offsetDraft: { target: "a", edit: 0 } }),
+      );
+    open();
+    enter("offset-input");
+    expect(sketch().constraints).toBe(before);
+    expect(sketch().revision).toBe(7);
+    // Flipped, it is still this distance and this formula.
+    open();
+    fireEvent.click(screen.getByTestId("offset-flip"));
+    enter("offset-input");
+    expect(sketch().constraints[0]).toMatchObject({
+      value_mm: value,
+      expression: "wall",
+      flip: true,
+    });
+  });
+
+  it.each(EXACT)("joint at %d: every untouched field is as stored", (value) => {
+    const stored = joint({
+      offset_mm: -value,
+      angle_deg: value,
+      limits: {
+        rot_min_deg: -value,
+        rot_max_deg: 100 + value,
+        lin_min_mm: value,
+        lin_max_mm: 100 + value,
+      },
+      value: { rot_deg: value / 7, lin_mm: value * 3 },
+    });
+    act(() =>
+      useJointDialogStore.getState().openEdit("m", "Joint", stored, unit),
+    );
+    const { draft, opened } = useJointDialogStore.getState();
+    expect(parseJointDraft(draft, unit, opened)).toEqual({
+      ok: true,
+      parsed: {
+        offset_mm: stored.offset_mm,
+        angle_deg: stored.angle_deg,
+        limits: stored.limits,
+        value: stored.value,
+      },
+    });
+  });
+
+  it.each(EXACT)("move from %d: only the cell typed in changes", (value) => {
+    const onPreview = vi.fn();
+    const placement: Placement = {
+      position: { x: value, y: -value, z: value / 7 },
+      orientation: degreesToOrientation(value, 0, value),
+    };
+    draw(
+      <MoveInstancePanel
+        instanceName="Plate"
+        seed={1}
+        placement={placement}
+        mated={false}
+        committing={false}
+        okRef={{ current: null }}
+        onPreview={onPreview}
+        onCommit={vi.fn()}
+        onCancel={vi.fn()}
+      />,
+    );
+    const type = (cell: string, text: string) =>
+      fireEvent.change(screen.getByTestId(`move-${cell}`), {
+        target: { value: text },
+      });
+    const was = screen.getByTestId<HTMLInputElement>("move-rz").value;
+    type("x", "0");
+    expect(onPreview).toHaveBeenLastCalledWith({
+      ...placement,
+      position: { ...placement.position, x: 0 },
+    });
+    // An angle typed and put back is the orientation it was.
+    type("rz", "10");
+    type("rz", was);
+    expect(onPreview).toHaveBeenLastCalledWith({
+      ...placement,
+      position: { ...placement.position, x: 0 },
+    });
   });
 });

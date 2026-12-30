@@ -59,6 +59,7 @@ import {
 } from "../sketch/dimensionExpr";
 import { ValueField } from "../components/ValueField";
 import { formulaKinds } from "../features/fieldFormulas";
+import { storedAngleInput, storedLengthInput } from "../features/storedNumber";
 import { useLiveReadouts } from "../sketch/liveReadouts";
 import { sketchDimensionScope } from "../sketch/readouts";
 import { useOverDefinedStore, useOverDefinition } from "../sketch/overDefined";
@@ -313,12 +314,19 @@ function DimensionEditor({ basis }: { basis: PlaneBasis }) {
     lengthUnit === null
       ? formatDimensionMm(value)
       : lengthCell(value, lengthUnit);
-  const valueField = useTypedField(
-    editKey,
+  // A stored dimension opens with its whole number, not the drawing's rounding
+  // of it (`storedNumber.ts`); one being placed offers the measured size.
+  const stored = target !== null && target.constraintIndex !== null;
+  const openedWith =
     target === null
       ? ""
-      : (target.initialExpression ?? cellText(target.initialValue)),
-  );
+      : (target.initialExpression ??
+        (!stored || !target.initialDriving
+          ? cellText(target.initialValue)
+          : lengthUnit === null
+            ? storedAngleInput(target.initialValue)
+            : storedLengthInput(target.initialValue, lengthUnit)));
+  const valueField = useTypedField(editKey, openedWith);
   const nameField = useTypedField(editKey, target?.initialName ?? "");
   const [driving, setDriving] = useRetargetedDraft<boolean>(editKey);
 
@@ -402,10 +410,22 @@ function DimensionEditor({ basis }: { basis: PlaneBasis }) {
       return;
     }
     const trimmedName = typedName.trim();
+    const untouched = typedValue.trim() === openedWith.trim();
+    if (
+      stored &&
+      isDriving === target.initialDriving &&
+      (untouched || !isDriving) &&
+      trimmedName === (target.initialName ?? "")
+    ) {
+      cancelDimension();
+      return;
+    }
     commitDimension({
       value:
         isDriving && parsed.kind === "literal"
-          ? parsed.valueMm
+          ? stored && untouched && target.initialDriving
+            ? target.initialValue
+            : parsed.valueMm
           : placeholderValue,
       expression:
         isDriving && parsed.kind === "expression"

@@ -30,12 +30,13 @@ import {
   buildJointMate,
   isJoint,
   jointLabels,
+  draftFromJoint,
   jointUpdate,
   parseJointDraft,
 } from "./joints";
 import { useMateAuthoringStore } from "./mateStore";
 import type { Placement } from "./placement";
-import { movedOn } from "../lib/saveEdit";
+import { movedOn, sameValue } from "../lib/saveEdit";
 import { saveOverGraph } from "./saveOverGraph";
 
 /** The draft joint's id in a preview request; never stored. */
@@ -68,6 +69,7 @@ export function useJointDialog({
   const target = useJointDialogStore((s) => s.target);
   const draft = useJointDialogStore((s) => s.draft);
   const unit = useJointDialogStore((s) => s.unit);
+  const opened = useJointDialogStore((s) => s.opened);
   const submitting = useJointDialogStore((s) => s.submitting);
   const tool = useMateAuthoringStore((s) => s.tool);
   const picks = useMateAuthoringStore((s) => s.picks);
@@ -87,7 +89,10 @@ export function useJointDialog({
   // Leaving the workspace drops the dialog.
   useEffect(() => () => useJointDialogStore.getState().close(), []);
 
-  const parsed = useMemo(() => parseJointDraft(draft, unit), [draft, unit]);
+  const parsed = useMemo(
+    () => parseJointDraft(draft, unit, opened),
+    [draft, unit, opened],
+  );
 
   /** The joint the dialog describes right now, or null while it cannot. */
   const draftJoint = useMemo<JointMate | null>(() => {
@@ -222,8 +227,17 @@ export function useJointDialog({
     const store = useJointDialogStore.getState();
     const current = store.target;
     if (current === null || store.submitting) return;
-    const result = parseJointDraft(store.draft, store.unit);
+    const result = parseJointDraft(store.draft, store.unit, store.opened);
     if (!result.ok) return;
+    // Nothing touched, and nothing changed under it: nothing to write.
+    if (
+      current.mode === "edit" &&
+      current.joint === store.opened &&
+      sameValue(store.draft, draftFromJoint(current.joint, store.unit))
+    ) {
+      store.close();
+      return;
+    }
     const snapshot = previewPlacements;
     store.setSubmitting(true);
     store.setError(null);
