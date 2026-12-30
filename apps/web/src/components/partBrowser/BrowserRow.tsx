@@ -55,8 +55,8 @@ export interface RowActions {
 
 export interface BrowserRowProps {
   rowKey: string;
-  /** 1 for a group, 2 for what it holds, 3 for what sits under that. */
-  level: 1 | 2 | 3;
+  /** 1 for a group, 2 for what it holds, 3 and 4 for what sits under that. */
+  level: 1 | 2 | 3 | 4;
   name: string;
   /** The rest of what a screen reader hears: "extrude, failed". */
   said?: string;
@@ -85,7 +85,10 @@ export interface BrowserRowProps {
   hasMenu?: boolean;
   renaming?: boolean;
   /** After the name: a count. */
-  count?: number | undefined;
+  count?: number | string | undefined;
+  countTestId?: string | undefined;
+  /** After the name, quietly: what it is about. It gives way to the name. */
+  about?: string | undefined;
   /** At the right: what is wrong with it, or who uses it. */
   end?: ReactNode;
   on: RowActions;
@@ -102,7 +105,12 @@ const EYE: Record<VisibilityMode, typeof EyeIcon> = {
   hidden: EyeOffIcon,
 };
 
-const INDENT = { 1: "pl-0", 2: "pl-[14px]", 3: "pl-[28px]" } as const;
+const INDENT = {
+  1: "pl-0",
+  2: "pl-[14px]",
+  3: "pl-[28px]",
+  4: "pl-[42px]",
+} as const;
 
 /** Shown while the row is pointed at or focused, and always on a tablet. */
 const ON_POINT =
@@ -132,6 +140,8 @@ export function BrowserRow({
   hasMenu = true,
   renaming = false,
   count,
+  countTestId,
+  about,
   end,
   on,
   testId,
@@ -255,8 +265,16 @@ export function BrowserRow({
         <Truncated text={name} data-testid={nameTestId} />
       </span>
       {count === undefined ? null : (
-        <span className="ml-2 shrink-0 font-data text-2xs text-gauge">
+        <span
+          data-testid={countTestId}
+          className="ml-2 shrink-0 font-data text-2xs text-gauge"
+        >
           {count}
+        </span>
+      )}
+      {about === undefined ? null : (
+        <span className="ml-2 min-w-0 shrink-[99] text-2xs text-gauge">
+          <Truncated text={about} />
         </span>
       )}
       <span className="grow" />

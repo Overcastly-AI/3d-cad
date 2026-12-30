@@ -134,7 +134,7 @@ export function useAssemblyPageMenus(page: AssemblyPageMenusInput) {
         }));
 
   /** What can be done with a component: its menu, and the right panel. */
-  const component = (instance: InstanceResponse) => {
+  const component: AssemblyMenusInput["component"] = (instance) => {
     const { id } = instance;
     const fastener = fasteners.editable(instance);
     return {

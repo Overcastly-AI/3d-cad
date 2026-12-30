@@ -11,6 +11,7 @@
 import { Link } from "@tanstack/react-router";
 
 import type { FailedPart } from "../assembly/partFailures";
+import { BROWSER_NOTE } from "./partBrowser/browserNote";
 
 export function FailedPartNotes({
   componentId,
@@ -21,10 +22,7 @@ export function FailedPartNotes({
 }) {
   if (failures === undefined || failures.length === 0) return null;
   return (
-    <ul
-      data-testid={`instance-failed-${componentId}`}
-      className="px-2 pb-1.5 pl-8"
-    >
+    <ul data-testid={`instance-failed-${componentId}`} className={BROWSER_NOTE}>
       {failures.map((failure) => (
         <li
           key={failure.partDocumentId ?? `${failure.code}:${failure.message}`}
@@ -32,20 +30,19 @@ export function FailedPartNotes({
           data-testid="instance-failed-part"
           data-part-document-id={failure.partDocumentId ?? undefined}
           data-error-code={failure.code}
-          className="font-body text-xs text-flag"
+          className="font-body text-xs"
         >
-          <span aria-hidden>⚠ </span>
           {failure.incomplete
             ? `${failure.name}: ${failure.message}`
             : `${failure.name} failed to build: ${failure.message}`}
           {failure.partDocumentId !== null ? (
             <>
-              {" — "}
+              {" "}
               <Link
                 to="/parts/$partId"
                 params={{ partId: failure.partDocumentId }}
                 data-testid="instance-failed-open"
-                className="text-brass underline-offset-2 hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-brass"
+                className="font-medium text-brass hover:text-brass-hover focus-visible:outline focus-visible:outline-2 focus-visible:outline-brass"
               >
                 Open part
               </Link>

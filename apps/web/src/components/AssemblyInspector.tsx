@@ -275,7 +275,7 @@ export function AssemblyInspector({
           <SubFaultNotes
             notes={subFaults}
             testId="assembly-sub-faults"
-            className="px-3 pt-1 pb-1"
+            className="px-3 pt-1 pb-1 text-flag"
           />
           {diagnosisReadout !== null ? (
             <div className="px-3 pt-1 pb-2">

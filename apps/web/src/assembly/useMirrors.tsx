@@ -25,7 +25,6 @@ import {
   updateMirror,
 } from "../api/mirrors";
 import { MirrorPanel } from "../components/MirrorPanel";
-import { MirrorTreeSection } from "../components/MirrorTreeSection";
 import { useLastCommandStore } from "../shortcuts/lastCommand";
 import type { AssemblyCommand } from "./assemblyCommands";
 import {
@@ -67,7 +66,10 @@ export interface Mirrors {
   /** Open it on this component, whatever is selected. */
   createFrom: (instanceId: string) => void;
   hud: ReactNode;
-  treeSection: ReactNode;
+  /** Each one as the solve placed it, by id. */
+  states: ReadonlyMap<string, MirrorState>;
+  openEdit: (mirror: MirrorResponse) => void;
+  remove: (mirror: MirrorResponse) => void;
 }
 
 export function useMirrors(input: UseMirrorsInput): Mirrors {
@@ -246,16 +248,8 @@ export function useMirrors(input: UseMirrorsInput): Mirrors {
           onCancel={close}
         />
       ),
-    treeSection: (
-      <MirrorTreeSection
-        mirrors={mirrors}
-        instances={instances}
-        states={states}
-        stale={input.stale}
-        busy={input.busy || writing}
-        onEdit={openEdit}
-        onDelete={remove}
-      />
-    ),
+    states,
+    openEdit,
+    remove,
   };
 }

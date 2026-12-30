@@ -27,7 +27,7 @@ import type { BodyInfo } from "../../features/bodies";
 import { isCustomRow } from "../../features/customFeature";
 import { solveSummary, type BuildFeatureRef } from "../../features/partBuild";
 import type { PickKind } from "../../features/materialPick";
-import { featureRows } from "../../features/partBrowser";
+import { featureRows, FILTER_LABEL } from "../../features/partBrowser";
 import { rowOf } from "../../features/partSubject";
 import {
   featureKey,
@@ -316,7 +316,7 @@ export function PartBrowserRail({
           contentScrollsItself
           header={
             <>
-              <BrowserSearch partName={partName} usersOfName={usersOfName} />
+              <PartSearch partName={partName} usersOfName={usersOfName} />
               <AddonOffer features={features} plugins={plugins} />
               {held === null ? null : (
                 <BuildFailure build={held} compact={editorOpen} onGoTo={goTo} />
@@ -423,6 +423,39 @@ export function PartBrowserRail({
         <OpenRowMenu menu={menu} menuOf={menuOf} onClose={close} />
       )}
     </>
+  );
+}
+
+function PartSearch({
+  partName,
+  usersOfName,
+}: {
+  partName: string;
+  /** Set while only one feature and what uses it is listed. */
+  usersOfName: string | null;
+}) {
+  const query = usePartBrowserStore((state) => state.query);
+  const filter = usePartBrowserStore((state) => state.filter);
+  const setQuery = usePartBrowserStore((state) => state.setQuery);
+  const setFilter = usePartBrowserStore((state) => state.setFilter);
+  const clearSearch = usePartBrowserStore((state) => state.clearSearch);
+  return (
+    <BrowserSearch
+      name={partName}
+      query={query}
+      onQuery={setQuery}
+      filters={FILTER_LABEL}
+      filter={usersOfName === null ? filter : null}
+      showing={
+        usersOfName !== null
+          ? `What uses ${usersOfName}`
+          : filter === "all"
+            ? null
+            : FILTER_LABEL[filter]
+      }
+      onFilter={setFilter}
+      onShowAll={clearSearch}
+    />
   );
 }
 

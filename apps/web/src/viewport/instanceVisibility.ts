@@ -103,8 +103,31 @@ export function toggleInstanceHidden(
   };
 }
 
+/** One eye for several: they are all hidden, or as they were before. */
+export function withHidden(
+  state: VisibilityState,
+  instanceIds: readonly string[],
+  hidden: boolean,
+): VisibilityState {
+  const next: Record<string, InstanceView> = { ...state };
+  for (const id of instanceIds) {
+    next[id] = { hidden, ghost: instanceView(state, id).ghost };
+  }
+  return next;
+}
+
+/** What a row for several shows: a stop only when every one is at it. */
+export function sharedMode(
+  state: VisibilityState,
+  instanceIds: readonly string[],
+): VisibilityMode {
+  const modes = new Set(instanceIds.map((id) => visibilityModeOf(state, id)));
+  const [only] = modes;
+  return modes.size === 1 && only !== undefined ? only : "solid";
+}
+
 /**
- * Isolate: hide every OTHER instance and show this one solid. The kept
+ * Isolate: hide every OTHER instance and show the kept ones solid. A kept
  * instance loses a ghost it may have had — you isolated it in order to look at
  * it, so half-showing it would be an odd answer. Everything else keeps its
  * ghost fact, so `showAll` restores the view you were working in.
@@ -112,14 +135,14 @@ export function toggleInstanceHidden(
 export function isolateInstance(
   state: VisibilityState,
   instanceIds: readonly string[],
-  keepId: string,
+  keep: string | readonly string[],
 ): VisibilityState {
+  const kept = new Set(typeof keep === "string" ? [keep] : keep);
   const next: Record<string, InstanceView> = { ...state };
   for (const id of instanceIds) {
-    next[id] =
-      id === keepId
-        ? SHOWN_SOLID
-        : { hidden: true, ghost: instanceView(state, id).ghost };
+    next[id] = kept.has(id)
+      ? SHOWN_SOLID
+      : { hidden: true, ghost: instanceView(state, id).ghost };
   }
   return next;
 }
@@ -129,11 +152,7 @@ export function showAllInstances(
   state: VisibilityState,
   instanceIds: readonly string[],
 ): VisibilityState {
-  const next: Record<string, InstanceView> = { ...state };
-  for (const id of instanceIds) {
-    next[id] = { hidden: false, ghost: instanceView(state, id).ghost };
-  }
-  return next;
+  return withHidden(state, instanceIds, false);
 }
 
 /** How many of these instances are not drawn. */

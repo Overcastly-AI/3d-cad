@@ -8,7 +8,9 @@ import { useCallback, useEffect, useRef, useState } from "react";
 
 import type { InstanceResponse, MateResponse } from "../api/assemblies";
 import type { RowMenuRequest } from "../components/MenuRow";
+import type { MenuPlace } from "../components/useMenuPress";
 import { RightClickMenu } from "../components/RightClickMenu";
+import { componentKey } from "../features/assemblyBrowserStore";
 import { useLastCommandStore } from "../shortcuts/lastCommand";
 import { useWorkspaceCommands } from "../shortcuts/workspaceCommands";
 import type { ComponentProbe } from "../viewport/AssemblyMenuProbe";
@@ -26,9 +28,16 @@ import {
   type OpenCommandInput,
 } from "./assemblyMenus";
 
+export type LiveCommands = Pick<
+  Parameters<typeof emptyAssemblyMenu>[0],
+  "commands"
+>;
+
 type Asked =
   | { about: "component"; id: string; inTree: boolean }
   | { about: "joint"; id: string }
+  /** Another row of the tree, by what builds its rows. */
+  | { about: "row"; rows: (live: LiveCommands) => AssemblyMenu | null }
   | { about: "empty" }
   | { about: "command"; name: string };
 
@@ -55,6 +64,7 @@ export interface AssemblyMenusInput {
 const TEST_IDS: Record<Asked["about"], string> = {
   component: "instance-context-menu",
   joint: "joint-context-menu",
+  row: "tree-context-menu",
   empty: "viewport-context-menu",
   command: "viewport-context-menu",
 };
@@ -67,7 +77,11 @@ function atBalloon(id: string): { x: number; y: number } | null {
   return rect === undefined ? null : { x: rect.right, y: rect.bottom };
 }
 
-type OpenMenu = RowMenuRequest & { asked: Asked };
+type OpenMenu = RowMenuRequest & {
+  asked: Asked;
+  /** The tree row it was opened on. */
+  rowKey?: string;
+};
 
 /** The menu's rows now, or null once what it was about is gone. */
 function rowsFor(
@@ -94,6 +108,8 @@ function rowsFor(
       const mate = mates[index];
       return mate === undefined ? null : jointMenu(input.joint(mate, index));
     }
+    case "row":
+      return asked.rows(live);
     case "empty":
       return command !== null
         ? null
@@ -191,20 +207,33 @@ export function useAssemblyMenus(input: AssemblyMenusInput) {
       beforePress.current = selectedInstanceId;
     },
     openViewMenu,
-    openInstanceMenu: (instance: InstanceResponse, at: RowMenuRequest) =>
+    /** A row of the tree: a component, a joint, or anything `rows` lists. */
+    openRowMenu: (
+      rowKey: string,
+      about:
+        | { component: string }
+        | { joint: string }
+        | { rows: (live: LiveCommands) => AssemblyMenu | null },
+      { x, y, touch = false }: MenuPlace,
+    ) =>
       setMenu({
-        ...at,
-        asked: { about: "component", id: instance.id, inTree: true },
+        x,
+        y,
+        touch,
+        rowKey,
+        asked:
+          "component" in about
+            ? { about: "component", id: about.component, inTree: true }
+            : "joint" in about
+              ? { about: "joint", id: about.joint }
+              : { about: "row", rows: about.rows },
       }),
-    openMateMenu: (mate: MateResponse, at: RowMenuRequest) =>
-      setMenu({ ...at, asked: { about: "joint", id: mate.id } }),
     /** The component the open menu is about: lit while it is open. */
     menuInstanceId: asked?.about === "component" ? asked.id : null,
-    /** The row the open menu is about, a component's or a joint's. */
-    menuRowId:
-      asked?.about === "component" || asked?.about === "joint"
-        ? asked.id
-        : null,
+    /** The tree row the open menu is about. */
+    menuRowKey:
+      menu?.rowKey ??
+      (asked?.about === "component" ? componentKey(asked.id) : null),
     menu:
       menu === null ? null : (
         <LiveMenu menu={menu} input={input} onClose={close} />

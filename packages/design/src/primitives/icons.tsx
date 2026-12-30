@@ -1135,6 +1135,21 @@ export const BodyIcon = (p: IconProps) => (
   </Icon>
 );
 
+/** An assembly inside another: two solids. */
+export const AssemblyIcon = (p: IconProps) => (
+  <Icon {...p}>
+    <path d="M8.5 3 L14 6 V12 L8.5 15 L3 12 V6 Z M3 6 L8.5 9 L14 6 M8.5 9 V15" />
+    <path d="M17 11.5 L21 13.8 V18.7 L16.5 21 L12 18.7 V16.5 M21 13.8 L16.5 16 L14.5 15 M16.5 16 V21" />
+  </Icon>
+);
+
+/** A folder of rows. */
+export const FolderIcon = (p: IconProps) => (
+  <Icon {...p}>
+    <path d="M3 6 H9.5 L11.5 8.5 H21 V19 H3 Z" />
+  </Icon>
+);
+
 /** An origin axis. */
 export const AxisIcon = (p: IconProps) => (
   <Icon {...p}>

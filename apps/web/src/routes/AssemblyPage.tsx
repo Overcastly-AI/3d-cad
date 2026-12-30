@@ -31,7 +31,7 @@ import {
   inspectorPanelProps,
   type InspectorView,
 } from "../components/AssemblyInspectorPanel";
-import { AssemblyTreePanel } from "../components/AssemblyTreePanel";
+import { AssemblyBrowserRail } from "../assembly/AssemblyBrowserRail";
 import { useGlobalKeys } from "../lib/modalGate";
 import { ComponentCard } from "../components/inspector/ComponentCard";
 import {
@@ -295,7 +295,7 @@ export function AssemblyPage() {
   // ---------------------------------------------------------------------
   const { visibility, hiddenCount, isolatedName, ...viewVerbs } =
     useInstanceVisibility(instances);
-  const { toggleVisibility, setVisibilityMode, isolate, showAll } = viewVerbs;
+  const { toggleVisibility, isolate, showAll } = viewVerbs;
 
   const [actionError, setActionError] = useState<string | null>(null);
 
@@ -1102,6 +1102,7 @@ export function AssemblyPage() {
   const failed = failedParts(solve.failedRows, evaluateRequest);
   const subFaults = subFaultNotes(solve.subFaults, evaluateRequest);
   const lacking = incompleteParts(solve.incompleteRows, evaluateRequest);
+  const brokenByComponent = failuresByComponent([...failed, ...lacking]);
   const facts = solveFacts(solve);
   const exportGate = assemblyExportGate(facts, mates, failed, lacking);
   const exportBlockedReason = assemblyExportBlockedReason(
@@ -1391,44 +1392,31 @@ export function AssemblyPage() {
               />
             ) : null}
           </Viewport>
-          <FloatingPanel side="left" title="Components" id="tree">
-            <AssemblyTreePanel
-              graph={graph}
-              nested={nested}
-              graphError={graphQuery.error}
-              solve={solve}
-              selectedInstanceId={selectedInstanceId}
-              clashingInstanceIds={treeClashIds.measured}
-              unverifiedInstanceIds={treeClashIds.unverifiedOnly}
-              visibility={visibility}
-              onToggleVisibility={toggleVisibility}
-              onSetVisibility={setVisibilityMode}
-              onInstanceMenu={menus.openInstanceMenu}
-              onMateMenu={menus.openMateMenu}
-              menuRowId={menus.menuRowId}
-              onSelectInstance={selectInstance}
-              onToggleGrounded={toggleGrounded}
-              fastenerEditable={fasteners.editable}
-              onEditFastener={fasteners.openEdit}
-              shortScrews={short.byInstance}
-              onDeleteInstance={handleDeleteInstance}
-              onDeleteMate={removeMate}
-              onEditJoint={jointDialog.openEdit}
-              jointProbes={drive.probes}
-              // The panel's writes also hold while a history step restores
-              // (the mutual exclusion's visible half — runHistoryStep guards
-              // the other direction).
-              busy={busy || historyStep !== null}
-              patternSection={
-                <>
-                  {patterns.treeSection}
-                  {mirrors.treeSection}
-                </>
-              }
-              failedByComponent={failuresByComponent([...failed, ...lacking])}
-              subFaults={subFaults}
-            />
-          </FloatingPanel>
+          <AssemblyBrowserRail
+            assemblyId={assemblyId}
+            graph={graph}
+            graphError={graphQuery.error}
+            nested={nested}
+            solve={solve}
+            partTrees={partTrees}
+            subStamp={subs.stamp}
+            clashing={treeClashIds.measured}
+            unverified={treeClashIds.unverifiedOnly}
+            failedByComponent={brokenByComponent}
+            subFaults={subFaults}
+            shortScrews={short.byInstance}
+            view={{ visibility, hiddenCount, ...viewVerbs }}
+            selectedInstanceId={selectedInstanceId}
+            onSelect={setSelectedInstanceId}
+            menus={menus}
+            commandOpen={command !== null}
+            busy={busy || historyStep !== null}
+            jointDialog={jointDialog}
+            drive={drive}
+            patterns={patterns}
+            mirrors={mirrors}
+            onRemoveMate={removeMate}
+          />
           <FloatingPanel
             {...inspectorPanelProps(inspectorView)}
             asked={inspectorAsked}
