@@ -65,7 +65,10 @@ function Note({ children }: { children: ReactNode }) {
   );
 }
 
-const stageOf = (attempt: number) => lazy(() => loadStage(attempt));
+/** Kept: a file that came at the second try is still refused by its first name. */
+let loaded: Stage | null = null;
+const stageOf = (attempt: number) =>
+  lazy(async () => (loaded ??= await loadStage(attempt)));
 
 export function RenderLoader({ onClose }: { onClose: () => void }) {
   const [attempt, setAttempt] = useState(0);
