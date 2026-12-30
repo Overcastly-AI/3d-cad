@@ -243,7 +243,10 @@ def test_a_page_closed_before_the_time_limit_does_not_stop_the_build(
     stack: tuple[_Services, _Browser],
 ) -> None:
     services, browser = stack
-    browser.ask("POST", "/evaluate").close()
+    page = browser.ask("POST", "/evaluate")
+    # A page gone before geometry was asked leaves no build to stop.
+    assert services.asked.wait(20)
+    page.close()
     time.sleep(0.6)
     assert not services.dropped.is_set()
     services.version = 6
