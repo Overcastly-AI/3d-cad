@@ -113,7 +113,7 @@ def build_loft_section(plane: Plane, entities: Sequence[SketchEntity]) -> LoftSe
             raise ProfileUnsupportedError(
                 "This loft section has a hole in it, and a loft follows one closed "
                 "outline per section. Draw the inside outlines in sketches of their "
-                "own, and cut them out with a second loft."
+                "own, and give them a separate loft."
             )
         return face.outer_wire()
 

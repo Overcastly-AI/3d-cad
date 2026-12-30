@@ -315,7 +315,7 @@ def test_section_with_a_hole_is_refused_not_lofted_solid() -> None:
     assert error is not None
     assert error.code == "profile_unsupported"
     assert error.upstream_feature_id == BASE_ID
-    assert "second loft" in error.message
+    assert "separate loft" in error.message
 
 
 def test_unknown_section_reference_is_reference_unresolved() -> None:
