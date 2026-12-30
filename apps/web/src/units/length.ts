@@ -203,6 +203,22 @@ export function bareFieldFormula(
   );
 }
 
+/**
+ * A formula as the save must send it when it was typed under one unit
+ * (`readIn`) and the part is in another by now: its bare terms with their unit
+ * written in. The server would read them in the part's.
+ */
+export function formulaReadIn(
+  expression: string,
+  kinds: ReadonlyMap<string, ExprKind>,
+  field: ExprKind,
+  readIn: LengthUnit,
+): string {
+  return (
+    bareLengths(expression, readIn, field, kinds, true)?.text ?? expression
+  );
+}
+
 /** A formula's outcome for one field. */
 export type FormulaResult =
   { ok: true; value: number } | { ok: false; message: string; code: string };

@@ -20,7 +20,7 @@ import {
   ROTATION_FIELDS,
 } from "../assembly/movePose";
 import type { Placement } from "../assembly/placement";
-import { useDocumentLengthUnit } from "../units/documentUnit";
+import { useDocumentLengthUnit, useHeldUnit } from "../units/documentUnit";
 import { EditorCard } from "./EditorCard";
 
 export interface MoveInstancePanelProps {
@@ -66,7 +66,7 @@ export function MoveInstancePanel({
   onCommit,
   onCancel,
 }: MoveInstancePanelProps) {
-  const unit = useDocumentLengthUnit();
+  const unit = useHeldUnit(useDocumentLengthUnit(), seed);
   const [seeded, setSeeded] = useState<Seeded>(() => ({
     seed,
     fields: fieldsFromPlacement(placement, unit),

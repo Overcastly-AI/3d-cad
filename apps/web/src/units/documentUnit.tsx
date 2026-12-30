@@ -18,7 +18,13 @@
  * the value it holds.
  */
 import type { DecimalPlaces, LengthUnit, MassUnitChoice } from "@loft/design";
-import { createContext, type ReactNode, useContext, useMemo } from "react";
+import {
+  createContext,
+  type ReactNode,
+  useContext,
+  useMemo,
+  useState,
+} from "react";
 
 export interface ReadoutUnits {
   unit: LengthUnit;
@@ -68,4 +74,45 @@ export function useDocumentLengthUnit(): LengthUnit {
 /** How the document shows values: its units and its decimals. */
 export function useReadoutUnits(): ReadoutUnits {
   return useContext(DocumentUnitsContext);
+}
+
+/**
+ * The unit a typed value is read in: the one its editor opened with, for as
+ * long as the editor is about the same thing. The document's unit can change
+ * under it (its own menu, another window), and "25.4" typed or seeded as
+ * millimeters must not be saved as 25.4 in. `about` is what the editor is open
+ * on, by identity; null or undefined while nothing is open, which follows the
+ * document.
+ */
+export function useHeldUnit(document: LengthUnit, about: unknown): LengthUnit {
+  const open = about ?? null;
+  const [held, setHeld] = useState({ about: open, unit: document });
+  if (held.about === open && (open !== null || held.unit === document)) {
+    return held.unit;
+  }
+  setHeld({ about: open, unit: document });
+  return document;
+}
+
+/** {@link useHeldUnit} for every cell and label inside. */
+export function HeldUnits({
+  about,
+  children,
+}: {
+  about: unknown;
+  children: ReactNode;
+}) {
+  const document = useReadoutUnits();
+  const unit = useHeldUnit(document.unit, about);
+  return (
+    <DocumentUnitProvider
+      unit={unit}
+      document={{
+        mass_unit: document.massUnit,
+        decimal_places: document.places,
+      }}
+    >
+      {children}
+    </DocumentUnitProvider>
+  );
 }

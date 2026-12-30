@@ -251,7 +251,15 @@ test.describe("document units — inch entry stores canonical mm", () => {
     await (await showFeature(page, 1)).dblclick();
     await expect(page.getByTestId("extrude-distance")).toHaveValue("1");
 
+    // The open command keeps the unit it opened with: OK untouched is still
+    // 10 mm, and the next opening reads inches.
     await setUnit(page, "in");
-    expect(await persistedDistanceMm(page, partId, token)).toBeCloseTo(10, 3);
+    await expect(page.getByTestId("document-unit-value")).toHaveText("in");
+    await expect(page.getByTestId("extrude-distance")).toHaveValue("1");
+    await page.getByTestId("extrude-distance").press("Enter");
+    await expect(page.getByTestId("extrude-editor")).toHaveCount(0);
+    expect(await persistedDistanceMm(page, partId, token)).toBe(10);
+    await (await showFeature(page, 1)).dblclick();
+    await expect(page.getByTestId("extrude-distance")).toHaveValue(/^0\.3937/);
   });
 });

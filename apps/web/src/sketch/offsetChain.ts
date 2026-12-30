@@ -75,7 +75,13 @@ export function editOffset(
 ): SketchConstraint[] {
   return constraints.map((c, i) =>
     i === index && isOffset(c)
-      ? { ...c, value_mm: valueMm, expression: null, flip }
+      ? {
+          ...c,
+          value_mm: valueMm,
+          // A side flipped is not a value typed: the formula stays.
+          expression: valueMm === c.value_mm ? (c.expression ?? null) : null,
+          flip,
+        }
       : c,
   );
 }

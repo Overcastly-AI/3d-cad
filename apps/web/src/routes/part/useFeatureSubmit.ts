@@ -80,6 +80,7 @@ import {
 import {
   expressionsForParams,
   formulaFieldMounted,
+  formulasReadIn,
   inputErrorSentence,
   sessionFormulas,
   setSessionFieldError,
@@ -89,6 +90,7 @@ import { useBlendPreviewStore } from "../../features/blendPreviewStore";
 import { usePreselectStore } from "../../features/preselect";
 import { useHoleSettingsStore } from "../../features/holeSettings";
 import { pluginErrorSentence } from "../../features/customFeature";
+import { useHeldUnit } from "../../units/documentUnit";
 import type { EditorFormulas } from "./useEditorFormulas";
 import type { PartDocument } from "./usePartDocument";
 import type { PartBody } from "./usePartBody";
@@ -120,7 +122,7 @@ function withFormulas<T extends FeatureCreate | FeatureUpdate>(
   return { ...body, feature: next };
 }
 
-type FeatureSubmitParams = Pick<PartDocument, "partId"> &
+type FeatureSubmitParams = Pick<PartDocument, "partId" | "lengthUnit"> &
   Pick<EditorFormulas, "formulaSession"> &
   Pick<PartBody, "editor"> &
   Pick<FeatureCatalog, "features"> &
@@ -138,6 +140,7 @@ type FeatureSubmitParams = Pick<PartDocument, "partId"> &
 
 export function useFeatureSubmit({
   partId,
+  lengthUnit,
   formulaSession,
   editor,
   features,
@@ -154,6 +157,8 @@ export function useFeatureSubmit({
   // tree_version, retry once on a stale-version race, then invalidate the tree
   // + evaluate + mesh so the body updates through the #2 render path.
   const queryClient = useQueryClient();
+  // The unit the open editor reads in (`FeatureEditorSeat` holds the same).
+  const readIn = useHeldUnit(lengthUnit, editor);
   // The stored feature the open editor was seeded from: a save replaces all of
   // it, so it must still be that one (or one the user was told about).
   const base = useRef(basisOf<FeatureResponse>(null));
@@ -188,7 +193,7 @@ export function useFeatureSubmit({
       setEditorError(null);
       // The editor's formulas ride on the envelope (PART-PARAMETERS step 8).
       const session = formulaSession;
-      const formulas =
+      const typed =
         session === null
           ? {}
           : sessionFormulas(
@@ -196,6 +201,10 @@ export function useFeatureSubmit({
               session.key,
               session.seed,
             );
+      const formulas =
+        readIn === lengthUnit
+          ? typed
+          : formulasReadIn(typed, session?.seed ?? {}, readIn);
       // The body on screen is superseded from HERE, not from when the reply
       // lands — see the tree-write block above.
       beginTreeWrite();
@@ -276,6 +285,8 @@ export function useFeatureSubmit({
     },
     [
       formulaSession,
+      readIn,
+      lengthUnit,
       partId,
       queryClient,
       refreshTreeAndBody,

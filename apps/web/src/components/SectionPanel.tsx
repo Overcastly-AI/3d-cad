@@ -87,7 +87,7 @@ export function SectionPanel({
   useEffect(() => {
     setDraft(shown);
     setError(null);
-  }, [shown]);
+  }, [shown, documentUnit]);
 
   /** Put the typed offset in force; false when it is not a length. */
   const commit = (): boolean => {

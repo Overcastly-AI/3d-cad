@@ -206,15 +206,16 @@ test("a hovered and a picked body stay plain to see, and grain turns", async ({
   await expect(turn).toHaveAttribute("aria-pressed", "false");
   await turn.click();
   await expect(turn).toHaveAttribute("aria-pressed", "true");
-  const row = (await (
-    await page.request.get(`/api/v1/parts/${id}`, {
-      headers: { Authorization: `Bearer ${token}` },
-    })
-  ).json()) as { appearances?: unknown[] };
   // The turn alone is stored: the body still has only its material's look.
-  expect(row.appearances).toMatchObject([
-    { turned: true, material_look: true },
-  ]);
+  // The button answers at once, the save a moment later.
+  await expect
+    .poll(async () => {
+      const got = await page.request.get(`/api/v1/parts/${id}`, {
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      return ((await got.json()) as { appearances?: unknown[] }).appearances;
+    })
+    .toMatchObject([{ turned: true, material_look: true }]);
 });
 
 test.describe("pictures", () => {

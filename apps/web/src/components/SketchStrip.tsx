@@ -100,7 +100,7 @@ import {
 import { useSketchStore } from "../sketch/store";
 import { DRAW_TOOLS, MODIFY_TOOLS } from "./sketchTools";
 import { ProjectPrompt, SplinePrompt } from "./SketchToolPrompts";
-import { useDocumentLengthUnit } from "../units/documentUnit";
+import { useDocumentLengthUnit, useHeldUnit } from "../units/documentUnit";
 
 interface ConstraintSpec {
   action: ConstraintAction;
@@ -385,7 +385,7 @@ function OffsetPlanePanel({
   busy: boolean;
   error: string | null;
 }) {
-  const unit = useDocumentLengthUnit();
+  const unit = useHeldUnit(useDocumentLengthUnit(), "offset plane");
   const [form, setForm] = useState<OffsetForm>(defaultOffsetForm());
   // ONE computation, two readings (REASON-GATE-1, `submitBlocker.ts`): the
   // action is enabled iff there is no blocker sentence, and the sentence is

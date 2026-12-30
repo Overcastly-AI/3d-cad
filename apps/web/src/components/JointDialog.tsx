@@ -28,7 +28,6 @@ import {
   parseJointDraft,
   visibleFields,
 } from "../assembly/joints";
-import { useDocumentLengthUnit } from "../units/documentUnit";
 import { EditorCard } from "./EditorCard";
 
 export interface JointDialogProps {
@@ -59,7 +58,8 @@ export function JointDialog({
   onSubmit,
   onCancel,
 }: JointDialogProps) {
-  const unit = useDocumentLengthUnit();
+  const unit = useJointDialogStore((s) => s.unit);
+  const opened = useJointDialogStore((s) => s.opened);
   const target = useJointDialogStore((s) => s.target);
   const draft = useJointDialogStore((s) => s.draft);
   const error = useJointDialogStore((s) => s.error);
@@ -68,7 +68,7 @@ export function JointDialog({
   if (target === null) return null;
 
   const editing = target.mode === "edit";
-  const parsed = parseJointDraft(draft, unit);
+  const parsed = parseJointDraft(draft, unit, opened);
   const invalid = parsed.ok ? new Set<JointDraftField>() : parsed.invalid;
   const shown = visibleFields(draft.motion);
   const turning = shown.has("rotValue");
