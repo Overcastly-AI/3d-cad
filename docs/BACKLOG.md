@@ -299,6 +299,7 @@ without work.
 - Material picker: clicking a body in the viewport does not change the target while the picker is open.
 - SETTINGS-GROUPING: `group_components` is stored on the account but has no row in Settings until the assembly tree groups (add the row in `SettingsSheet.tsx`, read `usePreferencesStore`).
 - DECIMALS-TREE: values in the assembly tree's mate rows and in command panels' notes keep their own precision, not the document's decimals.
+- UNIT-OTHER-WINDOW: when another window turns a millimeter part to another unit and this one has not heard yet, bare numbers in a formula saved at that moment are read in the new unit.
 - SETTINGS-ANGLES: decimal places apply to lengths, areas, volumes and masses; angles keep their own.
 - ADDONS-MATERIALS: the material picker always lists building products; they should follow the Construction switch.
 - MATERIAL-PICKER-GROUPS: the material dropdown is one flat list; Fusion and SolidWorks group by category.

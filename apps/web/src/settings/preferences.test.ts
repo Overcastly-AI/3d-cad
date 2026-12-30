@@ -16,7 +16,7 @@ import {
   parseLegacyPreferences,
   preferencesOf,
   SENSITIVITY_FACTOR,
-  SETTINGS_CACHE_KEY,
+  settingsCacheKey,
 } from "./preferences";
 
 const OLD = JSON.stringify({
@@ -180,6 +180,28 @@ describe("settings on the account", () => {
     expect(again.store.getState().error).toBeNull();
   });
 
+  it("keeps it while another account uses this browser", async () => {
+    const { set, sync, refresh, store, now } = browser();
+    await refresh();
+    offline = true;
+    set("invert_zoom", true);
+    await sync();
+    store.getState().open(null);
+    // Ben signs in, on an account with settings of its own.
+    offline = false;
+    chosen = { projection: "orthographic" };
+    store.getState().open("ben");
+    await refresh();
+    expect(chosen).toEqual({ projection: "orthographic" });
+    expect(now().invert_zoom).toBe(false);
+    // Ann is back.
+    chosen = null;
+    store.getState().open("ann");
+    expect(now().invert_zoom).toBe(true);
+    await refresh();
+    expect(chosen).toEqual({ invert_zoom: true });
+  });
+
   it("drops that change when the setting was changed elsewhere since", async () => {
     const { set, sync, refresh, now } = browser();
     await refresh();
@@ -208,8 +230,8 @@ describe("settings on the account", () => {
 
   it("ignores junk in that copy", () => {
     const settings = { projection: "fisheye", invert_zoom: true };
-    const copy = JSON.stringify({ owner: "ann", settings, unsaved: 3 });
-    expect(browser({ [SETTINGS_CACHE_KEY]: copy }).now()).toEqual({
+    const copy = JSON.stringify({ settings, unsaved: 3 });
+    expect(browser({ [settingsCacheKey("ann")]: copy }).now()).toEqual({
       ...DEFAULT_PREFERENCES,
       invert_zoom: true,
     });

@@ -5,8 +5,7 @@
  * file, for everyone who opens it.
  *
  * This store is what every surface reads. `accountSettings.ts` keeps it and
- * the account the same. A copy in this browser, marked with whose it is, spares
- * a flash of the defaults at the next start and holds a change until the
+ * the account the same. A copy in this browser, one per account, spares a flash of the defaults at the next start and holds a change until the
  * account has it.
  *
  * A setting is only real if something reads it: one that nothing honors yet
@@ -22,8 +21,11 @@ import { defaultStorage } from "../auth/storage";
 
 export type Preferences = Readonly<UserSettings>;
 
-/** The copy of the account's settings in this browser, with its owner. */
-export const SETTINGS_CACHE_KEY = "loft.settings.v2";
+/**
+ * The copy of an account's settings in this browser. Each account has its own:
+ * a change waiting to be saved outlives someone else signing in here.
+ */
+export const settingsCacheKey = (owner: string) => `loft.settings.v2:${owner}`;
 /** Where they were kept before they moved to the account. */
 export const LEGACY_PREFERENCES_KEY = "loft.preferences.v1";
 
@@ -226,16 +228,17 @@ export function createPreferencesStore(
     if (owner === null) return;
     try {
       storage.setItem(
-        SETTINGS_CACHE_KEY,
-        JSON.stringify({ owner, settings: account, unsaved }),
+        settingsCacheKey(owner),
+        JSON.stringify({ settings: account, unsaved }),
       );
     } catch {
       // Quota or private mode: the change still applies and is sent.
     }
   };
   const known = (who: string | null) => {
-    const cached = parseObject(read(SETTINGS_CACHE_KEY));
-    const mine = who !== null && cached["owner"] === who;
+    const copy = who === null ? null : read(settingsCacheKey(who));
+    const mine = copy !== null;
+    const cached = parseObject(copy);
     const account: Preferences = {
       ...DEFAULT_PREFERENCES,
       ...(mine
