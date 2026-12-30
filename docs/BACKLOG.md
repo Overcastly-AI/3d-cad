@@ -648,6 +648,8 @@ without work.
 
 ### Kernel, naming and speed
 
+- STITCH-GLB-GROUPS: `test_stitch.py`'s `_besides_order` could also compare area and volume for each face group; triangle connections are not checked.
+- STITCH-TILT-ALARM: a boss or pocket tilted 1e-6 to 1e-5 rad against its face can raise a real alarm; it costs one long build.
 - BODY-NAMES-REGION-EXPORT: a renamed second region of an extrude or revolve keeps its name in the Bodies list, but a STEP export writes the default one.
 - DUPLICATE-STALE-NAMES: a part duplicated before DUPLICATE-NESTED-UUIDS still holds its source's ids in some picks; duplicate it again or re-pick them.
 - BODY-NAMES-REGION-EXPORT: STEP writes the default name for a renamed second region of an extrude or revolve (`GET /parts/{id}/body-names` drops its id).
