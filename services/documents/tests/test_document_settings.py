@@ -161,7 +161,7 @@ def test_a_version_keeps_them_and_its_restore_is_undone(client: TestClient) -> N
 
 
 def test_a_loft_tree_leaves_them_out_while_automatic_and_reads_without_them() -> None:
-    old = {"name": "Lid", "length_unit": "in", "features": []}
+    old: dict[str, Any] = {"name": "Lid", "length_unit": "in", "features": []}
     tree = LoftTree.model_validate(old)
     assert (tree.mass_unit, tree.decimal_places) == ("auto", "auto")
     assert not {"mass_unit", "decimal_places"} & tree.model_dump(mode="json").keys()
