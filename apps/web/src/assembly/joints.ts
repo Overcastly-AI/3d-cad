@@ -21,7 +21,7 @@ import type {
   PlanarFaceSignature,
 } from "../api/parts";
 import { type AxisCylinder, cylinderPoint } from "./cylinderFaces";
-import { lengthInputValue } from "../units/length";
+import { storedAngleInput, storedLengthInput } from "../features/storedNumber";
 import type { Vec3 } from "./placement";
 
 export type JointMotion = JointMate["motion"];
@@ -309,9 +309,9 @@ export function newJointDraft(): JointDraft {
 }
 
 const deg = (n: number | null | undefined) =>
-  n == null ? "" : String(Number.parseFloat(n.toFixed(6)));
+  n == null ? "" : storedAngleInput(n);
 const len = (n: number | null | undefined, unit: LengthUnit) =>
-  n == null ? "" : lengthInputValue(n, unit);
+  n == null ? "" : storedLengthInput(n, unit);
 
 /** The draft for editing a stored joint. */
 export function draftFromJoint(joint: JointMate, unit: LengthUnit): JointDraft {
@@ -320,7 +320,7 @@ export function draftFromJoint(joint: JointMate, unit: LengthUnit): JointDraft {
     motion: joint.motion,
     flip: joint.b.flip,
     quarterTurns: joint.b.quarter_turns,
-    offset: lengthInputValue(joint.offset_mm, unit),
+    offset: len(joint.offset_mm, unit),
     angle: deg(joint.angle_deg),
     rotMin: deg(limits?.rot_min_deg),
     rotMax: deg(limits?.rot_max_deg),
@@ -380,38 +380,67 @@ function parseDegreesField(input: string): number | null {
  * Offset and angle must be numbers; an empty limit is no bound and an empty
  * drive leaves the axis free. Hidden fields never reach the wire, so a stale
  * limit on an axis the motion does not free cannot be refused by the server.
+ * A field still reading what `opened` seeded it with means that joint's number,
+ * exactly.
  */
 export function parseJointDraft(
   draft: JointDraft,
   unit: LengthUnit,
+  opened: JointMate | null = null,
 ):
   | { ok: true; parsed: ParsedJointDraft }
   | { ok: false; invalid: Set<JointDraftField> } {
   const shown = visibleFields(draft.motion);
   const invalid = new Set<JointDraftField>();
+  const seeded = opened === null ? null : draftFromJoint(opened, unit);
+  const kept = (
+    field: JointDraftField,
+    stored: number | null | undefined,
+    parsed: number | null,
+  ) =>
+    seeded !== null && stored != null && draft[field].trim() === seeded[field]
+      ? stored
+      : parsed;
   const optional = (
     field: JointDraftField,
+    stored: number | null | undefined,
     parse: (s: string) => number | null,
   ): number | null => {
     if (!shown.has(field) || draft[field].trim() === "") return null;
-    const value = parse(draft[field]);
+    const value = kept(field, stored, parse(draft[field]));
     if (value === null) invalid.add(field);
     return value;
   };
   const asLength = (s: string) => parseLength(s, unit);
-  const offset = parseLength(draft.offset, unit);
+  const offset = kept(
+    "offset",
+    opened?.offset_mm,
+    parseLength(draft.offset, unit),
+  );
   if (offset === null) invalid.add("offset");
-  const angle = parseDegreesField(draft.angle);
+  const angle = kept(
+    "angle",
+    opened?.angle_deg,
+    parseDegreesField(draft.angle),
+  );
   if (angle === null) invalid.add("angle");
   const limits: JointLimits = {
-    rot_min_deg: optional("rotMin", parseDegreesField),
-    rot_max_deg: optional("rotMax", parseDegreesField),
-    lin_min_mm: optional("linMin", asLength),
-    lin_max_mm: optional("linMax", asLength),
+    rot_min_deg: optional(
+      "rotMin",
+      opened?.limits?.rot_min_deg,
+      parseDegreesField,
+    ),
+    rot_max_deg: optional(
+      "rotMax",
+      opened?.limits?.rot_max_deg,
+      parseDegreesField,
+    ),
+    lin_min_mm: optional("linMin", opened?.limits?.lin_min_mm, asLength),
+    lin_max_mm: optional("linMax", opened?.limits?.lin_max_mm, asLength),
   };
   const value = {
-    rot_deg: optional("rotValue", parseDegreesField),
-    lin_mm: optional("linValue", asLength),
+    rot_deg: optional("rotValue", opened?.value?.rot_deg, parseDegreesField),
+    lin_mm: optional("linValue", opened?.value?.lin_mm, asLength),
   };
   if (invalid.size > 0) return { ok: false, invalid };
   const anyLimit = Object.values(limits).some((v) => v !== null);

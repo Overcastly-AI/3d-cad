@@ -691,6 +691,7 @@ export function PartPage() {
   const { shellPickedFaces } = pickSessions;
   const featureSubmit = useFeatureSubmit({
     partId,
+    lengthUnit,
     formulaSession: editorFormulas.formulaSession,
     editor,
     features,

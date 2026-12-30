@@ -26,6 +26,7 @@ import { DatumAnglePreview } from "../../viewport/DatumAnglePreview";
 import { ShellGauge } from "../../viewport/ShellGauge";
 import { HoleGauge } from "../../viewport/HoleGauge";
 import { PatternPreviewLayer } from "./PatternPreviewLayer";
+import { HeldUnits, useDocumentLengthUnit } from "../../units/documentUnit";
 import type { PatternPicking } from "./usePatternPicking";
 import type { PartDocument } from "./usePartDocument";
 import type { PartBody } from "./usePartBody";
@@ -38,7 +39,16 @@ import type { SketchEntry } from "./useSketchEntry";
 import type { DatumFacePicking } from "./useDatumFacePicking";
 import type { HolePicking } from "./useHolePicking";
 
-export function PartViewportLayers({
+/** What the open editor draws, in the unit the editor reads. */
+export function PartViewportLayers(props: Parameters<typeof Layers>[0]) {
+  return (
+    <HeldUnits about={props.partBody.editor}>
+      <Layers {...props} />
+    </HeldUnits>
+  );
+}
+
+function Layers({
   partDocument,
   partBody,
   editorSeat,
@@ -51,7 +61,7 @@ export function PartViewportLayers({
   holePicking,
   patternPicking,
 }: {
-  partDocument: Pick<PartDocument, "mode" | "lengthUnit">;
+  partDocument: Pick<PartDocument, "mode">;
   partBody: Pick<PartBody, "editor">;
   editorSeat: Pick<
     EditorSeat,
@@ -123,7 +133,8 @@ export function PartViewportLayers({
   /** The open pattern's marks and axis pick (PATTERN-GRID). */
   patternPicking?: PatternPicking;
 }) {
-  const { mode, lengthUnit } = partDocument;
+  const { mode } = partDocument;
+  const lengthUnit = useDocumentLengthUnit();
   const { editor } = partBody;
   const {
     patternPreview,

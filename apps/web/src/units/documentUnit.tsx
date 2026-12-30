@@ -14,7 +14,7 @@
  * out — which keeps the change backward compatible.
  */
 import type { LengthUnit } from "@loft/design";
-import { createContext, type ReactNode, useContext } from "react";
+import { createContext, type ReactNode, useContext, useState } from "react";
 
 const DocumentLengthUnitContext = createContext<LengthUnit>("mm");
 
@@ -39,4 +39,34 @@ export function DocumentUnitProvider({
 /** The current document's length unit (mm outside a provider). */
 export function useDocumentLengthUnit(): LengthUnit {
   return useContext(DocumentLengthUnitContext);
+}
+
+/**
+ * The unit a typed value is read in: the one its editor opened with, for as
+ * long as the editor is about the same thing. The document's unit can change
+ * under it (its own menu, another window), and "25.4" typed or seeded as
+ * millimeters must not be saved as 25.4 in. `about` is what the editor is open
+ * on, by identity; null or undefined while nothing is open, which follows the
+ * document.
+ */
+export function useHeldUnit(document: LengthUnit, about: unknown): LengthUnit {
+  const open = about ?? null;
+  const [held, setHeld] = useState({ about: open, unit: document });
+  if (held.about === open && (open !== null || held.unit === document)) {
+    return held.unit;
+  }
+  setHeld({ about: open, unit: document });
+  return document;
+}
+
+/** {@link useHeldUnit} for every cell and label inside. */
+export function HeldUnits({
+  about,
+  children,
+}: {
+  about: unknown;
+  children: ReactNode;
+}) {
+  const unit = useHeldUnit(useDocumentLengthUnit(), about);
+  return <DocumentUnitProvider unit={unit}>{children}</DocumentUnitProvider>;
 }
