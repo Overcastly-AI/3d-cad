@@ -88,7 +88,8 @@ numbers: every formula's resolved value is in place. There is no
 `order_index`, no dependency edges, no timestamps and no undo history. A part
 that is a copy also has `naming_ids`, `{feature id: the id it had when its faces
 were first named}` (left out otherwise; an older Loft ignores it, and may then
-lose a picked edge at the next edit). An
+lose a picked edge at the next edit, and the material, name and color of an
+extrude's or revolve's second and later bodies). An
 import feature's `params.data` reads `"loft-blob:sha256:<hex>"`; the reader puts
 the STEP text back.
 

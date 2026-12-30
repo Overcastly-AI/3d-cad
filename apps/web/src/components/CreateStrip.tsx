@@ -25,12 +25,10 @@ import type { FlyoutItem, ToolProposal, VerbGlyphProps } from "@loft/design";
 import type { ReactNode } from "react";
 import { useCallback, useEffect, useRef, useState } from "react";
 
-import type { ExportedFile, ExportFormat } from "../api/exportPart";
 import { useCommandActionStore } from "../features/commandActions";
 import { verbHint, verbLabel } from "../features/patternScope";
 import { useCancelKey, useGlobalKeys } from "../lib/modalGate";
 import { KEY_PARAMETERS, partVerbKey } from "../shortcuts/registry";
-import { ExportToolGroup } from "./ExportToolGroup";
 import { HistoryGroup } from "./HistoryGroup";
 import type { NextStepProposal, NextStepTool } from "./nextStep";
 
@@ -39,12 +37,6 @@ import type { NextStepProposal, NextStepTool } from "./nextStep";
  * on longer — `CommandBand` guarantee #3). Ordered by INFORMATION PER PIXEL,
  * measured on this band at the icon tier vs the labeled one:
  *
- *   Export       +160px   format CODES — "STEP" / "STL" / "3MF" / "GLB". Three
- *                         of the four glyphs are the same mesh strip with one
- *                         differentiating mark, and no picture can spell a
- *                         format name. These labels are the only ones here
- *                         carrying information the icon cannot, and export is
- *                         the verb EXPORT-1 exists to keep findable.
  *   Inspect       +37px   the cheapest words on the band, and its one tool is
  *                         a MODE you toggle rather than a feature you add — a
  *                         distinction the caliper glyph does not draw.
@@ -61,7 +53,6 @@ import type { NextStepProposal, NextStepTool } from "./nextStep";
  * words to shed and sits at the default.
  */
 const LABEL_PRIORITY = {
-  export: 40,
   inspect: 30,
   create: 20,
   modify: 10,
@@ -216,7 +207,7 @@ export interface CreateStripProps {
   /**
    * Download the flat pattern as a profile-only DXF cut path — the file a
    * laser/turret vendor asks for by name (AUDIT-PRODUCT F-2a). Sits beside
-   * "Flat pattern" rather than in the Export group because it is a SHEET-METAL
+   * "Flat pattern" rather than in the Export menu because it is a SHEET-METAL
    * deliverable and shares that verb's gate: both need a sheet body, and the
    * next thing a user wants after seeing the blank is to send it out.
    */
@@ -279,26 +270,6 @@ export interface CreateStripProps {
   onCommandOk?: () => void;
   /** Cancel the open command (the workspace closes the editor). */
   onCommandCancel?: () => void;
-  /**
-   * Write the part's current evaluated body to a file — the band's terminal
-   * verb. Omit it and the EXPORT group is not rendered at all.
-   *
-   * Export lives HERE, in document-level chrome, because it is an action and
-   * not a readout: it used to exist only as the last cell of the Inspector's
-   * readout stack, so collapsing that panel removed the only way to get a file
-   * out of the product (EXPORT-1; founder, 2026-08-17). The Inspector keeps its
-   * strip — that is the right place for the "this file would be partial"
-   * notice — but the affordance the user reaches for survives a panel collapse.
-   */
-  onExport?: (format: ExportFormat) => Promise<ExportedFile>;
-  /** Why export is inert (nothing built / unverified), or undefined when ready. */
-  exportDisabledReason?: string;
-  /** Allowed, but the file would be a prefix of the tree. */
-  exportPartial?: boolean;
-  /** What makes it a prefix, in a clause — `ExportGate.qualifier` (EXPORT-3). */
-  exportPartialQualifier?: string;
-  /** QA hook: the export gate state name the workspace derived. */
-  exportState?: string;
   /**
    * FLOW-B3 — what the band proposes now that a feature has landed, or null.
    *
@@ -531,11 +502,6 @@ export function CreateStrip({
   activeCommand = null,
   onCommandOk,
   onCommandCancel,
-  onExport,
-  exportDisabledReason,
-  exportPartial = false,
-  exportPartialQualifier,
-  exportState,
   nextStep = null,
   buildGroup = null,
 }: CreateStripProps) {
@@ -590,8 +556,7 @@ export function CreateStrip({
    * `aria-describedby` already routes to screen readers.
    *
    * Deliberately NOT fixed by promoting Modify's `labelPriority`: that scale is
-   * a measured information-per-pixel ordering, and the group it would demote is
-   * EXPORT, whose format codes EXPORT-1 exists to keep findable.
+   * a measured information-per-pixel ordering.
    */
   const scopeCaptionFor = (
     ready: boolean,
@@ -733,8 +698,8 @@ export function CreateStrip({
    * CREATE ▾ — the group's low-frequency verbs, behind its eyebrow the way
    * Fusion's Create menu holds Pipe and the Construct planes. A band cell is
    * paid for by every session; these are reached in a few, so they cost the
-   * band a caret instead, and that is what lets the band afford its labels
-   * (EXPORT's format codes at 1280, every label by 2800). A row that cannot
+   * band a caret instead, and that is what lets the band afford its labels.
+   * A row that cannot
    * act yet says what it needs, in the menu, in place of the tooltip a band
    * cell would carry.
    */
@@ -889,7 +854,7 @@ export function CreateStrip({
       onSelect: () => onNewCornerRelief?.(),
     },
     // Hem and the flat DXF follow Corner relief into the menu so the Inspect
-    // group's Section view fits ahead of Export (36 Tab stops) at 1280. Hem is
+    // group's Section view fits at 1280. Hem is
     // a finishing fold, reached once a part; Flat pattern keeps its button.
     {
       key: "hem",
@@ -905,7 +870,7 @@ export function CreateStrip({
     },
     // The deliverable of a flat pattern is a CUT path (AUDIT-PRODUCT F-2a):
     // the profile-only 1:1 DXF, not a drawing with its border deleted by hand.
-    // In this group, not EXPORT, because the Export cells all write the solid.
+    // In this group, not under Export, because Export writes the solid.
     {
       key: "flat-dxf",
       icon: <VerbGlyph verb="flat_pattern" />,
@@ -1183,23 +1148,8 @@ export function CreateStrip({
             nothing for it, and it is retractable — a chip announcing a state
             with no way out is the dead end mandate rule 4 names.
 
-            WHAT IT COSTS, MEASURED AT 1280x800, because it is a real trade and
-            not a free win. The resting band is 1241px of a 1280px frame, so
-            there are 39px of slack and the shed pass affords exactly EXPORT
-            (+160) and INSPECT (+37) out of a 236px label budget. The cell is
-            104px, so while a scope is held the band drops to the icon tier and
-            those two groups lose their words — including EXPORT's format codes,
-            which EXPORT-1 exists to keep findable. Three things make that the
-            right call rather than a regression: the cost is transient and the
-            `x` is the one-click reclaim (measured: clearing restores
-            `["Inspect","Export"]`); the export group keeps its eyebrow, glyphs
-            and per-tool tooltips, which is the icon tier's documented contract,
-            and export is reachable from the Inspector's own strip besides;
-            whereas the proposal had NO channel but hover. Note the `x` is free
-            in tier terms — without it the cell is 80px and still over EXPORT's
-            76px cliff — so the retraction costs nothing the readout had not
-            already spent. The real fix is the overflow flyout `CommandBand`'s
-            own doc names as the growth path; filed as a follow-up. */}
+            It costs 104px, so at 1280 a held scope can take a group's words;
+            the `x` gives them back in one click. */}
         {scopeSubject !== null ? (
           <div className="flex items-stretch">
             <BandStateCell
@@ -1457,27 +1407,6 @@ export function CreateStrip({
             onClick={onToggleCutList}
           />
         </ToolGroup>
-
-        {/* EXPORT closes the band: the band reads left to right as the work —
-            undo the last edit, create, modify, fold, inspect — and ends in the
-            deliverable, the same order and the same `ToolGroup eyebrow="Export"`
-            the drawing band already uses. It is the LAST group and not a
-            document menu because there is no menu layer in this product, and a
-            verb hidden behind one more click is the defect this ticket exists
-            to fix, not a milder version of it. */}
-        {onExport !== undefined ? (
-          <ExportToolGroup
-            testIdPrefix="part-export-band"
-            labelPriority={LABEL_PRIORITY.export}
-            exporter={onExport}
-            // An open command owns the picks, so export holds with the SAME
-            // one honest reason as every other tool in the locked band.
-            disabledReason={locked ? lockReason : exportDisabledReason}
-            partial={exportPartial}
-            partialQualifier={exportPartialQualifier}
-            state={exportState}
-          />
-        ) : null}
       </div>
     </div>
   );

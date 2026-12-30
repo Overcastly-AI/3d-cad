@@ -32,9 +32,10 @@ async function shot(page: Page, name: string) {
   await mkdir(SHOTS, { recursive: true });
   await page.waitForLoadState("networkidle");
   await expect(page.getByTestId("drawing-sheet")).toBeVisible();
-  await expect(page.getByTestId("drawing-export-pdf")).toBeEnabled({
-    timeout: 60_000,
-  });
+  await expect(page.getByTestId("drawing-export-status")).toHaveText(
+    /^(Ready|Partial)$/,
+    { timeout: 60_000 },
+  );
   await page.mouse.move(20, 990);
   await page.screenshot({
     path: `${SHOTS}/${name}.png`,

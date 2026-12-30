@@ -133,7 +133,42 @@ export function useAssemblyPageMenus(page: AssemblyPageMenusInput) {
           params: { partId: instance.ref_document_id },
         }));
 
-  return useAssemblyMenus({
+  /** What can be done with a component: its menu, and the right panel. */
+  const component = (instance: InstanceResponse) => {
+    const { id } = instance;
+    const fastener = fasteners.editable(instance);
+    return {
+      state: {
+        visibility: visibilityModeOf(view.visibility, id),
+        alone: instances.length < 2,
+        anyHidden: view.hiddenCount > 0,
+        busy: writing,
+      },
+      actions: {
+        // A library fastener's own part is read-only.
+        ...(fastener
+          ? { editFastener: () => fasteners.openEdit(instance) }
+          : { open: () => openDocument(instance) }),
+        ...(!fastener && instance.ref_document_kind === "part"
+          ? { editInPlace: () => editInPlace(instance.ref_document_id, id) }
+          : {}),
+        move: () => page.startMove(instance),
+        copy: () => page.copyComponent(instance),
+        toggleGrounded: () => void page.toggleGrounded(instance),
+        toggleVisibility: () => view.toggleVisibility(id),
+        isolate: () => view.isolate(id),
+        setVisibility: (mode: VisibilityMode) =>
+          view.setVisibilityMode(id, mode),
+        showAll: view.showAll,
+        joint: () => setTool("joint"),
+        pattern: () => page.patterns.createFrom(id),
+        mirror: () => page.mirrors.createFrom(id),
+        remove: () => void page.remove(instance),
+      },
+    };
+  };
+
+  const menus = useAssemblyMenus({
     instances,
     mates,
     selectedInstanceId: page.selectedInstanceId,
@@ -163,38 +198,7 @@ export function useAssemblyPageMenus(page: AssemblyPageMenusInput) {
             escCancels: !patternPicking,
             clearPicks: tool !== null && picks.length > 0 ? resetPicks : null,
           },
-    component: (instance) => {
-      const { id } = instance;
-      const fastener = fasteners.editable(instance);
-      return {
-        state: {
-          visibility: visibilityModeOf(view.visibility, id),
-          alone: instances.length < 2,
-          anyHidden: view.hiddenCount > 0,
-          busy: writing,
-        },
-        actions: {
-          // A library fastener's own part is read-only.
-          ...(fastener
-            ? { editFastener: () => fasteners.openEdit(instance) }
-            : { open: () => openDocument(instance) }),
-          ...(!fastener && instance.ref_document_kind === "part"
-            ? { editInPlace: () => editInPlace(instance.ref_document_id, id) }
-            : {}),
-          move: () => page.startMove(instance),
-          copy: () => page.copyComponent(instance),
-          toggleGrounded: () => void page.toggleGrounded(instance),
-          toggleVisibility: () => view.toggleVisibility(id),
-          isolate: () => view.isolate(id),
-          setVisibility: (mode) => view.setVisibilityMode(id, mode),
-          showAll: view.showAll,
-          joint: () => setTool("joint"),
-          pattern: () => page.patterns.createFrom(id),
-          mirror: () => page.mirrors.createFrom(id),
-          remove: () => void page.remove(instance),
-        },
-      };
-    },
+    component,
     joint: (mate, index) => {
       const joint = isJoint(mate.mate) ? mate.mate : null;
       const free =
@@ -215,4 +219,5 @@ export function useAssemblyPageMenus(page: AssemblyPageMenusInput) {
       };
     },
   });
+  return { ...menus, component };
 }

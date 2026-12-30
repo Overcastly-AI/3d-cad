@@ -11,17 +11,22 @@
  * a future panel that stops consulting the context fails here instead of in a
  * 40-minute e2e run (or in front of the founder).
  */
-import { render, screen, within } from "@testing-library/react";
-import { describe, expect, it } from "vitest";
+import { fireEvent, render, screen, within } from "@testing-library/react";
+import { beforeEach, describe, expect, it } from "vitest";
 
 import type {
   EvaluateAssemblyResult,
   InstanceResponse,
 } from "../api/assemblies";
 import { deriveAssemblySolve } from "../features/assemblySolve";
+import { usePanelFolds } from "../features/panelFolds";
 import { DocumentUnitProvider } from "../units/documentUnit";
 import { AssemblyInspector } from "./AssemblyInspector";
 import type { LengthUnit } from "@loft/design";
+
+beforeEach(() => {
+  usePanelFolds.setState({ open: { whole: false, details: true } });
+});
 
 /** A solved 25.4 × 50.8 × 76.2 mm assembly — round inches, so both readings
  *  below are exact and a conversion slip is unmistakable. */
@@ -294,5 +299,58 @@ describe("AssemblyInspector — the combined-mass claim", () => {
     );
     expect(screen.queryByTestId("assembly-mass")).toBeNull();
     expect(screen.queryByTestId("assembly-mass-notice")).toBeNull();
+  });
+});
+
+describe("AssemblyInspector — under a selected component", () => {
+  it("folds the whole assembly, and keeps the solve state in view", () => {
+    render(
+      <DocumentUnitProvider unit="mm">
+        <AssemblyInspector
+          evaluation={evaluation()}
+          solve={settledSolve(evaluation())}
+          selected={<p>Bracket:1</p>}
+        />
+      </DocumentUnitProvider>,
+    );
+    expect(screen.getByText("Bracket:1")).toBeInTheDocument();
+    expect(screen.getByTestId("assembly-solve-status")).toBeInTheDocument();
+    expect(screen.queryByTestId("assembly-volume")).toBeNull();
+    fireEvent.click(
+      screen.getByRole("button", { name: /^Whole assembly 31,391.38/ }),
+    );
+    expect(screen.getByTestId("assembly-extents")).toHaveTextContent(
+      "25.4 × 50.8 × 76.2",
+    );
+  });
+
+  it.each([
+    [
+      "a part that did not build",
+      { properties: null, part_mesh_glb_id: null },
+      "Without the part that did not build.",
+    ],
+    [
+      "features that failed",
+      { incomplete: { code: "part_incomplete", message: "It failed." } },
+      "Without the features that did not build in one part.",
+    ],
+  ])("says the mass is without %s, folded and open", (_, change, note) => {
+    const result = weighed(84.56, [27, 57.56]);
+    const [first, second] = result.instances;
+    result.instances = [first!, { ...second!, ...change }];
+    render(
+      <DocumentUnitProvider unit="mm">
+        <AssemblyInspector
+          evaluation={result}
+          solve={settledSolve(result)}
+          selected={<p>Bracket:1</p>}
+        />
+      </DocumentUnitProvider>,
+    );
+    expect(screen.getByTestId("assembly-without")).toHaveTextContent(note);
+    fireEvent.click(screen.getByRole("button", { name: /^Whole assembly/ }));
+    expect(screen.getByTestId("assembly-mass")).toBeInTheDocument();
+    expect(screen.getByTestId("assembly-without")).toHaveTextContent(note);
   });
 });

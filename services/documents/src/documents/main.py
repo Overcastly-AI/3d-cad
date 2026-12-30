@@ -24,6 +24,7 @@ from fastapi import FastAPI
 from py_kit import BaseServiceSettings, create_app
 from py_kit.db import DatabaseState, postgres_readiness
 
+from documents.addons import router as addons_router
 from documents.assemblies import router as assemblies_router
 from documents.assembly_joints import router as assembly_joints_router
 from documents.assembly_mirrors import router as assembly_mirrors_router
@@ -117,6 +118,7 @@ def build_app(settings: DocumentsSettings | None = None) -> FastAPI:
     app.include_router(materials_router)
     # First-party plugin manifests (RESEARCH §23): the Build toolbar's tools.
     app.include_router(plugins_router)
+    app.include_router(addons_router)
     app.include_router(cut_list_router)
     app.include_router(body_names_router)
     app.include_router(price_book_router)

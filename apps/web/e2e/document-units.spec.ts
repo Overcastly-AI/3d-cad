@@ -1,5 +1,6 @@
 import { expect, test, type Page } from "./fixtures";
 
+import { setUnit } from "./header";
 import { createPartViaApi, seedSession, SCREENSHOT_DIR } from "./support";
 import { showFeature } from "./partBrowser";
 
@@ -127,10 +128,9 @@ test.describe("document units — inch entry stores canonical mm", () => {
 
     // Set the document unit to inches through the chrome selector — a pure
     // re-label persisted via the document PATCH.
-    const unitSelect = page.getByTestId("document-unit-select");
-    await expect(unitSelect).toHaveValue("mm");
-    await unitSelect.selectOption("in");
-    await expect(unitSelect).toHaveValue("in");
+    await expect(page.getByTestId("document-unit-value")).toHaveText("mm");
+    await setUnit(page, "in");
+    await expect(page.getByTestId("document-unit-value")).toHaveText("in");
 
     // Author an extrude and type 2 (interpreted as inches).
     await page.getByTestId("new-extrude").click();
@@ -170,7 +170,7 @@ test.describe("document units — inch entry stores canonical mm", () => {
 
     // The unit choice persists across a reload (it lives on the document).
     await page.reload();
-    await expect(page.getByTestId("document-unit-select")).toHaveValue("in", {
+    await expect(page.getByTestId("document-unit-value")).toHaveText("in", {
       timeout: 30_000,
     });
   });
@@ -206,7 +206,7 @@ test.describe("document units — inch entry stores canonical mm", () => {
     // Flip to inches — a PURE re-label: the stored mm never moves, but the
     // readouts now convert. 10,000 mm³ / 25.4³ = 0.6102 in³; the label is in³
     // (the audit bug was the readout still printing raw mm under `in`).
-    await page.getByTestId("document-unit-select").selectOption("in");
+    await setUnit(page, "in");
     await expect(volume).toContainText("in³", { timeout: 30_000 });
     await expect(volume).toContainText("0.61");
     await expect(volume).not.toContainText("mm");
@@ -245,14 +245,13 @@ test.describe("document units — inch entry stores canonical mm", () => {
 
     // Flip mm → cm → in. The stored mm is untouched by any of it; only the
     // displayed length re-formats (10 mm → 1 cm → ~0.3937 in).
-    const unitSelect = page.getByTestId("document-unit-select");
-    await unitSelect.selectOption("cm");
-    await expect(unitSelect).toHaveValue("cm");
+    await setUnit(page, "cm");
+    await expect(page.getByTestId("document-unit-value")).toHaveText("cm");
     expect(await persistedDistanceMm(page, partId, token)).toBeCloseTo(10, 3);
     await (await showFeature(page, 1)).dblclick();
     await expect(page.getByTestId("extrude-distance")).toHaveValue("1");
 
-    await unitSelect.selectOption("in");
+    await setUnit(page, "in");
     expect(await persistedDistanceMm(page, partId, token)).toBeCloseTo(10, 3);
   });
 });

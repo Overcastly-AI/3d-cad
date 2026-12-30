@@ -79,6 +79,7 @@ from loft_wire.plugins import (
 from loft_wire.sketch import Point2D, SketchLine
 
 from loft_plugins.api import ExpandInputs, Member, Plugin, PluginError
+from loft_plugins.builtin.addons import CABINETS
 from loft_plugins.builtin.house import wall_specs_of
 from loft_plugins.builtin.wall import WallFrame, WallSpec, level_name
 
@@ -450,6 +451,7 @@ MANIFEST = PluginManifest(
     id="loft.cabinets",
     version="1.0.0",
     title="Cabinets",
+    addon=CABINETS,
     description="A run of cabinets as one feature, as Mozaik places a run: "
     "base, wall, tall and vanity boxes in US sizes, frameless or face frame, "
     "on a wall's inside face or at a typed position, listed panel by panel "

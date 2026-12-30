@@ -1,3 +1,4 @@
+import { turnOnAddons } from "./addons";
 import { readFile } from "node:fs/promises";
 
 import type { Locator, Page } from "@playwright/test";
@@ -5,6 +6,7 @@ import type { Locator, Page } from "@playwright/test";
 import { seedSavedB7 } from "./b7Saved";
 import { expectSolved } from "./buildFlow";
 import { expect, test } from "./fixtures";
+import { clickExport } from "./header";
 import { SCREENSHOT_DIR, seedSession } from "./support";
 
 /**
@@ -137,6 +139,7 @@ test.describe("house drawings (HOUSE-DRAWINGS)", () => {
   test("B7's plan, elevations and materials list", async ({ page }) => {
     await page.setViewportSize({ width: 1600, height: 1000 });
     const account = await seedSession(page);
+    await turnOnAddons(page, account.token, "construction");
     await seedPriceBook(page, account.token);
     const partId = await seedSavedB7(page, account.token, "B7 house");
 
@@ -287,7 +290,7 @@ test.describe("house drawings (HOUSE-DRAWINGS)", () => {
 
     // The PDF a yard receives: the same lines, to the cent.
     const pdfDownload = page.waitForEvent("download");
-    await page.getByTestId("drawing-export-pdf").click();
+    await clickExport(page, "pdf");
     const pdf = await readFile(
       (await (await pdfDownload).path()) ?? "",
       "latin1",
@@ -311,7 +314,7 @@ test.describe("house drawings (HOUSE-DRAWINGS)", () => {
 
     // The CSV: the same lines, to the cent.
     const csvDownload = page.waitForEvent("download");
-    await page.getByTestId("drawing-export-csv").click();
+    await clickExport(page, "csv");
     const download = await csvDownload;
     expect(download.suggestedFilename()).toBe("B7 house materials.csv");
     const csv = csvRows(await readFile((await download.path()) ?? "", "utf-8"));

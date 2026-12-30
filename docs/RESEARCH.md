@@ -203,6 +203,12 @@ The correctness gates, run in CI and by `geometry-qa`:
   pocket. Other Arc results get a canonical face order but can still differ in
   the last bit (`kernel/shell.py`). An invalid result is healed by rebuilding
   each face from its own edges (`kernel/shell_heal.py`).
+- **Where the order of addresses decides, they are fixed.** A wall of exactly
+  twice the shell's thickness was built on some rebuilds and refused on others.
+  A rounded shell with a concave edge runs in a blend-server child at the same
+  addresses every time, in up to 16 fixed orders (`kernel/steady_memory.py`).
+  That needs Linux and glibc. Another glibc or OCCT may answer such a body
+  differently.
 - **A shell is checked against its definition, not against another offset.**
   Both joins can agree on a valid, wrong solid. `kernel/shell_walls.py` checks
   that every cavity face is t from the kept faces, every point t inside a kept
@@ -479,8 +485,10 @@ Entities + Offset Entities, Fusion 360's Project + Offset.
 **Copies (DUPLICATE-NESTED-UUIDS).** A name is made of feature ids, and a copy
 has new ones. Readable ids are rewritten (`loft_wire.topo_names`). Digests
 cannot be, so a copy stores the id each feature had when its faces were first
-named (`parts.naming_ids`), and geometry makes digests from those. _Rejected:_
-rebuilding the source on every copy.
+named (`parts.naming_ids`), and geometry makes digests from those. Body ids of
+later regions (`region_body_id`) come from the same first ids, so a copy keeps
+its materials, names and colors; they are unique within one part only.
+_Rejected:_ rebuilding the source on every copy.
 
 **Backfill (DESIGN-INTENT-BACKFILL).** Picks stored before names existed get
 the fields a pick made today would store, computed on a cold rebuild at the

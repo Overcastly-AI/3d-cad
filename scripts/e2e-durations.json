@@ -3,6 +3,7 @@
   "unit": "seconds of Playwright test time per spec file, one worker",
   "files": {
     "add-once.spec.ts": 61.7,
+    "add-ons.spec.ts": 60.0,
     "assembly-bom.spec.ts": 16.1,
     "assembly-clash-unverified.spec.ts": 28.7,
     "assembly-conflict.spec.ts": 103.3,

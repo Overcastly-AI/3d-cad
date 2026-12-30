@@ -59,6 +59,7 @@ from loft_wire.plugins import (
 from loft_plugins.api import ExpandInputs, Member, Plugin, PluginError
 from loft_plugins.builtin import sheathing
 from loft_plugins.builtin import wall as wall_v1
+from loft_plugins.builtin.addons import CONSTRUCTION
 from loft_plugins.builtin.house import (
     OutlineWall,
     floor_values,
@@ -128,6 +129,7 @@ WALL_MANIFEST_V1_3 = PluginManifest(
     id="loft.wall",
     version="1.3.0",
     title=sheathing.WALL_MANIFEST_V1_2.title,
+    addon=CONSTRUCTION,
     description="Framed stud walls on a line, or one per line of an outline "
     "sketch joined at the corners, on a floor if picked: plates, studs, "
     "openings and optional exterior sheathing, with a cut list (Chief "
@@ -147,6 +149,7 @@ FLOOR_MANIFEST_V1_2 = PluginManifest(
     id="loft.floor",
     version="1.2.0",
     title=sheathing.FLOOR_MANIFEST_V1_1.title,
+    addon=CONSTRUCTION,
     description="A framed platform floor on a typed rectangle or an outline "
     "sketch: sill plates, rim joists, joists on a layout and a subfloor, with "
     "a cut list (Chief Architect, Medeek Foundation).",
@@ -197,6 +200,7 @@ FLOOR_MANIFEST_V1_3 = PluginManifest(
     id="loft.floor",
     version="1.3.0",
     title=sheathing.FLOOR_MANIFEST_V1_1.title,
+    addon=CONSTRUCTION,
     description="A framed platform floor on a typed rectangle or an outline "
     "sketch: sill plates, rim joists, joists spanning between the walls they "
     "bear on (the long walls by default), and a subfloor, with a cut list "

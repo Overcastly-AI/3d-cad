@@ -88,6 +88,7 @@ from loft_wire.plugins import (
 from loft_wire.sketch import Point2D, SketchLine
 
 from loft_plugins.api import ExpandInputs, Member, Plugin, PluginError, lumber_options
+from loft_plugins.builtin.addons import CONSTRUCTION
 from loft_plugins.builtin.deck import joist_centres
 
 #: Rounding of an input's inch value (as ``loft.deck``).
@@ -143,6 +144,7 @@ MANIFEST_V1 = PluginManifest(
     id="loft.roof",
     version="1.0.0",
     title="Roof",
+    addon=CONSTRUCTION,
     description="A gable of common rafters with a birdsmouth on each wall and "
     "a ridge board, with a cut list (Chief Architect, Medeek Truss).",
     inputs=[
@@ -662,6 +664,7 @@ MANIFEST_V1_1 = PluginManifest(
     id="loft.roof",
     version="1.1.0",
     title="Roof",
+    addon=CONSTRUCTION,
     description="A gable or hip roof of rafters with a birdsmouth on each wall, "
     "a ridge board and, for a hip, hips and hip jacks, with a cut list (Chief "
     "Architect, Medeek Truss).",

@@ -71,6 +71,7 @@ from loft_wire.sketch import Point2D
 from loft_plugins.api import ExpandInputs, Member, Plugin, PluginError
 from loft_plugins.builtin import house, sheathing
 from loft_plugins.builtin import wall as wall_v1
+from loft_plugins.builtin.addons import CONSTRUCTION
 from loft_plugins.builtin.interior_wall import (
     INTERIOR_WALL,
     host_of,
@@ -410,6 +411,7 @@ MANIFEST_V1 = PluginManifest(
     id=CEILING,
     version="1.0.0",
     title="Ceiling",
+    addon=CONSTRUCTION,
     description="Gypsum board hung under a gable's ceiling joists, across them "
     "in 48 in courses with every end joint on a joist, stopped at the walls' "
     "finished faces and the partitions (Revit Ceiling, Chief Architect).",

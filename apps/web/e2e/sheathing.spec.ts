@@ -1,3 +1,4 @@
+import { turnOnAddons } from "./addons";
 import {
   type CutRow,
   expectSolved,
@@ -59,6 +60,7 @@ test.describe("Sheathing — sheet goods on the Wall and the Floor", () => {
   }) => {
     test.setTimeout(240_000);
     const account = await seedSession(page);
+    await turnOnAddons(page, account.token, "construction");
     const partId = await inchPart(page, account.token, "Sheathed wall");
     await page.goto(`/parts/${partId}`);
     await expect(page.getByTestId("feature-row")).toHaveCount(0);
@@ -135,6 +137,7 @@ test.describe("Sheathing — sheet goods on the Wall and the Floor", () => {
   }) => {
     test.setTimeout(240_000);
     const account = await seedSession(page);
+    await turnOnAddons(page, account.token, "construction");
     const partId = await inchPart(page, account.token, "Sheathed floor");
     await page.goto(`/parts/${partId}`);
     await openBuildTool(page, "loft.floor", "Floor");

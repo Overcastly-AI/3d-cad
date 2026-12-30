@@ -230,7 +230,6 @@ describe("derivePartBuild — a broken feature", () => {
     expect(gate.notice).toBe(
       "The file leaves out 1 feature, which failed. Its name will say partial.",
     );
-    expect(gate.qualifier).toBe("1 feature left out, marked partial");
   });
 });
 
@@ -266,7 +265,6 @@ describe("the export gate", () => {
     expect(gate.notice).toBe(
       "The file leaves out Fillet1, which failed. Its name will say partial.",
     );
-    expect(gate.qualifier).toBe("1 feature left out, marked partial");
   });
 
   it("counts the failure ITSELF among what the file is missing", () => {
@@ -296,7 +294,6 @@ describe("the export gate", () => {
       "Fillet1 failed and nothing else made a body, so there is nothing to export. " +
         "Fix Fillet1 to get a file.",
     );
-    expect(gate.qualifier).toBeNull();
   });
 
   it("REFUSES while provenance is unverified — the server exports the CURRENT tree", () => {
@@ -328,7 +325,6 @@ describe("the export gate", () => {
     expect(gate.blockedReason).toBeUndefined();
     expect(gate.partial).toBe(true);
     expect(gate.notice).toContain("partial");
-    expect(gate.qualifier).toBe("marks the file partial");
   });
 
   it("blames the TRAVEL STOP, not a missing body, when the stop is the cause", () => {
@@ -358,7 +354,6 @@ describe("the export gate", () => {
       state: "ready",
       partial: false,
       notice: null,
-      qualifier: null,
     });
     const sketchOnly = makeBuild({
       tree: makeTree(["Sketch1"]),

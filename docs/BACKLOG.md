@@ -157,6 +157,8 @@ EDGE-LOOP-SELECT, DATUM-PLANE-VISIBLE (`on_face` datums are still not drawn).
 Plan, pictures and the ten slices: `docs/design/workspace-redesign/README.md`.
 The orchestrator's calls, for the founder to change: the timeline stays (with a
 switch to hide it), identical components group, Cabinets is its own add-on.
+Shipped, IDs kept: UI-HEADER (slice 1), ADDONS (2), UI-PART-BROWSER (4),
+UI-RIGHT-PANEL (5).
 
 - [ ] **RIGHT-CLICK** (frontend-builder; founder: "embrace the right click
       more"): a right-click menu on everything selectable in parts, sketches,
@@ -295,7 +297,7 @@ without work.
 
 - Material picker: a swatch cannot be dragged onto a body or face; pick the target, then click.
 - Material picker: clicking a body in the viewport does not change the target while the picker is open.
-- Material picker: building products are always listed; they should follow the Building add-on switch.
+- ADDONS-MATERIALS: the material picker always lists building products; they should follow the Construction switch.
 - MATERIAL-PICKER-GROUPS: the material dropdown is one flat list; Fusion and SolidWorks group by category.
 - ROLLBACK-MOVE-MARKER: while rolled back, moving the marker's feature down also builds the row it passed.
 - ROLLBACK-MOVE-FOLD: while rolled back, a sketch moved past the marker can fold under its feature and cannot be moved back alone (undo works).
@@ -322,8 +324,12 @@ without work.
 - TOOLBAR-MORE: a command letter pressed while a ▾ menu is open leaves it open; "Plane along path" needs a path sketch though it says "or edge".
 - SEARCH-DRAWING: the `/` command search does not work on the drawing page.
 - BROWSER-WIDTH: the part browser is 320 px wide, not the mock-up's 280, because it shares its column with the feature editors.
+- BODY-NUMBERS: a selected body shows no volume or size, because `BodyLumpInfo` carries neither.
+- COMPONENT-MATERIAL: a component's material is read-only in an assembly; the picker writes to an open part.
+- RIBBON-SEARCH-BOX: the mock-ups' "Search commands /" box is not in the ribbon; `/` and Ctrl+K open the search.
+- DRAWING-NAME-MENU: a drawing's name menu holds Rename only (no versions, copy or settings yet).
+- PLUGIN-BOUND-ROUNDING: in a mm part, a plugin field refuses its own printed maximum (a wall's Stud spacing, 609.6 mm).
 - BROWSER-NESTED-MOVE: a sketch under its feature cannot be moved alone in the build order.
-- ADDONS-BUILD: the per-user Building switch (VISION, 2026-12-25); on for users whose parts already have building features.
 - PICK-BOX-ORBIT (founder decision): while edges are being picked, a left-drag from empty canvas draws a box instead of orbiting.
 - PICK-FILTER-BODIES: the selection filter never offers Bodies or a key for Vertices (V is body visibility).
 - PICK-TOOLS-SCOPE: Select Other and box select work for edge picks only, not faces, hole points or measure.
@@ -513,6 +519,10 @@ without work.
 - RIB-THIN-NECK: two facing webs set off by about 0.97 of their thickness join by a very thin neck.
 - RIB-FLOOR-REPICK: a later sketch on a floor piece beside a changed web can need picking again.
 - RIB-NARROW-BOSS: a web ending on a boss narrower than itself is refused (`kernel/web_walls.py`).
+- SHELL-FALSE-LOST-FACE: a closed rounded shell of a plate with a rib leaning 10 degrees, turned 30 degrees about Z, is refused ("the body lost a face") though OCCT builds the right volume.
+- SHELL-PROPER-LEANING-RIB: a leaning rib sunk well into its plate and exactly twice the wall thick never builds in OCCT (0 of 60 orders); it is refused with the half-wall message.
+- SHELL-TWO-ANSWERS: the same shape can get two answers, each stable, as drawn and after a move or a STEP round trip (the closed plate with a 6 mm rib at 3 mm).
+- SHELL-LOCATED-BODY: a closed shell of a body that carries a location is often refused where the same body with the move baked in builds (2 mm pipe tee, 10 of 10); perhaps the cause of SHELL-FALSE-LOST-FACE.
 - SHELL-FILLETED-BYTES: a box filleted before shelling keeps its faces but not its edge order between processes.
 - SHELL-ROUND-ASYM: STEP moves a drafted, rounded shell's volume 1.1e-6 mm³; golden `revise-width-drafted-fillet-shell-130x80x35` keeps that check as a strict xfail.
 - SHELL-OPEN-LOOP: the 120x80 enclosure's volume moves 0.28 mm³ through STEP, starting at the R3 foot fillet.
@@ -589,7 +599,10 @@ without work.
 
 ### Kernel, naming and speed
 
+- BODY-NAMES-REGION-EXPORT: a renamed second region of an extrude or revolve keeps its name in the Bodies list, but a STEP export writes the default one.
 - DUPLICATE-STALE-NAMES: a part duplicated before DUPLICATE-NESTED-UUIDS still holds its source's ids in some picks; duplicate it again or re-pick them.
+- BODY-NAMES-REGION-EXPORT: STEP writes the default name for a renamed second region of an extrude or revolve (`GET /parts/{id}/body-names` drops its id).
+- COPY-DORMANT-MEMBERS: a material or color on a member the plugin does not make right now returns with it on the original, not on a copy.
 - DUPLICATE-NAMES-NULLED: `duplicate.py` clears names in assembly and drawing copies, which did not need it.
 - DESIGN-INTENT-REFS: sweeps, twists, a body-scope cut pattern, `mirror_cut`, the corner-relief notch and curved shell walls have no face names.
 - DESIGN-INTENT-BACKFILL: mates and drawing anchors are not backfilled; names lost by undo, or past the rollback bar, wait for the sweep or `--part`.

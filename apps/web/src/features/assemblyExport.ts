@@ -2,7 +2,7 @@
  * WHAT THE ASSEMBLY WORKSPACE EXPORTS — the assembly twin of `partExport.ts`.
  *
  * QA 2026-10-10 (blocking): after a part edit left a hinge's joints
- * unresolved, the assembly's export strip still read "Ready" and the STEP held
+ * unresolved, the assembly's Export button still read "Ready" and the STEP held
  * every component at its seed pose. A solve that drops or cannot satisfy a mate
  * still places every instance it can (design §4), so the file is WRITABLE — it
  * is just not the assembly the user built. That is the part workspace's
@@ -174,8 +174,6 @@ export interface AssemblyExportGate {
   readonly statusLabel: string | undefined;
   /** The sentence under the strip, or null. */
   readonly notice: string | null;
-  /** The band's caption clause, or null. */
-  readonly qualifier: string | null;
   /** Set = a format click asks first; this is why. */
   readonly confirmReason: string | null;
   /** The confirm button's words, or null for the pose default. */
@@ -187,7 +185,6 @@ const READY: AssemblyExportGate = {
   partial: false,
   statusLabel: undefined,
   notice: null,
-  qualifier: null,
   confirmReason: null,
   confirmLabel: null,
 };
@@ -295,7 +292,6 @@ export function assemblyExportGate(
     partial: true,
     statusLabel: `Partial · ${summary}`,
     notice: sentences.join(" "),
-    qualifier: `${summary}, marked partial`,
     confirmReason: `${capitalise(summary)}.`,
     confirmLabel:
       parts === null
