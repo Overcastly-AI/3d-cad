@@ -465,7 +465,6 @@ test("joint, pattern and mirror save beside another window", async ({
     const state = await loseOneReply(page, glob);
     await ok.click();
     await expect(dialog).toBeHidden(SLOW);
-    await page.unroute(glob);
     expect(state.lost).toBe(1);
     expect(await mine()).toEqual(values[2]);
     await waitForSolved(page);
