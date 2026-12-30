@@ -581,8 +581,9 @@ The 22 s target was retired on 2026-10-16.
 ### 15c. PERF-TOUCHED-SET: passes work on what the feature touched
 
 - **The set** (`kernel/touched.py`) is read off face identity before and after.
-  A made plane face also has **far wires**: old hole wires whose boxes are clear of
-  every new wire, so they cannot meet it and were checked when they were made.
+  A made plane face also has **far wires**: old hole wires, the same way round and
+  inside the same outline or a new one, clear of the box of every new wire. They
+  cannot meet it and were checked when made. Any other wire is checked.
   OCCT's own code runs on the face without them. No check is rewritten and no
   verdict is cached by TShape (§15a).
 - **The full pass runs** on a first body, when half the faces are new or none is,

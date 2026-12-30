@@ -26,6 +26,7 @@ from OCP.BRep import BRep_Builder, BRep_Tool
 from OCP.BRepAdaptor import BRepAdaptor_Surface
 from OCP.BRepTools import BRepTools
 from OCP.GeomAbs import GeomAbs_Plane
+from OCP.ShapeAnalysis import ShapeAnalysis_ShapeTolerance
 from OCP.TopAbs import TopAbs_FACE, TopAbs_WIRE
 from OCP.TopExp import TopExp
 from OCP.TopLoc import TopLoc_Location
@@ -54,9 +55,14 @@ def _children(shape: TopoDS_Shape) -> list[TopoDS_Shape]:
     return children
 
 
-def _loop(wire: TopoDS_Shape) -> frozenset[int]:
-    """Which edges *wire* runs along, to tell whether two wires are one."""
-    return frozenset(hash(edge) for edge in _children(wire))
+#: The edges a wire runs along, each with its direction.
+_Loop = tuple[tuple[int, int], ...]
+
+
+def _loop(wire: TopoDS_Shape) -> _Loop:
+    """What tells whether two wires are one: a reversed wire is another wire, and so
+    is one that runs along an edge twice."""
+    return tuple(sorted((hash(e), int(e.Orientation())) for e in _children(wire)))
 
 
 @dataclass(frozen=True)
@@ -92,9 +98,9 @@ class Touched:
         )
 
     @cached_property
-    def _gone_loops(self) -> list[tuple[TopoDS_Face, set[frozenset[int]]]]:
+    def _gone_loops(self) -> list[tuple[TopoDS_Face, set[_Loop]]]:
         """The wires of each gone face that has many, as :func:`_loop` reads them."""
-        found: list[tuple[TopoDS_Face, set[frozenset[int]]]] = []
+        found: list[tuple[TopoDS_Face, set[_Loop]]] = []
         for face in self.gone:
             wires = _children(face)
             if len(wires) >= _MANY_WIRES - 1:
@@ -104,11 +110,17 @@ class Touched:
     def without_far_wires(self, made: TopoDS_Shape) -> TopoDS_Face:
         """*made* less the wires the feature neither made nor came near.
 
-        A far wire is one of the face *made* was cut from, edge for edge, whose box
-        on the plane is clear of the box of every wire that is new. It cannot cross
-        or nest with a new one, and how it stands to the other old ones was settled
-        when they were made. The outer wire surrounds the new ones, so it is never
-        far. A face that is not a plane, or has few wires, is returned as it is.
+        A far wire is one of the face *made* was cut from, edge for edge and the same
+        way round, whose box on the plane is clear of the box of every wire that is
+        new. It cannot cross or nest with a new one, and how it stands to the other
+        old ones was settled when they were made. That says nothing about:
+
+        - a second copy of an old wire, which is a new wire;
+        - the outline: it is always kept, and so is a wire outside its box. An old
+          wire that was a hole before and is the outline now has never been checked
+          as one, so then every wire is kept.
+
+        A face that is not a plane, or has few wires, is returned as it is.
         """
         face = TopoDS.Face_s(made)
         wires = _children(face)
@@ -118,13 +130,24 @@ class Touched:
             or BRepAdaptor_Surface(face, False).GetType() != GeomAbs_Plane
         ):
             return face
-        old = self._from_one_face(face, wires)
-        new = [_box(face, w) for w, was in zip(wires, old, strict=True) if not was]
+        gone, old = self._from_one_face(face, wires)
+        if gone is None or all(old):
+            return face
+        # A tolerance reaches out of the curves the boxes are drawn round.
+        clear = _CLEAR_MM + ShapeAnalysis_ShapeTolerance().Tolerance(face, 1)
+        boxes = [_box(face, wire, clear) for wire in wires]
+        outline = max(range(len(wires)), key=lambda i: _extent(boxes[i]))
+        if old[outline] and not _same_box(boxes[outline], _box(gone, gone, clear)):
+            return face
+        new = [box for box, was in zip(boxes, old, strict=True) if not was]
         near = [
-            not was or not all(_box(face, wire).IsOut(box) for box in new)
-            for wire, was in zip(wires, old, strict=True)
+            not was
+            or i == outline
+            or boxes[i].IsOut(boxes[outline])
+            or not all(boxes[i].IsOut(box) for box in new)
+            for i, was in enumerate(old)
         ]
-        if not new or all(near):
+        if all(near):
             return face
         small = TopoDS.Face_s(face.EmptyCopied())
         builder = BRep_Builder()
@@ -135,17 +158,20 @@ class Touched:
 
     def _from_one_face(
         self, face: TopoDS_Face, wires: Sequence[TopoDS_Shape]
-    ) -> list[bool]:
-        """Which of *wires* are whole wires of the ONE gone face, on the same
-        surface, that gave *face* the most of them (the wires of two gone faces
-        never met before)."""
+    ) -> tuple[TopoDS_Face | None, list[bool]]:
+        """The ONE gone face, on the same surface, that gave *face* the most of
+        *wires*, and which of them it gave (the wires of two gone faces never met
+        before). Of two copies of a wire, it gave the first."""
         loops = [_loop(wire) for wire in wires]
-        best = [False] * len(wires)
+        first = [loop not in loops[:i] for i, loop in enumerate(loops)]
+        best: tuple[TopoDS_Face | None, list[bool]] = (None, [False] * len(wires))
         for gone, held in self._gone_loops:
             if _on_one_surface(face, gone):
-                shared = [loop in held for loop in loops]
-                if sum(shared) > sum(best):
-                    best = shared
+                gave = [
+                    one and loop in held for one, loop in zip(first, loops, strict=True)
+                ]
+                if sum(gave) > sum(best[1]):
+                    best = (gone, gave)
         return best
 
 
@@ -158,8 +184,21 @@ def _on_one_surface(a: TopoDS_Face, b: TopoDS_Face) -> bool:
     return first is second and here.IsEqual(there)
 
 
-def _box(face: TopoDS_Face, wire: TopoDS_Shape) -> Bnd_Box2d:
+def _box(face: TopoDS_Face, bounds: TopoDS_Shape, clear: float) -> Bnd_Box2d:
+    """The box on *face*'s plane round *bounds*, a wire of it or the face itself."""
     box = Bnd_Box2d()
-    BRepTools.AddUVBounds_s(face, TopoDS.Wire_s(wire), box)
-    box.Enlarge(_CLEAR_MM)
+    if bounds.ShapeType() == TopAbs_WIRE:
+        BRepTools.AddUVBounds_s(face, TopoDS.Wire_s(bounds), box)
+    else:
+        BRepTools.AddUVBounds_s(face, box)
+    box.Enlarge(clear)
     return box
+
+
+def _extent(box: Bnd_Box2d) -> float:
+    u0, v0, u1, v1 = box.Get()
+    return (u1 - u0) * (v1 - v0)
+
+
+def _same_box(a: Bnd_Box2d, b: Bnd_Box2d) -> bool:
+    return all(abs(p - q) < _CLEAR_MM for p, q in zip(a.Get(), b.Get(), strict=True))

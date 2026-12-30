@@ -8,6 +8,7 @@ it also looked at less, so that is asserted too.
 
 import importlib.util
 import json
+import math
 import os
 import random
 from collections.abc import Iterator, Sequence
@@ -16,7 +17,17 @@ from types import ModuleType
 from typing import Any
 
 import pytest
-from build123d import Axis, Box, Cylinder, Pos, Solid
+from build123d import (
+    Axis,
+    Box,
+    Cylinder,
+    Plane,
+    Polygon,
+    Pos,
+    Solid,
+    Wire,
+    extrude,
+)
 from geometry.features import state as state_module
 from geometry.features.evaluate import evaluate_tree, reset_rebuild_cache
 from geometry.kernel import naming as naming_module
@@ -24,11 +35,14 @@ from geometry.kernel.healing import faces_are_valid, new_geometry_is_valid
 from geometry.kernel.touched import Touched
 from geometry.kernel.types import BodyShape
 from loft_wire.features import EvaluateTreeRequest
+from OCP.Bnd import Bnd_Box
 from OCP.BRep import BRep_Builder, BRep_Tool
-from OCP.gp import gp_Pnt
+from OCP.BRepBndLib import BRepBndLib
+from OCP.BRepBuilderAPI import BRepBuilderAPI_Transform
+from OCP.gp import gp_Pnt, gp_Trsf, gp_Vec
 from OCP.TopAbs import TopAbs_VERTEX, TopAbs_WIRE
 from OCP.TopExp import TopExp
-from OCP.TopoDS import TopoDS, TopoDS_Shape
+from OCP.TopoDS import TopoDS, TopoDS_Iterator, TopoDS_Shape
 from OCP.TopTools import TopTools_IndexedMapOfShape
 
 # OCP ships no type stubs.
@@ -199,3 +213,129 @@ def test_a_new_hole_that_is_broken_is_refused_among_far_ones() -> None:
     BRep_Builder().UpdateVertex(vertex, gp_Pnt(at.X() + 1.0, at.Y(), at.Z()), 1e-7)
     assert not faces_are_valid(Touched.between(drilled, [plate]).made)
     assert not new_geometry_is_valid(drilled, [plate])
+
+
+# --- faces no operation makes: the short check refuses whatever the full one does --
+
+
+def _wires(face: TopoDS_Shape) -> list[TopoDS_Shape]:
+    walk = TopoDS_Iterator(face)
+    found: list[TopoDS_Shape] = []
+    while walk.More():
+        found.append(walk.Value())
+        walk.Next()
+    return found
+
+
+def _bounded(face: TopoDS_Shape, wires: Sequence[TopoDS_Shape]) -> TopoDS_Shape:
+    made = TopoDS.Face_s(face.EmptyCopied())
+    for wire in wires:
+        BRep_Builder().Add(made, wire)
+    return made
+
+
+def _drawn(*points: tuple[float, float]) -> TopoDS_Shape:
+    return Wire.make_polygon([(x, y, 2.5) for x, y in points]).wrapped
+
+
+def _ring(x: float, y: float, r: float) -> TopoDS_Shape:
+    return Wire.make_circle(r, Plane((x, y, 2.5))).wrapped.Reversed()
+
+
+def _size(wire: TopoDS_Shape) -> float:
+    box = Bnd_Box()
+    BRepBndLib.Add_s(wire, box)
+    return box.SquareExtent()
+
+
+def _across(wire: TopoDS_Shape) -> float:
+    return Wire(TopoDS.Wire_s(wire)).center().X
+
+
+class Broken:
+    """The top of a drilled plate, to be given other wires."""
+
+    def __init__(self, plate: Solid, drilled: Solid) -> None:
+        self.touched = Touched.between(drilled, [plate])
+        self.top = _top(drilled)
+        self.wires = sorted(_wires(self.top), key=_size)
+        self.outline = self.wires.pop()
+
+    def verdicts(self, wires: Sequence[TopoDS_Shape]) -> tuple[bool, bool]:
+        face = _bounded(self.top, wires)
+        short = self.touched.without_far_wires(face)
+        return faces_are_valid([face]), faces_are_valid([short])
+
+
+def _constructed() -> dict[str, tuple[Broken, list[TopoDS_Shape]]]:
+    plate = _plate_with_holes(8)
+    b = Broken(plate, _drilled(plate, 0.0))
+    far = max(b.wires, key=_across)
+    rest = [w for w in b.wires if w is not far]
+    narrow = _drawn((-20, -10), (20, -10), (20, 10), (-20, 10))
+    # An L-shaped hole with a round one in its notch, then the outline is gone.
+    ell = [(-30, -8), (30, -8), (30, -4), (-26, -4), (-26, 8), (-30, 8)]
+    slotted: Any = Box(100, 20, 5) - extrude(
+        Plane.XY.offset(-5) * Polygon(*ell, align=None), 10
+    )
+    for x in (-10.0, 20.0, 40.0):
+        slotted -= Pos(x, 3, 0) * Cylinder(2.0, 10.0)
+    notched = Broken(slotted.solid(), _drilled(slotted.solid(), 5.0))
+    return {
+        "a hole that is there twice": (b, [b.outline, *b.wires, far]),
+        "a hole the wrong way round": (b, [b.outline, *rest, far.Reversed()]),
+        "a new outline with old holes outside": (b, [narrow, *b.wires]),
+        "the same, the other way round": (b, [narrow.Reversed(), *b.wires]),
+        "no outline": (b, b.wires),
+        "a new hole across an old one": (b, [b.outline, *b.wires, _ring(-66, 0, 1)]),
+        "a new hole inside an old one": (b, [b.outline, *b.wires, _ring(-70, 0, 1)]),
+        "a new hole outside the outline": (
+            b,
+            [b.outline, *b.wires, _ring(300, 0, 1)],
+        ),
+        "an old hole for an outline, with one in its notch": (notched, notched.wires),
+    }
+
+
+@pytest.mark.parametrize("case", list(_constructed()))
+def test_a_constructed_bad_face_is_refused(case: str) -> None:
+    broken, wires = _constructed()[case]
+    assert broken.verdicts([broken.outline, *broken.wires]) == (True, True)
+    assert broken.verdicts(wires) == (False, False)
+
+
+def test_randomly_broken_faces_get_the_full_verdict() -> None:
+    rng = random.Random(20261230)
+    refused = 0
+    for _ in range(60):
+        count = rng.randint(4, 9)
+        plate = _plate_with_holes(count)
+        reach = 10.0 * count - 3
+        drilled = _drilled(plate, rng.uniform(-reach, reach), rng.choice([-7.5, 7.5]))
+        broken = Broken(plate, drilled)
+        for _ in range(10):
+            wires = [broken.outline, *broken.wires]
+            for _ in range(rng.choice([1, 1, 2])):
+                at = rng.randrange(len(wires))
+                match rng.randrange(5):
+                    case 0:
+                        wires.append(wires[at])
+                    case 1:
+                        wires[at] = wires[at].Reversed()
+                    case 2:
+                        wires.pop(at)
+                    case 3:
+                        move = gp_Trsf()
+                        far = rng.choice([1e-6, 1e-3, 5e-3, 2.0, 9.0, 25.0])
+                        turn = rng.uniform(0, 2 * math.pi)
+                        move.SetTranslation(
+                            gp_Vec(far * math.cos(turn), far * math.sin(turn), 0)
+                        )
+                        moved = BRepBuilderAPI_Transform(wires[at], move, True)
+                        wires[at] = moved.Shape()
+                    case _:
+                        wires = [wire.Reversed() for wire in wires]
+            full, short = broken.verdicts(wires)
+            assert short == full
+            refused += not full
+    assert refused > 300

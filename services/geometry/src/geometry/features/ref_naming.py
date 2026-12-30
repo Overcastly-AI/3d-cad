@@ -69,6 +69,7 @@ from geometry.kernel.faces import (
     SubshapeUnresolvedError,
     look_ahead,
 )
+from geometry.kernel.failures import log_kernel_failure
 from geometry.kernel.naming import EdgeEnds, edge_names
 from geometry.kernel.types import BodyShape
 
@@ -107,7 +108,20 @@ class _Body:
 
 def note_picks(item: EvaluatedFeatureInput, state: EvaluationState) -> None:
     """Record in *state* what each unnamed pick of *item* is on the body its
-    resolvers are about to see. Reads the body, and changes nothing else."""
+    resolvers are about to see. Reads the body, and changes nothing else.
+
+    A kernel error here says nothing about the feature, which reads the body in its
+    own way and may well build: it is logged, and the picks have no outcome."""
+    try:
+        _note_picks(item, state)
+    except Exception as exc:  # OCCT failure modes are not a stable taxonomy
+        log_kernel_failure("note_picks", exc)
+        state.ref_outcomes.pop(item.id, None)
+        look_ahead(None)
+        look_ahead_edges(None, [])
+
+
+def _note_picks(item: EvaluatedFeatureInput, state: EvaluationState) -> None:
     refs = [
         (path, ref)
         for path, ref in iter_subshape_ref_paths(item.feature.params)

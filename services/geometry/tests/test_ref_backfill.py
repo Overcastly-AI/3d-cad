@@ -501,3 +501,24 @@ def test_nothing_after_a_failed_feature_is_filed_under_the_names(
     assert len(built) > before
     reset_rebuild_cache()
     assert _answer(named) == resumed
+
+
+def test_a_kernel_error_while_noting_a_pick_costs_only_the_note(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    request = make_request(BRACKET, strip_names(fresh_tree(BRACKET, 60.0)))
+
+    def broken(*_args: object) -> None:
+        raise RuntimeError("Standard_Failure")
+
+    monkeypatch.setattr("geometry.features.ref_naming.enumerate_edges", broken)
+    reset_rebuild_cache()
+    evaluation = evaluate_tree(request)
+    assert {r.status for r in evaluation.result.features} == {"ok"}
+    noted = evaluation.ref_outcomes
+    del evaluation
+    # The hole's pick is a face, so it was noted as before.
+    assert [o.kind for found in noted.values() for o in found] == ["face"]
+    outcomes = ref_names_report(request).outcomes
+    assert {o.outcome for o in outcomes if o.kind == "edge"} == {"not_evaluated"}
+    reset_rebuild_cache()
