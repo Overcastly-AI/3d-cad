@@ -8,6 +8,9 @@ the backlog before that: `git show 5b6fd28:docs/BACKLOG.md`.
 
 ## Now
 
+**The order of work is `docs/ROADMAP.md`, "Now" (2026-12-30):** speed, compact
+workspace, one file, equations, BENCH-3. The building items below wait for it.
+
 Ranked 2026-11-10 (eleventh pass) by "would a working builder use this today".
 B7 cannot go to a permit desk yet, and
 nobody can model a garage or order windows by catalog code. Spans come from the
