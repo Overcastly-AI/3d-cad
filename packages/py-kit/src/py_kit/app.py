@@ -35,6 +35,11 @@ ReadinessCheck = Callable[[], Awaitable[str | None]]
 when the dependency isn't configured yet) to report a non-default healthy
 state."""
 
+ReadinessWarning = Callable[[], str | None]
+"""What an operator should know about a service that is ready all the same, or
+``None``. It is read on every ``/readyz`` and shown under ``warnings`` there,
+which is absent when there is none. The probe is not authenticated: no secrets."""
+
 REQUEST_ID_HEADER = "X-Request-ID"
 
 #: gzip level for response compression. Explicit, because Starlette's default
@@ -99,6 +104,7 @@ def create_app(
     title: str,
     version: str,
     readiness_checks: Sequence[ReadinessCheck] = (),
+    readiness_warnings: Sequence[ReadinessWarning] = (),
     lifespan: Lifespan[FastAPI] | None = None,
     body_limit: BodyLimitPolicy | None = None,
 ) -> FastAPI:
@@ -207,13 +213,14 @@ def create_app(
                 _logger.warning("readiness_check_failed", check=name, error=str(exc))
             else:
                 checks[name] = status if status is not None else "ok"
-        return JSONResponse(
-            status_code=200 if ready else 503,
-            content={
-                "status": "ok" if ready else "unavailable",
-                "checks": checks,
-            },
-        )
+        content: dict[str, object] = {
+            "status": "ok" if ready else "unavailable",
+            "checks": checks,
+        }
+        warnings = [text for warning in readiness_warnings if (text := warning())]
+        if warnings:
+            content["warnings"] = warnings
+        return JSONResponse(status_code=200 if ready else 503, content=content)
 
     # Metrics LAST, so the middleware is OUTERMOST: what it times is what the
     # client waits for (compression, request-id binding, the error envelope and

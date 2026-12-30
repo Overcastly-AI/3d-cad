@@ -155,6 +155,19 @@ definition checks, the definition being the sharp one
 (:class:`~geometry.kernel.shell_walls.ShellDefinition` with *sharp*), which
 also catches the Intersection join's dropped pockets.
 
+FIXED ADDRESSES (SHELL-REFUSAL-FLIP, 2026-12-25). The hash order can decide whether
+there is a result at all. Where a wall is exactly ``2 t`` thick, or two pairs of
+offset walls cross next to a tube, Arc raised, left a slit or built the right part:
+a 6 mm rib on a plate at t = 3 was built 2 times in 54 and refused 52. No property of
+the body tells which bodies do this (a leaning rib sunk 0 or 0.5 mm into its plate
+always built, sunk 0.1 mm one time in four, same faces), so a rounded shell of a body
+with a concave edge, where Arc puts its tubes, always runs in a child of the blend
+server at fixed memory addresses (:mod:`geometry.kernel.steady_memory`): one body,
+one answer. When it is refused it is tried again with its shapes in another order,
+the same orders every time (:data:`SHELL_ATTEMPTS`), and every result still has to
+pass the definition check. What always built builds on the first. The reason given
+for a refusal is read from the body (:attr:`ShellDefinition.half_wall`).
+
 The hash order can also decide VALIDITY. Where a cavity touches itself at a point
 (a rod r10 with an r6 cross-bore at t = 2), about half of all layouts leave a
 face spanning both sides of the pinch. :mod:`geometry.kernel.shell_heal` splits
@@ -168,7 +181,6 @@ such a face before the heal, so the outcome no longer depends on the layout.
 import math
 import time
 from dataclasses import dataclass
-from typing import cast
 
 import numpy as np
 from build123d import Compound, Face, Kind, Solid, Vector
@@ -198,8 +210,6 @@ from OCP.TopTools import TopTools_IndexedMapOfShape
 
 from geometry.kernel.clock import ClockFailure
 from geometry.kernel.degenerate import (
-    ZeroWidthSlit,
-    find_walls_of,
     find_zero_width_slits,
 )
 from geometry.kernel.failures import log_kernel_failure
@@ -399,20 +409,102 @@ def _shell_one_lump(
     Its children draw on the feature's *budget*: a large body's offset is
     refused past it (:class:`ShellTimeout`).
     """
-    original_volume = body.volume
     definition = ShellDefinition(body, faces_to_remove, thickness_mm, sharp=sharp)
+    blends = _concave_edge_count(body, thickness_mm)
+    # Only Arc's tubes make the outcome depend on the order of the shapes.
+    attempts = _attempts(len(body.faces())) if blends and not sharp else 1
+    first: _Unbuilt | None = None
+    faults: set[FaultKind] = set()
+    for attempt in range(attempts):
+        try:
+            return _build(
+                body,
+                faces_to_remove,
+                definition,
+                budget,
+                blends=blends,
+                attempt=attempt,
+            )
+        except _Unbuilt as exc:
+            first = first or exc
+            if not definition.cavity_exists or exc.fault in faults:
+                break
+            if exc.fault is not None:
+                faults.add(exc.fault)
+        except ShellTimeout:
+            if first is None:
+                raise
+            break
+    assert first is not None
+    raise _refusal(definition, body, first) from first.__cause__
+
+
+#: How many orders of its shapes a rounded shell with concave edges is tried in
+#: before it is refused, and the faces they may have between them: a large body's
+#: offset takes seconds, and is tried fewer times, at least once.
+#:
+#: A second result that is wrong in the same way (a :class:`FaultKind`) ends it.
+#: Another order turned a kernel error or a slit into the right part; over 108
+#: bodies tried in all 16 orders it never did that for a wall of the wrong
+#: thickness or a lost face, which came back the same each time. Such a result
+#: costs the whole check (6 s on a 14-face body with spline walls). Both limits
+#: count, and never look at a clock: under load the answer would change.
+SHELL_ATTEMPTS = 16
+_ATTEMPT_FACES = 800
+
+
+def _attempts(faces: int) -> int:
+    return max(1, min(SHELL_ATTEMPTS, _ATTEMPT_FACES // faces))
+
+
+class _Unbuilt(Exception):
+    """One attempt did not give the shell: *what* went wrong, the *slit* it left
+    if that was it, or the *fault* the definition check found. A missing cavity
+    among those is a cavity that *split*."""
+
+    def __init__(
+        self,
+        what: str,
+        slit: tuple[float, float, float] | None = None,
+        fault: FaultKind | None = None,
+    ) -> None:
+        super().__init__(what)
+        self.what = what
+        self.slit = slit
+        self.fault = fault
+        self.split = fault is FaultKind.MISSING
+
+
+def _build(
+    body: Solid,
+    faces_to_remove: list[Face],
+    definition: ShellDefinition,
+    budget: "_Budget",
+    *,
+    blends: int,
+    attempt: int,
+) -> tuple[Solid, Solid]:
+    """One attempt at :func:`_shell_one_lump`'s result, or :class:`_Unbuilt`."""
+    original_volume = body.volume
     try:
         solids, canonicalise, built_on = _hollow(
-            body, faces_to_remove, thickness_mm, budget, sharp
+            body,
+            faces_to_remove,
+            definition.thickness_mm,
+            budget,
+            definition.sharp,
+            blends,
+            attempt,
         )
     except ShellTimeout:
         raise
     except Exception as exc:  # OCCT failure modes are not a stable taxonomy
-        log_kernel_failure("shell", exc)
-        raise _refusal(definition, body, "the inside walls could not be made") from exc
+        if attempt == 0:  # the others fail alike, and there are many
+            log_kernel_failure("shell", exc)
+        raise _Unbuilt("the inside walls could not be made") from exc
 
     if len(solids) != 1:
-        raise _refusal(definition, body, f"the inside came out in {len(solids)} pieces")
+        raise _Unbuilt(f"the inside came out in {len(solids)} pieces")
     # A spline wall's offset meets its neighbours along loosely FITTED edges;
     # rebuild them on the offset's exact isolines (GEOMETRY-QA 2026-09-25 F1).
     # A body without such edges is returned as is.
@@ -430,7 +522,7 @@ def _shell_one_lump(
     # float arithmetic, and on a sound body no pair ever reaches the boolean.
     slits = find_zero_width_slits(cleaned)
     if slits:
-        raise _refusal(definition, body, "a slit was left in it", slit=slits[0])
+        raise _Unbuilt("a slit was left in it", slits[0].at)
 
     # conform_solid() returns a VALID result untouched and heals the non-conformal
     # T-junction case (CM-4, module docstring) — never a silent reshape: it raises
@@ -447,13 +539,13 @@ def _shell_one_lump(
             else conform_solid(split_pinched_faces(cleaned))
         )
     except HealingError as exc:
-        raise _refusal(definition, body, "the result had faulty faces") from exc
+        raise _Unbuilt("the result had faulty faces") from exc
 
     # Material-removed invariant: a valid inward shell strictly reduces the
     # volume. OCCT can quietly return the un-hollowed body, both where the
     # thickness leaves no cavity and where it failed to build one.
     if shelled.volume >= original_volume - _MATERIAL_REMOVED_MARGIN_MM3:
-        raise _refusal(definition, body, "the body came back without its cavity")
+        raise _Unbuilt("the body came back without its cavity")
     if canonicalise:
         shelled = _canonical_face_order(shelled)
     # The definition check: the walls are the thickness everywhere and every
@@ -466,23 +558,20 @@ def _shell_one_lump(
         # A missing cavity on a result whose cavity faces all check out is a
         # whole pocket missing: the cavity splits, and the kernel kept only
         # some of it (kernel/shell_walls.py).
-        split = fault.kind is FaultKind.MISSING
-        raise _refusal(definition, body, _describe(fault), split=split)
+        raise _Unbuilt(_describe(fault), fault=fault.kind)
     return shelled, built_on
 
 
 def _refusal(
     definition: ShellDefinition,
     body: Solid,
-    what: str,
-    split: bool = False,
-    slit: ZeroWidthSlit | None = None,
+    unbuilt: _Unbuilt,
 ) -> ShellError | ShellThicknessError:
     """The error for a shell the kernel did not build right. When the thickness
     leaves no cavity at all, that is the cause whatever the kernel did, and the
     message says how thin a wall would leave one. Otherwise the kernel failed on
     a body that has room: say what went wrong, and what to change. The pocket
-    advice is given only when *split* says the cavity was seen to split: on a
+    advice is given only when it says the cavity was seen to split: on a
     sphere boss or a tee nothing splits, and saying so would mislead."""
     thickness = definition.thickness_mm
     if not definition.cavity_exists:
@@ -497,11 +586,8 @@ def _refusal(
             f"A {thickness:g} mm wall is too thick for this body: the walls meet, "
             f"and no cavity is left. {advice}"
         )
-    # Asked of the body, not of the result: at exactly half a wall OCCT leaves a
-    # slit or raises, by its hash order (SHELL-REFUSAL-FLIP).
-    walls = find_walls_of(body, 2 * thickness, definition.opened)
-    if walls or slit is not None:
-        at = (walls[0] if walls else cast(ZeroWidthSlit, slit)).at
+    at = definition.half_wall or unbuilt.slit
+    if at is not None:
         return ShellThicknessError(
             f"A {thickness:g} mm wall is exactly half of a {2 * thickness:g} "
             f"mm thick part of this body, at (x {at[0]:.6g}, y "
@@ -511,7 +597,7 @@ def _refusal(
     radii = sorted({_convex_radius(face) or 0.0 for face in body.faces()} - {0.0})
     near = [r for r in radii if abs(r - thickness) <= _ROUND_NEAR_REL * thickness]
     under = [r for r in radii if r < thickness]
-    if split:
+    if unbuilt.split:
         hint = (
             "The cavity splits into separate pockets here, and some of them were "
             "lost. Change the thickness so that the cavity stays in one piece, or "
@@ -540,7 +626,9 @@ def _refusal(
         )
     else:
         hint = "Try a slightly different thickness, or open a face."
-    return ShellError(f"The {thickness:g} mm shell could not be built: {what}. {hint}")
+    return ShellError(
+        f"The {thickness:g} mm shell could not be built: {unbuilt.what}. {hint}"
+    )
 
 
 def _point(at: tuple[float, float, float]) -> str:
@@ -598,7 +686,9 @@ def _hollow(
     faces_to_remove: list[Face],
     thickness_mm: float,
     budget: "_Budget",
-    sharp: bool = False,
+    sharp: bool,
+    blends: int,
+    attempt: int,
 ) -> tuple[list[Solid], bool, Solid]:
     """OCCT's inward hollow of *body*, whether its face order still needs
     :func:`_canonical_face_order` (module docstring), and the body it was built
@@ -625,23 +715,21 @@ def _hollow(
     face order; only a build that finished in time and agrees is built again
     here, where its outer faces are *body*'s.
 
+    A rounded hollow of a body with concave edges (*blends* of them, where Arc puts
+    its tubes) is built at the fixed memory addresses of *attempt*
+    (SHELL-REFUSAL-FLIP, module docstring).
+
     A *sharp* hollow of a body with a concave edge is the Intersection join's
     alone (:func:`_sharp`); without one, both joins build the same faces and
     it takes the route above.
     """
     free = _free_face_count(body, faces_to_remove)
-    # An open shell with two free faces is canonicalised whatever its edges
-    # are, so it skips the edge analysis (0.7 s on a 906-face lid), unless the
-    # shell is sharp, where a concave edge decides the join.
-    blends = (
-        0
-        if faces_to_remove and free > 1 and not sharp
-        else _concave_edge_count(body, thickness_mm)
-    )
     if sharp and blends:
         solids, built_on = _sharp(body, faces_to_remove, thickness_mm, budget)
         return solids, False, built_on
-    arc, built_on = _arc(body, faces_to_remove, thickness_mm, budget)
+    arc, built_on = _arc(
+        body, faces_to_remove, thickness_mm, budget, attempt if blends else None
+    )
     canonicalise = free + blends > 1
     if faces_to_remove or blends or len(arc) != 1 or not _all_analytic(body):
         return arc, canonicalise, built_on
@@ -716,7 +804,11 @@ class ShellTimeout(ClockFailure, ShellError):
 
 
 def _arc(
-    body: Solid, faces_to_remove: list[Face], thickness_mm: float, budget: "_Budget"
+    body: Solid,
+    faces_to_remove: list[Face],
+    thickness_mm: float,
+    budget: "_Budget",
+    attempt: int | None = None,
 ) -> tuple[list[Solid], Solid]:
     """Arc's hollow of *body*, and the body it was built on, on the feature's
     Arc budget (:class:`_Budget`): once it is spent, the shell is refused
@@ -727,10 +819,13 @@ def _arc(
     faces ride in the body's compound, so they arrive as the copy's own faces,
     and the result's untouched faces are the returned copy's. A smaller body is
     hollowed here and charged the CPU it took; the budget can run out on it
-    only by as much as one such body takes."""
+    only by as much as one such body takes.
+
+    An *attempt* number sends a body of any size to the child, at that attempt's
+    fixed memory addresses (:mod:`geometry.kernel.steady_memory`)."""
     if budget.arc.cpu_seconds <= 0:
         raise budget.timeout()
-    if len(body.faces()) < ISOLATED_ARC_FACES:
+    if attempt is None and len(body.faces()) < ISOLATED_ARC_FACES:
         start = time.thread_time()
         try:
             return list(body.hollow(faces_to_remove, -thickness_mm).solids()), body
@@ -738,7 +833,7 @@ def _arc(
             budget.arc.cpu_seconds -= time.thread_time() - start
     try:
         copy, solids = budget.arc.run(
-            Compound(_carrier(body, faces_to_remove)), thickness_mm
+            Compound(_carrier(body, faces_to_remove)), thickness_mm, attempt=attempt
         )
     except BlendTimedOut as exc:
         raise budget.timeout() from exc
@@ -801,7 +896,11 @@ class _Allowance:
     child_wall_seconds: float
 
     def run(
-        self, shape: BodyShape, thickness_mm: float, op: str | None = None
+        self,
+        shape: BodyShape,
+        thickness_mm: float,
+        op: str | None = None,
+        attempt: int | None = None,
     ) -> tuple[BodyShape, list[Solid]]:
         """*op* (this allowance's own unless given) on *shape* in a child: the
         copy it was built on, and the solids.
@@ -825,6 +924,7 @@ class _Allowance:
                 cpu_seconds=cpu,
                 wall_seconds=max(min(self.wall_seconds, self.child_wall_seconds), 0),
                 meter=meter,
+                attempt=attempt,
             )
         except BlendTimedOut:
             timed_out = True

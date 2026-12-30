@@ -3,6 +3,7 @@ import type { Page } from "@playwright/test";
 
 import { PANEL_FOLDS_KEY } from "../src/features/panelFolds";
 import { attachViewportDiagnostics } from "./diagnostics";
+import { watchRequests } from "./quiet";
 import { withStableSessionEmail } from "./support";
 
 /** Committed founder screenshots live here (see support.SCREENSHOT_DIR). */
@@ -61,6 +62,7 @@ export const test = base.extend<{ panelFolds: "open" | "closed" }>({
   // about the panel itself start with them closed, as a new user does.
   panelFolds: ["open", { option: true }],
   page: async ({ page, panelFolds }, use, testInfo) => {
+    watchRequests(page.context());
     if (panelFolds === "open") {
       await page.addInitScript((key) => {
         try {
