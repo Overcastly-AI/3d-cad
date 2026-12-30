@@ -443,8 +443,7 @@ test.describe("SNAP-1 — snapping in the configurations no spec covered", () =>
     await expect(page.getByTestId("sketch-dro")).toBeVisible({
       timeout: 30_000,
     });
-    // This plane's zero is the face's area centroid, which MOVES — the snap has
-    // to offer it under its own honest name, not "Origin".
+    // This plane's zero is the face's center, and is offered by that name.
     await expect(page.getByTestId("sketch-origin")).toHaveAttribute(
       "data-origin-label",
       "Face center",

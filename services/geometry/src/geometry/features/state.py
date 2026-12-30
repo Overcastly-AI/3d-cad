@@ -25,6 +25,7 @@ from loft_wire.features import (
     SketchProjectionStatus,
 )
 from loft_wire.ref_names import RefNameOutcome
+from loft_wire.seated_face import SeatedFace
 from loft_wire.sketch_3d import SolvedSketch3DData
 
 from geometry.features.intact import IntactBodies
@@ -348,6 +349,9 @@ class EvaluationState:
     #: found no edge), read into ``FeatureResult.warning``. Per-feature scratch:
     #: reset before every dispatch.
     feature_warning: FeatureWarning | None = None
+    #: Where the ``on_face`` datum BEING evaluated and its face are, read into
+    #: ``FeatureResult.seated_face``. Per-feature scratch: reset the same way.
+    seated_face: SeatedFace | None = None
     #: The history-based face names of each body (DESIGN-INTENT-REFS,
     #: :mod:`geometry.kernel.naming`), keyed like :attr:`bodies`. Kept in step by
     #: the three body funnels below, which carry every body change through

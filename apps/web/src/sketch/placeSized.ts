@@ -17,7 +17,7 @@ import {
   type DrawDimensionValues,
 } from "./drawDimensions";
 import { chainAngleReference, withoutRedundantClosing } from "./lineChain";
-import { originIdentity } from "./origin";
+import { originIdentity } from "./originName";
 import { typedJoin } from "./pointEntry";
 import { axisInferenceHint, inferredAxisConstraints } from "./snap";
 import { useSketchStore } from "./store";

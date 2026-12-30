@@ -103,9 +103,8 @@ export interface SnapCandidate {
   entities: readonly string[];
   /**
    * Overrides {@link SNAP_LABELS} for the word the mark carries. Exists for the
-   * origin alone, whose honest name depends on what the plane's zero IS: a
-   * datum's fixed zero, or a seated face's area centroid, which MOVES
-   * (`sketch/origin.ts`). One kind, two truthful words.
+   * sheet's own points: its zero, and the center of the face it sits on
+   * (`sketch/origin.ts`).
    */
   label?: string;
   /**
@@ -196,10 +195,11 @@ export interface OriginSnapSpec {
   /**
    * What this plane's zero is called — `originIdentity(plane).label`. Carried
    * rather than assumed because a face-seated sketch's origin is the face's
-   * area centroid, and calling that "Origin" would imply a stability it does
-   * not have.
+   * area centroid until the face is resized.
    */
   label: string;
+  /** The center of the face the sketch sits on, when it is not at the zero. */
+  faceCenter?: Point2D | null;
   /**
    * Grid step (mm) for the FREE coordinate of an axis snap; 0 = off. An axis
    * snap pins one coordinate to zero and leaves the other where you are
@@ -544,6 +544,10 @@ export function snapCandidates(
       // placed at (0,0). That is SNAP-2, and it needs no path of its own.
       ref: { entity: DATUM_ORIGIN_ID, point: "position" },
     });
+    // A resized face's center is a place, not a named point: nothing holds a
+    // corner to it, so it carries no `ref`.
+    if (origin.faceCenter != null)
+      offer("center", origin.faceCenter, [], { label: "Face center" });
     // The two axes carry no `ref` — see `SnapCandidate.ref`.
     offer("x-axis", { x: snapValue(at.x, origin.gridStepMm), y: 0 }, []);
     offer("y-axis", { x: 0, y: snapValue(at.y, origin.gridStepMm) }, []);
@@ -585,7 +589,7 @@ export interface SnapInput {
    * `entitySnap`, held as a separate switch because the two answer to different
    * things (one to the drawing, one to the sheet).
    */
-  originSnap: { label: string } | null;
+  originSnap: Omit<OriginSnapSpec, "gridStepMm"> | null;
   /**
    * The Line tool: an aim no grid or drawn point has claimed, within
    * {@link AXIS_SNAP_MAX_DEG} of horizontal or vertical from `from`, lands
@@ -657,9 +661,7 @@ export function resolveSnap(input: SnapInput): SnapResolution {
     point,
     from,
     input.toleranceMm,
-    input.originSnap === null
-      ? null
-      : { label: input.originSnap.label, gridStepMm },
+    input.originSnap === null ? null : { ...input.originSnap, gridStepMm },
   )[0];
   // The grid's point is kept: with the grid on, an aim is level only where the
   // grid point itself is. (200, 5) from the origin is a slope of 5, not H.

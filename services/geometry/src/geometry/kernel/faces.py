@@ -1145,6 +1145,21 @@ def resolve_face_plane(
     tally: ResolutionTally | None = None,
     face_names: Sequence[str | None] | None = None,
 ) -> Plane:
+    """The plane of :func:`resolve_face_seat`, for a caller that needs no more."""
+    plane, _ = resolve_face_seat(
+        body, target, offset_mm, tally=tally, face_names=face_names
+    )
+    return plane
+
+
+def resolve_face_seat(
+    body: BodyShape,
+    target: PlanarFaceSignature,
+    offset_mm: float,
+    *,
+    tally: ResolutionTally | None = None,
+    face_names: Sequence[str | None] | None = None,
+) -> tuple[Plane, Vector]:
     """Resolve a stage-1 face signature to its planar face's sketch plane.
 
     Matches *target* against the planar faces of *body* (:func:`planar_faces`) via
@@ -1152,7 +1167,8 @@ def resolve_face_plane(
     coplanar re-match — FINDINGS #3, then a translated re-match — QA-2, then an
     enclosing-face re-match on the outer boundary — GEOM-2/M17 §12a), requires
     EXACTLY ONE match (§7.2 — refuse to guess), and returns that face's deterministic
-    sketch plane, shifted ``offset_mm`` along the face normal.
+    sketch plane, shifted ``offset_mm`` along the face normal, with the face's
+    area center as it is now (which the plane's zero need not be: ORIGIN RULE).
 
     ORIGIN RULE. A tier-1 (strict) match pins the centroid to within
     ``_CENTROID_TOL_MM``, so the matched face's own plane IS the authored one and
@@ -1191,15 +1207,17 @@ def resolve_face_plane(
     if tally is not None:
         tally.note(tier)
     plane = matches[0].plane
+    center = plane.origin
     if resilient:
         plane = _anchored_plane(plane, target)
     if offset_mm == 0.0:
-        return plane
-    return Plane(
+        return plane, center
+    offset = Plane(
         origin=plane.origin + plane.z_dir * offset_mm,
         x_dir=plane.x_dir,
         z_dir=plane.z_dir,
     )
+    return offset, center
 
 
 def face_match_tier(

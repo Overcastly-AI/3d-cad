@@ -9,7 +9,7 @@ sweep and the sheet-metal base flange).
 
 import uuid
 
-from build123d import Face, Plane
+from build123d import Face, Plane, Vector
 from loft_wire.features import (
     DatumAlongPathParams,
     DatumAngleParams,
@@ -25,6 +25,8 @@ from loft_wire.features import (
     SketchFeature,
     SubshapeRef,
 )
+from loft_wire.geometry import Vec3
+from loft_wire.seated_face import SeatedFace
 from loft_wire.sketch import (
     AngleConstraint,
     SketchConstraintDiagnosis,
@@ -50,7 +52,7 @@ from geometry.kernel import (
     build_profile_faces,
     midplane_between,
     offset_plane,
-    resolve_face_plane,
+    resolve_face_seat,
 )
 from geometry.sketch import (
     PlanegcsSketchSolver,
@@ -124,7 +126,20 @@ def _resolve_face_datum_plane(
     *,
     body_id: uuid.UUID | None = None,
 ) -> Plane | FeatureError:
-    """Resolve a stage-1 face reference to the face's (offset) sketch plane.
+    """The plane half of :func:`_resolve_face_seat`."""
+    seat = _resolve_face_seat(face, offset_mm, state, body_id=body_id)
+    return seat if isinstance(seat, FeatureError) else seat[0]
+
+
+def _resolve_face_seat(
+    face: SubshapeRef,
+    offset_mm: float,
+    state: EvaluationState,
+    *,
+    body_id: uuid.UUID | None = None,
+) -> tuple[Plane, Vector] | FeatureError:
+    """Resolve a stage-1 face reference to the face's (offset) sketch plane
+    and the face's center.
 
     The shared face half of the datum resolvers (``on_face`` datum + midplane
     face sides — one taxonomy, datum-planes §7): no prior body, or a signature
@@ -150,7 +165,7 @@ def _resolve_face_datum_plane(
             upstream_feature_id=face.feature_id,
         )
     try:
-        return resolve_face_plane(
+        return resolve_face_seat(
             active,
             face.selector.signature,
             offset_mm,
@@ -277,11 +292,19 @@ def _evaluate_datum(
         return None
 
     assert isinstance(params, DatumOnFaceParams)  # closed union
-    plane = _resolve_face_datum_plane(params.face, params.offset_mm, state)
-    if isinstance(plane, FeatureError):
-        return plane
+    seat = _resolve_face_seat(params.face, params.offset_mm, state)
+    if isinstance(seat, FeatureError):
+        return seat
+    plane, center = seat
     state.datum_planes[item.id] = plane
+    state.seated_face = SeatedFace(
+        origin=_vec3(plane.origin), normal=_vec3(plane.z_dir), center=_vec3(center)
+    )
     return None
+
+
+def _vec3(v: Vector) -> Vec3:
+    return Vec3(x=v.X, y=v.Y, z=v.Z)
 
 
 def _over_defined_error(

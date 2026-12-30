@@ -60,7 +60,7 @@ Each slice ships alone.
 | 3 | Assembly rows: actions off the row, eye, grouping, fasteners; balloons off | Material picker: `AssemblyPage`, `AssemblyScene` |
 | 4 | Part browser: nesting, icons, status only when wrong, pinned failure, search | Roll-back: `PartPage`, `useFeatureCatalog`, and its note about later features |
 | 5 | Right panel by selection; Details; material and appearance together | Material picker owns this card: build on it. `PartSidePanels`, `AppearancePanel` |
-| 6 | Select a face with no tool open, both ways between model and browser. Today that click does nothing | Roll-back: `usePickOverlays`, `ModelMesh`. Material picker: face looks |
+| 6 | Select a face with no tool open, both ways between model and browser. Built | Roll-back: `usePickOverlays`, `ModelMesh`. Material picker: face looks |
 | 7 | Timeline: one mark per feature, icons when crowded | Roll-back: `TimelineStrip` |
 | 8 | Sub-assemblies open in place (backlog ASM-SUB-TREE) | None |
 | 9 | Folders, parts then assemblies | None in the web; migrations share numbering with drawing work |
