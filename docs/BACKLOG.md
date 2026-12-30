@@ -158,7 +158,7 @@ Plan, pictures and the ten slices: `docs/design/workspace-redesign/README.md`.
 The orchestrator's calls, for the founder to change: the timeline stays (with a
 switch to hide it), identical components group, Cabinets is its own add-on.
 Shipped, IDs kept: UI-HEADER (slice 1), ADDONS (2), UI-PART-BROWSER (4),
-UI-RIGHT-PANEL (5).
+UI-RIGHT-PANEL (5), UI-SELECT-FACE (6).
 
 - [ ] **RIGHT-CLICK** (frontend-builder; founder: "embrace the right click
       more"): a right-click menu on everything selectable in parts, sketches,
@@ -295,6 +295,12 @@ without work.
 
 ### Interface and picking
 
+- SELECT-GAP: after an undo or another window's edit, a clicked face stays lit,
+  and tools start from it, until this window has the new tree.
+- FACE-CENTER-TIE: a circle snapped to a face center is not tied to it: it stays
+  when the face is resized. Fusion projects the center point.
+- SELECT-EDGES: edges picked in a saved command still seed the next one after an
+  undo, if the body has them, though nothing lights them.
 - Material picker: a swatch cannot be dragged onto a body or face; pick the target, then click.
 - Material picker: clicking a body in the viewport does not change the target while the picker is open.
 - SETTINGS-GROUPING: `group_components` is stored on the account but has no row in Settings until the assembly tree groups (add the row in `SettingsSheet.tsx`, read `usePreferencesStore`).
@@ -328,6 +334,9 @@ without work.
 - SEARCH-DRAWING: the `/` command search does not work on the drawing page.
 - BROWSER-WIDTH: the part browser is 320 px wide, not the mock-up's 280, because it shares its column with the feature editors.
 - BODY-NUMBERS: a selected body shows no volume or size, because `BodyLumpInfo` carries neither.
+- FACE-AREA: a selected curved face shows no area; `OverlayFace` sends one for flat faces only.
+- FACE-SELECT-MANY: Ctrl- or Shift-click adds no second face to the selection; a command's own picking takes several.
+- FACE-SELECT-KEYS: no key picks a face with no command open.
 - COMPONENT-MATERIAL: a component's material is read-only in an assembly; the picker writes to an open part.
 - RIBBON-SEARCH-BOX: the mock-ups' "Search commands /" box is not in the ribbon; `/` and Ctrl+K open the search.
 - DRAWING-NAME-MENU: a drawing's name menu holds Rename only (no versions, copy or settings yet).
@@ -529,11 +538,8 @@ without work.
 - SHELL-PROPER-LEANING-RIB: a leaning rib sunk well into its plate and exactly twice the wall thick never builds in OCCT (0 of 60 orders); it is refused with the half-wall message.
 - SHELL-TWO-ANSWERS: the same shape can get two answers, each stable, as drawn and after a move or a STEP round trip (the closed plate with a 6 mm rib at 3 mm).
 - SHELL-LOCATED-BODY: a closed shell of a body that carries a location is often refused where the same body with the move baked in builds (2 mm pipe tee, 10 of 10); perhaps the cause of SHELL-FALSE-LOST-FACE.
-- SHELL-FILLETED-BYTES: a box filleted before shelling keeps its faces but not its edge order between processes.
 - SHELL-ROUND-ASYM: STEP moves a drafted, rounded shell's volume 1.1e-6 mm³; golden `revise-width-drafted-fillet-shell-130x80x35` keeps that check as a strict xfail.
 - SHELL-OPEN-LOOP: the 120x80 enclosure's volume moves 0.28 mm³ through STEP, starting at the R3 foot fillet.
-- SHELL-EDGE-DETERMINISM: the sealed cross-bored rod rebuilds with 21 or 20 edges by memory address; volume and faces agree.
-- SHELL-SEALED-BYTES: a Shell with no opened face is not byte-reproducible on some bodies.
 - SHELL-SHARP-DEFAULT: add the 4-process run to test_shell_determinism; a failing sharp shell should suggest Rounded.
 - SHELL-HEAL-VOLUME-GUARD: the volume is measured after `split_pinched_faces`, so the split is never checked.
 - SHELL-REVOLVE-SHALLOW: a shelled revolve at a shallow angle. _Decided 2026-10-16:_ a true offset, or a typed refusal where OCCT cannot make one.

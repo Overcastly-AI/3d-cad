@@ -9,16 +9,16 @@
 microservices around the OCCT geometry kernel, a React + react-three-fiber
 frontend, MIT licensed, built to self-host.**
 
-![The Loft modeling viewport showing a steel bracket: a seven-feature tree
-(three sketches, three extrudes and a fillet) at left, the part in brushed
-steel in the middle, mass properties and topology counts at right, and the
-feature timeline docked along the
-bottom](./docs/screenshots/realistic-materials/steel-bracket-after.jpg)
+![The Loft modeling viewport showing an aluminum pillow block: the browser
+with its ten features at left, the part in bare metal in the middle, its
+material, mass and size at right, and the feature timeline docked along the
+bottom](./docs/screenshots/realistic-materials/pillow-block.jpg)
 
-_An 80 × 50 × 65 mm steel bracket: an extruded profile, two foot holes, a bore
-and a fillet. Seven features, 47 faces, **50 179.54 mm³**, 394.913 g. Volume,
-area, centroid, bounding box and topology counts are read back from the
-evaluated B-rep — not estimated from the mesh._
+_A 150 × 56 × 96 mm pillow block in aluminum 6061: an upright that runs tangent
+into the bearing boss, a rib each side, filleted roots, a stepped bore and two
+counterbored bolt holes. Ten features, 55 faces, **228 596.45 mm³**, 617.21 g.
+Volume, mass, size and topology counts are read back from the evaluated B-rep —
+not estimated from the mesh._
 
 ## Why another CAD?
 

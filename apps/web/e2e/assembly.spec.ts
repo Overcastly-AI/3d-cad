@@ -3,7 +3,7 @@ import { expect, test, type Page } from "./fixtures";
 import {
   armMate,
   authorBoltMates,
-  balloonX,
+  drawnX,
   pickDispatch,
   setupTwoInstances,
   waitForSolved,
@@ -46,7 +46,7 @@ async function runAssemblyFlow(
   //    (both mates leave the status "Under constrained", so we watch the pose,
   //    not the label).
   await expect
-    .poll(() => balloonX(page, idB), { timeout: 30_000 })
+    .poll(() => drawnX(page, idB), { timeout: 30_000 })
     .toBeLessThan(seedX - 20);
 
   // The solve is not broken (never conflicting / not converged for this bolt;

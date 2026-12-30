@@ -29,7 +29,7 @@ const FIRST: Record<string, string> = {
 };
 const SECOND: Record<string, string> = {
   joint: "Now pick origin B on the OTHER component — it snaps to A.",
-  coincident: "Now pick the mating face on the OTHER part — they snap flush.",
+  coincident: "Now pick the matching face on the OTHER part — they snap flush.",
   concentric:
     "Now pick the bore, shaft or hole edge on the OTHER part — axes align.",
   lock: "Now pick the OTHER part to lock it rigidly.",

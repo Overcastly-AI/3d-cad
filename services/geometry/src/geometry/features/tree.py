@@ -825,6 +825,7 @@ def _dispatch_one(
     )
     state.cut_bodies_met = None
     state.feature_warning = None
+    state.seated_face = None
     if state.picks_are_evidence:
         note_picks(item, state)
     of_the_moment = clock_failures()
@@ -850,6 +851,7 @@ def _dispatch_one(
             subshape_resolution=state.subshape_tally.summary(),
             cut_bodies=state.cut_bodies_met,
             warning=state.feature_warning,
+            seated_face=state.seated_face,
         )
     )
     # Remember the TYPE of every captured feature, in evaluation order: a

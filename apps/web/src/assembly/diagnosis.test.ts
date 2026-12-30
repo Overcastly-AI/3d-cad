@@ -102,7 +102,7 @@ describe("assemblyDiagnosisReadout — no raw identifier ever reaches the user",
       }),
       new Map(),
     );
-    expect(text).toContain("2 mates cannot all be satisfied at once.");
+    expect(text).toContain("2 joints cannot all be satisfied at once.");
     expect(text).not.toContain(ID_A);
   });
 
@@ -115,7 +115,7 @@ describe("assemblyDiagnosisReadout — no raw identifier ever reaches the user",
       names,
     );
     expect(readout?.text).toContain(
-      "M1 Lock and M2 Coincident and 1 further mate",
+      "M1 Lock and M2 Coincident and 1 further joint",
     );
     expect(readout?.subjects).toHaveLength(2);
   });
@@ -159,7 +159,7 @@ describe("assemblyDiagnosisReadout — every clause is terminated", () => {
     expect(
       assemblyDiagnosisReadout(diagnosis({ remaining_dof: 3 }), names),
     ).toEqual({
-      text: "3 degrees of freedom remain. The free components sit where they were seeded; add mates to locate them.",
+      text: "3 degrees of freedom remain. The free components sit where they were seeded; add joints to locate them.",
       subjects: [],
     });
   });
@@ -208,7 +208,7 @@ describe("assemblyDiagnosisReadout — singular and plural", () => {
       names,
     );
     expect(readout?.text).toBe(
-      "M1 Lock is redundant — the assembly solves without it. Remove it to simplify the mate set.",
+      "M1 Lock is redundant — the assembly solves without it. Remove it to simplify the assembly.",
     );
     expect(readout?.subjects).toEqual([
       { mateId: ID_A, tag: "M1", name: "M1 Lock" },

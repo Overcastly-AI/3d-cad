@@ -193,9 +193,11 @@ describe("nested parts", () => {
       byMeshId: new Map(),
       visibility: {},
     });
-    expect(scene.map((s) => [s.id, s.groupId, s.balloon, s.grounded])).toEqual([
-      ["occ-rim", "w1", 1, true],
-      ["f1", undefined, 2, false],
+    expect(
+      scene.map((s) => [s.id, s.groupId, s.componentName, s.grounded]),
+    ).toEqual([
+      ["occ-rim", "w1", "Wheel <1>", true],
+      ["f1", undefined, undefined, false],
     ]);
     expect(scene[0]?.name).toBe("Wheel <1> / Rim <1>");
     // Moving the wheel to TURN_Z carries the rim: (3, 0, 10) turned 90° about

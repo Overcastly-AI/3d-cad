@@ -1,6 +1,7 @@
 import { expect, type Page, test } from "./fixtures";
 import {
   buildBracket,
+  buildPillowBlock,
   outlineSketch,
   PartWriter,
   rect,
@@ -224,6 +225,23 @@ test.describe("pictures", () => {
     await page.waitForTimeout(6_000);
     await page.screenshot({ path: `${SHOTS}/${name}.png` });
   };
+
+  // The first picture in the README, as a JPEG; its caption has these numbers.
+  test("pillow block", async ({ page }) => {
+    const { token } = await seedSession(page);
+    await preferRealistic(page);
+    const { id } = await createPartViaApi(page, token, "Pillow block");
+    const part = new PartWriter(page, token, id);
+    await buildPillowBlock(part);
+    await part.dress({
+      materials: { default_material: "aluminium_6061", bodies: [] },
+    });
+    await openPart(page, id);
+    await expect(page.getByTestId("prop-volume")).toContainText("228,596.45");
+    await expect(page.getByTestId("prop-mass")).toContainText("617.21");
+    await page.mouse.move(5, 5);
+    await shoot(page, "pillow-block");
+  });
 
   test("steel bracket, before and after", async ({ page }) => {
     const { token } = await seedSession(page);

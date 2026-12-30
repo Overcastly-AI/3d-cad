@@ -1,6 +1,9 @@
 import { expect, type Page, test } from "./fixtures";
 
 import {
+  clickBody,
+  onBody,
+  componentRow,
   createPlateWithHoleViaApi,
   setupTwoInstances,
   waitForSolved,
@@ -28,21 +31,15 @@ test.use({
 
 const EMPTY: Point = { x: 640, y: 780 };
 
-const balloon = (page: Page, id: string) =>
-  page.getByTestId(`assembly-balloon-${id}`);
+const nameTag = (page: Page, id: string) =>
+  page.getByTestId(`component-tag-${id}`);
 const row = (page: Page, id: string) =>
   page.locator(`[data-testid="instance-row"][data-instance-id="${id}"]`);
 const selected = (page: Page, id: string) =>
-  page.getByTestId(`instance-opacity-${id}`);
+  page.locator(`[data-testid="instance-select-${id}"][aria-selected="true"]`);
 const component = (page: Page) => menuAt(page, "instance-context-menu");
 const viewport = (page: Page) => menuAt(page, "viewport-context-menu");
 const joint = (page: Page) => menuAt(page, "joint-context-menu");
-
-/** A point on the component's body: its balloon floats just above it. */
-async function onBody(page: Page, id: string): Promise<Point> {
-  const at = await middleOf(balloon(page, id));
-  return { x: at.x, y: at.y + 34 };
-}
 
 /** Two plates of one part, at these places along X, by the API. */
 async function seedPlates(page: Page, at: readonly number[]) {
@@ -82,7 +79,7 @@ async function seedPlates(page: Page, at: readonly number[]) {
     .poll(
       async () => {
         const now = JSON.stringify(
-          await middleOf(balloon(page, ids[0] as string)),
+          await middleOf(nameTag(page, ids[0] as string)),
         );
         const still = now === last;
         last = now;
@@ -99,7 +96,7 @@ test("a component in the 3D view: Remove takes the one named, one undo restores 
 }) => {
   const [idA, idB] = await seedPlates(page, [0, 80]);
   // A is selected; the menu is about B all the same.
-  await page.getByTestId(`instance-select-${idA}`).click();
+  await (await componentRow(page, idA)).click();
   await expect(selected(page, idA)).toBeVisible();
   await rightClick(page, await onBody(page, idB));
   const { menu, heading } = component(page);
@@ -131,15 +128,15 @@ test("a right-drag over a component pans: no menu, and the selection stays", asy
   page,
 }) => {
   const [idA, idB] = await seedPlates(page, [0, 80]);
-  await page.getByTestId(`instance-select-${idA}`).click();
+  await (await componentRow(page, idA)).click();
   const from = await onBody(page, idB);
-  const before = await middleOf(balloon(page, idB));
+  const before = await middleOf(nameTag(page, idB));
   await page.mouse.move(from.x, from.y);
   await page.mouse.down({ button: "right" });
   await page.mouse.move(from.x + 60, from.y + 30, { steps: 6 });
   await page.mouse.up({ button: "right" });
   await expect
-    .poll(async () => (await middleOf(balloon(page, idB))).x)
+    .poll(async () => (await middleOf(nameTag(page, idB))).x)
     .not.toBeCloseTo(before.x, 0);
   await expect(component(page).menu).toHaveCount(0);
   await expect(selected(page, idA)).toBeVisible();
@@ -150,14 +147,14 @@ test("two components in one place: the selected one is meant", async ({
 }) => {
   const [idA, idB] = await seedPlates(page, [0, 0]);
   const { heading, menu } = component(page);
-  // Close up, so the balloons float higher over the plates than elsewhere.
-  const above = await middleOf(balloon(page, idA));
+  // Close up, so the names float higher over the plates than elsewhere.
+  const above = await middleOf(nameTag(page, idA));
   const at = { x: above.x, y: above.y + 180 };
   for (const [id, name] of [
     [idB, "Hole plate <2>"],
     [idA, "Hole plate <1>"],
   ] as const) {
-    await page.getByTestId(`instance-select-${id}`).click();
+    await (await componentRow(page, id)).click();
     await expect(selected(page, id)).toBeVisible();
     await rightClick(page, at);
     await expect(heading).toContainText(name);
@@ -170,7 +167,7 @@ test("each edit acts on the component named, whatever is selected", async ({
   page,
 }) => {
   const [idA, idB] = await seedPlates(page, [0, 80]);
-  await page.getByTestId(`instance-select-${idA}`).click();
+  await (await componentRow(page, idA)).click();
   const open = async () => {
     await rightClick(page, await onBody(page, idB));
     await expect(component(page).heading).toContainText("Hole plate <2>");
@@ -214,7 +211,7 @@ test("Shift+F10 opens it on the selection, or on empty space without one", async
   await expect(viewport(page).menu).toHaveCount(0);
 
   // Select in the view: the key belongs to the row while the row is focused.
-  await balloon(page, idB).click();
+  await clickBody(page, idB);
   await page.keyboard.press("Shift+F10");
   await expect(component(page).heading).toContainText("Hole plate <2>");
   await expect(
@@ -228,7 +225,7 @@ test("a held finger opens it and gives the selection back; a tap still selects",
   page,
 }) => {
   const [idA, idB] = await seedPlates(page, [0, 80]);
-  await page.getByTestId(`instance-select-${idA}`).click();
+  await (await componentRow(page, idA)).click();
   const at = await onBody(page, idB);
   await hold(page, at, 800);
   await expect(component(page).heading).toContainText("Hole plate <2>");
@@ -244,17 +241,13 @@ test("the tree row has the same menu, by the key and by a held finger", async ({
   page,
 }) => {
   const [idA, idB] = await seedPlates(page, [0, 80]);
-  await page.getByTestId(`instance-visibility-${idB}`).focus();
+  await (await componentRow(page, idB)).focus();
   await page.keyboard.press("Shift+F10");
   const { heading, menu } = component(page);
   await expect(heading).toContainText("Hole plate <2>");
   await page.keyboard.press("Escape");
   await expect(menu).toHaveCount(0);
-  await hold(
-    page,
-    await middleOf(page.getByTestId(`instance-select-${idA}`)),
-    800,
-  );
+  await hold(page, await middleOf(await componentRow(page, idA)), 800);
   await expect(heading).toContainText("Hole plate <1>");
   await expect(heading).toContainText("Grounded");
   await expect(selected(page, idA)).toHaveCount(0);
@@ -312,7 +305,7 @@ test("a joint's row: Edit, Drive and Remove are that joint's", async ({
 
   await mate.click({ button: "right" });
   await expect(joint(page).heading).toContainText("Revolute 1");
-  await expect(joint(page).heading).toContainText("M1");
+  await expect(joint(page).heading).toContainText("J1");
   await shoot(page, "assembly-joint");
   await page.getByTestId("joint-ctx-edit").click();
   await expect(page.getByTestId("joint-dialog")).toHaveAttribute(
@@ -322,7 +315,7 @@ test("a joint's row: Edit, Drive and Remove are that joint's", async ({
   await page.getByTestId("joint-cancel").click();
 
   // From the keyboard, on the focused row.
-  await mate.focus();
+  await mate.getByRole("treeitem").focus();
   await page.keyboard.press("Shift+F10");
   await page.getByTestId("joint-ctx-drive").click();
   await expect(page.getByTestId("move-instance")).toHaveAttribute(

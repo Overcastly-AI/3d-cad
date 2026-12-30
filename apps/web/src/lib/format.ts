@@ -107,8 +107,12 @@ export function formatArea(
 }
 
 /** A canonical-mm length in the document unit, at that unit's precision. */
-export function formatLength(mm: number, unit: LengthUnit): string {
-  return formatIn(fromMm(mm, unit), unit);
+export function formatLength(
+  mm: number,
+  unit: LengthUnit,
+  places?: DecimalPlaces,
+): string {
+  return formatIn(fromMm(mm, unit), unit, places);
 }
 
 /** "10, 20, 30" — compact vector readout, each component in the document unit. */

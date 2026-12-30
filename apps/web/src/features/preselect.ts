@@ -25,6 +25,8 @@
  *     with a reference that cannot resolve would be worse than prefilling
  *     nothing. (Anchor, not tree version: adding a sketch or a datum bumps the
  *     version without touching the body, and a selection should survive that.)
+ *     The anchor also survives a rebuild that moves the face, so a command never
+ *     reads this store: it takes what `routes/part/useSelectedFaces` shows lit.
  *  2. **It is a suggestion, never a commitment.** Seeding fills a form field
  *     the user can still re-pick, and nothing is written until they submit.
  *  3. **A pick from a cancelled command is never a pre-selection**
@@ -52,7 +54,28 @@ export interface PreselectedFace {
   anchorId: string;
 }
 
-/** The picks, as stored. Read them through the helpers below, never raw. */
+/**
+ * A face clicked with no command open. A curved face has no signature, so the
+ * click is kept as the face's number, which means something only in the mesh
+ * it was clicked on.
+ */
+export interface ClickedFace {
+  mesh: string;
+  face: number;
+}
+
+/** What the pick data says about a clicked face, once it is here. */
+export interface ClickedFaceFacts {
+  /** The body-affecting feature it was picked on. */
+  anchorId: string;
+  /** Null for a curved face, which no command can take as a face yet. */
+  signature: PlanarFaceSignature | null;
+  /** The feature that made it, if the server says. */
+  madeBy: string | null;
+  edges: readonly EdgeSignature[];
+}
+
+/** The picks, as stored. Commands read `useSelectedFaces`, never this. */
 export interface PreselectSelection {
   /** Faces picked in the viewport, in pick order (newest last). */
   faces: readonly PreselectedFace[];
@@ -64,7 +87,24 @@ export interface PreselectSelection {
   facesProvisional: boolean;
   /** The edges were picked in a command that has not been saved (rule 3). */
   edgesProvisional: boolean;
+  /** The face clicked with no command open. */
+  clicked: ClickedFace | null;
+  /** Its edges. Fillet and Chamfer take them; a command that takes single
+   * edges (a flange, a pipe) does not, because no edge was picked. */
+  clickedEdges: readonly EdgeSignature[];
+  clickedAnchorId: string | null;
+  clickedMadeBy: string | null;
+  /** Why nothing is selected any more, when the part and not the user let go of
+   * it. The next New sketch says so; anything else selected or opened forgets
+   * it. */
+  lost: LostFace | null;
 }
+
+/**
+ * What became of a selected face: it is known to be gone; the body has no such
+ * face now, so it changed; or the part changed before the face could be read.
+ */
+export type LostFace = "gone" | "changed" | "unread";
 
 /** How a pick was made: inside a still-open command, or as a settled one. */
 export interface RememberOptions {
@@ -84,10 +124,16 @@ export interface PreselectState extends PreselectSelection {
     anchorId: string | null,
     options?: RememberOptions,
   ) => void;
+  /** Select a clicked face and nothing else. */
+  clickFace: (clicked: ClickedFace) => void;
+  /** The pick data of that click has arrived. */
+  describeClicked: (clicked: ClickedFace, facts: ClickedFaceFacts) => void;
   /** The open command SAVED: its picks become a real pre-selection. */
   settle: () => void;
   /** The open command ended without a save: forget what it picked. */
   dropProvisional: () => void;
+  /** The part let go of the selection. */
+  lose: (why: LostFace) => void;
   /** Drop everything. */
   clear: () => void;
 }
@@ -98,26 +144,53 @@ const EMPTY: PreselectSelection = {
   edgeAnchorId: null,
   facesProvisional: false,
   edgesProvisional: false,
+  clicked: null,
+  clickedEdges: [],
+  clickedAnchorId: null,
+  clickedMadeBy: null,
+  lost: null,
 };
 
 export const usePreselectStore = create<PreselectState>((set, get) => ({
   ...EMPTY,
   rememberFaces: (faces, options = {}) =>
-    set({ faces: [...faces], facesProvisional: options.provisional === true }),
+    set({
+      lost: null,
+      faces: [...faces],
+      facesProvisional: options.provisional === true,
+      clicked: null,
+      clickedEdges: [],
+      clickedAnchorId: null,
+      clickedMadeBy: null,
+    }),
   rememberEdges: (edges, anchorId, options = {}) =>
     set({
+      lost: null,
       edges: [...edges],
       edgeAnchorId: anchorId,
       edgesProvisional: options.provisional === true,
     }),
+  clickFace: (clicked) => set({ ...EMPTY, clicked }),
+  describeClicked: (clicked, { anchorId, signature, madeBy, edges }) => {
+    if (get().clicked !== clicked) return;
+    set({
+      faces: signature === null ? [] : [{ signature, anchorId }],
+      facesProvisional: false,
+      clickedEdges: edges,
+      clickedAnchorId: anchorId,
+      clickedMadeBy: madeBy,
+    });
+  },
   settle: () => set({ facesProvisional: false, edgesProvisional: false }),
   dropProvisional: () => {
     const state = get();
+    if (state.lost !== null) set({ lost: null });
     if (state.facesProvisional) set({ faces: [], facesProvisional: false });
     if (state.edgesProvisional) {
       set({ edges: [], edgeAnchorId: null, edgesProvisional: false });
     }
   },
+  lose: (lost) => set({ ...EMPTY, lost }),
   clear: () => set({ ...EMPTY }),
 }));
 
@@ -130,8 +203,9 @@ type EdgeReading = Pick<PreselectSelection, "edges" | "edgeAnchorId"> &
   Partial<Pick<PreselectSelection, "edgesProvisional">>;
 
 /**
- * The faces a command may seed from — only those picked on the body that is
- * still the tip of the chain (rule 1 above).
+ * The remembered faces that may still be on the body: those picked on the one
+ * that is still the tip of the chain (rule 1 above). The body on screen has the
+ * last word (`routes/part/useSelectedFaces`), and a command asks that.
  */
 export function preselectedFaces(
   state: FaceReading,
@@ -141,34 +215,12 @@ export function preselectedFaces(
   return state.faces.filter((face) => face.anchorId === bodyFeatureId);
 }
 
-/**
- * The ONE face a single-reference command (hole placement, on_face datum,
- * sketch-on-face) seeds from: the most recent live pick, or null.
- *
- * Most recent rather than first because a second click is a correction — the
- * user's last word on what they meant.
- */
-export function preselectedFace(
-  state: FaceReading,
-  bodyFeatureId: string | null,
-): PreselectedFace | null {
-  const faces = preselectedFaces(state, bodyFeatureId);
-  return faces.length > 0 ? (faces[faces.length - 1] as PreselectedFace) : null;
-}
-
-/**
- * The edges a command may seed from. `limit` caps the seed for single-edge
- * verbs (the edge flange / hem fold ONE edge): those take the most recent pick
- * rather than an arbitrary member of a set their form cannot hold.
- */
+/** The edges picked on the body that is still the tip of the chain. */
 export function preselectedEdges(
   state: EdgeReading,
   bodyFeatureId: string | null,
-  limit?: number,
 ): readonly EdgeSignature[] {
   if (state.edgesProvisional === true) return [];
   if (bodyFeatureId === null || state.edgeAnchorId !== bodyFeatureId) return [];
-  const edges = state.edges;
-  if (limit === undefined || edges.length <= limit) return edges;
-  return edges.slice(edges.length - limit);
+  return state.edges;
 }

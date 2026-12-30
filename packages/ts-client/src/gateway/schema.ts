@@ -371,6 +371,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/assemblies/{assembly_id}/instances/batch": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Batch Instances
+         * @description Ground, unground or remove several instances in one undo step.
+         */
+        post: operations["batch_instances_api_v1_assemblies__assembly_id__instances_batch_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/assemblies/{assembly_id}/instances/{instance_id}": {
         parameters: {
             query?: never;
@@ -9583,12 +9603,14 @@ export interface components {
              * Format: uuid
              */
             feature_id: string;
+            /** @description For an ok on_face datum: where its plane and its face are on this rebuild. Absent for every other feature. */
+            seated_face?: components["schemas"]["SeatedFace"] | null;
             /**
              * Status
              * @enum {string}
              */
             status: "ok" | "error" | "skipped" | "suppressed";
-            /** @description For an ok feature that names picked edges/faces: which tier re-found them on this rebuild. Null when the feature has no picked subshape reference (or did not evaluate ok). A worst_tier other than 'exact' means the feature rebuilt on a best-effort re-match - worth a dismissable warning, never a refusal. */
+            /** @description For an ok feature that names picked edges/faces: which tier re-found them on this rebuild, else null. A worst_tier other than 'exact' is a best-effort re-match: a warning, never a refusal. */
             subshape_resolution?: components["schemas"]["SubshapeResolutionSummary"] | null;
             /** @description A non-fatal finding on an ok feature: today a fillet or chamfer RULE that found no edge on this rebuild and left the body unchanged (rule_no_edges). Absent when there is nothing to say. */
             warning?: components["schemas"]["FeatureWarning"] | null;
@@ -10801,6 +10823,28 @@ export interface components {
              * @description How many of this line the whole assembly holds: quantity multiplied by every parent line's quantity
              */
             total_quantity: number;
+        };
+        /**
+         * InstanceBatch
+         * @description Do one thing to several instances: one write and one undo step.
+         */
+        InstanceBatch: {
+            /**
+             * Action
+             * @description `remove` also takes the mates that name them
+             * @enum {string}
+             */
+            action: "ground" | "unground" | "remove";
+            /**
+             * Expected Version
+             * @description Optimistic-concurrency guard (design §1.2)
+             */
+            expected_version: number;
+            /**
+             * Instance Ids
+             * @description The instances; one that is not in the assembly refuses all
+             */
+            instance_ids: string[];
         };
         /**
          * InstanceCopy
@@ -15364,6 +15408,18 @@ export interface components {
             waste_percent: number;
         };
         /**
+         * SeatedFace
+         * @description The plane of an ``on_face`` datum and the center of its face, now.
+         */
+        SeatedFace: {
+            /** @description The face's area center as it is now, world mm. Equal to the origin (offset aside) until the face is resized or moved */
+            center: components["schemas"]["Vec3"];
+            /** @description The face's outward unit normal */
+            normal: components["schemas"]["Vec3"];
+            /** @description The plane's zero, world mm: the picked point carried onto the face as it is now, plus the datum's offset */
+            origin: components["schemas"]["Vec3"];
+        };
+        /**
          * SectionCutLine
          * @description A cutting line drawn on a parent view (benchmark 2026-12 item 9).
          *
@@ -19316,6 +19372,41 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["InstanceMutationResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    batch_instances_api_v1_assemblies__assembly_id__instances_batch_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                assembly_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["InstanceBatch"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AssemblyGraphResponse"];
                 };
             };
             /** @description Validation Error */

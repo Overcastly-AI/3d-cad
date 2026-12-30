@@ -30,6 +30,7 @@ export type AssemblyGraphResponse =
   components["schemas"]["AssemblyGraphResponse"];
 export type InstanceResponse = components["schemas"]["InstanceResponse"];
 export type InstanceCreate = components["schemas"]["InstanceCreate"];
+export type InstanceBatch = components["schemas"]["InstanceBatch"];
 export type InstanceUpdate = components["schemas"]["InstanceUpdate"];
 export type InstanceCopy = components["schemas"]["InstanceCopy"];
 export type InstanceMutationResponse =
@@ -358,7 +359,7 @@ export async function updateInstance(
     },
   );
   if (error !== undefined) {
-    throw graphWriteError(error, "The instance could not be updated.");
+    throw graphWriteError(error, "The component could not be changed.");
   }
   return data;
 }
@@ -407,7 +408,23 @@ export async function deleteInstance(
     },
   );
   if (error !== undefined) {
-    throw graphWriteError(error, "The instance could not be removed.");
+    throw graphWriteError(error, "The component could not be removed.");
+  }
+  return data;
+}
+
+/** Ground, unground or remove several instances: one write, one undo step. */
+export async function batchInstances(
+  assemblyId: string,
+  body: InstanceBatch,
+  client: GatewayClient = gatewayClient,
+): Promise<AssemblyGraphResponse> {
+  const { data, error } = await client.POST(
+    "/api/v1/assemblies/{assembly_id}/instances/batch",
+    { params: { path: { assembly_id: assemblyId } }, body },
+  );
+  if (error !== undefined) {
+    throw graphWriteError(error, "The components could not be changed.");
   }
   return data;
 }
@@ -467,7 +484,7 @@ export async function deleteMate(
     },
   );
   if (error !== undefined) {
-    throw graphWriteError(error, "The mate could not be removed.");
+    throw graphWriteError(error, "The joint could not be removed.");
   }
   return data;
 }

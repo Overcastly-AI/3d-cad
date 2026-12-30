@@ -3,7 +3,8 @@ import { expect, test } from "./fixtures";
 import {
   armMate,
   authorBoltMates,
-  balloonX,
+  drawnX,
+  fromRowMenu,
   setupTwoInstances,
 } from "./assemblyFlow";
 import { expectHistoryGates, SCREENSHOT_DIR } from "./support";
@@ -20,6 +21,9 @@ import { expectHistoryGates, SCREENSHOT_DIR } from "./support";
  * chords are mixed for parity; the ring bounds and the armed-mate-tool lock
  * are asserted as honest disabled states, never dead clicks.
  */
+
+// Seven solves, each drawn: over a minute without a graphics card.
+test.setTimeout(180_000);
 
 test.describe("Assembly undo/redo (UR3)", () => {
   test("mate undo/redo + instance-delete cascade — buttons + chords, honest gates", async ({
@@ -49,7 +53,7 @@ test.describe("Assembly undo/redo (UR3)", () => {
     // Author the bolt (coincident + concentric); the free plate snaps in.
     await authorBoltMates(page, idA, idB);
     await expect
-      .poll(() => balloonX(page, idB), { timeout: 30_000 })
+      .poll(() => drawnX(page, idB), { timeout: 30_000 })
       .toBeLessThan(seedX - 20);
     const boltedMateIds = await page
       .getByTestId("mate-row")
@@ -74,7 +78,7 @@ test.describe("Assembly undo/redo (UR3)", () => {
       timeout: 30_000,
     });
     await expect
-      .poll(() => balloonX(page, idB), { timeout: 30_000 })
+      .poll(() => drawnX(page, idB), { timeout: 30_000 })
       .toBeGreaterThan(60);
     await expectHistoryGates(page, { undo: true, redo: true });
 
@@ -92,12 +96,12 @@ test.describe("Assembly undo/redo (UR3)", () => {
       );
     expect(redoneMateIds).toEqual(boltedMateIds);
     await expect
-      .poll(() => balloonX(page, idB), { timeout: 30_000 })
+      .poll(() => drawnX(page, idB), { timeout: 30_000 })
       .toBeLessThan(seedX - 20);
     await expectHistoryGates(page, { undo: true, redo: false });
 
     // Delete the free instance: its mates cascade away with it.
-    await page.getByTestId(`instance-delete-${idB}`).click();
+    await fromRowMenu(page, idB, "remove");
     await expect(page.getByTestId("instance-row")).toHaveCount(1, {
       timeout: 30_000,
     });
@@ -123,7 +127,7 @@ test.describe("Assembly undo/redo (UR3)", () => {
       );
     expect(restoredMateIds).toEqual(boltedMateIds);
     await expect
-      .poll(() => balloonX(page, idB), { timeout: 30_000 })
+      .poll(() => drawnX(page, idB), { timeout: 30_000 })
       .toBeLessThan(seedX - 20);
     await expectHistoryGates(page, { undo: true, redo: true });
 

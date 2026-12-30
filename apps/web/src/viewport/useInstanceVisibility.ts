@@ -7,7 +7,9 @@ import {
   isolateInstance,
   isolatedInstanceId,
   showAllInstances,
+  sharedMode,
   toggleInstanceHidden,
+  withHidden,
   withVisibilityMode,
   type VisibilityMode,
   type VisibilityState,
@@ -36,10 +38,24 @@ export function useInstanceVisibility(
     [],
   );
   const isolate = useCallback(
-    (instanceId: string) => {
-      setVisibility((state) => isolateInstance(state, instanceIds, instanceId));
+    (keep: string | readonly string[]) => {
+      setVisibility((state) => isolateInstance(state, instanceIds, keep));
     },
     [instanceIds],
+  );
+  /** The eye of a row that stands for several. */
+  const toggleSeveral = useCallback((ids: readonly string[]) => {
+    setVisibility((state) =>
+      withHidden(state, ids, sharedMode(state, ids) !== "hidden"),
+    );
+  }, []);
+  const setModeOfSeveral = useCallback(
+    (ids: readonly string[], mode: VisibilityMode) => {
+      setVisibility((state) =>
+        ids.reduce((next, id) => withVisibilityMode(next, id, mode), state),
+      );
+    },
+    [],
   );
   const showAll = useCallback(() => {
     setVisibility((state) => showAllInstances(state, instanceIds));
@@ -52,6 +68,8 @@ export function useInstanceVisibility(
     toggleVisibility,
     setVisibilityMode,
     isolate,
+    toggleSeveral,
+    setModeOfSeveral,
     showAll,
   };
 }

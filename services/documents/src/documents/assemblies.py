@@ -74,9 +74,9 @@ from documents.fastener_rows import fasteners_of
 from documents.features import evaluation_materials, evaluation_prefix
 from documents.filing import resolve_destination
 from documents.history_core import Direction
+from documents.instance_removal import remove_instances
 from documents.joint_rules import reject_out_of_limits
 from documents.mirror_rows import (
-    cascade_mirrors_on_instance_delete,
     mirror_response,
 )
 from documents.occurrences import (
@@ -92,7 +92,6 @@ from documents.parts import (
 )
 from documents.pattern_rows import (
     PATTERN_ADAPTER,
-    cascade_instance_delete,
     pattern_response,
 )
 
@@ -882,48 +881,6 @@ async def _reorder_instance(
         )
 
 
-async def remove_instance(
-    session: AsyncSession, owner_id: uuid.UUID, instance: db.Instance
-) -> None:
-    """Delete *instance* and what cannot stand without it, renumbering dense."""
-    assembly_id, instance_id = instance.assembly_id, instance.id
-    # Cascade-remove mates that reference this instance, or a part inside it
-    # when it is a sub-assembly (§1.2 graph integrity).
-    mates = await ordered_mates(session, assembly_id)
-    named_by_mate = {
-        mate.id: mate_instance_ids(MATE_ADAPTER.validate_python(mate.params))
-        for mate in mates
-    }
-    members = await mate_members(
-        session,
-        owner_id,
-        assembly_id,
-        {i for named in named_by_mate.values() for i in named},
-    )
-    for mate in mates:
-        named = named_by_mate[mate.id]
-        if any(
-            (member := members.get(i)) is not None and member.group_id == instance_id
-            for i in named
-        ):
-            deleted_mate_index = mate.order_index
-            await session.delete(mate)
-            await session.flush()
-            await _shift_down(session, db.Mate, assembly_id, deleted_mate_index + 1)
-
-    # The same for component patterns: it leaves their seeds, and a pattern
-    # left without seeds or reading geometry from it goes with it (ASM-A3).
-    await cascade_instance_delete(session, owner_id, assembly_id, instance_id)
-    await cascade_mirrors_on_instance_delete(
-        session, owner_id, assembly_id, instance_id
-    )
-
-    deleted_index = instance.order_index
-    await session.delete(instance)
-    await session.flush()
-    await _shift_down(session, db.Instance, assembly_id, deleted_index + 1)
-
-
 @router.delete("/{assembly_id}/instances/{instance_id}")
 async def delete_instance(
     assembly_id: uuid.UUID,
@@ -947,7 +904,7 @@ async def delete_instance(
     instance = await get_instance(session, assembly, instance_id)
     pre_op = await ASSEMBLY_HISTORY.baseline_state(session, assembly)
 
-    await remove_instance(session, owner_id, instance)
+    await remove_instances(session, owner_id, assembly_id, [instance.id])
     assembly.doc_version += 1
     await ASSEMBLY_HISTORY.record(session, assembly, pre_op)
     await session.commit()

@@ -2,7 +2,7 @@
  * Something new whose reply was lost is there once, and one that another window
  * has undone since is not added again unasked.
  */
-import { setupTwoInstances, waitForSolved } from "./assemblyFlow";
+import { componentRow, setupTwoInstances, waitForSolved } from "./assemblyFlow";
 import { expect, type Page, test } from "./fixtures";
 import { createPlateWithHoleViaApi } from "./assemblyFlow";
 import { api, cutAfterSaving, loseOneReply } from "./otherWindow";
@@ -76,7 +76,7 @@ test("a component copied is there once", async ({ page }) => {
   const { idB, token, assemblyId } = await setupTwoInstances(page);
   const { get } = api(page, token, `/assemblies/${assemblyId}`);
   const state = await loseOneReply(page, "**/copy", "POST");
-  await page.getByTestId(`instance-select-${idB}`).click();
+  await (await componentRow(page, idB)).click();
   await page.keyboard.press("Control+d");
   await expect(page.getByTestId("instance-row")).toHaveCount(3, SLOW);
   expect(state.lost).toBe(1);

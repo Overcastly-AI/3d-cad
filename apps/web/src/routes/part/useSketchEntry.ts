@@ -4,7 +4,7 @@
  * Split out of `PartPage.tsx` (SPLIT-PARTPAGE); behaviour unchanged.
  */
 
-import { useCallback, useRef } from "react";
+import { useCallback, useRef, useState } from "react";
 
 import {
   type DatumOffsetParams,
@@ -16,7 +16,7 @@ import {
 } from "../../api/parts";
 import { basisOf } from "../../lib/saveOver";
 import { addFeature, type LastFeature } from "./writeFromFresh";
-import { preselectedFace, usePreselectStore } from "../../features/preselect";
+import { type LostFace, usePreselectStore } from "../../features/preselect";
 import { faceSpecFromDatum, offsetSpecFromDatum } from "../../sketch/plane";
 import { lastBodyFeatureId, onFaceDatumParams } from "../../features/face";
 import { useSketchStore } from "../../sketch/store";
@@ -25,6 +25,7 @@ import type { PickState } from "./usePickState";
 import type { FeatureCatalog } from "./useFeatureCatalog";
 import type { ActionFlags } from "./useActionFlags";
 import type { PickOverlays } from "./usePickOverlays";
+import type { LitSelection } from "./useSelectedFaces";
 import type { WorkspaceActions } from "./useWorkspaceActions";
 import type { FeatureOpeners } from "./useFeatureOpeners";
 
@@ -39,9 +40,18 @@ type SketchEntryParams = Pick<PartDocument, "partId" | "queryClient" | "tree"> &
   > &
   Pick<FeatureCatalog, "features"> &
   Pick<ActionFlags, "setOffsetPlaneBusy" | "setOffsetPlaneError"> &
-  Pick<PickOverlays, "bodyFeatureId" | "facePickRefusal"> &
-  Pick<WorkspaceActions, "handleNewSketch"> &
+  Pick<PickOverlays, "facePickRefusal"> & {
+    /** What is lit: the only thing a sketch may start from. */
+    selection: LitSelection;
+  } & Pick<WorkspaceActions, "handleNewSketch"> &
   Pick<FeatureOpeners, "openCreateExtrude">;
+
+/** Why New sketch asks for a plane when a face had been selected. */
+const LOST_FACE = {
+  gone: "That face is gone. Pick a plane or a face.",
+  changed: "That face changed. Pick it again.",
+  unread: "The part changed. Pick a plane or a face.",
+} as const satisfies Record<LostFace, string>;
 
 export function useSketchEntry({
   partId,
@@ -55,7 +65,7 @@ export function useSketchEntry({
   features,
   setOffsetPlaneBusy,
   setOffsetPlaneError,
-  bodyFeatureId,
+  selection,
   facePickRefusal,
   handleNewSketch,
   openCreateExtrude,
@@ -138,6 +148,9 @@ export function useSketchEntry({
             (version) =>
               datumOnFaceFeatureCreate(`Plane${nextIndex}`, params, version),
           );
+          // The sketch has taken the face: left selected, it would seat every
+          // later sketch too.
+          usePreselectStore.getState().clear();
           await queryClient.invalidateQueries({
             queryKey: ["features", partId],
           });
@@ -185,17 +198,20 @@ export function useSketchEntry({
    * the founder reported. With nothing selected this is the plane picker as
    * before; the picker is the fallback, not the toll booth.
    *
-   * "Selected" means a settled pick on the current body (SKETCH-PLANE-PICK):
-   * a pick left over from a cancelled Shell or Draft is not one
-   * (`preselectedFace` refuses provisional picks).
+   * "Selected" means lit on the body on screen (`useSelectedFaces`): a pick left
+   * over from a cancelled Shell or Draft (SKETCH-PLANE-PICK) or from a body
+   * that is gone is not one.
    */
+  const [planeNote, setPlaneNote] = useState<string | null>(null);
   const startSketch = useCallback(() => {
-    const seed = preselectedFace(usePreselectStore.getState(), bodyFeatureId);
+    const { lost } = selection;
+    setPlaneNote(lost === null ? null : LOST_FACE[lost]);
+    const seed = selection.faces.at(-1);
     handleNewSketch();
-    if (seed !== null) {
+    if (seed !== undefined) {
       authorFacePlane({ signature: seed.signature });
     }
-  }, [bodyFeatureId, handleNewSketch, authorFacePlane]);
+  }, [selection, handleNewSketch, authorFacePlane]);
 
   /**
    * Accept the viewport's sketch proposal (FLOW-1).
@@ -209,6 +225,7 @@ export function useSketchEntry({
    */
   const acceptSketchProposal = useCallback(
     (face: OverlayFace & { signature: PlanarFaceSignature }) => {
+      setPlaneNote(null);
       handleNewSketch();
       authorFacePlane(face);
     },
@@ -237,6 +254,7 @@ export function useSketchEntry({
     authorFacePlane,
     togglePickFace,
     startSketch,
+    planeNote,
     acceptSketchProposal,
     acceptExtrudeProposal,
   };

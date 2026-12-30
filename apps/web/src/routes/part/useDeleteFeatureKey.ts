@@ -4,7 +4,7 @@
  */
 import type { FeatureResponse } from "../../api/parts";
 import { useGlobalKeys } from "../../lib/modalGate";
-import { KEY_DELETE_FEATURE } from "../../shortcuts/registry";
+import { KEY_DELETE } from "../../shortcuts/registry";
 
 /**
  * `active` is false while a command is open or a sketch is drawn: the key then
@@ -25,7 +25,7 @@ export function useDeleteFeatureKey({
     "delete the selected feature",
     active && selectedFeatureId !== null
       ? (event: KeyboardEvent) => {
-          if (event.key !== KEY_DELETE_FEATURE && event.key !== "Backspace") {
+          if (event.key !== KEY_DELETE && event.key !== "Backspace") {
             return;
           }
           if (event.metaKey || event.ctrlKey || event.altKey) return;

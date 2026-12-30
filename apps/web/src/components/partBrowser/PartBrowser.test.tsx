@@ -475,6 +475,15 @@ describe("PartBrowser rows", () => {
     );
   });
 
+  it("marks what made the face selected in the 3D view, and brings it out", () => {
+    usePartBrowserStore.getState().setOpen("group:features", false);
+    renderPanel(part(), solved("f1", "f2", "f4"), { faceMakerId: "f2" });
+    expect(row("Base, extrude, made the selected face")).toHaveAttribute(
+      "aria-selected",
+      "false",
+    );
+  });
+
   it("lights the picked body and not also its feature", () => {
     usePartBrowserStore.setState({
       pickedBody: { key: "body:f2", featureId: "f2" },
@@ -642,7 +651,9 @@ describe("PartBrowser keyboard", () => {
   });
 
   it("renames, deletes, hides and opens the menu", () => {
-    const { props } = renderPanel(features(), undefined);
+    const { props } = renderPanel(features(), undefined, {
+      selectedFeatureId: "f4",
+    });
     act(() => row("Rounds, fillet").focus());
     press("F2");
     expect(props.onRename).toHaveBeenCalledWith("feature:f4");
@@ -657,9 +668,30 @@ describe("PartBrowser keyboard", () => {
     press("ArrowDown");
     press("v");
     expect(row(/^Body 1.*hidden$/)).toBeVisible();
-    // Delete on a body must not reach the selected feature.
+  });
+
+  it("keys act on the lit row, wherever the keyboard is", () => {
+    const { props } = renderPanel(features(), undefined, {
+      selectedFeatureId: "f4",
+    });
+    act(() => row(/^Body 1/).focus());
+    press("F2");
+    expect(props.onRename).toHaveBeenCalledExactlyOnceWith("feature:f4");
     press("Delete");
-    expect(props.onDeleteFeature).toHaveBeenCalledTimes(1);
+    expect(props.onDeleteFeature).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({ id: "f4" }),
+    );
+  });
+
+  it("with nothing lit, Delete and F2 do nothing", () => {
+    const { props } = renderPanel(features(), undefined, {
+      selectedFeatureId: null,
+    });
+    act(() => row("Rounds, fillet").focus());
+    press("F2");
+    press("Delete");
+    expect(props.onRename).not.toHaveBeenCalled();
+    expect(props.onDeleteFeature).not.toHaveBeenCalled();
   });
 });
 
@@ -894,10 +926,10 @@ describe("PartBrowser reorder", () => {
     expect(onReorder).toHaveBeenCalledWith(["f1", "f2", "f4", "f3"]);
   });
 
-  it("Alt+ArrowDown moves the row that has the keyboard", () => {
+  it("Alt+ArrowDown moves the lit row, whichever has the keyboard", () => {
     const onReorder = vi.fn().mockResolvedValue(null);
-    renderPanel(rows(), undefined, { onReorder, selectedFeatureId: null });
-    fireEvent.keyDown(screen.getByTestId("feature-select-2"), {
+    renderPanel(rows(), undefined, { onReorder, selectedFeatureId: "f3" });
+    fireEvent.keyDown(screen.getByTestId("feature-select-3"), {
       key: "ArrowDown",
       altKey: true,
     });

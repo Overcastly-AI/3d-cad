@@ -102,6 +102,8 @@ import { useSectionView } from "./part/useSectionView";
 import { useAppearances } from "./part/useAppearances";
 import { AppearanceFaces } from "./part/AppearanceFaces";
 import { usePartBrowserStore } from "../features/partBrowserStore";
+import { usePreselectStore } from "../features/preselect";
+import { bodyKey } from "../viewport/partView";
 
 /**
  * The part workspace: feature tree left, viewport hero, sketch mode inside
@@ -225,7 +227,7 @@ export function PartPage() {
     tree,
     evaluation,
   });
-  const { datumById, datumBasisById, solved } = solvedSketches;
+  const { datumById, datumBasisById, seatedFaces, solved } = solvedSketches;
 
   // Keyboard-first: Escape cascade always; tools, snap, constraint verbs and
   // Delete while drawing. One keyboard, two vocabularies — selection
@@ -320,6 +322,7 @@ export function PartPage() {
     evaluation,
     part,
     datumById,
+    seatedFaces,
   });
   const { features, sketchProfiles, closedProfiles, bodies, specFromPlaneRef } =
     featureCatalog;
@@ -387,6 +390,7 @@ export function PartPage() {
     holePreview,
     measureActive,
     selectedFeatureId,
+    setSelectedFeatureId,
     scopedFeatureIds,
   });
   const {
@@ -399,10 +403,9 @@ export function PartPage() {
     proposedFace,
     pickAnchorFeatureId,
     projectAnchorFeatureId,
-    highlightFeatureIds,
     selectedFaceIndices,
-    preselectedFaceIndices,
-    preselectedSketchFace,
+    madeFaces,
+    selectedFaces,
   } = pickOverlays;
   const sketch3dScene = useSketch3DScene({
     features,
@@ -525,6 +528,7 @@ export function PartPage() {
     setEditorError,
     setEditor,
     bodyFeatureId,
+    selection: selectedFaces.selection,
   });
   const {
     openCreateExtrude,
@@ -631,6 +635,8 @@ export function PartPage() {
       if (pickFromTree(feature)) return;
       // A chip or row names the feature, so its body is no longer the pick.
       usePartBrowserStore.getState().pickBody(null);
+      // Nor is a face: the next command would start from one nobody can see.
+      usePreselectStore.getState().clear();
       setSelectedFeatureId(feature.id);
     },
     [setSelectedFeatureId],
@@ -758,7 +764,7 @@ export function PartPage() {
     features,
     setOffsetPlaneBusy,
     setOffsetPlaneError,
-    bodyFeatureId,
+    selection: selectedFaces.selection,
     facePickRefusal,
     handleNewSketch,
     openCreateExtrude,
@@ -879,7 +885,7 @@ export function PartPage() {
     evaluatedBodies: evaluation.data?.bodies,
     evaluationFailed: evaluation.isError,
     treeVersion: tree.data?.tree_version,
-    preselected: preselectedFaceIndices,
+    preselected: selectedFaces.indices,
     idle: mode === "off" && editor === null && !measureActive,
   });
   const partParameters = usePartParameters({
@@ -1047,7 +1053,7 @@ export function PartPage() {
     sketchableFace: pickOverlays.sketchableFace,
     onMenuFace: pickOverlays.noteMenuFace,
     sketchOnFace: acceptSketchProposal,
-    selectedFace: preselectedSketchFace,
+    selectedFace: selectedFaces.last,
     colorFace: (face) =>
       appearancePanel.openOn("appearance", { faces: [face] }),
     picker: appearancePanel,
@@ -1060,13 +1066,22 @@ export function PartPage() {
     features,
     bodies,
     selectedFeatureId,
-    setSelectedFeatureId,
-    faces: pickOverlays.preselectedOverlayFaces,
+    selectedFaces,
+    madeFaces,
     select: pickFeature,
     edit: selectFeature,
     sketchOn: acceptSketchProposal,
     hole: openCreateHole,
   });
+  const { subject } = partSelection;
+  const selectedBody =
+    subject.is === "body" ? bodyKey(subject.body.baseFeatureId) : null;
+  /** Nothing else has the pointer: the body answers it. */
+  const bodyInteractive =
+    mode === "off" &&
+    editor === null &&
+    !measureActive &&
+    !appearancePanel.picking;
   useNoteLastPartCommand({
     mode,
     editor,
@@ -1157,25 +1172,27 @@ export function PartPage() {
               groundGrid={mode !== "draw"}
               viewNav={mode === "off"}
               sketchNav={mode === "draw"}
-              bodyInteractive={
-                mode === "off" &&
-                editor === null &&
-                !measureActive &&
-                !appearancePanel.picking
-              }
+              bodyInteractive={bodyInteractive}
               onFaceHover={noteFaceHover}
               bodySelected={
                 mode === "off" &&
                 !measureActive &&
                 !appearancePanel.picking &&
                 (menuFace !== null ||
-                  highlightFeatureIds.length > 0 ||
-                  preselectedFaceIndices !== null)
+                  selectedBody !== null ||
+                  selectedFaceIndices !== null ||
+                  selectedFaces.indices !== null)
               }
               bodySelectedFaces={
                 menuFace !== null
                   ? [menuFace]
-                  : (selectedFaceIndices ?? preselectedFaceIndices)
+                  : (selectedFaceIndices ?? selectedFaces.indices)
+              }
+              selectedBody={menuFace === null ? selectedBody : null}
+              onBodyClick={
+                bodyInteractive && !appearancePanel.open
+                  ? selectedFaces.click
+                  : undefined
               }
               hud={
                 <>
@@ -1199,7 +1216,9 @@ export function PartPage() {
                     disposes — and at most one note is ever on screen, with the
                     pointer-addressed one winning. */}
                   <ProposalNote
-                    enabled={proposalContext}
+                    // With a face selected, its card offers the sketch, and Escape
+                    // lets the face go.
+                    enabled={proposalContext && !selectedFaces.clicked}
                     face={proposedFace}
                     onAccept={acceptSketchProposal}
                     // NOT `proposalContext`: that one also demands a body, and
@@ -1329,6 +1348,7 @@ export function PartPage() {
               featureCatalog={featureCatalog}
               selectFeature={selectFeature}
               pickFeature={pickFeature}
+              faceMakerId={partSelection.madeBy?.id ?? null}
               startSketchOn={startSketchOn}
               openCombine={openCreateCombine}
               openPicker={appearancePanel.openOn}

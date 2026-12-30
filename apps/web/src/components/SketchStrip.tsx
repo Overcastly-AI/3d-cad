@@ -333,6 +333,8 @@ export interface SketchStripProps {
   authoringFace?: boolean;
   /** On-face authoring failure, or null. */
   facePickError?: string | null;
+  /** Why the plane is asked for, when a face had been selected. */
+  planeNote?: string | null;
   /**
    * PICK-2 — why the armed face pick has nothing to pick, or null when it has.
    * The overlay that highlights pickable faces is fetched only while the tip
@@ -725,6 +727,7 @@ export function SketchStrip({
   facePicking = false,
   authoringFace = false,
   facePickError = null,
+  planeNote = null,
   facePickBlocked = null,
 }: SketchStripProps) {
   const mode = useSketchStore((state) => state.mode);
@@ -1300,6 +1303,18 @@ export function SketchStrip({
             busy={authoringOffset}
             error={offsetPlaneError}
           />
+        </BandOverlay>
+      ) : null}
+
+      {mode === "plane" && !facePicking && !offsetOpen && planeNote !== null ? (
+        <BandOverlay className="left-editor max-w-sm">
+          <p
+            role="status"
+            data-testid="plane-note"
+            className="border border-hairline bg-anvil px-3 py-2 font-body text-xs text-mist"
+          >
+            {planeNote}
+          </p>
         </BandOverlay>
       ) : null}
 

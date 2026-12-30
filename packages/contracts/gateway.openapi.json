@@ -11276,6 +11276,17 @@
             "title": "Feature Id",
             "type": "string"
           },
+          "seated_face": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SeatedFace"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "For an ok on_face datum: where its plane and its face are on this rebuild. Absent for every other feature."
+          },
           "status": {
             "enum": [
               "ok",
@@ -11295,7 +11306,7 @@
                 "type": "null"
               }
             ],
-            "description": "For an ok feature that names picked edges/faces: which tier re-found them on this rebuild. Null when the feature has no picked subshape reference (or did not evaluate ok). A worst_tier other than 'exact' means the feature rebuilt on a best-effort re-match - worth a dismissable warning, never a refusal."
+            "description": "For an ok feature that names picked edges/faces: which tier re-found them on this rebuild, else null. A worst_tier other than 'exact' is a best-effort re-match: a warning, never a refusal."
           },
           "warning": {
             "anyOf": [
@@ -13347,6 +13358,45 @@
           "total_quantity"
         ],
         "title": "IndentedBomLine",
+        "type": "object"
+      },
+      "InstanceBatch": {
+        "description": "Do one thing to several instances: one write and one undo step.",
+        "properties": {
+          "action": {
+            "description": "`remove` also takes the mates that name them",
+            "enum": [
+              "ground",
+              "unground",
+              "remove"
+            ],
+            "title": "Action",
+            "type": "string"
+          },
+          "expected_version": {
+            "description": "Optimistic-concurrency guard (design \u00a71.2)",
+            "minimum": 0.0,
+            "title": "Expected Version",
+            "type": "integer"
+          },
+          "instance_ids": {
+            "description": "The instances; one that is not in the assembly refuses all",
+            "items": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "maxItems": 500,
+            "minItems": 1,
+            "title": "Instance Ids",
+            "type": "array"
+          }
+        },
+        "required": [
+          "expected_version",
+          "instance_ids",
+          "action"
+        ],
+        "title": "InstanceBatch",
         "type": "object"
       },
       "InstanceCopy": {
@@ -21199,6 +21249,30 @@
         "title": "RoofingTakeoff",
         "type": "object"
       },
+      "SeatedFace": {
+        "description": "The plane of an ``on_face`` datum and the center of its face, now.",
+        "properties": {
+          "center": {
+            "$ref": "#/components/schemas/Vec3",
+            "description": "The face's area center as it is now, world mm. Equal to the origin (offset aside) until the face is resized or moved"
+          },
+          "normal": {
+            "$ref": "#/components/schemas/Vec3",
+            "description": "The face's outward unit normal"
+          },
+          "origin": {
+            "$ref": "#/components/schemas/Vec3",
+            "description": "The plane's zero, world mm: the picked point carried onto the face as it is now, plus the datum's offset"
+          }
+        },
+        "required": [
+          "origin",
+          "normal",
+          "center"
+        ],
+        "title": "SeatedFace",
+        "type": "object"
+      },
       "SectionCutLine": {
         "description": "A cutting line drawn on a parent view (benchmark 2026-12 item 9).\n\n``a`` and ``b`` are the line's two ends in the parent's plane. The cutting\nplane contains the line and the parent's line of sight. v1 sections are\nhorizontal or vertical in the parent (the default of every CAD section tool),\nso the plane is a principal plane at any offset; a slanted line is the typed\n``section_plane_not_principal`` error.\n\n``through`` is the circular rim of a hole the line was snapped through. It is\nre-resolved on every rebuild, so the section follows the hole when a model\nedit moves it (the line keeps its direction and passes through the hole's\ncurrent center). Null for a line placed freely.",
         "properties": {
@@ -27981,6 +28055,65 @@
           }
         ],
         "summary": "Create Instance",
+        "tags": [
+          "assemblies"
+        ]
+      }
+    },
+    "/api/v1/assemblies/{assembly_id}/instances/batch": {
+      "post": {
+        "description": "Ground, unground or remove several instances in one undo step.",
+        "operationId": "batch_instances_api_v1_assemblies__assembly_id__instances_batch_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "assembly_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Assembly Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/InstanceBatch"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AssemblyGraphResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Batch Instances",
         "tags": [
           "assemblies"
         ]

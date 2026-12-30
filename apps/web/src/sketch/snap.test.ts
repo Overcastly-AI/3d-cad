@@ -472,6 +472,24 @@ describe("the plane's own frame — origin and axes (founder, 2026-08-02)", () =
     expect(result.candidate?.label).toBe("Face center");
   });
 
+  it("offers a resized face's center where it is, tied to nothing", () => {
+    const at = (x: number) =>
+      resolveSnap(
+        input({
+          point: { x, y: 0.2 },
+          gridStepMm: 0,
+          originSnap: { label: "Origin", faceCenter: { x: -20, y: 0 } },
+        }),
+      ).candidate;
+    expect(at(-19.8)).toMatchObject({
+      kind: "center",
+      at: { x: -20, y: 0 },
+      label: "Face center",
+    });
+    expect(at(-19.8)?.ref).toBeUndefined();
+    expect(at(0.2)?.label).toBe("Origin");
+  });
+
   it("snaps ONTO an axis with the free coordinate still on the grid", () => {
     // Grid ON: `25.4 → 25` is the grid's doing, `y → 0` is the axis's. Both
     // have to happen, or "start on the X axis" gives you 24.87.

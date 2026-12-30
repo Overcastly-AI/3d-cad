@@ -20,7 +20,7 @@ as a joint is.
 """
 
 import uuid
-from collections.abc import Sequence
+from collections.abc import Collection, Sequence
 
 from loft_wire.component_patterns import (
     MAX_ASSEMBLY_PATTERNS,
@@ -179,11 +179,11 @@ async def cascade_instance_delete(
     session: AsyncSession,
     owner_id: uuid.UUID,
     assembly_id: uuid.UUID,
-    instance_id: uuid.UUID,
+    instance_ids: Collection[uuid.UUID],
 ) -> None:
-    """Take *instance_id* out of every pattern of *assembly_id* (see module).
+    """Take *instance_ids* out of every pattern of *assembly_id* (see module).
 
-    Runs before the instance row is deleted, so a nested reference can still
+    Runs before the instance rows are deleted, so a nested reference can still
     be traced to the sub-assembly instance it lives in.
     """
     rows = await ordered_patterns(session, assembly_id)
@@ -198,11 +198,11 @@ async def cascade_instance_delete(
     for row in rows:
         pattern = parsed[row.id]
         lost_reference = any(
-            (member := members.get(ref)) is not None and member.group_id == instance_id
+            (member := members.get(ref)) is not None and member.group_id in instance_ids
             for ref in pattern_reference_ids(pattern)
         )
         seeds: Sequence[uuid.UUID] = [
-            s for s in pattern.seed_instance_ids if s != instance_id
+            s for s in pattern.seed_instance_ids if s not in instance_ids
         ]
         if lost_reference or not seeds:
             await session.delete(row)

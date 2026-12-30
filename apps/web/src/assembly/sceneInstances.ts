@@ -5,7 +5,7 @@
  * A part instanced directly is one scene instance, as before. A sub-assembly
  * instance becomes one scene instance per part it places, keyed by that part's
  * occurrence id and tagged with the sub-assembly (`groupId`): they share its
- * balloon number, grounding and visibility, and a Move or joint drive of the
+ * grounding and visibility, and a Move or joint drive of the
  * sub-assembly carries them all with it.
  */
 import type {
@@ -20,6 +20,7 @@ import {
   visibilityModeOf,
   type VisibilityState,
 } from "../viewport/instanceVisibility";
+import { copyNames } from "./copyNames";
 import { placementToScene } from "./placement";
 import { nestedPlacement, type NestedPart } from "./subAssemblies";
 import { occurrenceLooks, type PartLooks } from "./usePartLooks";
@@ -82,7 +83,7 @@ export function buildSceneInstances(input: SceneInputs): SceneInstance[] {
   };
 
   const out: SceneInstance[] = [];
-  input.instances.forEach((instance, index) => {
+  input.instances.forEach((instance) => {
     const visibility = visibilityModeOf(input.visibility, instance.id);
     const held = input.componentOverride(instance.id);
     if (instance.ref_document_kind === "assembly") {
@@ -97,7 +98,7 @@ export function buildSceneInstances(input: SceneInputs): SceneInstance[] {
         out.push({
           id: part.id,
           name: `${instance.name} / ${part.name}`,
-          balloon: index + 1,
+          componentName: instance.name,
           grounded: instance.grounded,
           transform: placementToScene(placement),
           geometry: geometryOf(row),
@@ -118,7 +119,6 @@ export function buildSceneInstances(input: SceneInputs): SceneInstance[] {
     out.push({
       id: instance.id,
       name: instance.name,
-      balloon: index + 1,
       grounded: instance.grounded,
       transform: placementToScene(placement),
       geometry: geometryOf(row),
@@ -138,19 +138,20 @@ export function buildSceneInstances(input: SceneInputs): SceneInstance[] {
     const own = byPath.get([seedId, ...path.slice(1)].join("/"));
     return input.nested.get(own?.instance_id ?? "")?.partDocumentId ?? "";
   };
+  const names = copyNames(
+    input.instances,
+    input.evaluation?.instances ?? [],
+    input.nested,
+  );
   for (const row of input.evaluation?.instances ?? []) {
     const seedId =
       row.pattern?.seed_instance_id ?? row.mirror?.seed_instance_id;
     if (seedId === undefined) continue;
-    const index = input.instances.findIndex((i) => i.id === seedId);
-    const seed = input.instances[index];
+    const seed = input.instances.find((i) => i.id === seedId);
     if (seed === undefined) continue;
     out.push({
       id: row.instance_id,
-      name: row.pattern
-        ? `${seed.name} (${row.pattern.index + 1})`
-        : `${seed.name} (${row.mirror?.opposite_hand ? "opposite hand" : "mirror"})`,
-      balloon: index + 1,
+      name: names.get(row.instance_id) ?? seed.name,
       grounded: false,
       transform: placementToScene(row.placement),
       geometry: geometryOf(row),

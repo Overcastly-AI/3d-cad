@@ -16,7 +16,7 @@ import {
 import type { AssemblyCommand } from "./assemblyCommands";
 import { useEditInPlace } from "./InContextIssues";
 import { isJoint, jointLabels } from "./joints";
-import { mateLabel, mateTag, mateToolLabel } from "./mates";
+import { mateLabel, mateTags, mateToolLabel } from "./mates";
 import { isParametricMate, useMateAuthoringStore } from "./mateStore";
 import { usePatternPickStore } from "./patternStore";
 import { type AssemblyMenusInput, useAssemblyMenus } from "./useAssemblyMenus";
@@ -57,6 +57,8 @@ export interface AssemblyPageMenusInput extends Pick<
   mirrors: Mirrors;
   startMove: (instance: InstanceResponse) => void;
   copyComponent: (instance: InstanceResponse) => void;
+  /** Puts the tree's name field on it. */
+  rename: (instance: InstanceResponse) => void;
   toggleGrounded: (instance: InstanceResponse) => unknown;
   remove: (instance: InstanceResponse) => unknown;
   removeMate: (mate: MateResponse) => unknown;
@@ -134,7 +136,7 @@ export function useAssemblyPageMenus(page: AssemblyPageMenusInput) {
         }));
 
   /** What can be done with a component: its menu, and the right panel. */
-  const component = (instance: InstanceResponse) => {
+  const component: AssemblyMenusInput["component"] = (instance) => {
     const { id } = instance;
     const fastener = fasteners.editable(instance);
     return {
@@ -154,6 +156,7 @@ export function useAssemblyPageMenus(page: AssemblyPageMenusInput) {
           : {}),
         move: () => page.startMove(instance),
         copy: () => page.copyComponent(instance),
+        rename: () => page.rename(instance),
         toggleGrounded: () => void page.toggleGrounded(instance),
         toggleVisibility: () => view.toggleVisibility(id),
         isolate: () => view.isolate(id),
@@ -199,14 +202,14 @@ export function useAssemblyPageMenus(page: AssemblyPageMenusInput) {
             clearPicks: tool !== null && picks.length > 0 ? resetPicks : null,
           },
     component,
-    joint: (mate, index) => {
+    joint: (mate) => {
       const joint = isJoint(mate.mate) ? mate.mate : null;
       const free =
         joint !== null && joint.motion !== "rigid" && joint.motion !== "ball";
       const moving = instances.find((i) => i.id === joint?.b.instance_id);
       return {
         label: jointLabels(mates).get(mate.id) ?? mateLabel(mate.mate),
-        tag: mateTag(index),
+        tag: mateTags(mates).get(mate.id) ?? "",
         edit: joint === null ? null : () => page.jointDialog.openEdit(mate),
         drive: free
           ? {

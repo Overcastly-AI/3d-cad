@@ -68,7 +68,7 @@ const COPY: RegisterCopy = {
   // both ways once, in the order the columns run, and never points: if this
   // sentence ever needs a "below" again, the layout has regressed.
   emptyBody:
-    "An assembly holds parts at their places, and the mates that keep them there. Start one from scratch, or bring in a STEP you already have — its parts, names and placements come across.",
+    "An assembly holds parts at their places, and the joints that keep them there. Start one from scratch, or bring in a STEP you already have — its parts, names and placements come across.",
   fieldLabel: "Assembly name",
   placeholder: "e.g. Bolted plates",
   createLabel: "New assembly",

@@ -13,7 +13,6 @@ import { beforeEach, describe, expect, it } from "vitest";
 import type { EdgeSignature, PlanarFaceSignature } from "../api/parts";
 import {
   preselectedEdges,
-  preselectedFace,
   preselectedFaces,
   usePreselectStore,
   type PreselectedFace,
@@ -40,6 +39,10 @@ const edge = (x: number): EdgeSignature => ({
   end_a: { x: x - 10, y: 0, z: 0 },
   end_b: { x: x + 10, y: 0, z: 0 },
 });
+
+/** The one a single-face command takes: the last. */
+const preselectedFace = (...of: Parameters<typeof preselectedFaces>) =>
+  preselectedFaces(...of).at(-1) ?? null;
 
 beforeEach(() => usePreselectStore.getState().clear());
 
@@ -92,12 +95,6 @@ describe("preselected edges", () => {
   it("withholds the set once the body has moved on", () => {
     expect(preselectedEdges(state, "fillet-1")).toEqual([]);
   });
-
-  it("caps a single-edge verb at the most recent pick", () => {
-    const seeded = preselectedEdges(state, "extrude-1", 1);
-    expect(seeded).toHaveLength(1);
-    expect(seeded[0]?.midpoint.x).toBe(40);
-  });
 });
 
 describe("the store", () => {
@@ -134,6 +131,56 @@ describe("the store", () => {
     const state = usePreselectStore.getState();
     expect(preselectedFaces(state, "extrude-1")).toEqual([]);
     expect(preselectedEdges(state, "extrude-1")).toEqual([]);
+  });
+});
+
+describe("a face clicked with no command open", () => {
+  const click = { mesh: "m1", face: 4 };
+  const now = () => usePreselectStore.getState();
+  beforeEach(() => now().clear());
+
+  it("is the whole selection, and seeds a command once it is described", () => {
+    now().rememberEdges([edge(0)], "extrude-1");
+    now().clickFace(click);
+    expect(preselectedEdges(now(), "extrude-1")).toEqual([]);
+    const { signature } = picked(10, "extrude-1");
+    now().describeClicked(click, {
+      anchorId: "extrude-1",
+      madeBy: null,
+      signature,
+      edges: [edge(20)],
+    });
+    expect(preselectedFace(now(), "extrude-1")?.signature).toBe(signature);
+    expect(now().clickedEdges).toEqual([edge(20)]);
+    // No edge was picked, so a flange or a pipe takes none.
+    expect(preselectedEdges(now(), "extrude-1")).toEqual([]);
+  });
+
+  it("has its edges even when it is round", () => {
+    now().clickFace(click);
+    now().describeClicked(click, {
+      anchorId: "extrude-1",
+      madeBy: null,
+      signature: null,
+      edges: [edge(20)],
+    });
+    expect(preselectedFace(now(), "extrude-1")).toBeNull();
+    expect(now().clickedEdges).toHaveLength(1);
+  });
+
+  it("ignores an answer about an earlier click, and yields to a pick", () => {
+    now().clickFace(click);
+    const later = { mesh: "m1", face: 5 };
+    now().clickFace(later);
+    now().describeClicked(click, {
+      anchorId: "extrude-1",
+      madeBy: null,
+      signature: picked(10, "extrude-1").signature,
+      edges: [],
+    });
+    expect(now().faces).toEqual([]);
+    now().rememberFaces([picked(0, "extrude-1")]);
+    expect(now().clicked).toBeNull();
   });
 });
 

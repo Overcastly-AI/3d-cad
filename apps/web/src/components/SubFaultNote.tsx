@@ -20,7 +20,7 @@ export function SubFaultNotes({
   return (
     <ul data-testid={testId} className={className}>
       {notes.map((note) => (
-        <li key={note.key} role="note" className="font-body text-xs text-flag">
+        <li key={note.key} role="note" className="font-body text-xs">
           <span aria-hidden>⚠ </span>
           {note.name}: {note.summary}
           {note.assemblyId !== null ? (

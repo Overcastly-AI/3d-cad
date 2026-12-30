@@ -316,7 +316,7 @@ export const KEY_REORDER_EARLIER = "ArrowUp";
  * Delete the selected feature (tree row or timeline chip), as in Fusion 360.
  * Backspace does the same, for keyboards with no Delete key.
  */
-export const KEY_DELETE_FEATURE = "Delete";
+export const KEY_DELETE = "Delete";
 export const KEY_REORDER_LATER = "ArrowDown";
 /** The same with Alt on a focused mark of the timeline, which runs sideways. */
 export const KEY_TIMELINE_EARLIER = "ArrowLeft";
@@ -477,6 +477,7 @@ export function shortcutGroups(): ShortcutGroup[] {
           action: "Copy, then move the copy",
           when: "grounded ones too; the copy is free",
         },
+        { keys: KEY_DELETE, action: "Delete the selected component" },
       ],
     },
     {
@@ -486,7 +487,7 @@ export function shortcutGroups(): ShortcutGroup[] {
       // them. A row filed under a note that contradicts it teaches the wrong
       // thing.
       title: "Browser",
-      note: "On a row, or a timeline mark (there Alt+←/→). Drag to move it; Shift+F10 opens its menu.",
+      note: "On the lit row, or a timeline mark (there Alt+←/→). Drag to move it; Shift+F10 opens its menu.",
       shortcuts: [
         // The two arrows share a row so Delete fits the 1280x800 card.
         {
@@ -495,7 +496,7 @@ export function shortcutGroups(): ShortcutGroup[] {
         },
         { keys: "Enter", action: "Edit; F2 renames" },
         // The confirm names the dependents itself when there are any.
-        { keys: KEY_DELETE_FEATURE, action: "Delete the feature" },
+        { keys: KEY_DELETE, action: "Delete the feature" },
       ],
     },
     {

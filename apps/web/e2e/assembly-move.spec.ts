@@ -21,7 +21,12 @@
  */
 import { expect, test, type Page } from "./fixtures";
 
-import { balloonPose, setupTwoInstances, waitForSolved } from "./assemblyFlow";
+import {
+  drawnPose,
+  componentRow,
+  setupTwoInstances,
+  waitForSolved,
+} from "./assemblyFlow";
 import { cameraPose, installSceneProbe } from "./invariants";
 import { SCREENSHOT_DIR } from "./support";
 
@@ -127,9 +132,9 @@ async function drag(
 /** B's settled pose: scene position + scene quaternion (x, y, z, w). */
 async function settledPose(page: Page, id: string) {
   await waitForSolved(page);
-  const pose = await balloonPose(page, id);
+  const pose = await drawnPose(page, id);
   const quat = await page
-    .getByTestId(`assembly-balloon-${id}`)
+    .getByTestId(`component-tag-${id}`)
     .getAttribute("data-solved-quat");
   return {
     pose,
@@ -216,10 +221,11 @@ test.describe("Assembly Move (S5a)", () => {
     const patches = countPatches(page);
 
     // The grounded anchor wears the pin, and Move says why it is not offered.
-    await expect(
-      page.getByTestId(`assembly-balloon-${idA}`).locator("svg"),
-    ).toHaveCount(1);
-    await page.getByTestId(`instance-select-${idA}`).click();
+    await expect(page.getByTestId(`component-tag-${idA}`)).toHaveAttribute(
+      "data-grounded",
+      "true",
+    );
+    await (await componentRow(page, idA)).click();
     await expect(page.getByTestId("move-instance")).toHaveAttribute(
       "aria-disabled",
       "true",
@@ -229,7 +235,7 @@ test.describe("Assembly Move (S5a)", () => {
     );
 
     // Select the free plate and open Move from the command band.
-    await page.getByTestId(`instance-select-${idB}`).click();
+    await (await componentRow(page, idB)).click();
     await page.getByTestId("move-instance").click();
     await expect(page.getByTestId("move-panel")).toBeVisible();
     await expect(page.getByTestId("move-y")).toHaveValue("0");
@@ -293,7 +299,7 @@ test.describe("Assembly Move (S5a)", () => {
     // Esc MID-DRAG: the drag is dropped, nothing is written, and the camera
     // still orbits. drei's handles switch the orbit off on press and on again
     // only in their own pointer-up, which an unmounted triad never receives.
-    await page.getByTestId(`instance-select-${idB}`).click();
+    await (await componentRow(page, idB)).click();
     await page.getByTestId("move-instance").click();
     await page.getByTestId("view-top").click();
     const seedTriad = await triadAt(page, [80, 0, 0]);
@@ -334,7 +340,7 @@ test.describe("Assembly Move (S5a)", () => {
     const patches = countPatches(page);
 
     // M on the selected part opens Move; the first cell has focus.
-    await page.getByTestId(`instance-select-${idB}`).click();
+    await (await componentRow(page, idB)).click();
     await page.keyboard.press("m");
     await expect(page.getByTestId("move-panel")).toBeVisible();
     await expect(page.getByTestId("move-x")).toBeFocused();
@@ -342,7 +348,7 @@ test.describe("Assembly Move (S5a)", () => {
     // Esc drops a typed edit: the preview returns and nothing is written.
     await page.getByTestId("move-y").fill("55");
     await expect
-      .poll(async () => (await balloonPose(page, idB))?.z)
+      .poll(async () => (await drawnPose(page, idB))?.z)
       .toBeCloseTo(-55, 3);
     await page.keyboard.press("Escape");
     await expect(page.getByTestId("move-panel")).toHaveCount(0);
@@ -382,11 +388,11 @@ test.describe("Assembly Move (S5a)", () => {
 
     // The grounded anchor refuses Move but offers Copy: in the Component
     // group and in its row's menu, both with the chord.
-    await page.getByTestId(`instance-select-${idA}`).click();
+    await (await componentRow(page, idA)).click();
     const copyButton = page.getByTestId("copy-instance");
     await expect(copyButton).not.toHaveAttribute("aria-disabled", "true");
     await expect(copyButton).toHaveAccessibleName(/^Copy — (Ctrl\+D|⌘D)$/);
-    await page.getByTestId(`instance-select-${idA}`).click({ button: "right" });
+    await (await componentRow(page, idA)).click({ button: "right" });
     await expect(page.getByTestId("instance-ctx-copy")).toBeVisible();
     await page.keyboard.press("Escape");
     await expect(page.getByTestId("instance-context-menu")).toHaveCount(0);
@@ -404,9 +410,7 @@ test.describe("Assembly Move (S5a)", () => {
       );
     const idC = ids.find((id) => id !== idA && id !== idB);
     if (idC === undefined) throw new Error("no copy row");
-    await expect(page.getByTestId(`instance-select-${idC}`)).toHaveText(
-      /Hole plate <3>$/,
-    );
+    await expect(await componentRow(page, idC)).toHaveText(/Hole plate <3>$/);
 
     // Fusion's paste: the copy is selected and Move is open ON IT.
     await expect(page.getByTestId("move-panel")).toBeVisible();
@@ -423,17 +427,19 @@ test.describe("Assembly Move (S5a)", () => {
 
     // The copy is free (no pin) and sits 20 mm along X from its source, which
     // is still grounded at the origin.
-    await expect(
-      page.getByTestId(`assembly-balloon-${idC}`).locator("svg"),
-    ).toHaveCount(0);
-    await expect(
-      page.getByTestId(`assembly-balloon-${idA}`).locator("svg"),
-    ).toHaveCount(1);
+    await expect(page.getByTestId(`component-tag-${idC}`)).toHaveAttribute(
+      "data-grounded",
+      "false",
+    );
+    await expect(page.getByTestId(`component-tag-${idA}`)).toHaveAttribute(
+      "data-grounded",
+      "true",
+    );
     await expect
       .poll(
         async () => {
           await waitForSolved(page);
-          const pose = await balloonPose(page, idC);
+          const pose = await drawnPose(page, idC);
           if (pose === null || pose.stale) return "stale";
           return [pose.x, pose.y, pose.z].map((n) => n.toFixed(3)).join(",");
         },
@@ -453,7 +459,7 @@ test.describe("Assembly Move (S5a)", () => {
       timeout: 15_000,
     });
     await expect(page.getByTestId(`instance-select-${idC}`)).toHaveCount(0);
-    await expect(page.getByTestId(`assembly-balloon-${idC}`)).toHaveCount(0);
+    await expect(page.getByTestId(`component-tag-${idC}`)).toHaveCount(0);
     await expectAtSeed(page, idB);
   });
 });

@@ -71,8 +71,8 @@ export interface AssemblyInspectorProps {
   instances?: readonly InstanceResponse[];
   /**
    * The graph's mates, in panel order — the NAMES behind the diagnosis's mate
-   * ids (MATEUI-1). Same list, same order as the tree panel's rows, so `M2` in
-   * the message and `M2` on a row are the same object by construction.
+   * ids (MATEUI-1). Same list, same order as the tree panel's rows, so `J2` in
+   * the message and `J2` on a row are the same object by construction.
    */
   mates?: readonly MateResponse[];
   /**
@@ -279,7 +279,7 @@ export function AssemblyInspector({
           <SubFaultNotes
             notes={subFaults}
             testId="assembly-sub-faults"
-            className="px-3 pt-1 pb-1"
+            className="px-3 pt-1 pb-1 text-flag"
           />
           {diagnosisReadout !== null ? (
             <div className="px-3 pt-1 pb-2">
