@@ -12,9 +12,11 @@ gateway's OWN response is compressed by py-kit's middleware.
 from __future__ import annotations
 
 import asyncio
+import socket
 
 import httpx2 as httpx
-from gateway.upstream import create_upstream_client
+from gateway.geometry import DEFAULT_GEOMETRY_TIMEOUT_S
+from gateway.upstream import PEER_SILENT_MAX_S, create_upstream_client
 
 
 def test_upstream_client_requests_identity() -> None:
@@ -53,3 +55,37 @@ def test_upstream_client_sends_identity_on_the_wire() -> None:
     assert seen[0]["accept-encoding"] == "identity"
     assert "gzip" not in seen[0]["accept-encoding"]
     assert seen[0]["x-request-id"] == "r1"
+
+
+def test_upstream_sockets_notice_a_host_that_vanished() -> None:
+    """It closes nothing, so only TCP keepalive ends a call that has no read
+    limit, and it must do so before the 90 s the browser is kept waiting."""
+
+    async def options() -> list[int]:
+        async def answer(
+            reader: asyncio.StreamReader, writer: asyncio.StreamWriter
+        ) -> None:
+            await reader.readuntil(b"\r\n\r\n")
+            writer.write(b"HTTP/1.1 200 OK\r\ncontent-length: 0\r\n\r\n")
+            await reader.read()  # until the client has looked and left
+            writer.close()
+
+        server = await asyncio.start_server(answer, "127.0.0.1", 0)
+        port = server.sockets[0].getsockname()[1]
+        client = create_upstream_client(f"http://127.0.0.1:{port}", timeout_s=5.0)
+        async with server, client, client.stream("GET", "/") as response:
+            sock = response.extensions["network_stream"].get_extra_info("socket")
+            tcp = socket.IPPROTO_TCP
+            return [
+                sock.getsockopt(socket.SOL_SOCKET, socket.SO_KEEPALIVE),
+                sock.getsockopt(tcp, socket.TCP_KEEPIDLE),
+                sock.getsockopt(tcp, socket.TCP_KEEPINTVL),
+                sock.getsockopt(tcp, socket.TCP_KEEPCNT),
+                sock.getsockopt(tcp, socket.TCP_USER_TIMEOUT),
+            ]
+
+    on, idle, interval, count, unacknowledged_ms = asyncio.run(options())
+    assert on
+    assert idle + interval * count <= PEER_SILENT_MAX_S < DEFAULT_GEOMETRY_TIMEOUT_S
+    # It would end a request that a busy worker has not read yet.
+    assert unacknowledged_ms == 0

@@ -14,7 +14,7 @@ part exists.
 
 import uuid
 from datetime import UTC, datetime
-from typing import Annotated
+from typing import Annotated, Any
 
 from fastapi import APIRouter, Depends, Header, status
 from loft_wire.drawings import SectionViewParams
@@ -364,6 +364,51 @@ async def get_part(
     return PartResponse.model_validate(await get_owned_part(session, owner_id, part_id))
 
 
+def _header_changes(part: Part, request: PartUpdate) -> dict[str, Any]:
+    """The columns *request* changes, with their new stored values.
+
+    Each list and the material assignment replace what is stored (materials.md
+    §2). One that names nothing is stored as NULL, so "cleared" and "never set"
+    are one state. The order of entries keyed by body means nothing, so a list
+    that differs only in order is no change; face colors keep theirs.
+    """
+
+    def by_body(entries: list[dict[str, Any]] | None) -> list[dict[str, Any]]:
+        return sorted(entries or [], key=lambda entry: str(entry["base_feature_id"]))
+
+    changes: dict[str, Any] = {}
+    if request.name is not None and request.name != part.name:
+        changes["name"] = request.name
+    if request.length_unit is not None and request.length_unit != part.length_unit:
+        changes["length_unit"] = request.length_unit
+    if request.materials is not None:
+        new = request.materials.model_dump(mode="json")
+        old = part.materials or EMPTY_MATERIAL_ASSIGNMENT.model_dump(mode="json")
+        if {**new, "bodies": by_body(new["bodies"])} != {
+            **old,
+            "bodies": by_body(old.get("bodies")),
+        }:
+            empty = request.materials == EMPTY_MATERIAL_ASSIGNMENT
+            changes["materials"] = None if empty else new
+    for column, entries in (
+        ("body_names", request.body_names),
+        ("appearances", request.appearances),
+        ("face_appearances", request.face_appearances),
+    ):
+        if entries is None:
+            continue
+        rows = [entry.model_dump(mode="json") for entry in entries]
+        stored: list[dict[str, Any]] = getattr(part, column) or []
+        same = (
+            rows == stored
+            if column == "face_appearances"
+            else by_body(rows) == by_body(stored)
+        )
+        if not same:
+            changes[column] = rows or None
+    return changes
+
+
 @router.patch("/{part_id}")
 async def update_part(
     part_id: uuid.UUID,
@@ -406,19 +451,14 @@ async def update_part(
                 "current": part.tree_version,
             },
         )
+    changes = _header_changes(part, request)
+    if not changes:
+        # The part already says all of this: no version, no undo step, and what
+        # was undone can still be redone.
+        return PartResponse.model_validate(part)
     # Everything here but the part's name is an edit the user undoes. The name
-    # belongs to the document in its folder, as a file name does, so a request
-    # with nothing else records no step.
-    undoable = any(
-        value is not None
-        for value in (
-            request.length_unit,
-            request.materials,
-            request.body_names,
-            request.appearances,
-            request.face_appearances,
-        )
-    )
+    # belongs to the document in its folder, as a file name does.
+    undoable = bool(changes.keys() - {"name"})
     pre_op = (
         await history.PART_HISTORY.baseline_state(session, part) if undoable else None
     )
@@ -426,50 +466,19 @@ async def update_part(
         # The step to undo to must hold these fields as they are now; one written
         # before they were part of the history does not.
         await history.PART_HISTORY.amend_head(session, part)
-    if request.name is not None:
-        part.name = request.name
-    if request.length_unit is not None:
-        part.length_unit = request.length_unit
-    if request.materials is not None:
-        # Wholesale replacement (materials.md §2). An assignment that names
-        # nothing is stored as NULL so "cleared" and "never set" are one state
-        # in the database as well as on the wire.
-        part.materials = (
-            None
-            if request.materials == EMPTY_MATERIAL_ASSIGNMENT
-            else request.materials.model_dump(mode="json")
-        )
-    if request.body_names is not None:
-        # Wholesale replacement, as materials: an empty list is stored NULL.
-        part.body_names = [
-            entry.model_dump(mode="json") for entry in request.body_names
-        ] or None
-    if request.appearances is not None:
-        # Wholesale replacement, as body names: an empty list is stored NULL.
-        part.appearances = [
-            entry.model_dump(mode="json") for entry in request.appearances
-        ] or None
-    if request.face_appearances is not None:
-        part.face_appearances = [
-            entry.model_dump(mode="json") for entry in request.face_appearances
-        ] or None
+    evaluated = part.last_eval_tree_version == part.tree_version
+    for column, value in changes.items():
+        setattr(part, column, value)
     part.tree_version += 1
     if undoable:
         await history.PART_HISTORY.record(session, part, pre_op)
-    if request.materials is None and part.last_eval_tree_version is not None:
-        # Carry the last-evaluate record FORWARD (feature-tree.md §4.4a) for a
-        # rename or a unit change: neither can change what the tree evaluates to
-        # (units are presentation metadata — storage stays canonical mm, units.md
-        # §U1). Letting the version bump mark the record stale would be a false
-        # "unknown" — renaming a part would grey out its health — so the claim
-        # follows the version it is still true of. A body rename is display
-        # metadata too (BODY-NAMES), and so is an
-        # appearance (APPEARANCE). A MATERIAL change is excluded
-        # from that carry-forward on purpose: the evaluated mass is derived from
-        # the material, so the recorded result really does describe a state that
-        # no longer holds, and 'stale' is the honest verdict. EVERY other write
-        # (features, suppress, rollback, undo/redo) changes the tree and
-        # correctly leaves it behind.
+    if evaluated and "materials" not in changes:
+        # Carry a CURRENT last-evaluate record forward (feature-tree.md §4.4a): a
+        # name, a unit (units.md §U1), a body name and a color cannot change what
+        # the tree evaluates to, so the verdict still holds and must not read
+        # "stale". One that was already behind stays behind: the tree changed
+        # since, and nobody has evaluated it. A material is left out because the
+        # evaluated mass comes from it.
         part.last_eval_tree_version = part.tree_version
     try:
         await session.commit()

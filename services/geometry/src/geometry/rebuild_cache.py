@@ -470,6 +470,9 @@ class _Entry[CheckpointT: Detachable]:
     checkpoint: CheckpointT
     speculative: bool
     nbytes: int = 0
+    #: Heavier than the whole byte budget and not finished: held BESIDE the
+    #: budget, so it evicts nobody (:meth:`PrefixCache.store`).
+    beside: bool = False
 
 
 @dataclass(frozen=True)
@@ -826,7 +829,12 @@ class PrefixCache[CheckpointT: Detachable]:
         finalizer.atexit = False
 
     def store(
-        self, key: str, checkpoint: CheckpointT, *, speculative: bool = False
+        self,
+        key: str,
+        checkpoint: CheckpointT,
+        *,
+        speculative: bool = False,
+        unfinished: bool = False,
     ) -> bool:
         """Take ownership of *checkpoint* and cache it under *key*.
 
@@ -859,6 +867,14 @@ class PrefixCache[CheckpointT: Detachable]:
           than a live modeler's checkpoint becoming a 19-second `/measure`
           (CONC-4). Counted in :attr:`CacheStats.speculative_refused`.
 
+        *unfinished* marks what a stopped evaluation had built. A live one within
+        the budget is stored like any other. One HEAVIER than the budget does not
+        get the exemption that empties the cache, because nobody is looking at that
+        part: it is held beside the budget and evicts only another oversize entry.
+        So there is at most one oversize entry of either sort, and the cache holds
+        at most the budget plus that one. It leaves when it is taken, by age like
+        any entry, or when a finished oversize checkpoint needs the cache alone.
+
         Together these make "a warm never evicts a live user's checkpoint" a
         property of this method rather than an assumption about the working set —
         the assumption that measurably failed at four users on one worker.
@@ -886,6 +902,12 @@ class PrefixCache[CheckpointT: Detachable]:
             if existing is not None:
                 del self._entries[key]
                 self._entry_bytes -= existing.nbytes
+            beside = unfinished and nbytes > self._byte_budget
+            if beside:
+                for other in [
+                    k for k, e in self._entries.items() if e.nbytes > self._byte_budget
+                ]:
+                    self._evict(other)
             if nbytes > self._byte_budget:
                 # THE ONE-ENTRY EXEMPTION: the part in front of the user is never
                 # made slower by the budget than by no budget at all. A LIVE
@@ -902,14 +924,14 @@ class PrefixCache[CheckpointT: Detachable]:
                 # to the user, and loudly to the counters.
                 self._speculative_refused += 1
                 return False
-            self._entries[key] = _Entry(checkpoint, speculative, nbytes)
+            self._entries[key] = _Entry(checkpoint, speculative, nbytes, beside)
             self._entry_bytes += nbytes
             self._stores += 1
             record_rebuild_cache_store()
             # Over budget with ONE entry left means that entry is the exempt
             # oversize checkpoint just stored: it stays (see the exemption above).
             while len(self._entries) > self._capacity or (
-                self._entry_bytes > self._byte_budget and len(self._entries) > 1
+                self._budgeted_bytes() > self._byte_budget and len(self._entries) > 1
             ):
                 speculative_victim = self._victim_key()
                 victim = (
@@ -917,10 +939,18 @@ class PrefixCache[CheckpointT: Detachable]:
                     if speculative_victim is None
                     else speculative_victim
                 )
-                self._entry_bytes -= self._entries.pop(victim).nbytes
-                self._evictions += 1
-                record_rebuild_cache_eviction()
+                self._evict(victim)
         return True
+
+    def _evict(self, key: str) -> None:
+        """Drop one entry and its weight (caller holds the lock)."""
+        self._entry_bytes -= self._entries.pop(key).nbytes
+        self._evictions += 1
+        record_rebuild_cache_eviction()
+
+    def _budgeted_bytes(self) -> int:
+        """What counts against the byte budget (caller holds the lock)."""
+        return sum(e.nbytes for e in self._entries.values() if not e.beside)
 
     def _room_without_live(self, nbytes: int) -> bool:
         """Could an entry of *nbytes* fit by evicting speculative entries only?
@@ -928,7 +958,8 @@ class PrefixCache[CheckpointT: Detachable]:
         live = [entry for entry in self._entries.values() if not entry.speculative]
         return (
             len(live) + 1 <= self._capacity
-            and sum(entry.nbytes for entry in live) + nbytes <= self._byte_budget
+            and sum(e.nbytes for e in live if not e.beside) + nbytes
+            <= self._byte_budget
         )
 
     def _victim_key(self) -> str | None:

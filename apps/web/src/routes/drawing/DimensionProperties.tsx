@@ -3,12 +3,12 @@
  * places, tolerance, and the text before and after (SolidWorks' dimension
  * PropertyManager, Fusion's Edit Dimension). OK sends one edit; Cancel sends none.
  */
-import { useState } from "react";
+import { useRef, useState } from "react";
 
 import { Button, SelectField, TextField } from "@loft/design";
 import type { components } from "@loft/ts-client/gateway";
 
-import type { DimensionResponse } from "../../api/drawings";
+import type { DimensionParams, DimensionResponse } from "../../api/drawings";
 import {
   DIRECTIONS,
   HOLE_FITS,
@@ -22,6 +22,16 @@ import {
   type DraftField,
   type DrawingUnit,
 } from "../../drawing/tolerance";
+import {
+  changedElsewhereMessage,
+  sameStored,
+} from "../../lib/changedElsewhere";
+import {
+  acknowledge,
+  type Basis,
+  basisOf,
+  ChangedElsewhereError,
+} from "../../lib/saveOver";
 
 const PLACES = [
   { value: "auto", label: "Automatic" },
@@ -63,7 +73,13 @@ export function DimensionProperties({
   busy: boolean;
   /** The tolerance chosen on the right-click menu, waiting for its value. */
   startWith?: DimensionDraft["type"] | undefined;
-  onSave: (dimension: DimensionResponse["dimension"]) => void;
+  /** Save the form over the dimension it was opened from; rejects with
+   * `ChangedElsewhereError` when another window changed that one. */
+  onSave: (
+    basis: Basis<DimensionParams>,
+    edit: (now: DimensionParams) => DimensionParams,
+    changed: (opened: DimensionParams, now: DimensionParams) => boolean,
+  ) => Promise<void>;
   onMove: () => void;
   onClose: () => void;
 }) {
@@ -72,6 +88,9 @@ export function DimensionProperties({
     const stored = draftOf(params, sheetUnit);
     return startWith === undefined ? stored : { ...stored, type: startWith };
   });
+  // What the form was opened from: a save writes all of it.
+  const basis = useRef(basisOf(params));
+  const [changed, setChanged] = useState(false);
   const [error, setError] = useState<{
     field: DraftField;
     message: string;
@@ -106,8 +125,25 @@ export function DimensionProperties({
       onSubmit={(event) => {
         event.preventDefault();
         const result = applyDraft(params, draft);
-        if (result.ok) onSave(result.dimension);
-        else setError(result);
+        if (!result.ok) {
+          setError(result);
+          return;
+        }
+        setChanged(false);
+        void onSave(
+          basis.current,
+          // On the dimension as it is by then: its place is not in this form.
+          (now) => {
+            const next = applyDraft(now, draft);
+            return next.ok ? next.dimension : result.dimension;
+          },
+          (opened, now) =>
+            !sameStored(draftOf(opened, sheetUnit), draftOf(now, sheetUnit)),
+        ).catch((failure: unknown) => {
+          if (!(failure instanceof ChangedElsewhereError)) throw failure;
+          acknowledge(basis.current, failure.now as DimensionParams);
+          setChanged(true);
+        });
       }}
       onKeyDown={(event) => {
         if (event.key === "Escape") onClose();
@@ -219,6 +255,15 @@ export function DimensionProperties({
           />
         </div>
       </div>
+      {changed ? (
+        <p
+          role="alert"
+          data-testid="dimension-changed"
+          className="px-3 pb-2 font-body text-xs text-flag"
+        >
+          {changedElsewhereMessage("This dimension")}
+        </p>
+      ) : null}
       <footer className="flex items-center gap-2 border-t border-hairline px-3 py-2">
         <Button
           type="submit"

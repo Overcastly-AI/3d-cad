@@ -447,6 +447,16 @@ DELETE_DRAWINGS_DRAWING_ID_ANNOTATIONS_ANNOTATION_ID: Final = Operation(
     required_query=("expected_version",),
 )
 
+PATCH_DRAWINGS_DRAWING_ID_ANNOTATIONS_ANNOTATION_ID: Final = Operation(
+    operation_id="update_annotation_api_v1_drawings__drawing_id__annotations__annotation_id__patch",
+    method="PATCH",
+    path="/api/v1/drawings/{drawing_id}/annotations/{annotation_id}",
+    request_model="AnnotationUpdate",
+    response_model="AnnotationMutationResponse",
+    path_params=("drawing_id", "annotation_id",),
+    required_query=(),
+)
+
 GET_DRAWINGS_DRAWING_ID_BOM: Final = Operation(
     operation_id="get_drawing_bom_api_v1_drawings__drawing_id__bom_get",
     method="GET",
@@ -1385,6 +1395,7 @@ OPERATIONS: Final[Mapping[str, Operation]] = MappingProxyType(
         "delete_drawing_api_v1_drawings__drawing_id__delete": DELETE_DRAWINGS_DRAWING_ID,
         "update_drawing_api_v1_drawings__drawing_id__patch": PATCH_DRAWINGS_DRAWING_ID,
         "delete_annotation_api_v1_drawings__drawing_id__annotations__annotation_id__delete": DELETE_DRAWINGS_DRAWING_ID_ANNOTATIONS_ANNOTATION_ID,
+        "update_annotation_api_v1_drawings__drawing_id__annotations__annotation_id__patch": PATCH_DRAWINGS_DRAWING_ID_ANNOTATIONS_ANNOTATION_ID,
         "get_drawing_bom_api_v1_drawings__drawing_id__bom_get": GET_DRAWINGS_DRAWING_ID_BOM,
         "delete_dimension_api_v1_drawings__drawing_id__dimensions__dimension_id__delete": DELETE_DRAWINGS_DRAWING_ID_DIMENSIONS_DIMENSION_ID,
         "update_dimension_api_v1_drawings__drawing_id__dimensions__dimension_id__patch": PATCH_DRAWINGS_DRAWING_ID_DIMENSIONS_DIMENSION_ID,

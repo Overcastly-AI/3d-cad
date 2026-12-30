@@ -8,7 +8,7 @@
 import type { components, GatewayClient } from "@loft/ts-client/gateway";
 
 import { gatewayClient } from "./client";
-import { envelopeCode, envelopeMessage } from "./envelope";
+import { asRefusal, envelopeCode, envelopeMessage } from "./envelope";
 
 export type DrawingResponse = components["schemas"]["DrawingResponse"];
 export type DrawingTreeResponse = components["schemas"]["DrawingTreeResponse"];
@@ -151,6 +151,14 @@ export class StaleDrawingVersionError extends Error {
   }
 }
 
+/** A refused edit of a drawing: stale is typed, the rest as the server says it. */
+function drawingWriteError(error: unknown, fallback: string): Error {
+  const message = envelopeMessage(error, fallback);
+  return envelopeCode(error) === "stale_drawing_version"
+    ? new StaleDrawingVersionError(message)
+    : asRefusal(error, new Error(message));
+}
+
 /**
  * Step the drawing's history back or forward (DRAW-NO-UNDO): the restored tree
  * with every id kept, or the current tree unchanged at either end.
@@ -171,15 +179,12 @@ export async function stepDrawingHistory(
     },
   );
   if (error !== undefined) {
-    const message = envelopeMessage(
+    throw drawingWriteError(
       error,
       step === "undo"
         ? "The last edit could not be undone."
         : "The edit could not be redone.",
     );
-    throw envelopeCode(error) === "stale_drawing_version"
-      ? new StaleDrawingVersionError(message)
-      : new Error(message);
   }
   return data;
 }
@@ -312,7 +317,8 @@ export async function fetchDrawing(
     params: { path: { drawing_id: drawingId } },
   });
   if (error !== undefined) {
-    throw new Error(envelopeMessage(error, "The drawing could not be loaded."));
+    const why = envelopeMessage(error, "The drawing could not be loaded.");
+    throw asRefusal(error, new Error(why));
   }
   return data;
 }
@@ -343,7 +349,7 @@ export async function createSheet(
     },
   );
   if (error !== undefined) {
-    throw new Error(envelopeMessage(error, "The sheet could not be added."));
+    throw drawingWriteError(error, "The sheet could not be added.");
   }
   return data;
 }
@@ -369,7 +375,7 @@ export async function updateSheet(
     },
   );
   if (error !== undefined) {
-    throw new Error(envelopeMessage(error, "The sheet could not be updated."));
+    throw drawingWriteError(error, "The sheet could not be updated.");
   }
   return data;
 }
@@ -392,7 +398,7 @@ export async function createView(
     },
   );
   if (error !== undefined) {
-    throw new Error(envelopeMessage(error, "The view could not be added."));
+    throw drawingWriteError(error, "The view could not be added.");
   }
   return data;
 }
@@ -414,7 +420,7 @@ export async function deleteView(
     },
   );
   if (error !== undefined) {
-    throw new Error(envelopeMessage(error, "The view could not be deleted."));
+    throw drawingWriteError(error, "The view could not be deleted.");
   }
 }
 
@@ -439,9 +445,7 @@ export async function createDimension(
     },
   );
   if (error !== undefined) {
-    throw new Error(
-      envelopeMessage(error, "The dimension could not be added."),
-    );
+    throw drawingWriteError(error, "The dimension could not be added.");
   }
   return data;
 }
@@ -464,9 +468,7 @@ export async function updateDimension(
     },
   );
   if (error !== undefined) {
-    throw new Error(
-      envelopeMessage(error, "The dimension could not be changed."),
-    );
+    throw drawingWriteError(error, "The dimension could not be changed.");
   }
   return data;
 }
@@ -491,9 +493,7 @@ export async function deleteDimension(
     },
   );
   if (error !== undefined) {
-    throw new Error(
-      envelopeMessage(error, "The dimension could not be deleted."),
-    );
+    throw drawingWriteError(error, "The dimension could not be deleted.");
   }
   return data;
 }
@@ -518,7 +518,29 @@ export async function createAnnotation(
     },
   );
   if (error !== undefined) {
-    throw new Error(envelopeMessage(error, "The note could not be added."));
+    throw drawingWriteError(error, "The note could not be added.");
+  }
+  return data;
+}
+
+/** Change a note's text, move it, or both; what is left out stays as it is. */
+export async function updateAnnotation(
+  drawingId: string,
+  annotationId: string,
+  body: components["schemas"]["AnnotationUpdate"],
+  client: GatewayClient = gatewayClient,
+): Promise<components["schemas"]["AnnotationMutationResponse"]> {
+  const { data, error } = await client.PATCH(
+    "/api/v1/drawings/{drawing_id}/annotations/{annotation_id}",
+    {
+      params: {
+        path: { drawing_id: drawingId, annotation_id: annotationId },
+      },
+      body,
+    },
+  );
+  if (error !== undefined) {
+    throw new Error(envelopeMessage(error, "The note could not be changed."));
   }
   return data;
 }
@@ -543,7 +565,7 @@ export async function deleteAnnotation(
     },
   );
   if (error !== undefined) {
-    throw new Error(envelopeMessage(error, "The note could not be deleted."));
+    throw drawingWriteError(error, "The note could not be deleted.");
   }
   return data;
 }

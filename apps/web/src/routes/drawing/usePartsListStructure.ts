@@ -8,6 +8,7 @@
 import { useCallback, useState } from "react";
 
 import { updateSheet, type PartsListStructure } from "../../api/drawings";
+import { sheetEditOf } from "../../drawing/editOf";
 import type { DrawingActionContext, DrawingData } from "./useDrawingData";
 
 export function usePartsListStructure(
@@ -28,6 +29,7 @@ export function usePartsListStructure(
             parts_list_structure: structure,
           }),
         "The parts list structure could not be changed.",
+        sheetEditOf(sheet.id, { parts_list_structure: structure }),
       ).then(() => setPending(null));
     },
     [sheet, pending, stored, drawingId, write],

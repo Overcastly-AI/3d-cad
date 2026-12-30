@@ -33,9 +33,9 @@ part of the design:
 from collections.abc import Callable, Sequence
 from copy import deepcopy
 from functools import partial
-from typing import Any
+from typing import Annotated, Any
 
-from fastapi import APIRouter, Response
+from fastapi import APIRouter, Depends, Response
 from loft_wire.appearance_resolve import (
     ResolveAppearancesRequest,
     ResolvedAppearances,
@@ -141,7 +141,7 @@ from loft_wire.step_import import (
     StepAssemblyImportResult,
 )
 from py_kit.admission import ADMISSION_CONTROL
-from py_kit.errors import NotFoundError, ValidationApiError
+from py_kit.errors import ClientGoneError, NotFoundError, ValidationApiError
 
 from geometry.appearance import place, resolve_appearances
 from geometry.assembly import (
@@ -154,6 +154,7 @@ from geometry.assembly import (
 )
 from geometry.blend_preview import evaluate_blend_preview
 from geometry.body_extents import evaluate_body_extents
+from geometry.callers import Caller, evaluate_caller
 from geometry.drawing_store import (
     drawing_artifact_key,
     fetch_drawing_artifact,
@@ -176,7 +177,7 @@ from geometry.drawings.print_gaps import gaps_sentence, print_gaps
 from geometry.edge_preview import evaluate_edge_preview
 from geometry.faults import unexpected_query_failure
 from geometry.features import evaluate_tree, tree_no_body_error
-from geometry.features.evaluate import tree_has_twist
+from geometry.features.evaluate import EvaluationDroppedError, tree_has_twist
 from geometry.features.ref_backfill import ref_names_report
 from geometry.kernel import (
     ImportNoSolidError,
@@ -274,9 +275,11 @@ def tessellate_meta(request: TessellateRequest) -> TessellationMetadata:
 
 @router.post(
     "/evaluate",
-    dependencies=[ADMISSION_CONTROL],
+    dependencies=[Depends(evaluate_caller), ADMISSION_CONTROL],
 )
-def evaluate(request: EvaluateTreeRequest) -> EvaluateTreeResult:
+def evaluate(
+    request: EvaluateTreeRequest, caller: Annotated[Caller, Depends(evaluate_caller)]
+) -> EvaluateTreeResult:
     """Evaluate an ordered feature-tree prefix (feature-tree design §4).
 
     Stateless: documents sends the full ordered, validated, current-version
@@ -287,7 +290,11 @@ def evaluate(request: EvaluateTreeRequest) -> EvaluateTreeResult:
     failure is a **200 with per-feature errors**; the py-kit error envelope
     stays reserved for transport/validation failures of this call itself.
     """
-    return evaluate_tree(request).result
+    # The one route that stops when its caller leaves (:mod:`geometry.callers`).
+    try:
+        return evaluate_tree(request, dropped=caller.nobody_waits).result
+    except EvaluationDroppedError as exc:
+        raise ClientGoneError(str(exc)) from exc
 
 
 @router.post(

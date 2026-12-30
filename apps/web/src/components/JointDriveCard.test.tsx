@@ -18,6 +18,7 @@ const placement = {
 
 function target(over: Partial<DriveTarget> = {}): DriveTarget {
   return {
+    stored: null,
     mateId: "m1",
     label: "Cylindrical 1",
     instanceId: "b",

@@ -5,14 +5,25 @@
  */
 import { useCallback, useLayoutEffect, useRef, useState } from "react";
 
-import { type SheetResponse, updateSheet } from "../../api/drawings";
-import { cellEdit, cellTarget } from "../../drawing/release";
+import {
+  fetchDrawing,
+  type SheetResponse,
+  updateSheet,
+} from "../../api/drawings";
+import { cellEdit, cellTarget, type SheetEdit } from "../../drawing/release";
 import {
   type CellSave,
   type RevisionTable,
   followCell,
 } from "../../drawing/revisionRows";
-import type { DrawingWrite } from "./useDrawingWrites";
+import { isStale } from "../../api/envelope";
+import { isStaleOrLost, sameValue } from "../../lib/saveEdit";
+import { holdsSent } from "../../lib/saveOver";
+import {
+  type DrawingNow,
+  drawingNow,
+  type DrawingWrite,
+} from "./useDrawingWrites";
 
 /** Text that could not be saved, for the user to use again. */
 export interface UnsavedText {
@@ -22,6 +33,16 @@ export interface UnsavedText {
 }
 
 const GONE = "That revision is no longer in the table.";
+const RETYPED =
+  "That cell was changed in another window, so your text was not saved.";
+
+/** A title block cell's text; a revision's row is followed by all it says. */
+function titleText(sheet: SheetResponse | null, key: string): string | null {
+  const target = cellTarget(key);
+  return target?.kind === "title"
+    ? (sheet?.title_block?.[target.key] ?? "")
+    : null;
+}
 
 const tableOf = (sheet: SheetResponse): RevisionTable => ({
   sheetId: sheet.id,
@@ -29,12 +50,65 @@ const tableOf = (sheet: SheetResponse): RevisionTable => ({
   saves: [],
 });
 
+/**
+ * Edit a sheet from its state when the edit's turn comes, and once more from a
+ * fresh read if another window's edit came first. `plan` says what to write, or
+ * null for nothing, and throws when what it is about was changed.
+ */
+async function editSheet(
+  drawingId: string,
+  sheetId: string,
+  first: DrawingNow,
+  plan: (state: SheetResponse | null) => SheetEdit | null,
+) {
+  let sent: SheetEdit | null = null;
+  const attempt = async (now: DrawingNow) => {
+    const change = plan(now.sheet(sheetId));
+    if (change === null) return null;
+    sent = change;
+    return updateSheet(drawingId, sheetId, {
+      ...change,
+      expected_version: now.version,
+    });
+  };
+  try {
+    return await attempt(first);
+  } catch (error) {
+    if (!isStaleOrLost(error)) throw error;
+    const now = drawingNow(await fetchDrawing(drawingId));
+    const state = now.sheet(sheetId);
+    // Only the reply was lost: it is saved.
+    if (
+      state !== null &&
+      sent !== null &&
+      holdsSent(
+        sent,
+        Object.fromEntries(
+          Object.keys(sent).map((key) => [
+            key,
+            (state as Record<string, unknown>)[key],
+          ]),
+        ),
+      )
+    ) {
+      return { doc_version: now.version, sheet: state };
+    }
+    // Sent and never answered, and more than one edit later: it may have been
+    // stored and undone since (`lib/saveRule.ts`, rule 4).
+    if (!isStale(error) && now.version > first.version + 1) {
+      throw new Error(RETYPED);
+    }
+    return attempt(now);
+  }
+}
+
 export function useCellEditing({
   drawingId,
   sheet,
   shownSheet,
   shownVersion,
   save,
+  reread,
 }: {
   drawingId: string;
   sheet: SheetResponse | null;
@@ -42,6 +116,8 @@ export function useCellEditing({
   shownSheet: SheetResponse | null;
   shownVersion: number;
   save: DrawingWrite;
+  /** Read the drawing again: a cell was refused over what it holds now. */
+  reread: () => Promise<unknown>;
 }) {
   const table = useRef<RevisionTable | null>(null);
   useLayoutEffect(() => {
@@ -65,15 +141,27 @@ export function useCellEditing({
     id: number;
     key: string;
     table: RevisionTable;
+    /** What a title block cell said. */
+    was: string | null;
   } | null>(null);
   const opened = useRef(0);
+  // What the user reads: the sheet as drawn, not as last fetched.
+  const shown = useRef(shownSheet);
+  useLayoutEffect(() => {
+    shown.current = shownSheet;
+  }, [shownSheet]);
   const setEditingCell = useCallback((key: string | null) => {
     const on = table.current;
     opened.current += 1;
     setEditing(
       key === null || on === null
         ? null
-        : { id: opened.current, key, table: on },
+        : {
+            id: opened.current,
+            key,
+            table: on,
+            was: titleText(shown.current, key),
+          },
     );
   }, []);
   const open =
@@ -91,7 +179,7 @@ export function useCellEditing({
   const handleCommitCell = useCallback(
     (text: string) => {
       if (editing === null) return;
-      const { key, table: on } = editing;
+      const { key, table: on, was } = editing;
       const own: CellSave = { text: text.trim(), version: Infinity };
       on.saves.push({ key, save: own });
       const current = table.current;
@@ -105,19 +193,28 @@ export function useCellEditing({
       }
       void save(async (now) => {
         try {
-          const state = now.sheet(on.sheetId);
-          const at = state && followCell(key, on, state.revisions ?? []);
-          if (state === null || at === null) throw new Error(GONE);
-          const change = cellEdit(state, at, text);
-          if (change === null) {
-            own.version = now.version;
-            return null;
-          }
-          const saved = await updateSheet(drawingId, on.sheetId, {
-            ...change,
-            expected_version: now.version,
+          const saved = await editSheet(drawingId, on.sheetId, now, (state) => {
+            const at = state && followCell(key, on, state.revisions ?? []);
+            if (state === null || at === null) throw new Error(GONE);
+            const change = cellEdit(state, at, text);
+            // Changed since it was opened, and not by an edit made here.
+            const says = titleText(state, key);
+            const known = [
+              was,
+              ...on.saves
+                .filter(
+                  // Not one that was refused.
+                  ({ key: at, save }) =>
+                    at === key && save !== own && save.version > 0,
+                )
+                .map((entry) => entry.save.text),
+            ];
+            if (change !== null && !known.some((t) => sameValue(t, says))) {
+              throw new Error(RETYPED);
+            }
+            return change;
           });
-          own.version = saved.doc_version;
+          own.version = saved?.doc_version ?? now.version;
           return saved;
         } catch (error) {
           own.version = 0;
@@ -132,11 +229,12 @@ export function useCellEditing({
                   : "The sheet could not be changed.",
             },
           ]);
+          await reread();
           return null;
         }
       }, "The sheet could not be changed.");
     },
-    [drawingId, editing, save],
+    [drawingId, editing, save, reread],
   );
 
   /** Take out the revision this cell is in, wherever its row is by then. */
@@ -145,15 +243,17 @@ export function useCellEditing({
       const on = table.current;
       if (on === null) return;
       void save(async (now) => {
-        const state = now.sheet(on.sheetId);
-        const at = state && followCell(key, on, state.revisions ?? []);
-        const target = at === null ? null : cellTarget(at);
-        if (state === null || target?.kind !== "revision") {
-          throw new Error(GONE);
-        }
-        return updateSheet(drawingId, on.sheetId, {
-          revisions: (state.revisions ?? []).filter((_, i) => i !== target.row),
-          expected_version: now.version,
+        return editSheet(drawingId, on.sheetId, now, (state) => {
+          const at = state && followCell(key, on, state.revisions ?? []);
+          const target = at === null ? null : cellTarget(at);
+          if (state === null || target?.kind !== "revision") {
+            throw new Error(GONE);
+          }
+          return {
+            revisions: (state.revisions ?? []).filter(
+              (_, i) => i !== target.row,
+            ),
+          };
         });
       }, GONE);
     },

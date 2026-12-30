@@ -550,6 +550,7 @@ describe("PartBrowser rows", () => {
     expect(props.onRenameFeature).toHaveBeenCalledExactlyOnceWith(
       expect.objectContaining({ id: "f2" }),
       "Plate",
+      "Base",
     );
     fireEvent.keyDown(field, { key: "Escape" });
     expect(props.onRenameFeature).toHaveBeenCalledTimes(1);

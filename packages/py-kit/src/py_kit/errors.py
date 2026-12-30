@@ -169,14 +169,14 @@ class ServiceOverloadedError(ApiError):
 
 
 class ClientGoneError(ApiError):
-    """The caller disconnected before its queued work started (HTTP 499).
+    """The caller disconnected before its work was done (HTTP 499).
 
     499 is nginx's non-standard "client closed request", used here for the same
     reason: there is no client left to read a status line, so the code exists to
     make the *log and metric* truthful. Raised by
-    :class:`py_kit.admission.AdmissionGate` when a request reaches the front of
-    the queue and the browser has already given up — the alternative is burning
-    a full core on an answer nobody will read.
+    :class:`py_kit.admission.AdmissionGate` when the caller of a queued request
+    has given up, and by an evaluate that stopped for want of a reader — the
+    alternative is burning a full core on an answer nobody will read.
     """
 
     status_code = 499

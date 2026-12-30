@@ -1363,3 +1363,28 @@ describe("CutListPanel", () => {
     expect(csv.exportCutListCsv).toHaveBeenCalledWith("part", "p1");
   });
 });
+
+it("offers Retry when the list could not be measured", async () => {
+  vi.mocked(fetchCutList).mockRejectedValueOnce(new Error("Busy just now."));
+  const client = new QueryClient();
+  vi.useFakeTimers({ shouldAdvanceTime: true });
+  vi.mocked(fetchCutList)
+    .mockRejectedValueOnce(new Error("Busy just now."))
+    .mockRejectedValueOnce(new Error("Busy just now."))
+    .mockRejectedValueOnce(new Error("Busy just now."));
+  render(
+    <QueryClientProvider client={client}>
+      <CutListPanel kind="part" documentId="retry" revision={1} />
+    </QueryClientProvider>,
+  );
+  await vi.advanceTimersByTimeAsync(20_000);
+  expect((await screen.findByTestId("cut-list-error")).textContent).toBe(
+    "Busy just now.",
+  );
+  vi.useRealTimers();
+  fireEvent.click(screen.getByTestId("cut-list-retry"));
+  await waitFor(() =>
+    expect(screen.queryByTestId("cut-list-error")).toBeNull(),
+  );
+  expect(screen.getByTestId("cut-list-total")).toBeTruthy();
+});

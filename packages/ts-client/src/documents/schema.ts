@@ -572,7 +572,11 @@ export interface paths {
         delete: operations["delete_annotation_api_v1_drawings__drawing_id__annotations__annotation_id__delete"];
         options?: never;
         head?: never;
-        patch?: never;
+        /**
+         * Update Annotation
+         * @description Change a note's text or move it: one undo step, the same id and order.
+         */
+        patch: operations["update_annotation_api_v1_drawings__drawing_id__annotations__annotation_id__patch"];
         trace?: never;
     };
     "/api/v1/drawings/{drawing_id}/bom": {
@@ -2134,6 +2138,24 @@ export interface components {
              * Format: uuid
              */
             sheet_id: string;
+        };
+        /**
+         * AnnotationUpdate
+         * @description Change a note's text, its place, or both; what is left out stays as it is.
+         */
+        AnnotationUpdate: {
+            /**
+             * Expected Version
+             * @description Optimistic-concurrency guard (design §2.1)
+             */
+            expected_version: number;
+            /** @description The new anchor position on the sheet (mm) */
+            position?: components["schemas"]["SheetPoint"] | null;
+            /**
+             * Text
+             * @description The new note body
+             */
+            text?: string | null;
         };
         /**
          * AssemblyBomResponse
@@ -14655,6 +14677,45 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["DrawingTreeResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    update_annotation_api_v1_drawings__drawing_id__annotations__annotation_id__patch: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Authenticated user id, forwarded by the gateway (documents is internal and trusts this header). */
+                "X-Loft-User"?: string | null;
+            };
+            path: {
+                drawing_id: string;
+                annotation_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AnnotationUpdate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AnnotationMutationResponse"];
                 };
             };
             /** @description Validation Error */

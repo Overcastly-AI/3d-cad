@@ -21,6 +21,7 @@ import {
   type MouseEvent as ReactMouseEvent,
   type PointerEvent as ReactPointerEvent,
   type ReactNode,
+  useState,
 } from "react";
 
 import type { MenuPlace } from "../useMenuPress";
@@ -38,7 +39,13 @@ export interface RowActions {
   openMenu: (key: string, at: MenuPlace) => void;
   focused: (key: string) => void;
   /** `leave`: the field lost focus, so the keyboard is already elsewhere. */
-  commitRename: (key: string, name: string, leave?: "leave") => void;
+  /** *shown* is the name the field opened on. */
+  commitRename: (
+    key: string,
+    name: string,
+    shown: string,
+    leave?: "leave",
+  ) => void;
   cancelRename: (key: string) => void;
   dragStart: (key: string, event: ReactPointerEvent<HTMLElement>) => void;
   dragMove: (event: ReactPointerEvent<HTMLElement>) => void;
@@ -221,29 +228,13 @@ export function BrowserRow({
         </span>
       )}
       {renaming ? (
-        <TextField
-          label={`Rename ${name}`}
-          hideLabel
-          autoFocus
-          defaultValue={name}
-          className="mr-1 grow"
-          data-testid={renameTestId}
-          onFocus={(event) => event.currentTarget.select()}
-          onPointerDown={(event) => event.stopPropagation()}
-          onClick={(event) => event.stopPropagation()}
-          onKeyDown={(event) => {
-            event.stopPropagation();
-            if (event.key === "Enter") {
-              event.preventDefault();
-              on.commitRename(rowKey, event.currentTarget.value);
-            } else if (event.key === "Escape") {
-              event.preventDefault();
-              on.cancelRename(rowKey);
-            }
-          }}
-          onBlur={(event) =>
-            on.commitRename(rowKey, event.currentTarget.value, "leave")
+        <RenameField
+          name={name}
+          testId={renameTestId}
+          onCommit={(next, shown, leave) =>
+            on.commitRename(rowKey, next, shown, leave)
           }
+          onCancel={() => on.cancelRename(rowKey)}
         />
       ) : null}
       <span
@@ -309,5 +300,44 @@ export function BrowserRow({
         ) : null}
       </span>
     </div>
+  );
+}
+
+/** The name as it was when the field opened, whatever is read while it is. */
+function RenameField({
+  name,
+  testId,
+  onCommit,
+  onCancel,
+}: {
+  name: string;
+  testId: string | undefined;
+  onCommit: (name: string, shown: string, leave?: "leave") => void;
+  onCancel: () => void;
+}) {
+  const [shown] = useState(name);
+  return (
+    <TextField
+      label={`Rename ${shown}`}
+      hideLabel
+      autoFocus
+      defaultValue={shown}
+      className="mr-1 grow"
+      data-testid={testId}
+      onFocus={(event) => event.currentTarget.select()}
+      onPointerDown={(event) => event.stopPropagation()}
+      onClick={(event) => event.stopPropagation()}
+      onKeyDown={(event) => {
+        event.stopPropagation();
+        if (event.key === "Enter") {
+          event.preventDefault();
+          onCommit(event.currentTarget.value, shown);
+        } else if (event.key === "Escape") {
+          event.preventDefault();
+          onCancel();
+        }
+      }}
+      onBlur={(event) => onCommit(event.currentTarget.value, shown, "leave")}
+    />
   );
 }
