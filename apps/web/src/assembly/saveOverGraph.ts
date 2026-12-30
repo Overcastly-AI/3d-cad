@@ -6,7 +6,6 @@ import {
   type AssemblyGraphResponse,
   fetchAssemblyGraph,
 } from "../api/assemblies";
-import { isRefusal, isStale } from "../api/envelope";
 import { sameStored } from "../lib/changedElsewhere";
 import {
   type Basis,
@@ -70,6 +69,5 @@ export function saveOverGraph<T extends object>({
     refusal: (now) => new ChangedElsewhereError(what, now),
     // A refusal for any other reason is the user's to read. A lost reply
     // is worth a look.
-    retry: (error) => isStale(error) || !isRefusal(error),
   });
 }

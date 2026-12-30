@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 
+import { asRefusal } from "../api/envelope";
 import { type EditOf, saveEdit } from "./saveEdit";
 import { ChangedElsewhereError } from "./saveOver";
 
@@ -57,6 +58,28 @@ function run(
 }
 
 describe("saveEdit", () => {
+  it("does not repeat what the server refused to do", async () => {
+    const busy = asRefusal(
+      { error: { code: "documents_over_budget", message: "Too busy." } },
+      new Error("Too busy."),
+    );
+    const send = vi.fn(() => Promise.reject(busy));
+    const fetch = vi.fn(() => Promise.resolve(doc(1, "A")));
+    await expect(
+      saveEdit<Doc, number>({
+        doc: "refused",
+        edit: rename("C"),
+        shown: doc(1, "A"),
+        version: 1,
+        versionOf: (now) => now.version,
+        fetch,
+        send,
+        landed: (now) => now.version,
+      }),
+    ).rejects.toBe(busy);
+    expect(send).toHaveBeenCalledTimes(1);
+  });
+
   it("goes through beside a change to something else", async () => {
     const { result, send } = run(rename("C"), doc(1, "A"), doc(5, "A", 9));
     await expect(result).resolves.toBe(6);
