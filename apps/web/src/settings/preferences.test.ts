@@ -191,7 +191,8 @@ describe("settings on the account", () => {
     await refresh();
     expect(chosen).toEqual({ new_document_unit: "cm" });
     expect(now().new_document_unit).toBe("cm");
-    expect(update).toHaveBeenCalledTimes(0);
+    // Sent once, while offline.
+    expect(update).toHaveBeenCalledTimes(1);
   });
 
   it("starts from this browser's copy, for its owner only", async () => {

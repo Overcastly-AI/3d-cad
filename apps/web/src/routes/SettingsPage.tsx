@@ -29,46 +29,49 @@ export function SettingsPage({
       <TopBar>
         <Chip data-testid="status-chip">Settings</Chip>
       </TopBar>
-      <main className="relative min-h-0 grow overflow-y-auto bg-carbide">
-        <SheetGrid />
-        <div
-          className="pointer-events-none absolute inset-3 border border-hairline"
-          aria-hidden="true"
-        />
-        <div className="relative mx-auto flex h-full w-full max-w-5xl flex-col px-4 py-6 sm:px-8">
-          <WorkspaceNav active="settings" />
-          <div className="mt-4 flex min-h-0 grow flex-col gap-4 sm:flex-row sm:items-start">
-            <nav
-              aria-label="Settings"
-              className="flex shrink-0 border border-hairline bg-anvil sm:w-[11rem] sm:flex-col"
-              data-testid="settings-nav"
-            >
-              {PAGES.map((item) => (
-                <Link
-                  key={item.page}
-                  to={item.to}
-                  aria-current={item.page === page ? "page" : undefined}
-                  className={`border-l-2 px-3 py-2 font-body text-sm outline-none focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brass ${
-                    item.page === page
-                      ? "border-brass bg-carbide text-mist"
-                      : "border-transparent text-gauge hover:text-mist"
-                  }`}
-                  data-testid={`settings-nav-${item.page}`}
-                >
-                  {item.label}
-                </Link>
-              ))}
-              <button
-                type="button"
-                aria-haspopup="dialog"
-                onClick={() => useShortcutSheetStore.getState().setOpen(true)}
-                className="border-l-2 border-transparent px-3 py-2 text-left font-body text-sm text-gauge outline-none hover:text-mist focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brass"
-                data-testid="settings-nav-shortcuts"
+      {/* The frame is as tall as the sheet in it, so a long one scrolls whole. */}
+      <main className="flex min-h-0 grow flex-col overflow-y-auto bg-carbide">
+        <div className="relative flex shrink-0 grow flex-col">
+          <SheetGrid />
+          <div
+            className="pointer-events-none absolute inset-3 border border-hairline"
+            aria-hidden="true"
+          />
+          <div className="relative mx-auto flex w-full max-w-5xl grow flex-col px-4 py-6 sm:px-8">
+            <WorkspaceNav active="settings" />
+            <div className="mt-4 flex grow flex-col gap-4 sm:flex-row sm:items-start">
+              <nav
+                aria-label="Settings"
+                className="flex shrink-0 border border-hairline bg-anvil sm:w-[11rem] sm:flex-col"
+                data-testid="settings-nav"
               >
-                Keyboard shortcuts
-              </button>
-            </nav>
-            {page === "add-ons" ? <AddonsSheet /> : <SettingsSheet />}
+                {PAGES.map((item) => (
+                  <Link
+                    key={item.page}
+                    to={item.to}
+                    aria-current={item.page === page ? "page" : undefined}
+                    className={`border-l-2 px-3 py-2 font-body text-sm outline-none focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brass ${
+                      item.page === page
+                        ? "border-brass bg-carbide text-mist"
+                        : "border-transparent text-gauge hover:text-mist"
+                    }`}
+                    data-testid={`settings-nav-${item.page}`}
+                  >
+                    {item.label}
+                  </Link>
+                ))}
+                <button
+                  type="button"
+                  aria-haspopup="dialog"
+                  onClick={() => useShortcutSheetStore.getState().setOpen(true)}
+                  className="border-l-2 border-transparent px-3 py-2 text-left font-body text-sm text-gauge outline-none hover:text-mist focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brass"
+                  data-testid="settings-nav-shortcuts"
+                >
+                  Keyboard shortcuts
+                </button>
+              </nav>
+              {page === "add-ons" ? <AddonsSheet /> : <SettingsSheet />}
+            </div>
           </div>
         </div>
       </main>

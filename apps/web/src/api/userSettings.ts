@@ -24,7 +24,11 @@ export async function updateUserSettings(
   body: UserSettingsUpdate,
   client: GatewayClient = gatewayClient,
 ): Promise<UserSettingsResponse> {
-  const { data, error } = await client.PATCH("/api/v1/settings", { body });
+  const { data, error } = await client.PATCH("/api/v1/settings", {
+    body,
+    // The page may be left right after a change.
+    keepalive: true,
+  });
   if (error !== undefined) {
     throw new Error(envelopeMessage(error, "Your settings were not saved."));
   }

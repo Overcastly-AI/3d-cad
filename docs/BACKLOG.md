@@ -297,6 +297,9 @@ without work.
 
 - Material picker: a swatch cannot be dragged onto a body or face; pick the target, then click.
 - Material picker: clicking a body in the viewport does not change the target while the picker is open.
+- SETTINGS-GROUPING: `group_components` is stored on the account but has no row in Settings until the assembly tree groups (add the row in `SettingsSheet.tsx`, read `usePreferencesStore`).
+- DECIMALS-TREE: values in the assembly tree's mate rows and in command panels' notes keep their own precision, not the document's decimals.
+- SETTINGS-ANGLES: decimal places apply to lengths, areas, volumes and masses; angles keep their own.
 - ADDONS-MATERIALS: the material picker always lists building products; they should follow the Construction switch.
 - MATERIAL-PICKER-GROUPS: the material dropdown is one flat list; Fusion and SolidWorks group by category.
 - ROLLBACK-MOVE-MARKER: while rolled back, moving the marker's feature down also builds the row it passed.

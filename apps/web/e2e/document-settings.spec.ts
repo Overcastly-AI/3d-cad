@@ -60,7 +60,7 @@ test("mass unit and decimals change every readout, and each is one undo step", a
   const stored = await features();
 
   await choose(page, DECIMALS, "3");
-  await expect(volume).toContainText(/\d\.\d{3}\b/);
+  await expect(volume).toContainText(/\d\.\d{3}mm/);
   await expect(size).toContainText(/\d\.\d{3} × \d+\.\d{3} × /);
   await choose(page, MASS, "oz");
   await expect(mass).toContainText(/\d\.\d{3}\s*oz/);

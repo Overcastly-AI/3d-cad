@@ -275,13 +275,15 @@ function SettingRow({ control, note }: { control: ReactNode; note: string }) {
 function RuledRemainder() {
   return (
     <div
-      className="grow overflow-hidden"
+      className="relative grow overflow-hidden"
       aria-hidden="true"
       data-testid="settings-ruled-remainder"
     >
-      {Array.from({ length: 16 }, (_, index) => (
-        <div key={index} className="h-10 border-b border-hairline/40" />
-      ))}
+      <div className="absolute inset-x-0 top-0">
+        {Array.from({ length: 16 }, (_, index) => (
+          <div key={index} className="h-10 border-b border-hairline/40" />
+        ))}
+      </div>
     </div>
   );
 }
