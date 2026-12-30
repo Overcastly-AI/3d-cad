@@ -168,6 +168,31 @@ async function newPart(
   return new PartWriter(page, token, id);
 }
 
+/** The steel bracket on an oak board: one part, two materials. */
+export async function seedBracketOnBoard(
+  page: Page,
+  token: string,
+): Promise<string> {
+  const part = await newPart(page, token, "Shelf bracket");
+  const bracket = await buildBracket(part);
+  const board = await part.extrude(
+    "Board",
+    outlineSketch(rect(-90, -28, 40, 92), [], "YZ"),
+    18,
+    { merge: false, direction: "reverse" },
+  );
+  await part.dress({
+    materials: {
+      default_material: null,
+      bodies: [
+        { base_feature_id: bracket, material: "steel_1018" },
+        { base_feature_id: board, material: "white_oak" },
+      ],
+    },
+  });
+  return part.partId;
+}
+
 /** A short stud wall with a window opening in it, sheathed on part of one side,
  * on a concrete footing: spruce, OSB, plywood and concrete, each stud a body. */
 export async function seedWoodFrame(

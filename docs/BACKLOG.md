@@ -377,6 +377,9 @@ without work.
 - LOOK-HOVER-MANY-BODIES: with 60 bodies in realistic view, hovering a swatch blocks the page up to 0.8 s on a software renderer.
 - LOOK-WEAK-GPU: the realistic style has only been timed on a software renderer; time it on an integrated GPU.
 - LOOK-DRAWINGS: shaded views and exports carry a look's color, never its grain; a body with a material and no appearance exports uncolored.
+- RENDER-WEBGPU: the picture renderer (`three-gpu-pathtracer` 0.0.27) is moving to WebGPU; revisit it when three.js goes to 0.187.
+- RENDER-CARD-TIMING: pictures have only been timed on a software renderer; time a 4K pass on an integrated and a discrete card.
+- RENDER-DENOISE: a draft is grainy; the library has a denoiser that could smooth it.
 
 ### Sketching
 
