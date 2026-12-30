@@ -99,7 +99,7 @@ export async function saveOver<T, P, R>({
   const isOurs = () => {
     if (basis.sentAt !== null) noteOwnVersion(doc, basis.sentAt + 1);
   };
-  const attempt = async (found: StoredAt<T>): Promise<R> => {
+  const attempt = async (found: StoredAt<T>, fresh: boolean): Promise<R> => {
     let at: StoredAt<T> = { ...found, own: ownVersions(doc) };
     let added = false;
     if (basis.opened === null) {
@@ -130,6 +130,9 @@ export async function saveOver<T, P, R>({
       (added || verdict === "ours" || changed(opened, now)) &&
       holds(body, now, opened)
     ) {
+      // Only the server can say that: an older read this window still has may
+      // hold what the user put back since.
+      if (!fresh) return attempt(await fetch(), true);
       set(basisOf(now));
       return landed(at);
     }
@@ -156,7 +159,7 @@ export async function saveOver<T, P, R>({
   const enough = basis.opened !== null || cached?.rows !== undefined;
   const known = basis.sentAt === null && enough ? cached : undefined;
   try {
-    return await attempt(known ?? (await fetch()));
+    return await attempt(known ?? (await fetch()), known === undefined);
   } catch (error) {
     // What this window had read may itself be behind: ask before refusing.
     const again =
@@ -164,7 +167,7 @@ export async function saveOver<T, P, R>({
         ? known !== undefined
         : retry(error);
     if (!again) throw error;
-    return attempt(await fetch());
+    return attempt(await fetch(), true);
   }
 }
 

@@ -187,7 +187,7 @@ describe("a new feature whose reply was lost", () => {
     const basis = basisOf<FeatureResponse>(null);
     await expect(
       writeOverFeature("p", client, basis, made.feature, send),
-    ).rejects.toThrow("Failed to fetch");
+    ).rejects.toThrow("this may not be saved");
     const over: (string | undefined)[] = [];
     await writeOverFeature("p", client, basis, feature(50).feature, (at) => {
       over.push(basis.opened?.id);
