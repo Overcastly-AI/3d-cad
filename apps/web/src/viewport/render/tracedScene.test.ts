@@ -62,6 +62,26 @@ describe("the scene handed to the path tracer", () => {
     expect(out.bodyPlace).not.toEqual(out.position);
   });
 
+  it("mirrors an opposite-hand part, its sides still facing out", async () => {
+    const hand = new Group();
+    hand.scale.x = -1;
+    const own = body("steel_1018");
+    own.position.set(100, 0, 0);
+    hand.add(own);
+    const out = await traced(hand);
+    expect(out.box.min.x).toBeCloseTo(-105);
+    expect(out.box.max.x).toBeCloseTo(-95);
+    for (let i = 0; i < out.position.length / 3; i += 1) {
+      const outward = [100, 0, 0].reduce(
+        (sum, shift, axis) =>
+          sum +
+          (out.position[i * 3 + axis]! + shift) * out.normal[i * 4 + axis]!,
+        0,
+      );
+      expect(outward).toBeGreaterThan(0);
+    }
+  });
+
   it("leaves a hidden body out, and a hidden face of a shown one", async () => {
     const off = body("steel_1018");
     off.visible = false;

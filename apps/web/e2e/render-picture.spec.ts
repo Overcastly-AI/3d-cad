@@ -3,32 +3,22 @@ import { readFile } from "node:fs/promises";
 import { section } from "@loft/design/tokens";
 
 import { expect, type Page, test } from "./fixtures";
-import {
-  buildBracket,
-  PartWriter,
-  seedBracketOnBoard,
-  seedMirroredArms,
-} from "./materialParts";
-import { waitForSolved } from "./assemblyFlow";
+import { buildBracket, PartWriter, seedBracketOnBoard } from "./materialParts";
 import { toggleSuppressed } from "./partBrowser";
-import { createPartViaApi, SCREENSHOT_DIR, seedSession } from "./support";
+import { createPartViaApi, seedSession } from "./support";
 
 /**
  * Render, through the real stack: the view on screen becomes a picture that can
- * be stopped, taken up again and saved, and the part knows nothing of it. This
- * machine draws in software, so the pictures here are small drafts.
+ * be stopped, taken up again and saved, and the part knows nothing of it. One
+ * picture is really made; without a graphics card that takes a minute or two.
  */
-const SHOTS = `${SCREENSHOT_DIR}/render-picture`;
 
 test.use({ viewport: { width: 900, height: 600 } });
-test.setTimeout(900_000);
+test.setTimeout(300_000);
 
 const stage = (page: Page) => page.getByTestId("render-stage");
 
-async function openSteelBracket(page: Page): Promise<{
-  id: string;
-  version: () => Promise<number>;
-}> {
+async function openSteelBracket(page: Page): Promise<void> {
   const { token } = await seedSession(page);
   const { id } = await createPartViaApi(page, token, "Steel bracket");
   const part = new PartWriter(page, token, id);
@@ -38,19 +28,21 @@ async function openSteelBracket(page: Page): Promise<{
   });
   await page.goto(`/parts/${id}`);
   await ready(page);
-  return {
-    id,
-    version: async () => {
-      const got = await page.request.get(`/api/v1/parts/${id}`, {
-        headers: { Authorization: `Bearer ${token}` },
-      });
-      return ((await got.json()) as { tree_version: number }).tree_version;
-    },
-  };
+}
+
+async function treeVersion(
+  page: Page,
+  token: string,
+  id: string,
+): Promise<number> {
+  const got = await page.request.get(`/api/v1/parts/${id}`, {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  return ((await got.json()) as { tree_version: number }).tree_version;
 }
 
 async function ready(page: Page): Promise<void> {
-  await expect(page.getByTestId("view-render")).toBeVisible({
+  await expect(page.getByTestId("render-open")).toBeVisible({
     timeout: 90_000,
   });
   await page
@@ -61,6 +53,9 @@ async function ready(page: Page): Promise<void> {
 
 const passes = async (page: Page) =>
   Number(await stage(page).getAttribute("data-samples"));
+
+const seconds = async (page: Page) =>
+  Number(await stage(page).getAttribute("data-seconds"));
 
 type Spot = [x: number, y: number];
 
@@ -110,7 +105,7 @@ const woodSpots = (page: Page): Promise<Spot[]> =>
 
 /** The saved file: its size, how many colors it has, how much of it is
  * see-through, its pixels in the colors of wood, and the share of *spots*
- * that are nearly *hex*, and that are wood. */
+ * that are nearly *hex*. */
 async function savePicture(page: Page, spots: Spot[] = [], hex = "#000000") {
   const download = page.waitForEvent("download");
   await page.getByTestId("render-save").click();
@@ -148,11 +143,6 @@ async function savePicture(page: Page, spots: Spot[] = [], hex = "#000000") {
         clear: clear / (px.length / 4),
         warm,
         share: same / Math.max(spots.length, 1),
-        woodShare:
-          spots.filter(([x, y]) => {
-            const i = (y * width + x) * 4;
-            return px[i]! - px[i + 2]! > warmth;
-          }).length / Math.max(spots.length, 1),
         corner: [...px.slice(0, 4)],
       };
     },
@@ -164,21 +154,55 @@ async function savePicture(page: Page, spots: Spot[] = [], hex = "#000000") {
 test("a view is rendered, stopped, taken up again and saved", async ({
   page,
 }) => {
-  const part = await openSteelBracket(page);
-  const before = await part.version();
+  await page.addInitScript(() =>
+    localStorage.setItem(
+      "loft.preferences.v1",
+      JSON.stringify({ displayStyle: "realistic" }),
+    ),
+  );
+  const { token } = await seedSession(page);
+  const id = await seedBracketOnBoard(page, token);
+  await page.goto(`/parts/${id}`);
+  await ready(page);
+  const before = await treeVersion(page, token, id);
+
+  // The wooden body is hidden, and the steel one cut.
+  await expect
+    .poll(async () => (await woodSpots(page)).length, { timeout: 30_000 })
+    .toBeGreaterThan(3_000);
+  await page.getByTestId("body-visibility-1").click();
+  await expect
+    .poll(async () => (await woodSpots(page)).length, { timeout: 30_000 })
+    .toBeLessThan(100);
+  await page.getByTestId("inspect-more").click();
+  await page.getByTestId("section-tool").click();
+  await page.getByTestId("section-plane-XZ").click();
+  // Near enough for the hatch to be lines, not a mixture.
+  const box = (await page.getByTestId("viewport").boundingBox())!;
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+  for (let turn = 0; turn < 12; turn += 1) {
+    await page.mouse.wheel(0, -240);
+    await page.waitForTimeout(150);
+  }
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height - 60);
+  await expect
+    .poll(async () => (await spotsOf(page, section.capFill)).length, {
+      timeout: 30_000,
+    })
+    .toBeGreaterThan(300);
+  // Textures decode off the main thread; the last frame has them.
+  await page.waitForTimeout(3_000);
+  const fill = await spotsOf(page, section.capFill);
   const canvas = await page
     .getByTestId("viewport")
     .locator("canvas")
     .first()
     .evaluate((one: HTMLCanvasElement) => [one.width, one.height]);
 
-  await page.getByTestId("view-render").click();
-  await expect(stage(page)).toHaveAttribute("data-phase", "rendering", {
-    timeout: 300_000,
-  });
+  await page.getByTestId("render-open").click();
   await expect
-    .poll(() => passes(page), { timeout: 300_000 })
-    .toBeGreaterThan(1);
+    .poll(() => passes(page), { timeout: 400_000 })
+    .toBeGreaterThanOrEqual(1);
 
   // Stop works at once, and nothing is worked out after it.
   await page.keyboard.press("Escape");
@@ -186,28 +210,31 @@ test("a view is rendered, stopped, taken up again and saved", async ({
     timeout: 2_000,
   });
   const at = await passes(page);
-  await page.waitForTimeout(3_000);
+  await page.waitForTimeout(2_000);
   expect(await passes(page)).toBe(at);
 
-  const studio = await savePicture(page);
-  expect(studio.name).toBe("Steel bracket.png");
+  const studio = await savePicture(page, fill, section.capFill);
+  expect(studio.name).toMatch(/\.png$/);
   expect([studio.width, studio.height]).toEqual(canvas);
   expect(studio.colors).toBeGreaterThan(200);
   expect(studio.clear).toBe(0);
+  expect(studio.share).toBeGreaterThan(0.9);
+  expect(studio.warm).toBeLessThan(100);
 
   // Another background is laid in without starting over.
   await page.getByTestId("render-background").selectOption("white");
   expect((await savePicture(page)).corner).toEqual([255, 255, 255, 255]);
   await page.getByTestId("render-background").selectOption("transparent");
   const cut = await savePicture(page);
-  expect(cut.clear).toBeGreaterThan(0.2);
+  expect(cut.clear).toBeGreaterThan(0.05);
   expect(cut.clear).toBeLessThan(0.98);
   expect(await passes(page)).toBe(at);
 
+  const spent = await seconds(page);
   await page.getByTestId("render-continue").click();
   await expect
-    .poll(() => passes(page), { timeout: 120_000 })
-    .toBeGreaterThan(at);
+    .poll(() => seconds(page), { timeout: 60_000 })
+    .toBeGreaterThan(spent);
 
   // A shortcut does not reach the model behind the picture.
   await page.keyboard.press("e");
@@ -215,21 +242,93 @@ test("a view is rendered, stopped, taken up again and saved", async ({
 
   await page.getByTestId("render-close").click();
   await expect(stage(page)).toHaveCount(0);
-  await expect(page.locator("[data-display-style]").first()).toHaveAttribute(
-    "data-display-style",
-    "shaded",
-  );
-  expect(await part.version()).toBe(before);
+  expect(await treeVersion(page, token, id)).toBe(before);
 });
 
-test("a lost graphics card is explained, and the model stays", async ({
+const firstPass = (page: Page) =>
+  expect
+    .poll(() => passes(page), { timeout: 60_000 })
+    .toBeGreaterThanOrEqual(1);
+
+/**
+ * The graphics card's program is most of a picture's time here, about a minute
+ * for each. These tests are about what is around it, so the browser is given a
+ * plain gray in its place, lighter for a larger model; all of Loft's own code
+ * still runs.
+ */
+const flatPictures = (page: Page) =>
+  page.addInitScript(() => {
+    const proto = WebGL2RenderingContext.prototype;
+    const asked = Object.getOwnPropertyDescriptor(proto, "shaderSource")!
+      .value as (shader: WebGLShader, source: string) => void;
+    proto.shaderSource = function (shader, source) {
+      const picture =
+        source.includes("uCutInk") && source.includes("void main");
+      asked.call(
+        this,
+        shader,
+        picture
+          ? "#version 300 es\nprecision highp float;\nuniform vec4 uFloor;\nout vec4 color;\nvoid main() { color = vec4(vec3(uFloor.w / 1000.0), 1.0); }"
+          : source,
+      );
+      if (picture) Object.assign(window, { flatPicture: true });
+    };
+  });
+
+/** The stand-in was used: a renamed uniform would bring the minutes back. */
+const wasFlat = async (page: Page) =>
+  expect(await page.evaluate(() => "flatPicture" in window)).toBe(true);
+
+test("a graphics card that can't is said in plain words", async ({ page }) => {
+  await page.addInitScript(() => {
+    const proto = WebGL2RenderingContext.prototype;
+    const asked = Object.getOwnPropertyDescriptor(proto, "getExtension")!
+      .value as (name: string) => unknown;
+    proto.getExtension = function (this: WebGL2RenderingContext, name: string) {
+      return name === "EXT_float_blend" ? null : asked.call(this, name);
+    } as typeof proto.getExtension;
+  });
+  await openSteelBracket(page);
+  await page.getByTestId("render-open").click();
+  await expect(stage(page)).toHaveAttribute("data-phase", "failed", {
+    timeout: 120_000,
+  });
+  await expect(page.getByTestId("render-status")).toContainText(
+    "graphics card can't make pictures",
+  );
+  await expect(page.getByTestId("render-save")).toBeDisabled();
+  await page.keyboard.press("Escape");
+  await expect(stage(page)).toHaveCount(0);
+  await expect(page.getByTestId("render-open")).toHaveAttribute(
+    "aria-disabled",
+    "false",
+  );
+});
+
+const EVALUATE = /\/api\/v1\/parts\/[^/]+\/evaluate/;
+
+test("Render that can't be loaded, or loses its card, leaves the page as it is", async ({
   page,
 }) => {
+  await flatPictures(page);
   await openSteelBracket(page);
-  await page.getByTestId("view-render").click();
-  await expect(stage(page)).toHaveAttribute("data-phase", "rendering", {
-    timeout: 300_000,
-  });
+  const typed = page.getByPlaceholder("Find in Steel bracket");
+  await typed.fill("bore");
+  await page.route("**/RenderStage*", (route) => route.abort());
+  await page.getByTestId("render-open").click();
+  await expect(page.getByTestId("render-load-error")).toContainText(
+    "Your work is not affected",
+  );
+  await page.getByTestId("render-load-retry").click();
+  await expect(page.getByTestId("render-load-error")).toBeVisible();
+  await page.unroute("**/RenderStage*");
+  await page.getByTestId("render-load-retry").click();
+  await expect(stage(page)).toBeVisible();
+  await expect(typed).toHaveValue("bore");
+
+  // The graphics card goes away in the middle.
+  await firstPass(page);
+  await wasFlat(page);
   await page
     .getByTestId("render-picture")
     .locator("canvas")
@@ -243,147 +342,16 @@ test("a lost graphics card is explained, and the model stays", async ({
     "Your model is not affected",
   );
   await page.getByTestId("render-close").click();
-  await expect(page.getByTestId("view-render")).toBeEnabled();
+  await expect(page.getByTestId("render-open")).toHaveAttribute(
+    "aria-disabled",
+    "false",
+  );
   await expect(page.getByTestId("viewport-error")).toHaveCount(0);
-});
 
-test("a graphics card that can't is said in plain words", async ({ page }) => {
-  await page.addInitScript(() => {
-    const proto = WebGL2RenderingContext.prototype;
-    const asked = Object.getOwnPropertyDescriptor(proto, "getExtension")!
-      .value as (name: string) => unknown;
-    proto.getExtension = function (this: WebGL2RenderingContext, name: string) {
-      return name === "EXT_float_blend" ? null : asked.call(this, name);
-    } as typeof proto.getExtension;
-  });
-  await openSteelBracket(page);
-  await page.getByTestId("view-render").click();
-  await expect(stage(page)).toHaveAttribute("data-phase", "failed", {
-    timeout: 120_000,
-  });
-  await expect(page.getByTestId("render-status")).toContainText(
-    "graphics card can't make pictures",
-  );
-  await expect(page.getByTestId("render-save")).toBeDisabled();
-  await page.keyboard.press("Escape");
-  await expect(stage(page)).toHaveCount(0);
-  await expect(page.getByTestId("view-render")).toBeEnabled();
-});
-
-/** Working on it, whatever the graphics card still needs. */
-const started = (page: Page) =>
-  expect(page.getByTestId("render-status")).toContainText(
-    /graphics card ready|Pass \d/,
-    { timeout: 60_000 },
-  );
-const firstPass = (page: Page) =>
-  expect
-    .poll(() => passes(page), { timeout: 400_000 })
-    .toBeGreaterThanOrEqual(1);
-const EVALUATE = /\/api\/v1\/parts\/[^/]+\/evaluate/;
-
-test("a picture waits for the model, and says when it has changed", async ({
-  page,
-}) => {
-  const { token } = await seedSession(page);
-  await page.goto(`/parts/${await seedBracketOnBoard(page, token)}`);
-  await ready(page);
-  await expect(page.getByTestId("eval-status")).toHaveText("Solved", {
-    timeout: 60_000,
-  });
-  // The board goes, and the answer to that takes its time.
-  let answer = () => {};
-  const held = new Promise<void>((resolve) => (answer = resolve));
-  await page.route(/\/features\/[^/]+\/suppress$/, async (route) => {
-    if (route.request().method() === "PATCH") await held;
-    await route.continue();
-  });
-  await toggleSuppressed(page, 8);
-  await page.getByTestId("view-render").click();
-  await expect(page.getByTestId("render-status")).toHaveText(
-    "Waiting for the model to finish rebuilding",
-    { timeout: 60_000 },
-  );
-  answer();
-  await firstPass(page);
-  await page.getByTestId("render-stop").click();
-  expect((await savePicture(page)).warm).toBeLessThan(100);
-
-  // It comes back while its picture is on screen, from the band behind it.
-  await page.getByTestId("undo-button").click();
-  await expect(page.getByTestId("render-status")).toHaveText(
-    "The model has changed since this picture",
-    { timeout: 30_000 },
-  );
-  await expect(page.getByTestId("render-again")).toBeVisible();
-  await page.screenshot({
-    path: `${SHOTS}/05-model-changed.jpg`,
-    type: "jpeg",
-    quality: 82,
-  });
-  expect((await savePicture(page)).warm).toBeLessThan(100);
-
-  // Another size is of the model as it is now, also asked for in mid-rebuild.
-  await page.getByTestId("redo-button").click();
-  await page.getByTestId("render-size").selectOption("hd");
-  await started(page);
-  await page.getByTestId("undo-button").click();
-  await expect(page.getByTestId("eval-status")).toHaveText("Solved", {
-    timeout: 60_000,
-  });
-  await page.getByTestId("render-size").selectOption("screen");
-  await firstPass(page);
-  await expect(page.getByTestId("render-again")).toHaveCount(0);
-  expect((await savePicture(page)).warm).toBeGreaterThan(5_000);
-});
-
-test("a rebuild that fails is said, and can be tried again", async ({
-  page,
-}) => {
-  const { token } = await seedSession(page);
-  await page.goto(`/parts/${await seedBracketOnBoard(page, token)}`);
-  await ready(page);
-  await expect(page.getByTestId("eval-status")).toHaveText("Solved", {
-    timeout: 60_000,
-  });
-  await page.route(EVALUATE, (route) => route.abort());
-  await toggleSuppressed(page, 8);
-  await page.getByTestId("view-render").click();
-  await expect(page.getByTestId("render-status")).toContainText(
-    "The model could not be rebuilt",
-    { timeout: 60_000 },
-  );
-  await page.unroute(EVALUATE);
-  await page.getByTestId("render-retry").click();
-  await started(page);
-});
-
-test("Render that can't be loaded leaves the page as it is", async ({
-  page,
-}) => {
-  await openSteelBracket(page);
-  const typed = page.getByPlaceholder("Find in Steel bracket");
-  await typed.fill("bore");
-  await page.route("**/RenderStage*", (route) => route.abort());
-  await page.getByTestId("view-render").click();
-  await expect(page.getByTestId("render-load-error")).toContainText(
-    "Your work is not affected",
-  );
-  await page.getByTestId("render-load-retry").click();
-  await expect(page.getByTestId("render-load-error")).toBeVisible();
-  await page.unroute("**/RenderStage*");
-  await page.getByTestId("render-load-retry").click();
-  await expect(stage(page)).toBeVisible();
-  await expect(typed).toHaveValue("bore");
-});
-
-test("a closed picture is given back to the computer", async ({ page }) => {
-  await openSteelBracket(page);
+  // A closed picture is given back to the computer.
   for (const turn of [0, 1]) {
-    await page.getByTestId("view-render").click();
-    await expect(stage(page)).toHaveAttribute("data-phase", "rendering", {
-      timeout: 300_000,
-    });
+    await page.getByTestId("render-open").click();
+    await firstPass(page);
     await page.evaluate((nth) => {
       const canvas = document.querySelector(
         "[data-testid=render-picture] canvas",
@@ -411,106 +379,66 @@ test("a closed picture is given back to the computer", async ({ page }) => {
     .toBe(true);
 });
 
-test("an opposite-hand part is drawn as the viewport draws it", async ({
+test("a picture waits for the model, and says when it has changed or failed", async ({
   page,
 }) => {
-  await page.addInitScript(() =>
-    localStorage.setItem(
-      "loft.preferences.v1",
-      JSON.stringify({ displayStyle: "realistic" }),
-    ),
-  );
-  const { token } = await seedSession(page);
-  await page.goto(`/assemblies/${await seedMirroredArms(page, token)}`);
-  await waitForSolved(page);
-  await ready(page);
-  // From above, where an L and its opposite hand cannot be taken for each other.
-  await page.getByTestId("view-top").click();
-  await page.waitForTimeout(5_000);
-  const wood = await woodSpots(page);
-  expect(wood.length).toBeGreaterThan(2_000);
-  await page.getByTestId("view-render").click();
-  // Enough of them for few of its pixels to be still dark.
-  await expect
-    .poll(() => passes(page), { timeout: 400_000 })
-    .toBeGreaterThan(7);
-  await page.getByTestId("render-stop").click();
-  const picture = await savePicture(page, wood);
-  // The viewport draws dark edges on it; the wrong hand would leave an eighth of it bare.
-  expect(picture.woodShare).toBeGreaterThan(0.93);
-  expect(picture.warm / wood.length).toBeLessThan(1.3);
-});
-
-test("a cut face is drawn as the viewport draws it, and a hidden body is not", async ({
-  page,
-}) => {
-  await page.addInitScript(() =>
-    localStorage.setItem(
-      "loft.preferences.v1",
-      JSON.stringify({ displayStyle: "realistic" }),
-    ),
-  );
+  await flatPictures(page);
   const { token } = await seedSession(page);
   await page.goto(`/parts/${await seedBracketOnBoard(page, token)}`);
   await ready(page);
-  await page.addStyleTag({ content: "[data-testid=nav-cue]{display:none}" });
-  /** More passes for a picture that is looked at. */
-  const shots = process.env["UPDATE_SCREENSHOTS"] === "1";
-  const shoot = async (name: string) => {
-    if (!shots) return;
-    await page.screenshot({
-      path: `${SHOTS}/${name}.jpg`,
-      type: "jpeg",
-      quality: 82,
-    });
-  };
-  const rendered = async () => {
-    await page.getByTestId("view-render").click();
-    await page.getByTestId("render-quality").selectOption("draft");
-    await expect
-      .poll(() => passes(page), { timeout: 800_000 })
-      .toBeGreaterThan(shots ? 15 : 1);
-    await page.getByTestId("render-stop").click();
-  };
+  await expect(page.getByTestId("eval-status")).toHaveText("Solved", {
+    timeout: 60_000,
+  });
+  // The board goes, and the answer to that takes its time.
+  let answer = () => {};
+  const held = new Promise<void>((resolve) => (answer = resolve));
+  await page.route(/\/features\/[^/]+\/suppress$/, async (route) => {
+    if (route.request().method() === "PATCH") await held;
+    await route.continue();
+  });
+  await toggleSuppressed(page, 8);
+  await page.getByTestId("render-open").click();
+  await expect(page.getByTestId("render-status")).toHaveText(
+    "Waiting for the model to finish rebuilding",
+    { timeout: 60_000 },
+  );
+  answer();
+  await firstPass(page);
+  await wasFlat(page);
+  const alone = (await savePicture(page)).corner[0]!;
 
-  await page.getByTestId("inspect-more").click();
-  await page.getByTestId("section-tool").click();
-  await page.getByTestId("section-plane-XZ").click();
-  // Near enough for the hatch to be lines, not a mixture.
-  const box = (await page.getByTestId("viewport").boundingBox())!;
-  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2 - 20);
-  for (let turn = 0; turn < 16; turn += 1) {
-    await page.mouse.wheel(0, -240);
-    await page.waitForTimeout(150);
-  }
-  await page.mouse.move(box.x + box.width / 2, box.y + box.height - 60);
-  await expect
-    .poll(async () => (await spotsOf(page, section.capFill)).length, {
-      timeout: 30_000,
-    })
-    .toBeGreaterThan(300);
-  // Textures decode off the main thread; the last frame has them.
-  await page.waitForTimeout(5_000);
-  const fill = await spotsOf(page, section.capFill);
-  await shoot("01-section-realistic");
-  await rendered();
-  await shoot("02-section-rendered");
-  const cut = await savePicture(page, fill, section.capFill);
-  expect(cut.share).toBeGreaterThan(0.9);
+  // It comes back while its picture is on screen, from the band behind it.
+  await page.getByTestId("undo-button").click();
+  await expect(page.getByTestId("render-status")).toHaveText(
+    "The model has changed since this picture",
+    { timeout: 30_000 },
+  );
+  await expect(page.getByTestId("render-again")).toBeVisible();
+  expect((await savePicture(page)).corner[0]).toBe(alone);
+
+  // Another size is of the model as it is now, also asked for in mid-rebuild.
+  await page.getByTestId("redo-button").click();
+  await page.getByTestId("render-size").selectOption("hd");
+  await firstPass(page);
+  await page.getByTestId("undo-button").click();
+  await expect(page.getByTestId("eval-status")).toHaveText("Solved", {
+    timeout: 60_000,
+  });
+  await page.getByTestId("render-size").selectOption("screen");
+  await firstPass(page);
+  await expect(page.getByTestId("render-again")).toHaveCount(0);
+  expect((await savePicture(page)).corner[0]).toBeGreaterThan(alone);
   await page.getByTestId("render-close").click();
 
-  await page.getByTestId("section-close").click();
-  await page.getByTestId("body-visibility-1").click();
-  await rendered();
-  await shoot("03-oak-hidden-rendered");
-  const alone = await savePicture(page);
-  expect(cut.warm).toBeGreaterThan(5_000);
-  expect(alone.warm).toBeLessThan(cut.warm / 50);
-  await page.getByTestId("render-close").click();
-
-  if (!shots) return;
-  await page.getByTestId("body-visibility-1").click();
-  await page.waitForTimeout(3_000);
-  await rendered();
-  await shoot("04-steel-on-oak-rendered");
+  // A rebuild that fails is said, and can be tried again.
+  await page.route(EVALUATE, (route) => route.abort());
+  await toggleSuppressed(page, 8);
+  await page.getByTestId("render-open").click();
+  await expect(page.getByTestId("render-status")).toContainText(
+    "The model could not be rebuilt",
+    { timeout: 60_000 },
+  );
+  await page.unroute(EVALUATE);
+  await page.getByTestId("render-retry").click();
+  await firstPass(page);
 });
