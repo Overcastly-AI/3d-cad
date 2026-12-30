@@ -23,7 +23,7 @@ line. Loft is 1.0 when all of these hold on one commit:
 | --- | --- | --- |
 | **Real parts** | Ladder levels 1 to 3 pass, each with its early edit | Level 1 built, not passed |
 | **Real assemblies** | A1, A2 and A3 pass, made in one file | Not re-run; one file not built |
-| **Speed** | 200 features: opens in 5 s, an early edit shows in 3 s, on 4 cores | 25 s on 2026-10-09; about 14 s and 12 s in work under review |
+| **Speed** | 200 features: opens in 5 s, an edit at feature 8 shows in 3 s, on 4 cores | In review: opens in 9.2 s, an edit at feature 104 in 7.0 s; at feature 8 no quicker than opening |
 | **Right every time** | 30 days with no new wrong-geometry or lost-work fault in main | Faults found in the last week |
 | **Clicks** | The level 1 parts take no more clicks than in Fusion | Not measured |
 | **Shop drawings** | A shop makes a part from Loft's drawing and it measures right | Not tried |
