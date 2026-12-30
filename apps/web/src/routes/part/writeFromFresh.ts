@@ -99,7 +99,14 @@ export async function partUnitAt(
   const key = ["part", partId];
   let part = queryClient.getQueryData<PartResponse>(key);
   if (part?.tree_version !== version) {
-    part = await fetchPart(partId);
+    try {
+      part = await fetchPart(partId);
+    } catch (cause) {
+      throw new Error(
+        "Not saved. Loft could not check the part's unit. Try again.",
+        { cause },
+      );
+    }
     queryClient.setQueryData(key, part);
   }
   return part.tree_version === version ? part.length_unit : undefined;
