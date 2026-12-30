@@ -133,6 +133,22 @@ def test_readyz_check_may_report_status_string() -> None:
     }
 
 
+def test_readyz_shows_warnings_only_when_there_are_any() -> None:
+    said: list[str | None] = [None]
+    app = create_app(
+        BaseServiceSettings(service_name="t"),
+        title="t",
+        version="0",
+        readiness_warnings=(lambda: said[0],),
+    )
+    client = TestClient(app)
+    assert client.get("/readyz").json() == {"status": "ok", "checks": {}}
+    said[0] = "slow disk"
+    response = client.get("/readyz")
+    assert response.status_code == 200
+    assert response.json() == {"status": "ok", "checks": {}, "warnings": ["slow disk"]}
+
+
 def test_readyz_failing_check_gives_503_with_detail() -> None:
     async def redis_ping() -> None:
         return None

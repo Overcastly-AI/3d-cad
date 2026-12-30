@@ -20,6 +20,7 @@ import {
   type CommandAction,
   type PartCommandId,
 } from "../../shortcuts/commands";
+import { openRender } from "../../viewport/render/renderOpen";
 import { useShortcutSheetStore } from "../../shortcuts/sheetStore";
 
 type BandVerb = Exclude<
@@ -63,7 +64,6 @@ export const BAND_COMMANDS: Record<BandVerb, PartCommandId> = {
   onToggleMeasure: "measure",
   onToggleSection: "section",
   onToggleAppearance: "appearance",
-  onExport: "export-step",
 };
 
 /** The verbs that live outside the band: the tree's, and the File menu's. */
@@ -75,6 +75,9 @@ export interface PartSearchExtras {
   suppressFeature: (feature: FeatureResponse) => void;
   deleteFeature: (feature: FeatureResponse) => void;
   saveVersion: () => void;
+  openVersions: () => void;
+  /** Why no file can be written now, or null (the header's Export says it too). */
+  exportBlocked: string | null;
   plugins?: readonly PluginManifest[] | undefined;
   openPlugin?: ((manifest: PluginManifest) => void) | undefined;
 }
@@ -176,12 +179,11 @@ export function partCommands(
         ? "importing…"
         : "the part already has a body",
     ),
-    ...(strip.onExport === undefined
-      ? {}
-      : exportActions(
-          strip.exportDisabledReason ?? null,
-          useExportRequestStore.getState().ask,
-        )),
+    ...exportActions(
+      extras.exportBlocked,
+      useExportRequestStore.getState().ask,
+    ),
+    render: { run: openRender },
     "edit-feature": onFeature(extras.editFeature),
     "rename-feature": onFeature(extras.renameFeature),
     "suppress-feature": onFeature(extras.suppressFeature),
@@ -197,6 +199,7 @@ export function partCommands(
       "nothing to redo",
     ),
     "save-version": { run: extras.saveVersion },
+    versions: { run: extras.openVersions },
     ...viewActions(),
     shortcuts: { run: () => useShortcutSheetStore.getState().setOpen(true) },
   };

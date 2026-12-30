@@ -2,6 +2,7 @@ import { readFile } from "node:fs/promises";
 
 import { expect, test, type Download, type Page } from "./fixtures";
 
+import { expectExportNotice, exportButton, exportRow } from "./header";
 import { createFeature, SQUARE_20 } from "./partSeed";
 import {
   clickRefusedControl,
@@ -121,9 +122,8 @@ async function openPart(
   await expect(page.getByTestId("feature-row")).toHaveCount(features, {
     timeout: 30_000,
   });
-  // Wait on the EXPORT STRIP, not the body inspector: a part with no body
-  // renders the `part-export-idle` panel instead of the inspector, and the
-  // negative control is exactly that case. The strip is in both branches.
+  // Wait on EXPORT, not the body inspector: a part with no body has no
+  // inspector, and the negative control is exactly that case.
   await expect(page.getByTestId("part-export-controls")).toBeVisible({
     timeout: 30_000,
   });
@@ -187,15 +187,16 @@ test.describe("export of a partially built part — 1280x800", () => {
     const strip = page.getByTestId("part-export-controls");
     await expect(strip).toHaveAttribute("data-export-state", "feature-error");
     await expect(page.getByTestId("part-export-status")).toHaveText("Partial");
-    const notice = page.getByTestId("part-export-notice");
-    await expect(notice).toContainText(
+    await expect(exportButton(page)).toHaveText("Export partial");
+    await expectExportNotice(
+      page,
       "The file leaves out 2 features (Fillet1 failed, 1 waits for it)",
     );
 
     // THE USER'S OWN MECHANISM. A real pointer at the cell's centre, not
     // `force` and not `locator.click()` on an occluded target — the cell has to
     // be reachable, or "export works" is a claim about the test harness.
-    const cell = page.getByTestId("part-export-step");
+    const cell = await exportRow(page, "step");
     await expect(cell).toBeEnabled();
     const box = await cell.boundingBox();
     expect(box, "the STEP cell must have a hit box").not.toBeNull();
@@ -230,30 +231,6 @@ test.describe("export of a partially built part — 1280x800", () => {
     shape.max.forEach((v) => expect(v).toBeCloseTo(20, 6));
   });
 
-  test("the command band says what is left out too — a collapsed panel cannot hide it", async ({
-    page,
-  }) => {
-    // EXPORT-1's lesson applied to EXPORT-3: the band is the export surface
-    // that survives collapsing the Inspector, so it is the one that must not go
-    // quiet about a truncated file. The strip has a notice line; the band
-    // carries the same fact on each cell's accessible DESCRIPTION — which is
-    // where an enabled-but-qualified caption lands since A11Y-TOOLBTN-1. It was
-    // the accessible NAME until then, because the primitive announced a caption
-    // only while DISABLED and this cell is enabled; that workaround renamed the
-    // control whenever the gate state moved, so it is retired here.
-    const partId = await seedBrokenPart(page);
-    await openPart(page, partId, 4);
-    await expect(page.getByTestId("eval-status")).toHaveText("Failed", {
-      timeout: 30_000,
-    });
-
-    const bandCell = page.getByTestId("part-export-band-step");
-    await expect(bandCell).toBeEnabled();
-    await expect(bandCell).toHaveAccessibleName("Export STEP (exact B-rep)");
-    await expect(bandCell).toHaveAccessibleDescription(/2 features left out/);
-    await expect(bandCell).toHaveAccessibleDescription(/marked partial/);
-  });
-
   test("a tree with NOTHING built still refuses — the negative control", async ({
     page,
   }) => {
@@ -273,7 +250,8 @@ test.describe("export of a partially built part — 1280x800", () => {
     await expect(page.getByTestId("part-export-status")).toHaveText(
       "Fillet1 failed",
     );
-    await expect(page.getByTestId("part-export-notice")).toContainText(
+    await expectExportNotice(
+      page,
       "Fillet1 failed and nothing else made a body",
     );
 
@@ -288,10 +266,11 @@ test.describe("export of a partially built part — 1280x800", () => {
     // that would have refused anyway, and a negative control resting on it
     // alone would pass over a UI that had stopped refusing entirely. What has
     // to be asserted is the REFUSAL, at the surface the criterion is about.
-    for (const format of ["step", "stl", "3mf", "glb"]) {
+    for (const format of ["step", "stl", "3mf", "glb"] as const) {
       const testId = `part-export-${format}`;
+      const row = await exportRow(page, format);
       await expect(
-        page.getByTestId(testId),
+        row,
         `${testId} must be held by the client, not only by the server`,
       ).toHaveAttribute("aria-disabled", "true");
 
@@ -303,15 +282,9 @@ test.describe("export of a partially built part — 1280x800", () => {
         .waitForEvent("download", { timeout: 2_000 })
         .then(() => true)
         .catch(() => false);
-      await clickRefusedControl(page, page.getByTestId(testId), testId);
+      await clickRefusedControl(page, row, testId);
       expect(await settled, `${testId} must not write a file`).toBe(false);
     }
-
-    // The BAND is held too — the surface a collapsed Inspector leaves behind.
-    await expect(page.getByTestId("part-export-band-step")).toHaveAttribute(
-      "aria-disabled",
-      "true",
-    );
   });
 
   test("founder shot: the export strip over a partially built part", async ({

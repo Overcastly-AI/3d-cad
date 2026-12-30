@@ -997,6 +997,15 @@ export const GlbIcon = (p: IconProps) => (
   </Icon>
 );
 
+/** Export: an arrow leaving a tray. The header's one Export button. */
+export const ExportIcon = (p: IconProps) => (
+  <Icon {...p}>
+    <path d="M12 15 V4" />
+    <path d="M8 8 L12 4 L16 8" />
+    <path d="M5 13 V20 H19 V13" />
+  </Icon>
+);
+
 /**
  * Export SVG = the drafting SHEET saved out as a vector file. A framed sheet
  * with a title-block cell scribed into its lower-right corner (the drawing you
@@ -1245,6 +1254,14 @@ export const ViewIsoIcon = (p: IconProps) => (
   <Icon {...p}>
     <IsoBlock />
     <path d="M12 12 V20" strokeDasharray="2 2" />
+  </Icon>
+);
+
+/** Render = the camera a picture is taken with. */
+export const RenderIcon = (p: IconProps) => (
+  <Icon {...p}>
+    <path d="M4 8 H8 L9.5 5.5 H14.5 L16 8 H20 V18 H4 Z" />
+    <circle cx={12} cy={13} r={3} />
   </Icon>
 );
 

@@ -827,6 +827,8 @@ export function beginReplacement(
   viewId: string,
   base: DimensionParams,
   target: PlaceTarget,
+  /** The dimension as the sheet on screen shows it, when that is older. */
+  shown: DimensionParams = base,
 ): AuthoringState {
   return {
     kind: "placing",
@@ -836,7 +838,7 @@ export function beginReplacement(
     moved: false,
     from: IDLE,
     replaces: dimensionId,
-    stored: base,
+    stored: shown,
   };
 }
 

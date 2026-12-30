@@ -138,6 +138,11 @@ export function useDrawingWrites(
                     edit,
                     shown: now.tree,
                     version: now.version,
+                    // As for something new: behind our own last write, the
+                    // drawing here does not say what is there.
+                    readFirst:
+                      edit.was !== undefined &&
+                      now.version !== now.tree.doc_version,
                     versionOf: (tree) => tree.doc_version,
                     fetch: newest,
                     send: () => send(at),

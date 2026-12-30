@@ -2,7 +2,7 @@
   "about": "FILE-SIZE-RATCHET (scripts/check-file-size.py): hand-written source files already over 1,500 lines, at their measured size. An entry may only go DOWN: a split lowers or removes its entry in the same commit (python3 scripts/check-file-size.py --tighten). Raising one is a decision for review, not a fix for a red gate.",
   "files": {
     "apps/web/e2e/pick-affordance.spec.ts": 1918,
-    "apps/web/e2e/qa-reach-batch.spec.ts": 1937,
+    "apps/web/e2e/qa-reach-batch.spec.ts": 1936,
     "apps/web/src/components/DocumentRegister.tsx": 1538,
     "apps/web/src/sketch/constraints.test.ts": 1653,
     "apps/web/src/sketch/constraints.ts": 1797,
@@ -10,7 +10,7 @@
     "apps/web/src/sketch/store.ts": 1985,
     "apps/web/src/viewport/ParametricGauge.tsx": 1512,
     "apps/web/src/viewport/SketchScene.tsx": 2044,
-    "apps/web/src/viewport/Viewport.tsx": 1591,
+    "apps/web/src/viewport/Viewport.tsx": 1587,
     "packages/design/src/gauge.ts": 1538,
     "packages/loft-wire/src/loft_wire/drawings.py": 1829,
     "packages/loft-wire/src/loft_wire/features.py": 3207,

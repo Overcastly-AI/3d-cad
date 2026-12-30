@@ -24,6 +24,9 @@ const rename = (to: string): EditOf<Doc> => ({
   done: (now) => now.name === to,
 });
 
+/** Each run has a document of its own. */
+let documents = 0;
+
 /** Edit *shown* on a server that holds *stored*. */
 function run(
   edit: EditOf<Doc>,
@@ -40,7 +43,7 @@ function run(
       : Promise.reject(new StaleTreeVersionError("stale"));
   });
   const result = saveEdit<Doc, number>({
-    doc: "doc",
+    doc: `edit ${(documents += 1)}`,
     edit,
     shown,
     ...(current === undefined ? {} : { current }),

@@ -1,6 +1,7 @@
 import { readFile } from "node:fs/promises";
 
 import { expect, test, type Page } from "./fixtures";
+import { clickExport } from "./header";
 
 import { setupTwoInstances, waitForSolved } from "./assemblyFlow";
 import { SCREENSHOT_DIR } from "./support";
@@ -36,14 +37,12 @@ test.describe("Assembly inspect — export + interference", () => {
   test("exports the solved assembly as a STEP file", async ({ page }) => {
     await setupTwoInstances(page);
 
-    const step = page.getByTestId("assembly-export-step");
-    await expect(step).toBeVisible();
     await expect(page.getByTestId("assembly-export-status")).toHaveText(
       "Ready",
     );
 
     const downloadPromise = page.waitForEvent("download");
-    await step.click();
+    await clickExport(page, "step");
     const download = await downloadPromise;
     // Named after the ASSEMBLY, inside and out (audit N4): the download is
     // `bolted-plates.step` and its ROOT PRODUCT carries the document name, so

@@ -15,6 +15,7 @@ from py_kit.admission import ADMISSION_KIND_ATTR
 from geometry.admission_kinds import job_kind
 from geometry.api import router
 from geometry.drawing_store import configure_drawing_artifact_store
+from geometry.kernel.fillet_isolation import addresses_warning
 from geometry.kernel.fillet_isolation import prewarm as prewarm_blend_server
 from geometry.mesh_store import assert_single_worker_mesh_store, configure_mesh_store
 from geometry.thumbnail_api import router as thumbnail_router
@@ -147,7 +148,13 @@ def build_app(settings: GeometrySettings | None = None) -> FastAPI:
             return "skipped"
         return "configured (ping lands with the arq worker)"
 
-    app = create_app(settings, title=TITLE, version=VERSION, readiness_checks=(redis,))
+    app = create_app(
+        settings,
+        title=TITLE,
+        version=VERSION,
+        readiness_checks=(redis,),
+        readiness_warnings=(addresses_warning,),
+    )
     setattr(app.state, ADMISSION_KIND_ATTR, job_kind)
     app.include_router(router)
     app.include_router(thumbnail_router)

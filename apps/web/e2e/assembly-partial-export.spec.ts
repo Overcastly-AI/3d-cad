@@ -2,6 +2,12 @@ import type { Page } from "@playwright/test";
 
 import { expect, test } from "./fixtures";
 
+import {
+  clickExport,
+  closeMenu,
+  expectExportNotice,
+  exportRow,
+} from "./header";
 import { setupTwoInstances, waitForSolved } from "./assemblyFlow";
 import { pickHoleCentres } from "./jointFlow";
 
@@ -116,8 +122,8 @@ test.describe("a partial assembly export", () => {
     await expect(page.getByTestId("assembly-export-status")).toHaveText(
       "Solving…",
     );
-    await expect(page.getByTestId("assembly-export-step")).toBeDisabled();
-    await expect(page.getByTestId("assembly-export-band-step")).toBeDisabled();
+    await expect(await exportRow(page, "step")).toBeDisabled();
+    await closeMenu(page);
     release();
     await expect(page.getByTestId("assembly-export-status")).not.toHaveText(
       "Solving…",
@@ -140,12 +146,10 @@ test.describe("a partial assembly export", () => {
       "data-export-state",
       "partial",
     );
-    await expect(page.getByTestId("assembly-export-notice")).toContainText(
-      "last solved or initial positions",
-    );
-    // The band says it too, on every cell.
-    await expect(page.getByTestId("assembly-export-band-step")).toContainText(
-      "1 joint unresolved",
+    await expectExportNotice(page, "last solved or initial positions");
+    // The button says it without a click.
+    await expect(page.getByTestId("assembly-export-button")).toHaveText(
+      "Export partial",
     );
 
     // One click asks; nothing is written until the user says so.
@@ -153,7 +157,7 @@ test.describe("a partial assembly export", () => {
     page.on("download", () => {
       downloads += 1;
     });
-    await page.getByTestId("assembly-export-step").click();
+    await clickExport(page, "step");
     const confirm = page.getByTestId("assembly-export-confirm");
     await expect(confirm).toBeVisible();
     await expect(confirm).toContainText("1 joint unresolved");
@@ -161,7 +165,7 @@ test.describe("a partial assembly export", () => {
     await expect(confirm).toBeHidden();
     expect(downloads).toBe(0);
 
-    await page.getByTestId("assembly-export-step").click();
+    await clickExport(page, "step");
     const pending = page.waitForEvent("download");
     await page
       .getByRole("button", {

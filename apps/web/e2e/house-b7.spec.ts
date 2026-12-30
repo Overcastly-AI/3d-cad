@@ -1,3 +1,4 @@
+import { turnOnAddons } from "./addons";
 import { readFile } from "node:fs/promises";
 
 import type { Locator, Page } from "@playwright/test";
@@ -311,6 +312,7 @@ test.describe("B7 house — built, priced and edited from Build features", () =>
   }) => {
     test.setTimeout(1_200_000);
     const account = await seedSession(page);
+    await turnOnAddons(page, account.token, "construction");
     const created = await page.request.post("/api/v1/parts", {
       data: { name: "B7 house", length_unit: "in" },
       headers: { Authorization: `Bearer ${account.token}` },

@@ -76,6 +76,7 @@ export type PartCommandId =
   | "drawing"
   | "import-step"
   | `export-${ExportFormat}`
+  | "render"
   | "edit-feature"
   | "rename-feature"
   | "suppress-feature"
@@ -83,6 +84,7 @@ export type PartCommandId =
   | "undo"
   | "redo"
   | "save-version"
+  | "versions"
   | "shortcuts"
   | ViewCommandId;
 
@@ -183,6 +185,12 @@ const EXPORTS: Record<`export-${ExportFormat}`, CommandSpec> = {
     group: "File",
     words: ["save as", "download", "gltf", "share", "render"],
   },
+};
+
+const RENDER: CommandSpec = {
+  label: "Render",
+  group: "File",
+  words: ["picture", "image", "photo", "png", "screenshot", "ray trace"],
 };
 
 const verb = (id: PartVerbId): string | undefined =>
@@ -395,6 +403,7 @@ export const PART_COMMANDS: Record<PartCommandId, CommandSpec> = {
     words: ["open", "insert", "upload", "stp"],
   },
   ...EXPORTS,
+  render: RENDER,
   "edit-feature": {
     label: "Edit the selected feature",
     group: "Edit",
@@ -422,6 +431,11 @@ export const PART_COMMANDS: Record<PartCommandId, CommandSpec> = {
     group: "File",
     words: ["save", "milestone", "history", "revision", "snapshot"],
     keys: CHORD_SAVE_VERSION,
+  },
+  versions: {
+    label: "Versions",
+    group: "File",
+    words: ["history", "restore", "milestone", "revision", "go back"],
   },
   ...VIEWS,
   shortcuts: SHORTCUTS,
@@ -595,6 +609,7 @@ export type AssemblyCommandId =
   | "interference"
   | "drawing"
   | `export-${ExportFormat}`
+  | "render"
   | "ground"
   | "hide"
   | "isolate"
@@ -684,6 +699,7 @@ export const ASSEMBLY_COMMANDS: Record<AssemblyCommandId, CommandSpec> = {
   },
   drawing: { label: "Drawing", group: "File", words: DRAWING_WORDS },
   ...EXPORTS,
+  render: RENDER,
   ground: {
     label: "Ground or free the selected component",
     group: "Edit",

@@ -203,6 +203,12 @@ The correctness gates, run in CI and by `geometry-qa`:
   pocket. Other Arc results get a canonical face order but can still differ in
   the last bit (`kernel/shell.py`). An invalid result is healed by rebuilding
   each face from its own edges (`kernel/shell_heal.py`).
+- **Where the order of addresses decides, they are fixed.** A wall of exactly
+  twice the shell's thickness was built on some rebuilds and refused on others.
+  A rounded shell with a concave edge runs in a blend-server child at the same
+  addresses every time, in up to 16 fixed orders (`kernel/steady_memory.py`).
+  That needs Linux and glibc. Another glibc or OCCT may answer such a body
+  differently.
 - **A shell is checked against its definition, not against another offset.**
   Both joins can agree on a valid, wrong solid. `kernel/shell_walls.py` checks
   that every cavity face is t from the kept faces, every point t inside a kept
@@ -479,13 +485,17 @@ Entities + Offset Entities, Fusion 360's Project + Offset.
 **Copies (DUPLICATE-NESTED-UUIDS).** A name is made of feature ids, and a copy
 has new ones. Readable ids are rewritten (`loft_wire.topo_names`). Digests
 cannot be, so a copy stores the id each feature had when its faces were first
-named (`parts.naming_ids`), and geometry makes digests from those. _Rejected:_
-rebuilding the source on every copy.
+named (`parts.naming_ids`), and geometry makes digests from those. Body ids of
+later regions (`region_body_id`) come from the same first ids, so a copy keeps
+its materials, names and colors; they are unique within one part only.
+_Rejected:_ rebuilding the source on every copy.
 
 **Backfill (DESIGN-INTENT-BACKFILL).** Picks stored before names existed get
-the fields a pick made today would store, computed on a cold rebuild at the
-part's current sizes (`POST /api/v1/ref-names`,
-`geometry/features/ref_backfill.py`), and only when:
+the fields a pick made today would store, noted while each feature is built at
+the part's current sizes (`geometry/features/ref_naming.py`), so
+`POST /api/v1/ref-names` after an open builds nothing. The cached build is then
+filed under the named tree's keys too, up to the first failure or named projected
+sketch. A pick is named only when:
 
 - the exact tier alone matches one subshape. Anything looser is a guess that
   later edits would trust, so it is reported and left unnamed;
@@ -575,6 +585,20 @@ The 22 s target was retired on 2026-10-16.
   targets (under 10 s and 3 s) are not reached. What remains is whole-body work
   per feature: face merge, face resolve, admission. The benchmark is
   `services/geometry/bench/rebuild_bench.py`.
+
+### 15c. PERF-TOUCHED-SET: passes work on what the feature touched
+
+- **The set** (`kernel/touched.py`) is read off face identity before and after.
+  A made plane face also has **far wires**: old hole wires, the same way round and
+  inside the same outline or a new one, clear of the box of every new wire. They
+  cannot meet it and were checked when made. Any other wire is checked.
+  OCCT's own code runs on the face without them. No check is rewritten and no
+  verdict is cached by TShape (§15a).
+- **The full pass runs** on a first body, when half the faces are new or none is,
+  and always on the published body.
+- **Proof.** `tests/test_touched.py` compares each pass with the full one on the
+  goldens and on random edits (`LOFT_TOUCHED_ALL=1`: every golden).
+- **Validity:** cold CPU 17.6 to 15.5 s at 200 features, 139 to 105 s at 500.
 
 ## 16. Shell corners: sharp by default, rounded where stored
 

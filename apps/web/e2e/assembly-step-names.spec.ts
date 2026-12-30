@@ -3,6 +3,7 @@ import { readFile } from "node:fs/promises";
 import type { StepImportResult } from "../src/api/assemblyImport";
 
 import { expect, test, type Page } from "./fixtures";
+import { clickExport } from "./header";
 
 import { seedCube, seedDenseHolePlate } from "./partSeed";
 import { createPartViaApi, seedSession } from "./support";
@@ -98,10 +99,10 @@ function occurrenceNames(text: string): string[] {
   return names(text, NAUO_RE).filter((name) => name !== "");
 }
 
-/** Click a band cell and return the downloaded bytes. */
-async function download(page: Page, testId: string): Promise<Buffer> {
+/** Export as STEP and return the downloaded bytes. */
+async function download(page: Page): Promise<Buffer> {
   const pending = page.waitForEvent("download");
-  await page.getByTestId(testId).click();
+  await clickExport(page, "step");
   const file = await pending;
   return readFile(await file.path());
 }
@@ -137,9 +138,7 @@ async function buildAndExportStep(
   }
   await page.getByTestId("add-instance-done").click();
 
-  const step = page.getByTestId("assembly-export-band-step");
-  await expect(step).toBeEnabled({ timeout: 30_000 });
-  return (await download(page, "assembly-export-band-step")).toString("utf-8");
+  return (await download(page)).toString("utf-8");
 }
 
 /** Every name in the file that is a bare UUID — the S-22 symptom itself. */

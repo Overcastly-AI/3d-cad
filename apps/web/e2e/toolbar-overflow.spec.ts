@@ -1,3 +1,4 @@
+import { turnOnAddons } from "./addons";
 import { expect, test, type Page } from "./fixtures";
 
 import { createFeature, SQUARE_20 } from "./partSeed";
@@ -37,8 +38,8 @@ import {
  * the old two-position switch untenable — the fully labeled row needs 2650.9px
  * against 1047.5px of icons, so no display in the 1280–2560 range could show a
  * single label. These specs now pin the ORDER as well as the fit, because the
- * order is the design decision: export keeps its format codes longest (a code
- * is an identifier no glyph can spell), sheet metal sheds first.
+ * order is the design decision: sheet metal sheds first. Export has its own
+ * button in the header, so the row it used to hold belongs to the tools.
  */
 
 /** Every group eyebrow on the part command band, left to right. */
@@ -53,6 +54,13 @@ const BAND_GROUPS = [
 
 async function openEmptyPart(page: Page): Promise<void> {
   const account = await seedSession(page);
+  await turnOnAddons(
+    page,
+    account.token,
+    "cabinets",
+    "construction",
+    "twisted_prism",
+  );
   const part = await createPartViaApi(page, account.token, "Band part");
   await page.goto(`/parts/${part.id}`);
   // The tree has loaded once Sketch arms — the band is in its resting state.
@@ -98,15 +106,9 @@ async function appScroll(page: Page) {
   }));
 }
 
-// Measured on the part band (empty part, 2026-10-16, after Pipe + Plane along
-// path went into CREATE ▾ and Draft + Combine into MODIFY ▾; 2026-12 Draft
-// came back onto the Modify row and Corner relief went into SHEET METAL ▾,
-// a like-for-like swap of one icon seat). The icon row is
-// 1073.4px, so at the 1280 floor Export's format codes (+160) fit again —
-// 1233.4px — and Build's title (+97) is the first that does not. At 1440 and
-// 1600 the tier settles on Export + Build + Inspect labeled (1367.6px), the
-// three big verb families in icons. A new low-frequency verb goes into its
-// group's ▾ menu (`ToolGroup.more`), not onto the row.
+// At all three widths the band keeps some groups' words and shows the rest as
+// icons. A new low-frequency verb goes into its group's ▾ menu
+// (`ToolGroup.more`), not onto the row.
 for (const { width, height, tier } of [
   { width: 1280, height: 800, tier: "mixed" },
   { width: 1440, height: 900, tier: "mixed" },
@@ -159,17 +161,10 @@ for (const { width, height, tier } of [
       expect(fit.tier).toBe(tier);
 
       // 5. The SHEDDING ORDER is the design decision, so it is asserted, not
-      //    left to arithmetic. Export holds its format codes at the responsive
-      //    floor — "STEP"/"STL"/"3MF"/"GLB" are identifiers three near-identical
-      //    mesh glyphs cannot spell — while the verb families, whose glyph and
-      //    eyebrow already name them, go to icons first.
+      //    left to arithmetic: the verb families, whose glyph and eyebrow
+      //    already name them, go to icons first.
       expect(fit.labeled).not.toContain("Sheet metal");
-      if (tier === "mixed") {
-        expect(fit.labeled).toContain("Export");
-        await expect(page.getByTestId("part-export-band-step")).toContainText(
-          "STEP",
-        );
-      }
+      expect(fit.labeled).toContain("Inspect");
     });
   });
 }
@@ -202,12 +197,8 @@ test.describe("the band buys labels back as it widens (2000)", () => {
   }) => {
     await openEmptyPart(page);
 
-    // At 2000 the band affords Export, Build, Inspect and Create labeled
-    // (1774.9px); Modify's words would take it to 2219.1, so Modify and Sheet
-    // metal — the widest labels on the band, for a family inert on every part
-    // that is not sheet metal — are in icons (measured 2026-10-16). So the
-    // step-back-up this spec was written to prove is live, and it is the
-    // CREATE group (the audit's own example) that demonstrates it.
+    // At 2000 Create has its words back, and Modify and Sheet metal (the widest
+    // labels, for a family inert on most parts) are still icons.
     await expect(page.getByTestId("top-toolbar")).toHaveAttribute(
       "data-band-tier",
       "mixed",
@@ -232,12 +223,8 @@ test.describe("the fully labeled tier returns when it genuinely fits (3000)", ()
   }) => {
     await openEmptyPart(page);
 
-    // 3000 is not a magic number: the fully labeled row measured 2743.1px
-    // once the low-frequency verbs moved into the groups' ▾ menus (it had
-    // grown past 3000 with Pipe on the row), and 2931.6px after Cut list
-    // joined Inspect and Deck joined Build (measured 2026-10-17), so this is
-    // the first round width above it. It is the top of the ramp — the guard that the probe really
-    // is measuring and not latched to a tier.
+    // The top of the ramp: the guard that the probe really is measuring and not
+    // latched to a tier.
     await expect(page.getByTestId("top-toolbar")).toHaveAttribute(
       "data-band-tier",
       "labeled",
@@ -247,7 +234,7 @@ test.describe("the fully labeled tier returns when it genuinely fits (3000)", ()
     );
     const fit = await bandFit(page);
     expect(fit.contentWidth).toBeLessThanOrEqual(fit.bandWidth + 1);
-    expect(fit.labeled).toEqual([...BAND_GROUPS, "Export"]);
+    expect(fit.labeled).toEqual([...BAND_GROUPS]);
   });
 });
 
@@ -259,6 +246,13 @@ test.describe("nothing is unreachable at the 1280 floor", () => {
   }) => {
     // A sketch, so the path-consuming verbs are live rather than explained.
     const account = await seedSession(page);
+    await turnOnAddons(
+      page,
+      account.token,
+      "cabinets",
+      "construction",
+      "twisted_prism",
+    );
     const part = await createPartViaApi(page, account.token, "Reach part");
     await createFeature(page, account.token, part.id, {
       name: "Sketch1",
@@ -459,6 +453,13 @@ const BAND_RECTANGLE = {
 /** Seed a part with a solid body so the whole band is armed for the shot. */
 async function seedBodiedPart(page: Page): Promise<{ id: string }> {
   const account = await seedSession(page);
+  await turnOnAddons(
+    page,
+    account.token,
+    "cabinets",
+    "construction",
+    "twisted_prism",
+  );
   const part = await createPartViaApi(page, account.token, "Band body");
   const sketch = await page.request.post(`/api/v1/parts/${part.id}/features`, {
     data: {
