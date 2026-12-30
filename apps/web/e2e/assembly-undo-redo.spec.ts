@@ -22,6 +22,9 @@ import { expectHistoryGates, SCREENSHOT_DIR } from "./support";
  * are asserted as honest disabled states, never dead clicks.
  */
 
+// Seven solves, each drawn: over a minute without a graphics card.
+test.setTimeout(180_000);
+
 test.describe("Assembly undo/redo (UR3)", () => {
   test("mate undo/redo + instance-delete cascade — buttons + chords, honest gates", async ({
     page,

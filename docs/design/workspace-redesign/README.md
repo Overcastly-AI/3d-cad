@@ -57,7 +57,7 @@ Each slice ships alone.
 | --- | --- | --- |
 | 1 | Header: one Export, document menu, unit button, account menu | Drawing work: `DrawingCommandBand` export buttons |
 | 2 | Add-ons: table, page, filter, quiet line | Drawing work: House set. Material picker: which materials show |
-| 3 | Assembly rows: actions off the row, eye, grouping, fasteners; balloons off. Rows built; balloons still on | Material picker: `AssemblyPage`, `AssemblyScene` |
+| 3 | Assembly rows: actions off the row, eye, grouping, fasteners; balloons off. Built | Material picker: `AssemblyPage`, `AssemblyScene` |
 | 4 | Part browser: nesting, icons, status only when wrong, pinned failure, search | Roll-back: `PartPage`, `useFeatureCatalog`, and its note about later features |
 | 5 | Right panel by selection; Details; material and appearance together | Material picker owns this card: build on it. `PartSidePanels`, `AppearancePanel` |
 | 6 | Select a face with no tool open, both ways between model and browser. Built | Roll-back: `usePickOverlays`, `ModelMesh`. Material picker: face looks |

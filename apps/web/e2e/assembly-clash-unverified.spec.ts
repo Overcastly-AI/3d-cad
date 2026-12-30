@@ -130,6 +130,9 @@ async function inchAssemblyWithBothClashStates(page: Page): Promise<{
   return { idA, idB, idC };
 }
 
+// Close to a minute on a busy machine without a graphics card.
+test.setTimeout(180_000);
+
 test.describe("clash schedule — measured vs unverified (1440)", () => {
   test.use({ viewport: { width: 1440, height: 900 } });
 
