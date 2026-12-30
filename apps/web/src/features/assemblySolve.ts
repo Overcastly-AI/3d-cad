@@ -29,7 +29,7 @@
  * a transient word or an absence, never a claim.
  *
  * MATE-OBS-2 ADDED THE EIGHTH CONSUMER, and it is the reason `mateErrors` lives
- * here rather than being read off the evaluation. `AssemblyTreePanel` badged its
+ * here rather than being read off the evaluation. `AssemblyBrowser` badged its
  * mate rows from `evaluation.mate_errors` and `evaluation.diagnosis
  * .conflicting_mates` DIRECTLY — the two fields this module exists to gate —
  * so for the same ~600-840 ms window a row could wear a superseded solve's

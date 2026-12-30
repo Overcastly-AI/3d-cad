@@ -94,7 +94,7 @@ export function assemblyExportBlockedReason(
 
 /**
  * Count the unresolved and conflicting mates, split into joints and the
- * relation mates, as the tree badges them (`AssemblyTreePanel`: a mate in
+ * relation mates, as the tree badges them (`AssemblyBrowser`: a mate in
  * `mate_errors` is "unresolved", one in `conflicting_mates` is "conflict";
  * unresolved wins). A mate id the graph does not know counts as a mate.
  */

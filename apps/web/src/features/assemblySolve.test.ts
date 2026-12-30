@@ -42,7 +42,7 @@ const preMate = {
     remaining_dof: 6,
     conflicting_mates: [STALE_MATE],
   },
-  // The EIGHTH CONSUMER's input (MATE-OBS-2): `AssemblyTreePanel` badged its
+  // The EIGHTH CONSUMER's input (MATE-OBS-2): `AssemblyBrowser` badged its
   // rows from these two fields directly, so a retained solve put a `conflict` /
   // `unresolved` stamp on a row for the length of every write. Both are
   // populated here so a matrix row that leaked either one has something to leak.

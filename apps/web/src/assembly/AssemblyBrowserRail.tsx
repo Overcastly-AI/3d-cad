@@ -11,6 +11,7 @@ import {
   AssemblyBrowser,
   type AssemblyRowThing,
 } from "../components/assemblyBrowser/AssemblyBrowser";
+import { ChromeRail, ChromeRailProvider } from "../components/ChromeRail";
 import { FloatingPanel } from "../components/FloatingPanel";
 import { BrowserSearch } from "../components/partBrowser/BrowserSearch";
 import { PinnedFailure } from "../components/partBrowser/PinnedFailure";
@@ -379,66 +380,72 @@ export function AssemblyBrowserRail(props: AssemblyBrowserRailProps) {
   latestMenu.current = menuOf;
 
   return (
-    <FloatingPanel
-      side="left"
-      title="Browser"
-      id="tree"
-      contentScrollsItself
-      header={
-        <>
-          <AssemblySearch name={name} />
-          {notice()}
-        </>
-      }
-      whenCollapsed={(expand) => notice(expand)}
-    >
-      <AssemblyBrowser
-        name={name}
-        loaded={graph !== undefined}
-        error={props.graphError}
-        groups={groups}
-        instances={instances}
-        mates={mates}
-        patterns={graph?.patterns ?? []}
-        mirrors={graph?.mirrors ?? []}
-        componentName={componentName}
-        solve={solve}
-        patternStates={patterns.states}
-        mirrorStates={mirrors.states}
-        jointProbes={props.drive.probes}
-        jointsFailed={(held?.mates.length ?? 0) > 0}
-        loose={loose}
-        outOfDate={outOfDate}
-        clashing={props.clashing}
-        unverified={props.unverified}
-        failedByComponent={held?.parts ?? props.failedByComponent}
-        subFaults={held?.subs ?? props.subFaults}
-        shortScrews={props.shortScrews}
-        visibility={view.visibility}
-        selectedInstanceId={props.selectedInstanceId}
-        menuKey={menus.menuRowKey}
-        commandOpen={props.commandOpen}
-        onSelect={props.onSelect}
-        onEdit={edit}
-        onRemove={remove}
-        onToggleView={(ids) =>
-          ids.length === 1
-            ? view.toggleVisibility(ids[0] as string)
-            : view.toggleSeveral(ids)
-        }
-        onMenu={(key, thing, at) =>
-          menus.openRowMenu(
-            key,
-            thing.is === "component"
-              ? { component: thing.instance.id }
-              : thing.is === "mate"
-                ? { joint: thing.mate.id }
-                : { rows: (live) => latestMenu.current(thing, live) },
-            at,
-          )
-        }
-      />
-    </FloatingPanel>
+    // A rail of its own: the view is fitted beside a whole column, so it does
+    // not depend on how many rows are open.
+    <ChromeRailProvider>
+      <ChromeRail side="left">
+        <FloatingPanel
+          side="left"
+          title="Browser"
+          id="tree"
+          contentScrollsItself
+          header={
+            <>
+              <AssemblySearch name={name} />
+              {notice()}
+            </>
+          }
+          whenCollapsed={(expand) => notice(expand)}
+        >
+          <AssemblyBrowser
+            name={name}
+            loaded={graph !== undefined}
+            error={props.graphError}
+            groups={groups}
+            instances={instances}
+            mates={mates}
+            patterns={graph?.patterns ?? []}
+            mirrors={graph?.mirrors ?? []}
+            componentName={componentName}
+            solve={solve}
+            patternStates={patterns.states}
+            mirrorStates={mirrors.states}
+            jointProbes={props.drive.probes}
+            jointsFailed={(held?.mates.length ?? 0) > 0}
+            loose={loose}
+            outOfDate={outOfDate}
+            clashing={props.clashing}
+            unverified={props.unverified}
+            failedByComponent={held?.parts ?? props.failedByComponent}
+            subFaults={held?.subs ?? props.subFaults}
+            shortScrews={props.shortScrews}
+            visibility={view.visibility}
+            selectedInstanceId={props.selectedInstanceId}
+            menuKey={menus.menuRowKey}
+            commandOpen={props.commandOpen}
+            onSelect={props.onSelect}
+            onEdit={edit}
+            onRemove={remove}
+            onToggleView={(ids) =>
+              ids.length === 1
+                ? view.toggleVisibility(ids[0] as string)
+                : view.toggleSeveral(ids)
+            }
+            onMenu={(key, thing, at) =>
+              menus.openRowMenu(
+                key,
+                thing.is === "component"
+                  ? { component: thing.instance.id }
+                  : thing.is === "mate"
+                    ? { joint: thing.mate.id }
+                    : { rows: (live) => latestMenu.current(thing, live) },
+                at,
+              )
+            }
+          />
+        </FloatingPanel>
+      </ChromeRail>
+    </ChromeRailProvider>
   );
 }
 
