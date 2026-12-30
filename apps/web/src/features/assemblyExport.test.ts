@@ -78,7 +78,7 @@ describe("assemblyExportGate", () => {
       mates,
     );
     expect(gate.statusLabel).toBe(
-      "Partial · 1 sub-assembly with failed mates or patterns",
+      "Partial · 1 sub-assembly with failed joints or patterns",
     );
   });
 
