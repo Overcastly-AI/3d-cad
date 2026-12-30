@@ -20,7 +20,9 @@ import pytest
 from build123d import Axis, Box, Cylinder, Face, Pos, Rot, Solid
 from geometry.kernel import shell
 from geometry.kernel.clock import clock_failures
-from geometry.kernel.fillet_isolation import write_shapes
+from geometry.kernel.fillet_isolation import (
+    write_shapes,  # pyright: ignore[reportUnknownVariableType]
+)
 from geometry.kernel.shell import ShellError, ShellThicknessError, shell_body
 from geometry.kernel.shell_walls import FaultKind, ShellDefinition
 

@@ -114,9 +114,9 @@ def test_readyz_warns_and_stays_ready(monkeypatch: pytest.MonkeyPatch) -> None:
 
 _SHELLS = """
 import hashlib
-from build123d import Axis, Box, Cylinder, Rectangle, Rot, extrude, fillet
+from build123d import Axis, Box, Cylinder, Pos, Rectangle, Rot, extrude, fillet
 from geometry.kernel.fillet_isolation import write_shapes
-from geometry.kernel.shell import shell_body
+from geometry.kernel.shell import ShellThicknessError, shell_body
 
 def floor(body):
     return fillet(body.faces().sort_by(Axis.Z)[0].edges(), 3).solid()
@@ -134,11 +134,21 @@ for _ in range(3):
         for opened in ([], [top]):
             built = write_shapes([shell_body(body, opened, wall).wrapped])
             print("SHELL", name, len(opened), hashlib.sha256(built).hexdigest())
+    # An L open at both ends: one concave edge, no free face. 6 mm is exactly 2t.
+    for arm in (10, 6):
+        ell = Pos(20, 5, 12.5) * Box(40, 10, 25)
+        ell = (ell + Pos(arm / 2, 15, 12.5) * Box(arm, 30, 25)).solid()
+        ends = ell.faces().sort_by(Axis.Z)
+        try:
+            built = write_shapes([shell_body(ell, [ends[0], ends[-1]], 3).wrapped])
+            print("SHELL", "ell", arm, hashlib.sha256(built).hexdigest())
+        except ShellThicknessError as refused:
+            print("SHELL", "ell", arm, refused)
 """
 
 
 @needs_glibc
-def test_a_shell_with_no_concave_edge_is_the_same_bytes_every_time() -> None:
+def test_a_shell_is_the_same_bytes_every_time() -> None:
     """Faces away from the opening were met in hash order: a new mesh id on nearly
     every rebuild, and 41 to 43 edges on the drafted box."""
     lines: list[str] = []
@@ -147,5 +157,5 @@ def test_a_shell_with_no_concave_edge_is_the_same_bytes_every_time() -> None:
             [sys.executable, "-c", _SHELLS], check=True, capture_output=True, text=True
         )
         lines += [line for line in done.stdout.splitlines() if line[:5] == "SHELL"]
-    assert len(lines) == 2 * 3 * 6
-    assert len(set(lines)) == 6
+    assert len(lines) == 2 * 3 * 8
+    assert len(set(lines)) == 8
