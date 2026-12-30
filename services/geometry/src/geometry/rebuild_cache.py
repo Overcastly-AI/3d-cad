@@ -181,7 +181,7 @@ from collections import OrderedDict
 from collections.abc import Callable, Generator, Iterable, Sequence
 from contextlib import contextmanager
 from dataclasses import dataclass
-from typing import NamedTuple, Protocol, Self
+from typing import Final, NamedTuple, Protocol, Self
 
 from loft_wire.features import EvaluateTreeRequest
 from OCP.BRepTools import BRepTools
@@ -556,6 +556,13 @@ def prefix_keys(
     return keys
 
 
+#: How many wrong stitches (each a bug, so none expected) are remembered.
+LONG_WAYS_REMEMBERED: Final = 1024
+
+#: Ends the key of a prefix built the long way.
+_LONG: Final = "/long"
+
+
 class PrefixCache[CheckpointT: Detachable]:
     """Thread-safe bounded LRU of prefix-keyed checkpoints, with OWNERSHIP.
 
@@ -616,6 +623,32 @@ class PrefixCache[CheckpointT: Detachable]:
         self._rung_stores = 0
         self._rung_evictions = 0
         self._rung_thinned = 0
+        self._long_ways: OrderedDict[str, bool] = OrderedDict()
+
+    def remember_long_way(self, key: str, *, published: bool = False) -> None:
+        """What *key* names cannot be built the short way (:mod:`.kernel.stitch`): it
+        turned out wrong on the way there, so for every tree that begins like it, or
+        only once *published*, which says nothing of a longer tree."""
+        with self._lock:
+            self._long_ways[key] = published and self._long_ways.get(key, True)
+            self._long_ways.move_to_end(key)
+            while len(self._long_ways) > LONG_WAYS_REMEMBERED:
+                self._long_ways.popitem(last=False)
+
+    def lineage(
+        self, keys: list[str], *, long_way: bool = False
+    ) -> tuple[list[str], bool]:
+        """The chain a request is cached under, and whether it is built the long way:
+        a prefix built so is not what the same prefix is elsewhere, so it has keys of
+        its own. Forgetting only costs trying the short way once more."""
+        with self._lock:
+            for key in keys:
+                if key in self._long_ways and (
+                    not self._long_ways[key] or key == keys[-1]
+                ):
+                    self._long_ways.move_to_end(key)
+                    long_way = True
+        return ([f"{key}{_LONG}" for key in keys] if long_way else keys), long_way
 
     def take(self, keys: Sequence[str]) -> Resume[CheckpointT] | None:
         """The longest cached prefix of *keys*, owned by the caller, or ``None``.
@@ -948,10 +981,15 @@ class PrefixCache[CheckpointT: Detachable]:
         long, that build the same thing at every length.
 
         A frontier checkpoint has one owner, so it moves. A rung is only ever
-        forked, so both chains share it, and it is weighed for each.
+        forked, so both chains share it, and it is weighed for each. What is known
+        of the long way (:meth:`lineage`) goes along, and what was built by it.
         """
+        pairs = list(zip(chain, same, strict=True))
+        pairs += [(f"{old}{_LONG}", f"{new}{_LONG}") for old, new in pairs]
         with self._lock:
-            for old, new in zip(chain, same, strict=True):
+            for old, new in pairs:
+                if old in self._long_ways:
+                    self._long_ways[new] = self._long_ways[old]
                 if old == new:
                     continue
                 entry = self._entries.get(old)
@@ -1001,6 +1039,7 @@ class PrefixCache[CheckpointT: Detachable]:
             self._entry_bytes = 0
             self._rungs.clear()
             self._rung_bytes = 0
+            self._long_ways.clear()
 
     @property
     def stats(self) -> CacheStats:

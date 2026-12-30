@@ -14,8 +14,9 @@ booleans per hole, two per cut, 20 % of the rebuild. Now:
 Since PERF-REBUILD-LOCAL (RESEARCH §15b) a single-solid cut or add first
 runs LOCALLY (:mod:`geometry.kernel.local_boolean`): no whole-body boolean at
 all, and a Hole reads its pocket from the same local pieces. The counts below
-pin both paths: the local one, and with ``LOFT_LOCAL_BOOLEAN=0`` the
-whole-body path every refused local case still takes.
+pin both paths: the short ones (:mod:`geometry.kernel.stitch` comes before it), and
+with ``LOFT_STITCH=0`` and ``LOFT_LOCAL_BOOLEAN=0`` the whole-body path every case
+they refuse still takes.
 
 The gates below pin those as COUNTS of OCCT boolean operations (never a
 wall-clock, which a loaded runner makes flaky), plus the certificate's
@@ -56,7 +57,8 @@ def _builders() -> Any:
 
 @pytest.fixture
 def whole_body(monkeypatch: pytest.MonkeyPatch) -> None:
-    """The whole-body path: the local boolean switched off."""
+    """The whole-body path: the stitch and the local boolean switched off."""
+    monkeypatch.setenv("LOFT_STITCH", "0")
     monkeypatch.setenv("LOFT_LOCAL_BOOLEAN", "0")
 
 

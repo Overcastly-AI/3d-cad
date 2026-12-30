@@ -84,6 +84,13 @@ from geometry.kernel.naming import BodyNames, mark_alike
 from geometry.kernel.provenance import FaceProvenance, FaceProvenanceRecorder
 from geometry.kernel.removal import Bounds, shape_bounds
 from geometry.kernel.resolution import ResolutionTally
+from geometry.kernel.stitch import (
+    ShortPathBroken,
+    go_the_long_way,
+    short_path,
+    short_path_broken,
+    short_path_closed,
+)
 from geometry.kernel.types import BodyShape
 from geometry.mesh_store import store_mesh_glb
 from geometry.rebuild_cache import (
@@ -594,7 +601,7 @@ def _climb_rung(
         suppressed_ids=frozenset(suppressed_ids),
         artifacts=None,
     )
-    if not state.failure_may_not_repeat:
+    if not state.failure_may_not_repeat and not short_path_broken():
         _REBUILD_CACHE.store_rung(
             ladder.keys,
             position,
@@ -687,6 +694,8 @@ def _dispatch_prefix(
         replaying = position <= failed_at and not ladder.speculative
         if stop is not None and not replaying and stop():
             break
+        if short_path_broken():
+            break
         item = features[position]
         clean = True
         if position in known:
@@ -733,6 +742,9 @@ def _dispatch_prefix(
                     ladder,
                 ),
             )
+    if short_path_broken():
+        # A failed feature may have taken the pass back to before what broke it.
+        _REBUILD_CACHE.remember_long_way(ladder.keys[max(position, failed_at + 1)])
     return _Pass(last_good_feature_id, position)
 
 
@@ -976,9 +988,8 @@ def warm_rebuild_cache(
             return True
         return cancelled is not None and cancelled()
 
-    keys = prefix_keys(
-        request,
-        capture_scope=_tool_scope_ids(request),
+    keys, long_way = _REBUILD_CACHE.lineage(
+        prefix_keys(request, capture_scope=_tool_scope_ids(request))
     )
     resume = _REBUILD_CACHE.take(keys[: target + 1])
     start = 0 if resume is None else resume.prefix_length
@@ -1030,18 +1041,19 @@ def warm_rebuild_cache(
 
     built = start
     while True:
-        done = _dispatch_prefix(
-            request.features[:target],
-            state,
-            results,
-            suppressed,
-            last_good,
-            start=built,
-            ladder=_Ladder(keys, speculative=True),
-            stop=dispatching,
-        )
+        with short_path(allowed=not long_way) as path:
+            done = _dispatch_prefix(
+                request.features[:target],
+                state,
+                results,
+                suppressed,
+                last_good,
+                start=built,
+                ladder=_Ladder(keys, speculative=True),
+                stop=dispatching,
+            )
         last_good, built = done.last_good_feature_id, done.position
-        if state.failure_may_not_repeat:
+        if state.failure_may_not_repeat or path.broken:
             return 0
         if built > 0:
             # The warm owns this state exclusively — nothing was published — so
@@ -1152,7 +1164,12 @@ def evaluate_tree(
     :class:`EvaluationDroppedError`.
     """
     with live_work().tracked():
-        return _evaluate_tree(request, dropped)
+        try:
+            with short_path():
+                return _evaluate_tree(request, dropped)
+        except ShortPathBroken:  # logged where it was found
+            with short_path(allowed=False):
+                return _evaluate_tree(request, dropped)
 
 
 def file_under_names(
@@ -1223,10 +1240,12 @@ def _evaluate_tree(
     after a failure that might not repeat (a time limit), and a tree whose
     publish-time re-check found the body invalidated.
     """
-    keys = prefix_keys(
-        request,
-        capture_scope=_tool_scope_ids(request),
+    keys, long_way = _REBUILD_CACHE.lineage(
+        prefix_keys(request, capture_scope=_tool_scope_ids(request)),
+        long_way=short_path_closed(),
     )
+    if long_way:
+        go_the_long_way()
     if dropped is not None and dropped():
         # Before `take`, which would remove the checkpoint it hands out.
         raise EvaluationDroppedError("Nobody waits for this evaluation.")
@@ -1261,6 +1280,8 @@ def _evaluate_tree(
         ladder=_Ladder(keys, speculative=False),
         stop=dropped,
     )
+    if short_path_broken():
+        raise ShortPathBroken
     last_good_feature_id = done.last_good_feature_id
     if done.position < len(request.features) or (dropped is not None and dropped()):
         # The state is a genuine shorter prefix, as a stopped warm's is, and no
@@ -1310,6 +1331,9 @@ def _evaluate_tree(
     body_invalidated = bool(state.bodies) and not all(
         body_is_valid(body) for body in state.bodies.values()
     )
+    if not state.short_path_holds() or (body_invalidated and state.stitched):
+        _REBUILD_CACHE.remember_long_way(keys[-1], published=True)
+        raise ShortPathBroken
     if body_invalidated:
         # A failed feature is not why (the pass went back to a clean state after
         # it): the last feature that built is what turned out unusable.

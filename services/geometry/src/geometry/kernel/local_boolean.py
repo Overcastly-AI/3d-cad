@@ -114,7 +114,7 @@ class LocalBoolean:
     touched: int
 
 
-def _single_shell(solid: TopoDS_Shape) -> TopoDS_Shape | None:
+def single_shell(solid: TopoDS_Shape) -> TopoDS_Shape | None:
     shells: list[TopoDS_Shape] = []
     walk = TopExp_Explorer(solid, TopAbs_SHELL)
     while walk.More():
@@ -123,7 +123,7 @@ def _single_shell(solid: TopoDS_Shape) -> TopoDS_Shape | None:
     return shells[0] if len(shells) == 1 else None
 
 
-def _only_solid(shape: TopoDS_Shape) -> TopoDS_Shape | None:
+def only_solid(shape: TopoDS_Shape) -> TopoDS_Shape | None:
     """*shape* as its one solid (a build123d ``Solid`` may wrap a compound of
     exactly one), or ``None`` for anything else."""
     if shape.IsNull():
@@ -143,13 +143,13 @@ def _only_solid(shape: TopoDS_Shape) -> TopoDS_Shape | None:
     return found
 
 
-def _box(shape: TopoDS_Shape) -> Bnd_Box:
+def box_of(shape: TopoDS_Shape) -> Bnd_Box:
     box = Bnd_Box()
     BRepBndLib.Add_s(shape, box, False)
     return box
 
 
-def _faces(shape: TopoDS_Shape) -> list[TopoDS_Face]:
+def faces_of(shape: TopoDS_Shape) -> list[TopoDS_Face]:
     faces: list[TopoDS_Face] = []
     walk = TopExp_Explorer(shape, TopAbs_FACE)
     while walk.More():
@@ -158,7 +158,7 @@ def _faces(shape: TopoDS_Shape) -> list[TopoDS_Face]:
     return faces
 
 
-def _images(builder: BOPAlgo_Builder, face: TopoDS_Face) -> list[TopoDS_Face] | None:
+def images_of(builder: BOPAlgo_Builder, face: TopoDS_Face) -> list[TopoDS_Face] | None:
     """The pieces of *face* after the General Fuse, each oriented as *face*
     (OCCT's history orients split images like their origin); ``None`` when the
     face was deleted, which a plain cut or fuse never does."""
@@ -170,7 +170,7 @@ def _images(builder: BOPAlgo_Builder, face: TopoDS_Face) -> list[TopoDS_Face] | 
     return [TopoDS.Face_s(piece) for piece in modified]
 
 
-class _Refused(Exception):
+class Refused(Exception):
     """Internal: this case is not the plain one; run the whole-body boolean."""
 
 
@@ -182,11 +182,11 @@ def _state(
     point = gp_Pnt()
     uv = gp_Pnt2d()
     if BOPTools_AlgoTools3D.PointInFace_s(face, point, uv, context) != 0:
-        raise _Refused("no interior point")
+        raise Refused("no interior point")
     classifier.Perform(point, _CONFUSION_MM)
     state = classifier.State()
     if state not in (TopAbs_IN, TopAbs_OUT):
-        raise _Refused("piece on the other solid's boundary")
+        raise Refused("piece on the other solid's boundary")
     return int(state)
 
 
@@ -206,7 +206,7 @@ def _components(faces: list[TopoDS_Face]) -> list[list[TopoDS_Face]] | None:
         for candidate, index in position[hash(face)]:
             if candidate.IsSame(face):
                 return index
-        raise _Refused("an edge's face is not in the set")
+        raise Refused("an edge's face is not in the set")
 
     owners = TopTools_IndexedDataMapOfShapeListOfShape()
     TopExp.MapShapesAndAncestors_s(together, TopAbs_EDGE, TopAbs_FACE, owners)
@@ -238,7 +238,7 @@ def _components(faces: list[TopoDS_Face]) -> list[list[TopoDS_Face]] | None:
     return components
 
 
-def _sound_solid(
+def sound_solid(
     builder: BRep_Builder, faces: list[TopoDS_Face], *, one_piece: bool
 ) -> TopoDS_Solid:
     """The solid bounded by *faces*: one closed shell per connected set, each
@@ -248,9 +248,9 @@ def _sound_solid(
     reports lumps); a pocket may be several (a bore through two ribs)."""
     components = _components(faces)
     if components is None or not components:
-        raise _Refused("open face set")
+        raise Refused("open face set")
     if one_piece and len(components) != 1:
-        raise _Refused("not one connected piece")
+        raise Refused("not one connected piece")
     solid = TopoDS_Solid()
     builder.MakeSolid(solid)
     for component in components:
@@ -258,14 +258,14 @@ def _sound_solid(
         builder.MakeShell(shell)
         for face in component:
             if face.Orientation() not in (TopAbs_FORWARD, TopAbs_REVERSED):
-                raise _Refused("internal or external face")
+                raise Refused("internal or external face")
             builder.Add(shell, face)
         shell.Closed(True)
         check = BRepCheck_Shell(shell)
         if check.Closed() != BRepCheck_NoError:
-            raise _Refused("shell not closed")
+            raise Refused("shell not closed")
         if check.Orientation() != BRepCheck_NoError:
-            raise _Refused("shell badly oriented")
+            raise Refused("shell badly oriented")
         builder.Add(solid, shell)
     return solid
 
@@ -282,7 +282,7 @@ def local_boolean(
         return None
     try:
         return _local_boolean(body.wrapped, tool.wrapped, operation)
-    except _Refused:
+    except Refused:
         return None
     except Exception:  # OCCT failure modes are not a stable taxonomy
         return None
@@ -291,18 +291,18 @@ def local_boolean(
 def _local_boolean(
     body: TopoDS_Shape, tool: TopoDS_Shape, operation: LocalOperation
 ) -> LocalBoolean | None:
-    body, tool = _only_solid(body), _only_solid(tool)
+    body, tool = only_solid(body), only_solid(tool)
     if body is None or tool is None:
         return None
-    body_shell = _single_shell(body)
-    tool_shell = _single_shell(tool)
+    body_shell = single_shell(body)
+    tool_shell = single_shell(tool)
     if body_shell is None or tool_shell is None:
         return None
 
-    tool_box = _box(tool)
+    tool_box = box_of(tool)
     tool_box.Enlarge(_BOX_MARGIN_MM)
-    body_faces = _faces(body_shell)
-    local = [not _box(face).IsOut(tool_box) for face in body_faces]
+    body_faces = faces_of(body_shell)
+    local = [not box_of(face).IsOut(tool_box) for face in body_faces]
     touched = sum(local)
     if touched == 0 or touched * 2 > len(body_faces):
         # Nothing near the tool (a miss: let the caller's own checks speak),
@@ -327,8 +327,8 @@ def _local_boolean(
     context = general.Context()
     tool_images: list[list[TopoDS_Face]] = []
     tool_pieces: dict[int, list[TopoDS_Face]] = {}
-    for face in _faces(tool_shell):
-        pieces = _images(general, face)
+    for face in faces_of(tool_shell):
+        pieces = images_of(general, face)
         if pieces is None:
             return None
         tool_images.append(pieces)
@@ -350,7 +350,7 @@ def _local_boolean(
         if not is_local:
             kept.append(face)
             continue
-        pieces = _images(general, face)
+        pieces = images_of(general, face)
         if pieces is None:
             return None
         for piece in pieces:
@@ -387,10 +387,10 @@ def _local_boolean(
     if operation == "cut" and not pocket_walls and not removed:
         return None  # the tool misses: the caller reports it in its own words
 
-    result = _sound_solid(builder, kept, one_piece=True)
+    result = sound_solid(builder, kept, one_piece=True)
     pocket = None
     if operation == "cut":
-        pocket = _sound_solid(builder, [*removed, *pocket_walls], one_piece=False)
+        pocket = sound_solid(builder, [*removed, *pocket_walls], one_piece=False)
     return LocalBoolean(shape=result, pocket=pocket, touched=touched)
 
 

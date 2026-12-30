@@ -46,7 +46,7 @@ _MANY_WIRES = 4
 _CLEAR_MM = 1e-2
 
 
-def _children(shape: TopoDS_Shape) -> list[TopoDS_Shape]:
+def children_of(shape: TopoDS_Shape) -> list[TopoDS_Shape]:
     walk = TopoDS_Iterator(shape)
     children: list[TopoDS_Shape] = []
     while walk.More():
@@ -59,10 +59,10 @@ def _children(shape: TopoDS_Shape) -> list[TopoDS_Shape]:
 _Loop = tuple[tuple[int, int], ...]
 
 
-def _loop(wire: TopoDS_Shape) -> _Loop:
+def loop_of(wire: TopoDS_Shape) -> _Loop:
     """What tells whether two wires are one: a reversed wire is another wire, and so
     is one that runs along an edge twice."""
-    return tuple(sorted((hash(e), int(e.Orientation())) for e in _children(wire)))
+    return tuple(sorted((hash(e), int(e.Orientation())) for e in children_of(wire)))
 
 
 @dataclass(frozen=True)
@@ -99,12 +99,12 @@ class Touched:
 
     @cached_property
     def _gone_loops(self) -> list[tuple[TopoDS_Face, set[_Loop]]]:
-        """The wires of each gone face that has many, as :func:`_loop` reads them."""
+        """The wires of each gone face that has many, as :func:`loop_of` reads them."""
         found: list[tuple[TopoDS_Face, set[_Loop]]] = []
         for face in self.gone:
-            wires = _children(face)
+            wires = children_of(face)
             if len(wires) >= _MANY_WIRES - 1:
-                found.append((TopoDS.Face_s(face), {_loop(wire) for wire in wires}))
+                found.append((TopoDS.Face_s(face), {loop_of(wire) for wire in wires}))
         return found
 
     def without_far_wires(self, made: TopoDS_Shape) -> TopoDS_Face:
@@ -123,7 +123,7 @@ class Touched:
         A face that is not a plane, or has few wires, is returned as it is.
         """
         face = TopoDS.Face_s(made)
-        wires = _children(face)
+        wires = children_of(face)
         if (
             len(wires) < _MANY_WIRES
             or any(wire.ShapeType() != TopAbs_WIRE for wire in wires)
@@ -162,11 +162,11 @@ class Touched:
         """The ONE gone face, on the same surface, that gave *face* the most of
         *wires*, and which of them it gave (the wires of two gone faces never met
         before). Of two copies of a wire, it gave the first."""
-        loops = [_loop(wire) for wire in wires]
+        loops = [loop_of(wire) for wire in wires]
         first = [loop not in loops[:i] for i, loop in enumerate(loops)]
         best: tuple[TopoDS_Face | None, list[bool]] = (None, [False] * len(wires))
         for gone, held in self._gone_loops:
-            if _on_one_surface(face, gone):
+            if on_one_surface(face, gone):
                 gave = [
                     one and loop in held for one, loop in zip(first, loops, strict=True)
                 ]
@@ -175,7 +175,7 @@ class Touched:
         return best
 
 
-def _on_one_surface(a: TopoDS_Face, b: TopoDS_Face) -> bool:
+def on_one_surface(a: TopoDS_Face, b: TopoDS_Face) -> bool:
     """Whether the two faces hold the same surface OBJECT at the same place, so
     an edge they share has one curve on it, the one that was checked."""
     here, there = TopLoc_Location(), TopLoc_Location()
