@@ -429,7 +429,7 @@ export function AssemblyBrowser(props: AssemblyBrowserProps) {
         add(
           componentKey(only.id),
           { is: "component", instance: only },
-          { name: group.name, level },
+          { name: group.numbered ? only.name : group.name, level },
         );
         continue;
       }
@@ -853,7 +853,9 @@ export function AssemblyBrowser(props: AssemblyBrowserProps) {
           {...factsOf([instance])}
           level={level}
           id={instance.id}
-          name={alone ? partNameOf(instance.name) : instance.name}
+          name={
+            alone && !group.numbered ? partNameOf(instance.name) : instance.name
+          }
           fullName={instance.name}
           kind={kindOf(group)}
           copies={1}

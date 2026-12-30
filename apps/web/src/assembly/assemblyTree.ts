@@ -21,6 +21,8 @@ export interface ComponentGroup {
   readonly fastener: boolean;
   /** In the order they were added; never empty. */
   readonly instances: readonly InstanceResponse[];
+  /** A copy listed by itself while others are too: its row keeps the number. */
+  readonly numbered?: true;
 }
 
 export interface ComponentGroups {
@@ -44,12 +46,15 @@ export function componentGroups(
     undefined,
   identical = true,
 ): ComponentGroups {
+  const copies = new Map<string, number>();
   const groups = new Map<
     string,
     {
       name: string;
       fastener: boolean;
       material?: string | undefined;
+      /** What its copies have in common. */
+      same: string;
       instances: InstanceResponse[];
     }
   >();
@@ -58,26 +63,35 @@ export function componentGroups(
     // A copy can be renamed; the row they share keeps the part's name.
     const name = documentName(instance) ?? partNameOf(instance.name);
     const material = fastener ? materialOf(instance) : undefined;
-    const key = !identical
-      ? `alone:${instance.id}`
-      : fastener
-        ? `fastener:${name}:${material ?? ""}`
-        : `${instance.ref_document_kind}:${instance.ref_document_id}`;
+    const same = fastener
+      ? `fastener:${name}:${material ?? ""}`
+      : `${instance.ref_document_kind}:${instance.ref_document_id}`;
+    copies.set(same, (copies.get(same) ?? 0) + 1);
+    const key = identical ? same : `alone:${instance.id}`;
     const group = groups.get(key);
     if (group === undefined) {
-      groups.set(key, { name, fastener, material, instances: [instance] });
+      groups.set(key, {
+        name,
+        fastener,
+        material,
+        same,
+        instances: [instance],
+      });
     } else group.instances.push(instance);
   }
   const sizes = new Map<string, number>();
   for (const { name, fastener } of groups.values())
     if (fastener) sizes.set(name, (sizes.get(name) ?? 0) + 1);
-  const all = [...groups].map(([key, { name, material, ...group }]) => ({
+  const all = [...groups].map(([key, { name, material, same, ...group }]) => ({
     key,
     name:
       group.fastener && (sizes.get(name) ?? 0) > 1
         ? `${name}, ${material ?? "no material"}`
         : name,
     ...group,
+    ...(!identical && (copies.get(same) ?? 0) > 1
+      ? { numbered: true as const }
+      : {}),
   }));
   return {
     parts: all.filter((group) => !group.fastener),
