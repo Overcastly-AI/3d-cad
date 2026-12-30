@@ -110,3 +110,42 @@ def test_readyz_warns_and_stays_ready(monkeypatch: pytest.MonkeyPatch) -> None:
     body = response.json()
     assert body["status"] == "ok"
     assert "memory addresses" in body["warnings"][0]
+
+
+_SHELLS = """
+import hashlib
+from build123d import Axis, Box, Cylinder, Rectangle, Rot, extrude, fillet
+from geometry.kernel.fillet_isolation import write_shapes
+from geometry.kernel.shell import shell_body
+
+def floor(body):
+    return fillet(body.faces().sort_by(Axis.Z)[0].edges(), 3).solid()
+
+def bodies():
+    yield "filleted floor", floor(Box(40, 30, 20)), 1.5
+    drafted = extrude(Rectangle(40, 30), 20, taper=5)
+    yield "drafted, filleted floor", floor(drafted), 1.5
+    rod = Cylinder(10, 40) - Rot(0, 90, 0) * Cylinder(6, 40)
+    yield "cross-bored rod", rod.solid(), 2
+
+for _ in range(3):
+    for name, body, wall in bodies():
+        top = body.faces().sort_by(Axis.Z)[-1]
+        for opened in ([], [top]):
+            built = write_shapes([shell_body(body, opened, wall).wrapped])
+            print("SHELL", name, len(opened), hashlib.sha256(built).hexdigest())
+"""
+
+
+@needs_glibc
+def test_a_shell_with_no_concave_edge_is_the_same_bytes_every_time() -> None:
+    """Faces away from the opening were met in hash order: a new mesh id on nearly
+    every rebuild, and 41 to 43 edges on the drafted box."""
+    lines: list[str] = []
+    for _ in range(2):
+        done = subprocess.run(
+            [sys.executable, "-c", _SHELLS], check=True, capture_output=True, text=True
+        )
+        lines += [line for line in done.stdout.splitlines() if line[:5] == "SHELL"]
+    assert len(lines) == 2 * 3 * 6
+    assert len(set(lines)) == 6

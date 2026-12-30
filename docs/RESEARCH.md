@@ -200,13 +200,13 @@ The correctness gates, run in CI and by `geometry-qa`:
   edge, the Intersection join also runs, in a child under a 10 s CPU budget,
   and its reproducible build ships only when it matches Arc's in shells, faces,
   volume, area, centroid and inertia. It is never trusted alone: it can drop a
-  pocket. Other Arc results get a canonical face order but can still differ in
-  the last bit (`kernel/shell.py`). An invalid result is healed by rebuilding
+  pocket. Other Arc results get a canonical face order and fixed addresses
+  (next entry; `kernel/shell.py`). An invalid result is healed by rebuilding
   each face from its own edges (`kernel/shell_heal.py`).
 - **Where the order of addresses decides, they are fixed.** A wall of exactly
   twice the shell's thickness was built on some rebuilds and refused on others.
-  A rounded shell with a concave edge runs in a blend-server child at the same
-  addresses every time, in up to 16 fixed orders (`kernel/steady_memory.py`).
+  A shell whose order can matter (a concave edge, or two faces away from the
+  opening) runs in a blend-server child at the same addresses every time, in up to 16 fixed orders (`kernel/steady_memory.py`).
   That needs Linux and glibc. Another glibc or OCCT may answer such a body
   differently.
 - **A shell is checked against its definition, not against another offset.**

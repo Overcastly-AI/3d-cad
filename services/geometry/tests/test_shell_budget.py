@@ -279,10 +279,10 @@ def test_a_lump_takes_the_child_it_would_take_alone(
 ) -> None:
     """ROUTE TRIPWIRE. Before, every lump of a multi-lump body was offset
     in-process with no budget (two 906-face lids: 163 s, 2026-10-07). Each lump
-    of :data:`ISOLATED_ARC_FACES` faces or more now goes through the child as
-    the solid would alone, and a smaller one stays here; the result is the
-    in-process one, and ``worked_on`` keeps the body's face order (names
-    re-anchor on it)."""
+    of :data:`ISOLATED_ARC_FACES` faces or more, or whose faces' order can
+    matter, now goes through the child as the solid would alone; the result is
+    the same whatever that limit is, and ``worked_on`` keeps the body's face
+    order (names re-anchor on it)."""
     lid = _slotted_lid(6)  # 30 faces
     body = _lumps(lid, lid, Solid.make_box(40, 25, 10))
     opened = _tops(body)[:2]  # the box lump is sealed
@@ -291,9 +291,9 @@ def test_a_lump_takes_the_child_it_would_take_alone(
     calls = _spy(monkeypatch)
     history = OpHistory()
     isolated = shell_body(body, opened, 1.0, history=history)
-    # Both lids through the Arc child; the box in-process, then its sealed
-    # Intersection build, which runs isolated whatever the size.
-    assert [op for op, _cpu in calls] == [ARC_OP, ARC_OP, INTERSECTION_OP]
+    # All three through the Arc child, the sealed box for its fixed addresses
+    # (kernel/steady_memory.py); then the box's sealed Intersection build.
+    assert [op for op, _cpu in calls] == [ARC_OP, ARC_OP, ARC_OP, INTERSECTION_OP]
     assert len(isolated.solids()) == 3
     assert len(isolated.faces()) == len(here.faces())
     assert volume_properties(isolated).volume == pytest.approx(
@@ -376,7 +376,10 @@ def test_one_slow_lump_leaves_the_others_their_own_intersection_budget(
     (arc,) = plate.hollow([], -SLOW_PLATE_T).solids()
     calls = _spy(monkeypatch)
     shelled = shell_body(Compound([plate, box]), [], SLOW_PLATE_T)
-    assert calls == [(INTERSECTION_OP, 1.0), (INTERSECTION_OP, 1.0)]
+    assert [call for call in calls if call[0] == INTERSECTION_OP] == [
+        (INTERSECTION_OP, 1.0),
+        (INTERSECTION_OP, 1.0),
+    ]
     quick = Solid.make_box(40, 20, 10)  # the plate's envelope, unbored
     beside_quick = shell_body(Compound([quick, box]), [], SLOW_PLATE_T)
     lumps = sorted(shelled.solids(), key=lambda s: s.center().X)

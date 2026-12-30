@@ -129,13 +129,10 @@ that still ship Arc's result while two or more faces stay in the map:
 - an OPEN shell that leaves two or more faces non-adjacent to every opened face,
   such as a top-open box with filleted bottom edges.
 
-Those get their faces put in a canonical order (:func:`_canonical_face_order`).
-That fixes the topology across rebuilds but not the bytes, because the edges are
-still intersected in hash order. The same measurement left 12/12 distinct BREPs
-for both a sealed L and a sealed bottom-filleted box. The filleted box's volume
-spread 5e-11 mm^3 on 2869 mm^3, and the L's centroid moved in its last bit. A
-sealed spline wall moves further: its fitted edges, and the volume by up to
-1.8e-5 mm^3.
+Those run at fixed memory addresses (below), so the edges are intersected in one
+order and the bytes repeat; before, a top-open box with a filleted floor got a new
+mesh on nearly every rebuild, and with drafted walls 41 to 43 edges. Their faces
+are also put in a canonical order (:func:`_canonical_face_order`).
 
 SHARP SHELLS (SHELL-SHARP-DEFAULT, 2026-10-07). Everything above is the
 ROUNDED shell, the only kind stored before ``shell_type`` existed. A SHARP
@@ -157,16 +154,17 @@ also catches the Intersection join's dropped pockets.
 
 FIXED ADDRESSES (SHELL-REFUSAL-FLIP, 2026-12-25). The hash order can decide whether
 there is a result at all. Where a wall is exactly ``2 t`` thick, or two pairs of
-offset walls cross next to a tube, Arc raised, left a slit or built the right part:
-a 6 mm rib on a plate at t = 3 was built 2 times in 54 and refused 52. No property of
+offset walls cross next to a tube, Arc raised, left a slit or built the right part: a
+6 mm rib on a plate at t = 3 was built 2 times in 54 and refused 52. No property of
 the body tells which bodies do this (a leaning rib sunk 0 or 0.5 mm into its plate
-always built, sunk 0.1 mm one time in four, same faces), so a rounded shell of a body
-with a concave edge, where Arc puts its tubes, always runs in a child of the blend
-server at fixed memory addresses (:mod:`geometry.kernel.steady_memory`): one body,
-one answer. When it is refused it is tried again with its shapes in another order,
-the same orders every time (:data:`SHELL_ATTEMPTS`), and every result still has to
-pass the definition check. What always built builds on the first. The reason given
-for a refusal is read from the body (:attr:`ShellDefinition.half_wall`).
+always built, sunk 0.1 mm one time in four, same faces), so an Arc shell with a
+concave edge, where it puts a tube, or with two or more free faces always runs in a
+child of the blend server at fixed memory addresses
+(:mod:`geometry.kernel.steady_memory`): one body, one answer. When it is refused it is
+tried again with its shapes in another order, the same orders every time
+(:data:`SHELL_ATTEMPTS`), and every result still has to pass the definition check.
+What always built builds on the first. The reason given for a refusal is read from the
+body (:attr:`ShellDefinition.half_wall`).
 
 The hash order can also decide VALIDITY. Where a cavity touches itself at a point
 (a rod r10 with an r6 cross-bore at t = 2), about half of all layouts leave a
@@ -411,8 +409,11 @@ def _shell_one_lump(
     """
     definition = ShellDefinition(body, faces_to_remove, thickness_mm, sharp=sharp)
     blends = _concave_edge_count(body, thickness_mm)
-    # Only Arc's tubes make the outcome depend on the order of the shapes.
-    attempts = _attempts(len(body.faces())) if blends and not sharp else 1
+    free = _free_face_count(body, faces_to_remove)
+    # Arc meets two or more free faces, and its tubes, in the order of their
+    # addresses. A sharp shell with a concave edge is not Arc's.
+    ordered = free + blends > 1 and not (sharp and blends)
+    attempts = _attempts(len(body.faces())) if ordered else 1
     first: _Unbuilt | None = None
     faults: set[FaultKind] = set()
     for attempt in range(attempts):
@@ -422,8 +423,9 @@ def _shell_one_lump(
                 faces_to_remove,
                 definition,
                 budget,
+                free=free,
                 blends=blends,
-                attempt=attempt,
+                attempt=attempt if ordered else None,
             )
         except _Unbuilt as exc:
             first = first or exc
@@ -481,8 +483,9 @@ def _build(
     definition: ShellDefinition,
     budget: "_Budget",
     *,
+    free: int,
     blends: int,
-    attempt: int,
+    attempt: int | None,
 ) -> tuple[Solid, Solid]:
     """One attempt at :func:`_shell_one_lump`'s result, or :class:`_Unbuilt`."""
     original_volume = body.volume
@@ -493,13 +496,14 @@ def _build(
             definition.thickness_mm,
             budget,
             definition.sharp,
+            free,
             blends,
             attempt,
         )
     except ShellTimeout:
         raise
     except Exception as exc:  # OCCT failure modes are not a stable taxonomy
-        if attempt == 0:  # the others fail alike, and there are many
+        if not attempt:  # the others fail alike, and there are many
             log_kernel_failure("shell", exc)
         raise _Unbuilt("the inside walls could not be made") from exc
 
@@ -687,8 +691,9 @@ def _hollow(
     thickness_mm: float,
     budget: "_Budget",
     sharp: bool,
+    free: int,
     blends: int,
-    attempt: int,
+    attempt: int | None,
 ) -> tuple[list[Solid], bool, Solid]:
     """OCCT's inward hollow of *body*, whether its face order still needs
     :func:`_canonical_face_order` (module docstring), and the body it was built
@@ -715,21 +720,18 @@ def _hollow(
     face order; only a build that finished in time and agrees is built again
     here, where its outer faces are *body*'s.
 
-    A rounded hollow of a body with concave edges (*blends* of them, where Arc puts
-    its tubes) is built at the fixed memory addresses of *attempt*
+    With an *attempt*, Arc runs at that attempt's fixed memory addresses: where it
+    has concave edges to round (*blends*) or *free* faces to order
     (SHELL-REFUSAL-FLIP, module docstring).
 
     A *sharp* hollow of a body with a concave edge is the Intersection join's
     alone (:func:`_sharp`); without one, both joins build the same faces and
     it takes the route above.
     """
-    free = _free_face_count(body, faces_to_remove)
     if sharp and blends:
         solids, built_on = _sharp(body, faces_to_remove, thickness_mm, budget)
         return solids, False, built_on
-    arc, built_on = _arc(
-        body, faces_to_remove, thickness_mm, budget, attempt if blends else None
-    )
+    arc, built_on = _arc(body, faces_to_remove, thickness_mm, budget, attempt)
     canonicalise = free + blends > 1
     if faces_to_remove or blends or len(arc) != 1 or not _all_analytic(body):
         return arc, canonicalise, built_on
