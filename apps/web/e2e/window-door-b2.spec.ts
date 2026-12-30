@@ -1,3 +1,4 @@
+import { turnOnAddons } from "./addons";
 import {
   type CutRow,
   expectSolved,
@@ -84,6 +85,7 @@ test.describe("Window and Door — hosted openings framed by B2's walls", () => 
   }) => {
     test.setTimeout(300_000);
     const account = await seedSession(page);
+    await turnOnAddons(page, account.token, "construction");
     const auth = { Authorization: `Bearer ${account.token}` };
     const created = await page.request.post("/api/v1/parts", {
       data: { name: "B2 shed walls", length_unit: "in" },

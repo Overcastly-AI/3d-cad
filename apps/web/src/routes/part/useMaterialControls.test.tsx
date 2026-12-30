@@ -93,3 +93,23 @@ it("writes nothing, and says so, when the part is that already", async () => {
   expect(await chooseSteel()).toBe(false);
   expect(updatePartMaterials).not.toHaveBeenCalled();
 });
+
+it("replaces no material the window had not shown", async () => {
+  server = {
+    tree_version: 2,
+    materials: { default_material: "white_oak", bodies: [] },
+  };
+  expect(await chooseSteel()).toBe(false);
+  expect(updatePartMaterials).not.toHaveBeenCalled();
+});
+
+it("counts a save whose reply was lost once", async () => {
+  vi.mocked(updatePartMaterials).mockImplementationOnce(
+    async (_id, next, expected) => {
+      server = { tree_version: expected + 1, materials: next };
+      throw new TypeError("Failed to fetch");
+    },
+  );
+  expect(await chooseSteel()).toBe(true);
+  expect(updatePartMaterials).toHaveBeenCalledOnce();
+});

@@ -31,7 +31,7 @@ export function api(page: Page, token: string, root: string) {
 export async function loseOneReply(
   page: Page,
   glob: string,
-  method: "PATCH" | "DELETE" | "PUT" = "PATCH",
+  method: "PATCH" | "DELETE" | "PUT" | "POST" = "PATCH",
 ) {
   const state = { lost: 0 };
   await page.route(glob, async (route: Route) => {
@@ -41,6 +41,35 @@ export async function loseOneReply(
     }
     state.lost += 1;
     await route.fetch();
+    await route.abort();
+  });
+  return state;
+}
+
+/** Such a write is saved by the server, and then nothing gets through on *glob*:
+ * the window can neither hear of it nor look, until `page.unrouteAll()`. */
+export async function cutAfterSaving(
+  page: Page,
+  glob: string,
+  method: "PATCH" | "POST",
+  /** How many such writes are answered first. */
+  answered = 0,
+) {
+  const state = { saved: 0 };
+  let left = answered;
+  await page.route(glob, async (route: Route) => {
+    if (route.request().method() === method && state.saved === 0) {
+      if (left > 0) {
+        left -= 1;
+        await route.continue();
+        return;
+      }
+      state.saved += 1;
+      await route.fetch();
+    } else if (state.saved === 0) {
+      await route.continue();
+      return;
+    }
     await route.abort();
   });
   return state;

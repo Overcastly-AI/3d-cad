@@ -9,28 +9,43 @@ import {
 import { copyBlocker, useCopyComponent } from "./useCopyComponent";
 
 const copyMock = vi.spyOn(api, "copyInstance");
-vi.spyOn(api, "fetchAssemblyGraph").mockResolvedValue({
-  doc_version: 9,
-} as api.AssemblyGraphResponse);
+
+const graphMock = vi.spyOn(api, "fetchAssemblyGraph");
+const graph = (doc_version: number, ...instances: InstanceResponse[]) =>
+  ({ doc_version, instances }) as api.AssemblyGraphResponse;
 
 const source = {
   id: "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa",
   name: "Hole plate <1>",
+  ref_document_id: "plate",
   grounded: true,
+  placement: {
+    position: { x: 5, y: 0, z: 0 },
+    orientation: { w: 1, x: 0, y: 0, z: 0 },
+  },
 } as InstanceResponse;
 const copied = {
   id: "bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb",
   name: "Hole plate <3>",
+  ref_document_id: "plate",
   grounded: false,
+  placement: {
+    position: { x: 25, y: 0, z: 0 },
+    orientation: { w: 1, x: 0, y: 0, z: 0 },
+  },
 } as InstanceResponse;
 
+const SHOWN = [source];
+
 function setup() {
+  graphMock.mockResolvedValue(graph(9, source));
   const refreshGraph = vi.fn(() => Promise.resolve());
   const onError = vi.fn();
   const hook = renderHook(() =>
     useCopyComponent({
       assemblyId: "asm",
       docVersion: 7,
+      instances: SHOWN,
       refreshGraph,
       onError,
     }),
@@ -83,6 +98,34 @@ describe("useCopyComponent", () => {
       copyMock.mock.calls.map(([, , body]) => body.expected_version),
     ).toEqual([7, 9]);
     expect(onError).toHaveBeenLastCalledWith(null);
+  });
+
+  it("takes the copy that is there when only the reply was lost", async () => {
+    copyMock.mockRejectedValue(new TypeError("Failed to fetch"));
+    const { hook, onError } = setup();
+    graphMock.mockResolvedValue(graph(8, source, copied));
+    await act(async () => {
+      expect(await hook.result.current.copy(source.id)).toEqual(copied);
+    });
+    expect(copyMock).toHaveBeenCalledOnce();
+    expect(onError).toHaveBeenLastCalledWith(null);
+  });
+
+  it("asks when it cannot tell, and copies on the next press", async () => {
+    copyMock.mockRejectedValueOnce(new TypeError("Failed to fetch"));
+    const { hook, onError } = setup();
+    // Added as 8, and undone in another window as 9.
+    await act(async () => {
+      expect(await hook.result.current.copy(source.id)).toBeNull();
+    });
+    expect(copyMock).toHaveBeenCalledOnce();
+    expect(onError).toHaveBeenLastCalledWith(
+      expect.stringContaining("may have been added already"),
+    );
+    copyMock.mockResolvedValue({ doc_version: 10, instance: copied });
+    await act(async () => {
+      expect(await hook.result.current.copy(source.id)).toEqual(copied);
+    });
   });
 
   it("refused again, it resyncs the graph and says so", async () => {

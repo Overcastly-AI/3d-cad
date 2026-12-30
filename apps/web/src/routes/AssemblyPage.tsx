@@ -21,7 +21,8 @@ import {
 import type { ExportFormat } from "../api/exportPart";
 import { fetchAssemblyBom } from "../api/bom";
 import type { FeatureTreeResponse } from "../api/parts";
-import { addToGraph } from "../assembly/saveGraphEdit";
+import { addToGraph, componentRows, mateRows } from "../assembly/saveGraphEdit";
+import { type Basis, holdsSent } from "../lib/saveOver";
 import { useGraphVerbs } from "../assembly/useGraphVerbs";
 import { AddInstancePanel } from "../components/AddInstancePanel";
 import { AssemblyCommandBand } from "../components/AssemblyCommandBand";
@@ -30,19 +31,18 @@ import {
   inspectorPanelProps,
   type InspectorView,
 } from "../components/AssemblyInspectorPanel";
-import { Breadcrumb } from "../components/Breadcrumb";
 import { AssemblyTreePanel } from "../components/AssemblyTreePanel";
+import { useGlobalKeys } from "../lib/modalGate";
+import { ComponentCard } from "../components/inspector/ComponentCard";
 import {
   HistoryErrorAlert,
   historyResyncNotice,
   type HistoryStepError,
 } from "../components/HistoryErrorAlert";
-import { DocumentUnitSelect } from "../components/DocumentUnitSelect";
 import { DocumentUnitProvider } from "../units/documentUnit";
 import { JointHud } from "../components/JointHud";
 import { MateHud } from "../components/MateHud";
 import { MoveInstancePanel } from "../components/MoveInstancePanel";
-import { TopBar } from "../components/TopBar";
 import { TopToolbar } from "../components/TopToolbar";
 import {
   buildEvaluateAssemblyRequest,
@@ -123,6 +123,7 @@ import { moveBlocker } from "../assembly/assemblyMenus";
 import { useAssemblyPageMenus } from "../assembly/useAssemblyPageMenus";
 import { InContextIssues } from "../assembly/InContextIssues";
 import { PickGeometryStatus } from "../components/PickGeometryStatus";
+import { AssemblyHeader } from "./assembly/AssemblyHeader";
 import { assemblyRoute } from "../router";
 import { AssemblyMenuProbe } from "../viewport/AssemblyMenuProbe";
 import {
@@ -253,7 +254,7 @@ export function AssemblyPage() {
   const partLooks = usePartLooks(colourInputs);
 
   // Export the WHOLE solved assembly as one STEP/STL file. Bound to the shared
-  // ExportRow (the same strip the part page exports from). Disabled until a
+  // Export menu (the same one the part page uses). Disabled until a
   // request exists and at least one instance produced a body.
   //
   // The assembly's NAME rides the export request (audit N4): it becomes the
@@ -317,6 +318,7 @@ export function AssemblyPage() {
   const { copying, copy } = useCopyComponent({
     assemblyId,
     docVersion,
+    instances,
     refreshGraph,
     onError: setActionError,
   });
@@ -485,7 +487,7 @@ export function AssemblyPage() {
     setActionError,
   );
 
-  const { unitBusy, changeUnit } = useAssemblyUnit(
+  const unit = useAssemblyUnit(
     assemblyId,
     lengthUnit,
     docVersion,
@@ -497,6 +499,9 @@ export function AssemblyPage() {
   const [addOpen, setAddOpen] = useState(false);
   const [addingPartId, setAddingPartId] = useState<string | null>(null);
   const [addError, setAddError] = useState<string | null>(null);
+  // Sent and perhaps not answered: a second press must not add it twice.
+  const lastPart = useRef<Basis<unknown> | null>(null);
+  const lastMate = useRef<Basis<unknown> | null>(null);
 
   const handleAddPart = useCallback(
     (
@@ -508,18 +513,31 @@ export function AssemblyPage() {
       setAddError(null);
       void (async () => {
         try {
-          await addToGraph(assemblyId, docVersion, (expected_version) =>
-            createInstance(assemblyId, {
-              name: `${part.name} <${index + 1}>`,
-              ref_document_id: part.id,
-              ref_document_kind: kind,
-              grounded: index === 0,
-              placement: {
-                position: { x: index * 80, y: 0, z: 0 },
-                orientation: IDENTITY_QUAT,
-              },
-              expected_version,
-            }),
+          const body = {
+            name: `${part.name} <${index + 1}>`,
+            ref_document_id: part.id,
+            ref_document_kind: kind,
+            grounded: index === 0,
+            placement: {
+              position: { x: index * 80, y: 0, z: 0 },
+              orientation: IDENTITY_QUAT,
+            },
+          };
+          await addToGraph<InstanceResponse, unknown>(
+            assemblyId,
+            lastPart,
+            {
+              rows: componentRows,
+              body,
+              is: (row) =>
+                row.name === body.name &&
+                row.ref_document_id === part.id &&
+                holdsSent(body.placement, row.placement),
+            },
+            { doc_version: docVersion, instances },
+            (expected_version) =>
+              createInstance(assemblyId, { ...body, expected_version }),
+            () => null,
           );
           await refreshGraph();
         } catch (error) {
@@ -534,7 +552,7 @@ export function AssemblyPage() {
         }
       })();
     },
-    [assemblyId, instances.length, docVersion, refreshGraph],
+    [assemblyId, instances, docVersion, refreshGraph],
   );
 
   const handleDeleteInstance = useCallback(
@@ -559,8 +577,18 @@ export function AssemblyPage() {
       setSubmitError(null);
       void (async () => {
         try {
-          await addToGraph(assemblyId, docVersion, (expected_version) =>
-            createMate(assemblyId, { expected_version, mate }),
+          await addToGraph<Mate, unknown>(
+            assemblyId,
+            lastMate,
+            {
+              rows: mateRows,
+              body: mate,
+              is: (row) => holdsSent(mate, row, row),
+            },
+            { doc_version: docVersion, mates },
+            (expected_version) =>
+              createMate(assemblyId, { expected_version, mate }),
+            () => null,
           );
           resetPicks();
           await refreshGraph();
@@ -577,7 +605,7 @@ export function AssemblyPage() {
         }
       })();
     },
-    [submitting, assemblyId, docVersion, resetPicks, refreshGraph],
+    [submitting, assemblyId, docVersion, mates, resetPicks, refreshGraph],
   );
 
   // Complete-pair watcher for the value-free mates (coincident / concentric /
@@ -659,7 +687,7 @@ export function AssemblyPage() {
     fasteners.writing ||
     copying ||
     submitting ||
-    unitBusy ||
+    unit.busy ||
     addingPartId !== null ||
     move.committing ||
     jointDialog.submitting ||
@@ -750,8 +778,7 @@ export function AssemblyPage() {
   }, [canRedo, runHistoryStep]);
 
   // Move is offered for the selected component; a grounded one says why not.
-  const selectedInstance =
-    instances.find((i) => i.id === selectedInstanceId) ?? null;
+
   const startSession = move.start;
   const cancelJoint = jointDialog.cancel;
   const { targetFor: driveTargetFor, arm: armDrive } = drive;
@@ -781,6 +808,8 @@ export function AssemblyPage() {
   });
   const driveTarget = handles.target;
   const movingInstance = instances.find((i) => i.id === movingId) ?? null;
+  const selectedInstance =
+    instances.find((i) => i.id === selectedInstanceId) ?? null;
   // What the drop is compared with — the pose the part had before the drag.
   const movingBase =
     movingInstance === null
@@ -846,6 +875,18 @@ export function AssemblyPage() {
     mirrors.command,
     ...fasteners.commands,
   ]);
+
+  // Escape at rest selects nothing again, as it does in a part.
+  useGlobalKeys(
+    "clear the selection",
+    command === null && selectedInstanceId !== null
+      ? (event) => {
+          if (event.key !== "Escape") return;
+          event.preventDefault();
+          setSelectedInstanceId(null);
+        }
+      : null,
+  );
 
   // Keyboard-first: A opens the picker; I runs the clash check; F/N/K arm the
   // mate tools. Escape and Enter belong to the open command (`useOneCommand`).
@@ -1105,21 +1146,20 @@ export function AssemblyPage() {
   return (
     <DocumentUnitProvider unit={lengthUnit}>
       <div className="flex h-full flex-col">
-        <TopBar>
-          <Breadcrumb
-            register="assemblies"
-            documentName={graph?.assembly.name ?? "Assembly"}
-            documentTestId="assembly-name"
-            mode={
-              tool !== null ? mateToolLabel(tool) : addOpen ? "Add part" : null
-            }
-          />
-          <DocumentUnitSelect
-            value={lengthUnit}
-            onChange={changeUnit}
-            busy={unitBusy}
-          />
-        </TopBar>
+        <AssemblyHeader
+          assembly={graph?.assembly}
+          docVersion={docVersion}
+          refreshGraph={refreshGraph}
+          mode={
+            tool !== null ? mateToolLabel(tool) : addOpen ? "Add part" : null
+          }
+          lengthUnit={lengthUnit}
+          unit={unit}
+          exporter={gatedExporter}
+          exportBlockedReason={exportBlockedReason}
+          exportGate={exportGate}
+          drawing={{ drawingBusy, openDrawing }}
+        />
         <TopToolbar>
           <div className="flex items-stretch divide-x divide-hairline">
             <AssemblyCommandBand
@@ -1157,12 +1197,6 @@ export function AssemblyPage() {
               canCheckInterference={canCheckInterference}
               interferenceBusy={clashBusy}
               onCheckInterference={runInterference}
-              // Export is a document-level ACTION, so it rides the band as well
-              // as the Inspect panel's strip — the panel can be collapsed, and
-              // the file has to stay reachable when it is (EXPORT-1).
-              exporter={gatedExporter}
-              exportDisabledReason={exportBlockedReason}
-              exportGate={exportGate}
               search={{
                 selectedId: selectedInstanceId,
                 anyHidden: hiddenCount > 0,
@@ -1172,6 +1206,7 @@ export function AssemblyPage() {
                 showAll,
                 toggleGrounded: onInstance(toggleGrounded),
                 remove: onInstance(handleDeleteInstance),
+                exportBlocked: exportBlockedReason ?? null,
                 drawing: openDrawing,
                 drawingBlocked:
                   graph === undefined || drawingBusy ? "not ready yet" : null,
@@ -1418,13 +1453,26 @@ export function AssemblyPage() {
               mates={mates}
               onDeleteMate={removeMate}
               subFaults={subFaults}
+              name={graph?.assembly.name ?? "Assembly"}
+              selected={
+                selectedInstance === null ? null : (
+                  <ComponentCard
+                    instance={selectedInstance}
+                    evaluation={evaluation}
+                    subPoses={subPoses}
+                    materials={partMaterials?.get(
+                      selectedInstance.ref_document_id,
+                    )}
+                    tree={partTrees?.get(selectedInstance.ref_document_id)}
+                    verbs={menus.component(selectedInstance)}
+                    onClear={() => setSelectedInstanceId(null)}
+                  />
+                )
+              }
               busy={busy || historyStep !== null}
               clashResult={clashResult}
               clashBusy={clashBusy}
               clashError={clashError}
-              exporter={gatedExporter}
-              exportDisabledReason={exportBlockedReason}
-              exportGate={exportGate}
               nested={nested}
               failedDocumentIds={failedDocumentIds(failed)}
               shortDocumentIds={short.byDocument}

@@ -5,29 +5,34 @@
  */
 
 import { useQuery } from "@tanstack/react-query";
-import { useCallback, useMemo, useState } from "react";
+import { useCallback, useMemo, useRef, useState } from "react";
 
 import {
   fetchMaterials,
   type MaterialAssignment,
-  type MaterialKey,
   updatePartMaterials,
 } from "../../api/materials";
-import {
-  bodyMaterialRows,
-  sameAssignment,
-  withBodyMaterial,
-  withDefaultMaterial,
-} from "../../features/materials";
+import { bodyMaterialRows, sameAssignment } from "../../features/materials";
 import type { PartDocument } from "./usePartDocument";
 import type { FeatureCatalog } from "./useFeatureCatalog";
 import { notSaved } from "../../lib/notSaved";
-import { writeFromFreshPart } from "./writeFromFresh";
+import { type LastSave, savePart, setsUnseen } from "./savePart";
 
 /** An edit to whatever the part's materials are when it is made. */
 export type MaterialChange = (now: MaterialAssignment) => MaterialAssignment;
 
 const NOTHING: MaterialAssignment = { default_material: null, bodies: [] };
+
+/** An assignment by what it sets: the part, or a body. */
+const byBody = (assignment: MaterialAssignment) =>
+  new Map<string, string>([
+    ...(assignment.default_material == null
+      ? []
+      : [["part", assignment.default_material] as const]),
+    ...(assignment.bodies ?? []).map(
+      (row) => [row.base_feature_id, row.material] as const,
+    ),
+  ]);
 
 type MaterialControlsParams = Pick<
   PartDocument,
@@ -67,9 +72,12 @@ export function useMaterialControls({
   );
   const [materialBusy, setMaterialBusy] = useState(false);
   const [materialError, setMaterialError] = useState<string | null>(null);
+  const last = useRef<LastSave<MaterialAssignment>["current"]>(null);
+  const shown = part.data;
   // Assignment is a WHOLESALE replacement under the tree-version OCC guard
   // (§2), so *change* is made to the assignment the part has now, on every
-  // attempt: another window's materials stay. Resolves to whether anything was
+  // attempt: another window's materials stay, and one it gave to the same body
+  // is not replaced unseen. Resolves to whether anything was
   // stored. Unlike a rename
   // or a unit change this really does invalidate the recorded evaluate — mass
   // was derived from the material — so the tree refetch bumps `tree_version`,
@@ -80,19 +88,27 @@ export function useMaterialControls({
       setMaterialBusy(true);
       setMaterialError(null);
       try {
-        let stored = false;
-        await writeFromFreshPart(
+        const stored = await savePart<MaterialAssignment>({
           partId,
-          (fresh) => {
+          what: "This material",
+          shown,
+          last,
+          plan: (fresh, seen) => {
             const now = fresh.materials ?? NOTHING;
             const next = change(now);
-            return sameAssignment(next, now) ? null : next;
+            return {
+              change: sameAssignment(next, now) ? null : next,
+              unseen: setsUnseen(
+                byBody(seen === undefined ? now : (seen.materials ?? NOTHING)),
+                byBody(now),
+                byBody(next),
+              ),
+            };
           },
-          async (next, version) => {
-            await updatePartMaterials(partId, next, version);
-            stored = true;
-          },
-        );
+          has: (sent, fresh) =>
+            sameAssignment(sent, fresh.materials ?? NOTHING),
+          send: (next, version) => updatePartMaterials(partId, next, version),
+        });
         await queryClient.invalidateQueries({ queryKey: ["part", partId] });
         await queryClient.invalidateQueries({
           queryKey: ["features", partId],
@@ -103,24 +119,14 @@ export function useMaterialControls({
         return stored;
       } catch (error) {
         setMaterialError(notSaved("The material", error));
+        // The part as it is now, which the user is asked to look at.
+        await queryClient.invalidateQueries({ queryKey: ["part", partId] });
         return false;
       } finally {
         setMaterialBusy(false);
       }
     },
-    [materialBusy, partId, queryClient],
-  );
-  const assignDefaultMaterial = useCallback(
-    (material: MaterialKey | null) =>
-      void assignMaterials((now) => withDefaultMaterial(now, material)),
-    [assignMaterials],
-  );
-  const assignBodyMaterial = useCallback(
-    (baseFeatureId: string, material: MaterialKey | null) =>
-      void assignMaterials((now) =>
-        withBodyMaterial(now, baseFeatureId, material),
-      ),
-    [assignMaterials],
+    [materialBusy, partId, queryClient, shown],
   );
   const materialControls = useMemo(
     () => ({
@@ -134,8 +140,6 @@ export function useMaterialControls({
       busy: materialBusy,
       error: materialError,
       assign: assignMaterials,
-      onAssignDefault: assignDefaultMaterial,
-      onAssignBody: assignBodyMaterial,
     }),
     [
       materialLibrary.data,
@@ -145,8 +149,6 @@ export function useMaterialControls({
       materialBusy,
       materialError,
       assignMaterials,
-      assignDefaultMaterial,
-      assignBodyMaterial,
     ],
   );
   return { materialControls };

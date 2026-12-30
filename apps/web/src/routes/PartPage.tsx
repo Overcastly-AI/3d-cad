@@ -4,8 +4,6 @@ import { useMeasureStore } from "../measure/store";
 import { MeasureReadout } from "../components/MeasureReadout";
 import { AuthoringViewCube } from "../components/AuthoringViewCube";
 import { type FeatureResponse } from "../api/parts";
-import { Breadcrumb } from "../components/Breadcrumb";
-import { DocumentUnitSelect } from "../components/DocumentUnitSelect";
 import { DocumentUnitProvider } from "../units/documentUnit";
 import { ChromeRailProvider } from "../components/ChromeRail";
 import { FeatureDeleteConfirm } from "../components/FeatureDeleteConfirm";
@@ -15,7 +13,6 @@ import { SketchDro } from "../components/SketchDro";
 import { SolveDiagnostic } from "../components/SolveDiagnostic";
 import type { SketchPlaneSpec } from "../sketch/plane";
 import { TimelineStrip } from "../components/TimelineStrip";
-import { TopBar } from "../components/TopBar";
 import { SaveVersionDialog } from "../components/SaveVersionDialog";
 import { VersionsPanel } from "../components/VersionsPanel";
 import { TopToolbar } from "../components/TopToolbar";
@@ -41,6 +38,7 @@ import {
 import { FeatureMenu } from "./part/FeatureMenu";
 import { PartBrowserRail } from "./part/PartBrowserRail";
 import { InspectorRail } from "./part/PartSidePanels";
+import { usePartSelection } from "./part/usePartSelection";
 import { PartViewportLayers } from "./part/PartViewportLayers";
 import { useSketch3DScene } from "./part/useSketch3DScene";
 import { layersBefore } from "../features/editCatalog";
@@ -71,6 +69,7 @@ import { useEditorSeat } from "./part/useEditorSeat";
 import { useEditorFormulas } from "./part/useEditorFormulas";
 import { useActionFlags } from "./part/useActionFlags";
 import { usePickOverlays } from "./part/usePickOverlays";
+import { PartHeader } from "./part/PartHeader";
 import { usePublishPartModel } from "./part/usePublishPartModel";
 import { useTreeWrites } from "./part/useTreeWrites";
 import { useMaterialControls } from "./part/useMaterialControls";
@@ -440,8 +439,6 @@ export function PartPage() {
     beginTreeWrite,
     endTreeWrite,
     noteWrittenTreeVersion,
-    unitBusy,
-    changeUnit,
   } = treeWrites;
   const materialPanel = useMaterialControls({
     partId,
@@ -760,7 +757,6 @@ export function PartPage() {
     setOffsetPlaneError,
     bodyFeatureId,
     facePickRefusal,
-    freshTreeVersion,
     handleNewSketch,
     openCreateExtrude,
   });
@@ -970,6 +966,7 @@ export function PartPage() {
           suppressFeature: toggleSuppress,
           deleteFeature: deleteFeatureFromKey,
           saveVersion: partVersions.openSave,
+          openVersions: partVersions.openPanel,
           plugins: pluginCatalog,
           openPlugin: pluginFeature.openCreatePlugin,
         };
@@ -1052,6 +1049,21 @@ export function PartPage() {
       appearancePanel.openOn("appearance", { faces: [face] }),
     picker: appearancePanel,
   });
+  const partSelection = usePartSelection({
+    mode,
+    editorOpen: editor !== null,
+    measuring: measureActive,
+    pickerOpen: appearancePanel.open,
+    features,
+    bodies,
+    selectedFeatureId,
+    setSelectedFeatureId,
+    faces: pickOverlays.preselectedOverlayFaces,
+    select: pickFeature,
+    edit: selectFeature,
+    sketchOn: acceptSketchProposal,
+    hole: openCreateHole,
+  });
   useNoteLastPartCommand({
     mode,
     editor,
@@ -1072,19 +1084,15 @@ export function PartPage() {
   return (
     <DocumentUnitProvider unit={lengthUnit}>
       <div className="flex h-full flex-col">
-        <TopBar>
-          <Breadcrumb
-            register="parts"
-            documentName={part.data?.name ?? "Part"}
-            documentTestId="part-name"
-            mode={workspaceMode}
-          />
-          <DocumentUnitSelect
-            value={lengthUnit}
-            onChange={changeUnit}
-            busy={unitBusy}
-          />
-        </TopBar>
+        <PartHeader
+          partDocument={partDocument}
+          workspaceMode={workspaceMode}
+          activeCommand={activeCommand}
+          partExport={viewportState.partExport}
+          versions={partVersions}
+          drawing={partDrawing}
+          treeWrites={treeWrites}
+        />
         {/* The full-width command band, directly under the brand bar: the
           mode-aware CAD top-toolbar. Sketch tools while sketching, the
           feature-create tools otherwise — one edge-to-edge surface, the
@@ -1328,11 +1336,11 @@ export function PartPage() {
               partDocument={partDocument}
               partBody={partBody}
               materialPanel={materialPanel}
-              partVersions={partVersions}
               partParameters={partParameters}
               cutList={cutList}
               sectionView={sectionView}
               appearances={appearancePanel}
+              selection={partSelection}
               bodies={bodies}
               datums={featureCatalog.datumPlaneOptions}
             />

@@ -106,6 +106,7 @@ from loft_wire.sketch import Point2D, SketchLine
 
 from loft_plugins.api import ExpandInputs, Member, Plugin, PluginError
 from loft_plugins.builtin import floor as floor_v1
+from loft_plugins.builtin.addons import CONSTRUCTION
 from loft_plugins.builtin.house import floor_of
 from loft_plugins.builtin.outline import unsupported
 from loft_plugins.builtin.slab import inset, perimeter, slab_corners
@@ -173,6 +174,7 @@ MANIFEST_V1 = PluginManifest(
     id="loft.foundation",
     version="1.0.0",
     title="Foundation",
+    addon=CONSTRUCTION,
     description="A crawl space: a poured-concrete stem wall on a continuous "
     "footing under the building outline, with vents and an access cut from "
     "the stem, listing its concrete, rebar and anchor bolts (Chief "

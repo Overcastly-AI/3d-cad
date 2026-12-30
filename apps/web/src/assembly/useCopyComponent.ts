@@ -14,7 +14,8 @@ import { useCallback, useRef, useState } from "react";
 
 import { copyInstance, type InstanceResponse } from "../api/assemblies";
 import { movedOn } from "../lib/saveEdit";
-import { addToGraph } from "./saveGraphEdit";
+import { type Basis, holdsSent } from "../lib/saveOver";
+import { addToGraph, componentRows } from "./saveGraphEdit";
 
 /** Why Copy is unavailable, or null when the selection can be copied. */
 export function copyBlocker(
@@ -25,9 +26,28 @@ export function copyBlocker(
   return writing ? "Waiting for the current edit…" : null;
 }
 
+/** How far along X the server puts a copy from its source, in mm. */
+const COPY_OFFSET_MM = 20;
+
+const isCopy = (source: InstanceResponse, row: InstanceResponse) =>
+  row.ref_document_id === source.ref_document_id &&
+  !row.grounded &&
+  holdsSent(
+    {
+      ...source.placement,
+      position: {
+        ...source.placement.position,
+        x: source.placement.position.x + COPY_OFFSET_MM,
+      },
+    },
+    row.placement,
+  );
+
 export interface UseCopyComponentOptions {
   assemblyId: string;
   docVersion: number;
+  /** The components on screen. */
+  instances: readonly InstanceResponse[];
   refreshGraph: () => Promise<unknown>;
   onError: (message: string | null) => void;
 }
@@ -35,6 +55,7 @@ export interface UseCopyComponentOptions {
 export function useCopyComponent({
   assemblyId,
   docVersion,
+  instances,
   refreshGraph,
   onError,
 }: UseCopyComponentOptions) {
@@ -42,6 +63,7 @@ export function useCopyComponent({
   // A held chord repeats keydown faster than a render: the ref, not the
   // state, is what keeps it to one POST.
   const inFlight = useRef(false);
+  const last = useRef<Basis<unknown> | null>(null);
 
   /**
    * Copy `instanceId`; resolves to the new instance once the graph that holds
@@ -56,11 +78,26 @@ export function useCopyComponent({
       setCopying(true);
       onError(null);
       try {
-        const reply = await addToGraph(assemblyId, docVersion, (version) =>
-          copyInstance(assemblyId, instanceId, { expected_version: version }),
+        const source = instances.find((row) => row.id === instanceId);
+        const made = await addToGraph(
+          assemblyId,
+          last,
+          {
+            rows: componentRows,
+            body: ["copy", instanceId],
+            is: (row) => source !== undefined && isCopy(source, row),
+          },
+          { doc_version: docVersion, instances: [...instances] },
+          async (version) =>
+            (
+              await copyInstance(assemblyId, instanceId, {
+                expected_version: version,
+              })
+            ).instance,
+          (row) => row,
         );
         await refreshGraph();
-        return reply.instance;
+        return made;
       } catch (error) {
         if (movedOn(error)) void refreshGraph();
         onError(
@@ -74,7 +111,7 @@ export function useCopyComponent({
         setCopying(false);
       }
     },
-    [assemblyId, docVersion, refreshGraph, onError],
+    [assemblyId, docVersion, instances, refreshGraph, onError],
   );
 
   return { copying, copy };

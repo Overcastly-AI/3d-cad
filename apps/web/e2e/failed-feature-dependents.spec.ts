@@ -1,5 +1,6 @@
 import { expect, test, type Page } from "./fixtures";
 
+import { expectExportNotice } from "./header";
 import { createFeature, rectangleSketch } from "./partSeed";
 import {
   createPartViaApi,
@@ -126,7 +127,8 @@ test("the tree marks what failed, what waits for it, and builds the rest", async
   await expect(page.getByTestId("partial-body-notice")).toContainText(
     "Boss failed.",
   );
-  await expect(page.getByTestId("part-export-notice")).toContainText(
+  await expectExportNotice(
+    page,
     "The file leaves out 2 features (Boss failed, 1 waits for it)",
   );
 

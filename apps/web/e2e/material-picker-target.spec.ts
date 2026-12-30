@@ -73,6 +73,25 @@ test("a material keeps what another window has stored since", async ({
   );
 });
 
+test("a material another window gave to the part is not replaced unseen", async ({
+  page,
+}) => {
+  const { part, materials } = await openThreeBlocks(page);
+  await page.getByTestId("material-pick").click();
+  const oak = { default_material: "white_oak", bodies: [] };
+  await part.dress({ materials: oak });
+  await page.getByTestId("material-option-steel_1018").click();
+  await expect(
+    page.getByText("This material was changed in another window").first(),
+  ).toBeVisible(SETTLE);
+  expect(await materials()).toEqual(oak);
+  // Seen now, it is this user's to change.
+  await page.getByTestId("material-option-steel_1018").click();
+  await expect
+    .poll(materials, SETTLE)
+    .toEqual({ default_material: "steel_1018", bodies: [] });
+});
+
 test("right-click takes the body under the pointer, however it got there", async ({
   page,
 }) => {

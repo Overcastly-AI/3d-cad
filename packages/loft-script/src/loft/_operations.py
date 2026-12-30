@@ -17,6 +17,26 @@ from typing import Final
 
 from loft._operation import Operation
 
+GET_ADDONS: Final = Operation(
+    operation_id="list_addons_api_v1_addons_get",
+    method="GET",
+    path="/api/v1/addons",
+    request_model=None,
+    response_model="AddonsResponse",
+    path_params=(),
+    required_query=(),
+)
+
+PUT_ADDONS_ADDON_ID: Final = Operation(
+    operation_id="set_addon_api_v1_addons__addon_id__put",
+    method="PUT",
+    path="/api/v1/addons/{addon_id}",
+    request_model="AddonUpdate",
+    response_model="AddonsResponse",
+    path_params=("addon_id",),
+    required_query=(),
+)
+
 GET_ASSEMBLIES: Final = Operation(
     operation_id="list_assemblies_api_v1_assemblies_get",
     method="GET",
@@ -445,6 +465,16 @@ DELETE_DRAWINGS_DRAWING_ID_ANNOTATIONS_ANNOTATION_ID: Final = Operation(
     response_model="DrawingTreeResponse",
     path_params=("drawing_id", "annotation_id",),
     required_query=("expected_version",),
+)
+
+PATCH_DRAWINGS_DRAWING_ID_ANNOTATIONS_ANNOTATION_ID: Final = Operation(
+    operation_id="update_annotation_api_v1_drawings__drawing_id__annotations__annotation_id__patch",
+    method="PATCH",
+    path="/api/v1/drawings/{drawing_id}/annotations/{annotation_id}",
+    request_model="AnnotationUpdate",
+    response_model="AnnotationMutationResponse",
+    path_params=("drawing_id", "annotation_id",),
+    required_query=(),
 )
 
 GET_DRAWINGS_DRAWING_ID_BOM: Final = Operation(
@@ -1342,6 +1372,8 @@ PUT_PRICE_BOOK: Final = Operation(
 #: without importing each constant by name.
 OPERATIONS: Final[Mapping[str, Operation]] = MappingProxyType(
     {
+        "list_addons_api_v1_addons_get": GET_ADDONS,
+        "set_addon_api_v1_addons__addon_id__put": PUT_ADDONS_ADDON_ID,
         "list_assemblies_api_v1_assemblies_get": GET_ASSEMBLIES,
         "create_assembly_api_v1_assemblies_post": POST_ASSEMBLIES,
         "import_assembly_step_api_v1_assemblies_import_post": POST_ASSEMBLIES_IMPORT,
@@ -1385,6 +1417,7 @@ OPERATIONS: Final[Mapping[str, Operation]] = MappingProxyType(
         "delete_drawing_api_v1_drawings__drawing_id__delete": DELETE_DRAWINGS_DRAWING_ID,
         "update_drawing_api_v1_drawings__drawing_id__patch": PATCH_DRAWINGS_DRAWING_ID,
         "delete_annotation_api_v1_drawings__drawing_id__annotations__annotation_id__delete": DELETE_DRAWINGS_DRAWING_ID_ANNOTATIONS_ANNOTATION_ID,
+        "update_annotation_api_v1_drawings__drawing_id__annotations__annotation_id__patch": PATCH_DRAWINGS_DRAWING_ID_ANNOTATIONS_ANNOTATION_ID,
         "get_drawing_bom_api_v1_drawings__drawing_id__bom_get": GET_DRAWINGS_DRAWING_ID_BOM,
         "delete_dimension_api_v1_drawings__drawing_id__dimensions__dimension_id__delete": DELETE_DRAWINGS_DRAWING_ID_DIMENSIONS_DIMENSION_ID,
         "update_dimension_api_v1_drawings__drawing_id__dimensions__dimension_id__patch": PATCH_DRAWINGS_DRAWING_ID_DIMENSIONS_DIMENSION_ID,

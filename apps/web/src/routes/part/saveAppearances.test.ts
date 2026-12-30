@@ -10,12 +10,13 @@ import {
 } from "../../api/parts";
 import { customChoice } from "../../features/appearances";
 import {
-  AppearanceRefusedError,
+  bodyColourPlan,
   dropFaceColoursPlan,
   faceColourPlan,
   type PickedFaces,
   saveAppearances,
 } from "./saveAppearances";
+import { EditRefusedError } from "./savePart";
 
 vi.mock("../../api/appearances");
 vi.mock("../../api/measure");
@@ -106,22 +107,61 @@ describe("a face colour written from a window that is behind", () => {
   });
 });
 
-it("says when it replaced a colour the window had not shown", async () => {
+it("replaces no colour the window had not shown", async () => {
   serve(2, [entry("f:end", BLUE)]);
-  const change = faceColourPlan(picks(1), RED);
-  expect((await saveAppearances("part", change))?.notice).toMatch(
-    /newer color/,
+  await expect(
+    saveAppearances("part", faceColourPlan(picks(1), RED)),
+  ).rejects.toThrow("changed in another window");
+  expect(server.face_appearances).toEqual([entry("f:end", BLUE)]);
+  // Another face's newer colour is not replaced, so nothing is asked.
+  expect(await saveAppearances("part", faceColourPlan(picks(0), RED))).toBe(
+    true,
   );
-  expect(server.face_appearances).toEqual([entry("f:end", RED)]);
-  // Another face's newer colour is not replaced, so nothing is said.
-  serve(2, [entry("f:end", BLUE)]);
-  expect(await saveAppearances("part", faceColourPlan(picks(0), RED))).toEqual({
-    notice: null,
-  });
   // The look it already has: nothing is stored, and the caller can tell.
   expect(await saveAppearances("part", faceColourPlan(picks(0), RED))).toBe(
-    null,
+    false,
   );
+});
+
+it("does not drop a colour given since", async () => {
+  serve(2, [entry("f:end", BLUE)]);
+  await expect(
+    saveAppearances("part", dropFaceColoursPlan([entry("f:end")])),
+  ).rejects.toThrow("changed in another window");
+  expect(server.face_appearances).toEqual([entry("f:end", BLUE)]);
+});
+
+const look = (body: string, choice = RED) => ({
+  base_feature_id: body,
+  ...choice,
+});
+
+it("replaces no body's colour unseen, and keeps the others", async () => {
+  serve(2, []);
+  Object.assign(server, { appearances: [look("a", BLUE)] });
+  await expect(
+    saveAppearances("part", bodyColourPlan(["a"], RED), {
+      tree_version: 1,
+    } as PartResponse),
+  ).rejects.toThrow("changed in another window");
+  expect(updatePartAppearances).not.toHaveBeenCalled();
+  await saveAppearances("part", bodyColourPlan(["b"], RED));
+  expect(vi.mocked(updatePartAppearances).mock.calls[0]?.[1]).toEqual({
+    appearances: [look("a", BLUE), look("b")],
+  });
+});
+
+it("asks when a colour with no answer may have been undone since", async () => {
+  serve(1, []);
+  vi.mocked(updatePartAppearances).mockImplementationOnce(async () => {
+    // Stored as version 2, and undone in another window as 3.
+    server = { tree_version: 3, face_appearances: [] };
+    throw new TypeError("Failed to fetch");
+  });
+  await expect(
+    saveAppearances("part", faceColourPlan(picks(0), RED)),
+  ).rejects.toThrow("changed in another window");
+  expect(updatePartAppearances).toHaveBeenCalledTimes(1);
 });
 
 it("asks for no placing when the window is up to date", async () => {
@@ -135,7 +175,7 @@ it("refuses a face that nothing tells from another", async () => {
   serve(1, []);
   await expect(
     saveAppearances("part", faceColourPlan(picks(2), RED)),
-  ).rejects.toBeInstanceOf(AppearanceRefusedError);
+  ).rejects.toBeInstanceOf(EditRefusedError);
   expect(updatePartAppearances).not.toHaveBeenCalled();
 });
 

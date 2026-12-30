@@ -18,7 +18,7 @@ import type { MateTool } from "./mateStore";
 
 type BandVerb = Extract<
   keyof AssemblyCommandBandProps,
-  `on${string}` | "fastener" | "pattern" | "mirror" | "exporter"
+  `on${string}` | "fastener" | "pattern" | "mirror"
 >;
 
 /** The command each of the band's verbs is; a new verb needs one to compile. */
@@ -33,7 +33,6 @@ export const ASSEMBLY_BAND_COMMANDS: Record<BandVerb, AssemblyCommandId> = {
   mirror: "mirror",
   onToggleTool: "mate-joint",
   onCheckInterference: "interference",
-  exporter: "export-step",
 };
 
 /** The verbs that act on the selected component, and the drawing. */
@@ -49,6 +48,8 @@ export interface AssemblySearchExtras {
   showAll: () => void;
   toggleGrounded: (id: string) => void;
   remove: (id: string) => void;
+  /** Why no file can be written now, or null. */
+  exportBlocked: string | null;
   drawing: () => void;
   drawingBlocked: string | null;
 }
@@ -104,12 +105,10 @@ export function assemblyCommands(
       unavailable: band.canCheckInterference ? null : "add two parts first",
     },
     drawing: { run: extras.drawing, unavailable: extras.drawingBlocked },
-    ...(band.exporter === undefined
-      ? {}
-      : exportActions(
-          band.exportDisabledReason ?? null,
-          useExportRequestStore.getState().ask,
-        )),
+    ...exportActions(
+      extras.exportBlocked,
+      useExportRequestStore.getState().ask,
+    ),
     ground: onSelected(extras.toggleGrounded, true),
     hide: onSelected(extras.toggleVisibility),
     isolate: onSelected(extras.isolate),

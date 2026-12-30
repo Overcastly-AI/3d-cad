@@ -66,6 +66,7 @@ export {
   type ContextMenuHandle,
   type ContextMenuHeading,
   type ContextMenuItem,
+  type ContextMenuNote,
   type ContextMenuSection,
 } from "./primitives/ContextMenu";
 export {
@@ -74,6 +75,7 @@ export {
   type HoldPoint,
   useHoldToOpen,
 } from "./primitives/holdToOpen";
+export { MenuButton, type MenuButtonProps } from "./primitives/MenuButton";
 export {
   OverflowMenu,
   type OverflowMenuProps,
@@ -196,6 +198,7 @@ export {
 } from "./vec3";
 export { TextField, type TextFieldProps } from "./primitives/TextField";
 export { Checkbox, type CheckboxProps } from "./primitives/Checkbox";
+export { Switch, type SwitchProps } from "./primitives/Switch";
 export {
   SelectionField,
   type SelectionFieldProps,

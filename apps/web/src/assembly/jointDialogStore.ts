@@ -20,7 +20,13 @@ import {
 } from "./joints";
 
 export type JointDialogTarget =
-  | { mode: "create"; a: JointOriginPick; b: JointOriginPick }
+  | {
+      mode: "create";
+      a: JointOriginPick;
+      b: JointOriginPick;
+      /** What is known of the new joint, in case a reply is lost. */
+      basis: Basis<JointMate>;
+    }
   | {
       mode: "edit";
       mateId: string;
@@ -58,7 +64,7 @@ export const useJointDialogStore = create<JointDialogState>((set) => ({
   submitting: false,
   openCreate: (a, b) =>
     set({
-      target: { mode: "create", a, b },
+      target: { mode: "create", a, b, basis: basisOf<JointMate>(null) },
       draft: newJointDraft(),
       error: null,
       submitting: false,

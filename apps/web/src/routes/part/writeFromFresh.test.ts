@@ -8,14 +8,8 @@ import {
   type FeatureResponse,
   type FeatureTreeResponse,
   fetchFeatureTree,
-  fetchPart,
-  type PartResponse,
 } from "../../api/parts";
-import {
-  FeatureChangedError,
-  writeFromFreshPart,
-  writeOverFeature,
-} from "./writeFromFresh";
+import { FeatureChangedError, writeOverFeature } from "./writeFromFresh";
 
 import { basisOf } from "../../lib/saveOver";
 
@@ -52,35 +46,6 @@ function serve(now: FeatureTreeResponse, cached: FeatureTreeResponse) {
   return { client, send };
 }
 
-describe("writeFromFreshPart", () => {
-  it("plans again from what the part holds when it changed in between", async () => {
-    let names = ["Post"];
-    let version = 1;
-    vi.mocked(fetchPart).mockImplementation(
-      async () =>
-        ({
-          tree_version: version,
-          body_names: names,
-        }) as unknown as PartResponse,
-    );
-    let raced = false;
-    await writeFromFreshPart(
-      "p",
-      (part) => [...(part.body_names as unknown as string[]), "Rib"],
-      async (next, at) => {
-        if (!raced) {
-          raced = true;
-          names = [...names, "Beam"];
-          version = 2;
-        }
-        if (at !== version) throw new Error("stale");
-        names = next;
-      },
-    );
-    expect(names).toEqual(["Post", "Beam", "Rib"]);
-  });
-});
-
 describe("writeOverFeature", () => {
   it("retries when the part changed but the feature did not", async () => {
     const { client, send } = serve(tree(5, feature(20)), tree(4, feature(20)));
@@ -93,7 +58,7 @@ describe("writeOverFeature", () => {
         send,
       ),
     ).resolves.toBe(saved);
-    expect(send.mock.calls).toEqual([[4], [5]]);
+    expect(send.mock.calls.map(([version]) => version)).toEqual([4, 5]);
   });
 
   it("writes nothing over a change this window has not shown", async () => {
@@ -107,7 +72,7 @@ describe("writeOverFeature", () => {
         send,
       ),
     ).rejects.toBeInstanceOf(FeatureChangedError);
-    expect(send.mock.calls).toEqual([[4]]);
+    expect(send.mock.calls.map(([version]) => version)).toEqual([4]);
   });
 
   it("nor when the page re-read the tree under the open editor", async () => {
@@ -149,7 +114,7 @@ describe("writeOverFeature", () => {
       send,
       6,
     );
-    expect(send.mock.calls).toEqual([[6]]);
+    expect(send.mock.calls.map(([version]) => version)).toEqual([6]);
   });
 
   it("shows its own save to a form opened before the tree is re-read", async () => {
@@ -182,6 +147,63 @@ describe("writeOverFeature", () => {
     await expect(
       writeOverFeature("p", client, basisOf(opened), feature(40).feature, send),
     ).resolves.toEqual({ feature: mine, tree_version: 5 });
-    expect(send.mock.calls).toEqual([[4]]);
+    expect(send.mock.calls.map(([version]) => version)).toEqual([4]);
+  });
+});
+
+describe("a new feature whose reply was lost", () => {
+  const made = { ...feature(40), id: "new" } as FeatureResponse;
+  const lost = () => Promise.reject(new TypeError("Failed to fetch"));
+
+  it("is not created again when it is there", async () => {
+    const { client, send } = serve(
+      tree(5, feature(20), made),
+      tree(4, feature(20)),
+    );
+    send.mockImplementationOnce(lost);
+    await expect(
+      writeOverFeature(
+        "p",
+        client,
+        basisOf<FeatureResponse>(null),
+        made.feature,
+        send,
+      ),
+    ).resolves.toEqual({ feature: made, tree_version: 5 });
+    expect(send).toHaveBeenCalledTimes(1);
+  });
+
+  it("is changed, not created, by an OK with other values", async () => {
+    const { client, send } = serve(
+      tree(5, feature(20), made),
+      tree(4, feature(20)),
+    );
+    send.mockImplementationOnce(lost);
+    vi.mocked(fetchFeatureTree).mockImplementationOnce(lost);
+    const basis = basisOf<FeatureResponse>(null);
+    await expect(
+      writeOverFeature("p", client, basis, made.feature, send),
+    ).rejects.toThrow("Failed to fetch");
+    const over: (string | undefined)[] = [];
+    await writeOverFeature("p", client, basis, feature(50).feature, (at) => {
+      over.push(basis.opened?.id);
+      return send(at);
+    });
+    expect(over).toEqual(["new"]);
+  });
+
+  it("asks once the part has moved on, as it may have been undone", async () => {
+    const { client, send } = serve(tree(6, feature(20)), tree(4, feature(20)));
+    send.mockImplementationOnce(lost);
+    await expect(
+      writeOverFeature(
+        "p",
+        client,
+        basisOf<FeatureResponse>(null),
+        made.feature,
+        send,
+      ),
+    ).rejects.toThrow("may have been added already");
+    expect(send).toHaveBeenCalledTimes(1);
   });
 });

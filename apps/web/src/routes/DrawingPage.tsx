@@ -10,7 +10,6 @@ import type {
   SheetSize,
   ViewProjection,
 } from "../api/drawings";
-import { Breadcrumb } from "../components/Breadcrumb";
 import { DimensionAuthorMenu } from "../components/DimensionAuthorMenu";
 import { DrawingCommandBand } from "../components/DrawingCommandBand";
 import { DrawingSheet } from "../components/DrawingSheet";
@@ -22,9 +21,9 @@ import { SectionAuthorPanel } from "../components/SectionAuthorPanel";
 import { SectionLineTool } from "../components/SectionLineTool";
 import { FitOffers } from "../components/FitOffers";
 import { SheetCellEditor } from "../components/SheetCellEditor";
+import { SheetNoteEditor } from "../components/SheetNoteEditor";
 import { SheetCellSelect } from "../components/SheetCellSelect";
 import { SheetIssueStrip } from "../components/SheetIssueStrip";
-import { TopBar } from "../components/TopBar";
 import { TopToolbar } from "../components/TopToolbar";
 import { UnsavedTextAlert } from "../components/UnsavedText";
 import {
@@ -54,11 +53,13 @@ import { DimensionProperties } from "./drawing/DimensionProperties";
 import { ReleasePanel } from "./drawing/ReleasePanel";
 import { useDimensionAuthoring } from "./drawing/useDimensionAuthoring";
 import { useDrawingData } from "./drawing/useDrawingData";
+import { DrawingHeader } from "./drawing/DrawingHeader";
 import { useDrawingExport } from "./drawing/useDrawingExport";
 import { useDrawingHistory } from "./drawing/useDrawingHistory";
 import { useDrawingMenus } from "./drawing/useDrawingMenus";
 import { useDrawingNotes } from "./drawing/useDrawingNotes";
 import { useDrawingWrites } from "./drawing/useDrawingWrites";
+import { useHouseSet } from "./drawing/useHouseSet";
 import { useLayoutActions } from "./drawing/useLayoutActions";
 import { usePartsListStructure } from "./drawing/usePartsListStructure";
 import { useSectionLine } from "./drawing/useSectionLine";
@@ -109,7 +110,6 @@ export function DrawingPage() {
     views,
     requestedViews,
     isFlatPatternSheet,
-    isMaterialsSheet,
     dimensions,
     annotations,
     hasLayout,
@@ -156,6 +156,9 @@ export function DrawingPage() {
     handleToggleSection,
     handleHouseSet,
   } = useLayoutActions(data, ctx);
+  const houseSet = useHouseSet(
+    !hasLayout && effectiveSourceKind === "part" ? selectedSourceId : null,
+  );
 
   // "What IS item 2?" — open the document a parts-list line names, in its own
   // workspace. The list is the only place on this sheet where another document
@@ -188,12 +191,10 @@ export function DrawingPage() {
   const exportTools = useDrawingExport(data, ctx);
   const {
     sheetSvgRef,
-    exporting,
     incompleteExport,
     handleExportSvg,
     handleExportPdf,
     handleExportDxf,
-    handleExportCsv,
   } = exportTools;
 
   const release = useSheetRelease(data, ctx);
@@ -276,7 +277,7 @@ export function DrawingPage() {
   } = section;
 
   const notes = useDrawingNotes(data, ctx);
-  const { noteBusy, handleAddNote, handleDeleteNote } = notes;
+  const { noteBusy, handleAddNote, handleDeleteNote, handleEditNote } = notes;
   const partsList = usePartsListStructure(data, ctx);
   const { partsListStructure, partsListBusy, setPartsListStructure } =
     partsList;
@@ -295,6 +296,13 @@ export function DrawingPage() {
     openLine: handleOpenBomLine,
   });
 
+  // One command at a time: starting another lets go of the note.
+  const { onCancelMove } = notes.onSheet;
+  const otherCommand = sectionLineArmed || authoring.kind !== "idle";
+  useEffect(() => {
+    if (otherCommand) onCancelMove();
+  }, [otherCommand, onCancelMove]);
+
   const { history, historyError, dismissHistoryError } = useDrawingHistory(
     data,
     ctx,
@@ -306,6 +314,7 @@ export function DrawingPage() {
         dimBusy ||
         sectionLineBusy ||
         noteBusy ||
+        notes.noteSaving ||
         partsListBusy,
       lockReason:
         authoring.kind !== "idle"
@@ -410,7 +419,7 @@ export function DrawingPage() {
       // only, mirroring the command band's House set action.
       if (event.key.toLowerCase() === "h" && !hasLayout) {
         event.preventDefault();
-        handleHouseSet();
+        if (houseSet.offered) handleHouseSet();
       }
       // E exports the laid-out sheet to a .svg (keyboard-first, mirrors the
       // command band's Export SVG action). No-op before layout.
@@ -442,6 +451,7 @@ export function DrawingPage() {
     setSectionLineArmed,
     setFitOpen,
     handleHouseSet,
+    houseSet.offered,
     handleReproject,
     handleExportSvg,
     handleExportPdf,
@@ -492,19 +502,23 @@ export function DrawingPage() {
       />
     ) : null;
 
+  const alerts =
+    houseSet.saveError === null
+      ? actionErrors
+      : [...actionErrors, houseSet.saveError];
   const projecting =
     evalQuery.isFetching || partTreeQuery.isFetching || sheetQuery.isFetching;
 
   return (
     <div className="flex h-full flex-col">
-      <TopBar>
-        <Breadcrumb
-          register="drawings"
-          documentName={tree?.drawing.name ?? "Drawing"}
-          documentTestId="drawing-name"
-          mode={hasLayout ? null : "Set up"}
-        />
-      </TopBar>
+      <DrawingHeader
+        drawingId={drawingId}
+        data={data}
+        projecting={busy || projecting}
+        exports={exportTools}
+        inTurn={inTurn}
+        refresh={drawingQuery.refetch}
+      />
       <TopToolbar>
         {/* Only once the drawing has loaded — otherwise the band invites "Lay
             out" against a not-yet-known doc_version (a stale-OCC race). */}
@@ -536,14 +550,9 @@ export function DrawingPage() {
               enabled: canSectionLine && !sectionLineBusy,
               onToggle: toggleSectionLine,
             }}
-            onHouseSet={handleHouseSet}
-            isMaterialsSheet={isMaterialsSheet}
-            onExportCsv={handleExportCsv}
+            onHouseSet={houseSet.offered ? handleHouseSet : undefined}
+            houseSetElsewhere={houseSet.elsewhere}
             onReproject={handleReproject}
-            onExportSvg={handleExportSvg}
-            onExportPdf={handleExportPdf}
-            onExportDxf={handleExportDxf}
-            exporting={exporting}
             busy={busy || projecting}
             history={history}
           />
@@ -651,7 +660,7 @@ export function DrawingPage() {
             }`}
           >
             {/* The assembly's mates did not all solve, so the views draw its
-                parts where the solve left them — the export strip's "Partial",
+                parts where the solve left them — the Export button's "partial",
                 carried onto the paper (QA 2026-10-10). */}
             {assemblyPartial !== null && draftedSourceId !== null ? (
               <Notice
@@ -710,7 +719,7 @@ export function DrawingPage() {
                   menus.lit === null ? handlePlacePointer : undefined
                 }
                 menu={menus.lit}
-                noteIds={menus.printedNoteIds}
+                notes={sectionLineArmed ? undefined : notes.onSheet}
                 onPlaceCommit={handlePlaceClick}
                 onPlaceRelease={handlePlaceRelease}
                 onGrabDimension={handleGrabFromSheet}
@@ -754,6 +763,18 @@ export function DrawingPage() {
                   onCommit={handleCommitCell}
                   onMove={setEditingCell}
                   onClose={() => setEditingCell(null)}
+                />
+              ) : null}
+              {notes.editing !== null ? (
+                <SheetNoteEditor
+                  key={notes.editing.id}
+                  svgRef={sheetSvgRef}
+                  noteId={notes.editing.id}
+                  text={notes.editing.text}
+                  onCommit={(text) =>
+                    notes.editing && handleEditNote(notes.editing.id, text)
+                  }
+                  onClose={notes.closeEditor}
                 />
               ) : null}
               {sectionLineArmed ? (
@@ -816,7 +837,7 @@ export function DrawingPage() {
           error={historyError}
           onDismiss={dismissHistoryError}
         />
-        {actionErrors.length > 0 ? (
+        {alerts.length > 0 ? (
           <div
             role="alert"
             data-testid="drawing-action-error"
@@ -826,11 +847,14 @@ export function DrawingPage() {
               Not done
             </span>
             <span className="mt-1 block whitespace-pre-line font-body text-xs text-mist">
-              {actionErrors.join("\n")}
+              {alerts.join("\n")}
             </span>
             <button
               type="button"
-              onClick={() => setActionError(null)}
+              onClick={() => {
+                setActionError(null);
+                houseSet.dismissSaveError();
+              }}
               className="mt-2 font-display text-2xs uppercase tracking-[0.14em] text-brass focus-visible:outline focus-visible:outline-2 focus-visible:outline-brass"
             >
               Dismiss
@@ -910,6 +934,12 @@ export function DrawingPage() {
                 onForget={notes.forgetNote}
                 onAdd={handleAddNote}
                 onDelete={handleDeleteNote}
+                onEdit={notes.onSheet.onEdit}
+                onMove={(id) => {
+                  setAuthoring(IDLE);
+                  setSectionLineArmed(false);
+                  notes.onSheet.onCarry(id, null);
+                }}
                 onMenu={menus.openNoteMenu}
               />
               <PartsListPanel
@@ -955,6 +985,20 @@ export function DrawingPage() {
           >
             Section: click a view (a hole center snaps), then click to set the
             line · Esc cancels
+          </div>
+        ) : null}
+        {notes.onSheet.moving !== null ? (
+          <div
+            role="status"
+            data-testid="note-move-hint"
+            className="pointer-events-none absolute bottom-3 left-1/2 flex -translate-x-1/2 items-center gap-2 border border-brass/60 bg-anvil px-3 py-1.5 shadow-float"
+          >
+            <span className="font-display text-2xs whitespace-nowrap uppercase tracking-[0.16em] text-brass">
+              Click to place the note
+            </span>
+            <span className="font-body text-2xs whitespace-nowrap text-gauge">
+              Arrows nudge · Enter places · Esc cancels
+            </span>
           </div>
         ) : null}
         {hint ? (

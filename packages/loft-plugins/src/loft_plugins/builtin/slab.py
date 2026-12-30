@@ -74,6 +74,7 @@ from loft_wire.plugins import (
 from loft_wire.sketch import Point2D, SketchLine
 
 from loft_plugins.api import ExpandInputs, Member, Plugin, PluginError
+from loft_plugins.builtin.addons import CONSTRUCTION
 from loft_plugins.builtin.outline import outline_sketch, read_outline, unsupported
 
 _DIGITS = 9
@@ -128,6 +129,7 @@ MANIFEST_V1 = PluginManifest(
     id="loft.slab",
     version="1.0.0",
     title="Slab",
+    addon=CONSTRUCTION,
     description="A slab on grade on the building outline, with an optional "
     "thickened edge, listing its concrete, rebar and anchor bolts (Chief "
     "Architect, Revit).",

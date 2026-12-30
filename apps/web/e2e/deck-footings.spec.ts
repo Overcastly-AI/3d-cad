@@ -1,3 +1,4 @@
+import { turnOnAddons } from "./addons";
 import { expectSolved, openCutList } from "./buildFlow";
 import { expect, type Page, test } from "./fixtures";
 import { SCREENSHOT_DIR, seedSession } from "./support";
@@ -62,6 +63,7 @@ test.describe("Deck footings — B1 on piers", () => {
   }) => {
     test.setTimeout(300_000);
     const account = await seedSession(page);
+    await turnOnAddons(page, account.token, "construction");
     const auth = { Authorization: `Bearer ${account.token}` };
     // $6.48 a bag and $28.97 a post base, saved as a yard's book would be.
     const book = await page.request.put("/api/v1/price-book", {

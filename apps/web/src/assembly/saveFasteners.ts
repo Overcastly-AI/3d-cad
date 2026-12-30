@@ -37,6 +37,7 @@ export async function saveFasteners({
   const ids = placed.flatMap((row) => row.members);
   const trees = new Map(partTrees ?? []);
   await saveEdit<GraphPart, unknown>({
+    doc: assemblyId,
     edit: {
       what: "This fastener",
       message: changedElsewhereMessage("This fastener"),

@@ -1,3 +1,4 @@
+import { turnOnAddons } from "./addons";
 import type { Page } from "@playwright/test";
 
 import { expect, test } from "./fixtures";
@@ -189,6 +190,7 @@ test.describe("Timber frame — B6 from one feature", () => {
   }) => {
     test.setTimeout(300_000);
     const account = await seedSession(page);
+    await turnOnAddons(page, account.token, "construction");
     const auth = { Authorization: `Bearer ${account.token}` };
     const created = await page.request.post("/api/v1/parts", {
       data: { name: "B6 timber frame", length_unit: "in" },
