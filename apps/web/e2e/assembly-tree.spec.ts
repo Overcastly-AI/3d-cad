@@ -344,3 +344,37 @@ test("F2 renames a component, never over another window's name", async ({
   );
   await expect(row(page, /^Rubber foot, 4 of them/)).toBeVisible();
 });
+
+test("Delete takes the component that is lit, and nothing when none is", async ({
+  page,
+}) => {
+  const { id } = await open(page);
+  const rows = page.getByTestId("instance-row");
+  const foot = page.getByTestId(`instance-select-${id("Rubber foot <2>")}`);
+  await clickBody(page, id("Rubber foot <2>"));
+  await expect(foot).toHaveAttribute("aria-selected", "true");
+  // A menu about another component changes neither the selection nor where the
+  // keyboard is.
+  const cap = await onBody(page, id("End cap <1>"));
+  await page.mouse.click(cap.x, cap.y, { button: "right" });
+  await expect(page.getByTestId("instance-ctx-remove")).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(page.getByTestId("instance-ctx-remove")).toHaveCount(0);
+  await page.keyboard.press("Delete");
+  await expect(foot).toHaveCount(0);
+  await expect(rows).toHaveCount(11);
+  await expect(row(page, /^End cap/)).toBeVisible();
+  await waitForSolved(page);
+
+  // From a row's own menu, with the keyboard left on that row.
+  await row(page, /^End cap/).click({ button: "right" });
+  await page.keyboard.press("Escape");
+  await expect(row(page, /^End cap/)).toBeFocused();
+  await page.keyboard.press("ArrowDown");
+  await page.keyboard.press("Delete");
+  await page.keyboard.press("Backspace");
+  // Undo is the next edit: had one of those been a delete, it would be that.
+  await page.keyboard.press("Control+z");
+  await expect(foot).toBeAttached();
+  await expect(rows).toHaveCount(12);
+});

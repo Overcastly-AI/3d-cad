@@ -1376,6 +1376,7 @@ export function AssemblyPage() {
             solve={solve}
             partTrees={partTrees}
             partNames={partNames}
+            partMaterials={partMaterials}
             subStamp={subs.stamp}
             clashing={treeClashIds.measured}
             unverified={treeClashIds.unverifiedOnly}

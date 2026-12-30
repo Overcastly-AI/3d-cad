@@ -182,6 +182,21 @@ describe("AssemblyClashPanel — unverified pairs", () => {
   });
 });
 
+it("names a copy a pattern placed, which has no row of its own", () => {
+  render(
+    <AssemblyClashPanel
+      instances={instances()}
+      copies={new Map([["copy-2", "Rubber foot, pattern copy 2"]])}
+      result={result([pair("i-a", "copy-2", 8)])}
+      busy={false}
+      error={null}
+    />,
+  );
+  expect(screen.getByTestId("clash-pair")).toHaveTextContent(
+    "Plate 1 and Rubber foot, pattern copy 2",
+  );
+});
+
 describe("AssemblyClashPanel — threaded engagements", () => {
   function renderWith(clashes: ClashPair[], engagements: ClashPair[]): void {
     render(

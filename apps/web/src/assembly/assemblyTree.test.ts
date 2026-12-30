@@ -104,6 +104,25 @@ describe("which components share a row", () => {
       ["ISO 4762 M6 x 25", 1],
     ]);
   });
+
+  it("keeps library screws of different materials apart, and says which", () => {
+    const { fasteners } = componentGroups(
+      ["s1", "s2", "s3", "s4"].map((ref_document_id, n) =>
+        part(ref_document_id, `ISO 4762 M6 x ${n < 3 ? 20 : 25} <${n + 1}>`, {
+          ref_document_id,
+        }),
+      ),
+      () => true,
+      undefined,
+      ({ ref_document_id }) =>
+        ref_document_id === "s2" ? "Brass C360" : "Steel",
+    );
+    expect(fasteners.map((g) => [g.name, g.instances.length])).toEqual([
+      ["ISO 4762 M6 x 20, Steel", 2],
+      ["ISO 4762 M6 x 20, Brass C360", 1],
+      ["ISO 4762 M6 x 25", 1],
+    ]);
+  });
 });
 
 describe("which components can still move", () => {

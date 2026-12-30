@@ -45,11 +45,14 @@ export interface AssemblyClashPanelProps {
   error: string | null;
   /** Parts inside sub-assemblies: clash pairs name them by occurrence. */
   nested?: ReadonlyMap<string, NestedPart>;
+  /** Copies placed by patterns and mirrors, by id (`copyNames`). */
+  copies?: ReadonlyMap<string, string>;
 }
 
 export function AssemblyClashPanel({
   instances,
   nested,
+  copies,
   result,
   busy,
   error,
@@ -63,7 +66,10 @@ export function AssemblyClashPanel({
   const hasUnresolved = rows.some((row) => row.unresolved);
 
   const nameOf = (id: string) =>
-    componentName(instances, nested, id) ?? "Unknown part";
+    copies?.get(id) ??
+    componentName(instances, nested, id) ??
+    // The check is older than the edit that took it out.
+    "A component no longer here";
 
   return (
     <aside

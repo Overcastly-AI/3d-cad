@@ -3,9 +3,11 @@
  * failed pinned above it. Works out what the rows say from the graph and the
  * solve, and hands what they ask for to the page's own menus and verbs.
  */
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useQuery } from "@tanstack/react-query";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import type { AssemblyGraphResponse } from "../api/assemblies";
+import { fetchMaterials, type MaterialAssignment } from "../api/materials";
 import type { FeatureTreeResponse } from "../api/parts";
 import {
   AssemblyBrowser,
@@ -77,6 +79,9 @@ export interface AssemblyBrowserRailProps {
   partTrees: ReadonlyMap<string, FeatureTreeResponse> | undefined;
   /** Each part's own name, by document; undefined while they are read. */
   partNames: ReadonlyMap<string, string> | undefined;
+  /** What each part is made of, by document; undefined while they are read. */
+  partMaterials:
+    ReadonlyMap<string, MaterialAssignment | null | undefined> | undefined;
   /** What the sub-assemblies were read as; empty while they are. */
   subStamp: string;
   clashing: ReadonlySet<string>;
@@ -159,14 +164,36 @@ export function AssemblyBrowserRail(props: AssemblyBrowserRailProps) {
   // still a screw.
   const trees = useLastSettled(partTrees ?? null, assemblyId);
   const partNames = useLastSettled(props.partNames ?? null, assemblyId);
+  const partMaterials = useLastSettled(props.partMaterials ?? null, assemblyId);
+  const library = useQuery({
+    queryKey: ["materials"],
+    queryFn: () => fetchMaterials(),
+    staleTime: Infinity,
+    retry: false,
+  });
+  const materialName = useCallback(
+    (key: string) =>
+      library.data?.find((material) => material.key === key)?.name ?? key,
+    [library.data],
+  );
   const groups = useMemo(
     () =>
       componentGroups(
         instances,
         ({ ref_document_id }) => trees?.get(ref_document_id)?.fastener != null,
         ({ ref_document_id }) => partNames?.get(ref_document_id),
+        ({ ref_document_id }) => {
+          const made = partMaterials?.get(ref_document_id);
+          const keys = new Set([
+            ...(made?.default_material ? [made.default_material] : []),
+            ...(made?.bodies ?? []).map((body) => body.material),
+          ]);
+          return keys.size === 0
+            ? undefined
+            : [...keys].map((key) => materialName(key)).join(" and ");
+        },
       ),
-    [instances, trees, partNames],
+    [instances, trees, partNames, partMaterials, materialName],
   );
   const names = useMemo(
     () => new Map(instances.map((instance) => [instance.id, instance.name])),

@@ -20,6 +20,7 @@ import {
   visibilityModeOf,
   type VisibilityState,
 } from "../viewport/instanceVisibility";
+import { copyNames } from "./copyNames";
 import { placementToScene } from "./placement";
 import { nestedPlacement, type NestedPart } from "./subAssemblies";
 import { occurrenceLooks, type PartLooks } from "./usePartLooks";
@@ -137,6 +138,11 @@ export function buildSceneInstances(input: SceneInputs): SceneInstance[] {
     const own = byPath.get([seedId, ...path.slice(1)].join("/"));
     return input.nested.get(own?.instance_id ?? "")?.partDocumentId ?? "";
   };
+  const names = copyNames(
+    input.instances,
+    input.evaluation?.instances ?? [],
+    input.nested,
+  );
   for (const row of input.evaluation?.instances ?? []) {
     const seedId =
       row.pattern?.seed_instance_id ?? row.mirror?.seed_instance_id;
@@ -145,9 +151,7 @@ export function buildSceneInstances(input: SceneInputs): SceneInstance[] {
     if (seed === undefined) continue;
     out.push({
       id: row.instance_id,
-      name: row.pattern
-        ? `${seed.name} (${row.pattern.index + 1})`
-        : `${seed.name} (${row.mirror?.opposite_hand ? "opposite hand" : "mirror"})`,
+      name: names.get(row.instance_id) ?? seed.name,
       grounded: false,
       transform: placementToScene(row.placement),
       geometry: geometryOf(row),

@@ -31,31 +31,50 @@ export interface ComponentGroups {
 /**
  * The component rows, in order of first use. Copies of one part share a row.
  * Library screws of one size are written into the project more than once, so
- * those are matched by their designation.
+ * those are matched by their designation and by what they are made of, which is
+ * said where one size comes in several.
  */
 export function componentGroups(
   instances: readonly InstanceResponse[],
   isFastener: (instance: InstanceResponse) => boolean,
   documentName: (instance: InstanceResponse) => string | undefined = () =>
     undefined,
+  materialOf: (instance: InstanceResponse) => string | undefined = () =>
+    undefined,
 ): ComponentGroups {
   const groups = new Map<
     string,
-    { name: string; fastener: boolean; instances: InstanceResponse[] }
+    {
+      name: string;
+      fastener: boolean;
+      material?: string | undefined;
+      instances: InstanceResponse[];
+    }
   >();
   for (const instance of instances) {
     const fastener = isFastener(instance);
     // A copy can be renamed; the row they share keeps the part's name.
     const name = documentName(instance) ?? partNameOf(instance.name);
+    const material = fastener ? materialOf(instance) : undefined;
     const key = fastener
-      ? `fastener:${name}`
+      ? `fastener:${name}:${material ?? ""}`
       : `${instance.ref_document_kind}:${instance.ref_document_id}`;
     const group = groups.get(key);
     if (group === undefined) {
-      groups.set(key, { name, fastener, instances: [instance] });
+      groups.set(key, { name, fastener, material, instances: [instance] });
     } else group.instances.push(instance);
   }
-  const all = [...groups].map(([key, group]) => ({ key, ...group }));
+  const sizes = new Map<string, number>();
+  for (const { name, fastener } of groups.values())
+    if (fastener) sizes.set(name, (sizes.get(name) ?? 0) + 1);
+  const all = [...groups].map(([key, { name, material, ...group }]) => ({
+    key,
+    name:
+      group.fastener && (sizes.get(name) ?? 0) > 1
+        ? `${name}, ${material ?? "no material"}`
+        : name,
+    ...group,
+  }));
   return {
     parts: all.filter((group) => !group.fastener),
     fasteners: all.filter((group) => group.fastener),
