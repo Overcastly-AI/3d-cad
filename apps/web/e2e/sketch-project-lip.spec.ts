@@ -351,6 +351,7 @@ test.describe("SKETCH-PROJECT-EDGES — a lip that follows its rim", () => {
     await expect(notice).toContainText(
       "8 projected edges no longer exist; the sketch keeps their last position.",
     );
-    await expect(page.getByTestId("timeline-projection-5")).toBeAttached();
+    // The timeline says so on the extrude, whose mark stands for its sketch too.
+    await expect(page.getByTestId("timeline-projection-6")).toBeAttached();
   });
 });
