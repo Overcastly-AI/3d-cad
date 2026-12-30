@@ -124,13 +124,6 @@ def _batch(
     )
 
 
-def _graph(client: TestClient, assembly_id: str) -> dict[str, Any]:
-    response = client.get(f"/api/v1/assemblies/{assembly_id}", headers=_headers())
-    assert response.status_code == 200, response.text
-    graph: dict[str, Any] = response.json()
-    return graph
-
-
 def _comparable(graph: dict[str, Any]) -> dict[str, Any]:
     stripped = {k: v for k, v in graph.items() if k not in VOLATILE_GRAPH_FIELDS}
     stripped["assembly"] = {

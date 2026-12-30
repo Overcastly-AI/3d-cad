@@ -65,13 +65,13 @@ test("copies share a row, and one selection is in the tree, the view and the pan
   await shoot(page, "hover");
 
   // Picked in the view: its row is opened to, and the panel is about it.
-  const third = id("Rubber foot <3>");
-  await clickBody(page, third);
-  const copy = page.getByTestId(`instance-select-${third}`);
+  const second = id("Rubber foot <2>");
+  await clickBody(page, second);
+  const copy = page.getByTestId(`instance-select-${second}`);
   await expect(copy).toBeInViewport();
   await expect(copy).toHaveAttribute("aria-selected", "true");
   await expect(page.getByTestId("selected-component")).toContainText(
-    "Rubber foot <3>",
+    "Rubber foot <2>",
   );
   // A screw is two folds down.
   await clickBody(page, id("ISO 4762 M8 x 16 <2>"));
@@ -81,9 +81,9 @@ test("copies share a row, and one selection is in the tree, the view and the pan
   await expect(copy).toHaveAttribute("aria-selected", "false");
 
   // Picked in the tree: the view and the panel follow.
-  await (await componentRow(page, id("Rubber foot <2>"))).click();
+  await (await componentRow(page, id("Rubber foot <3>"))).click();
   await expect(page.getByTestId("selected-component")).toContainText(
-    "Rubber foot <2>",
+    "Rubber foot <3>",
   );
   await shoot(page, "group-open");
   await page.keyboard.press("Escape");
@@ -167,7 +167,8 @@ test("find, filter and the keyboard; a held finger opens the menu", async ({
   await page.getByTestId("browser-filter-loose").click();
   await expect(
     page.getByTestId("instance-row").filter({ visible: true }),
-  ).toHaveCount(1);
+  ).toHaveCount(2);
+  await expect(row(page, "End cap, under-constrained")).toBeVisible();
   await expect(row(page, "Shaft, under-constrained")).toBeVisible();
   await page.getByTestId("browser-filter-clear").click();
 
@@ -255,15 +256,16 @@ test("select, ground and delete all the copies, each in one undo step", async ({
   await expect(feet).toHaveAccessibleName(/hidden/);
   await page.keyboard.press("v");
 
-  const before = await stored(page, unit);
+  const { doc_version } = await stored(page, unit);
   await choose("ground");
   await expect(feet).toHaveAccessibleName(/, grounded/);
-  expect((await stored(page, unit)).doc_version).toBe(before.doc_version + 1);
+  expect((await stored(page, unit)).doc_version).toBe(doc_version + 1);
   await waitForSolved(page);
   await choose("unground");
   await expect(feet).not.toHaveAccessibleName(/grounded/);
   await waitForSolved(page);
 
+  const before = await stored(page, unit);
   await feet.click({ button: "right" });
   await expect(page.getByTestId("copies-ctx-remove")).toHaveText(
     /Delete all 4/,

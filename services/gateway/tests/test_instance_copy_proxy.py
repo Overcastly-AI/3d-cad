@@ -128,7 +128,7 @@ def test_unauthenticated_is_401_and_nothing_forwarded(
 def test_batch_forwards_and_returns_the_graph(
     db_url: str, seen: list[httpx.Request]
 ) -> None:
-    graph = {
+    graph: dict[str, Any] = {
         "assembly": {
             "id": str(ASSEMBLY),
             "owner_id": str(SOURCE),
