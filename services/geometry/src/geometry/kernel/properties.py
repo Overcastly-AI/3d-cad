@@ -158,7 +158,7 @@ def _sweeps_a_spline(face: Face) -> bool:
     return adaptor.BasisCurve().GetType() in _SPLINE_CURVE_KINDS
 
 
-def _is_offset(face: Face) -> bool:
+def is_offset(face: Face) -> bool:
     """Whether *face* lies on a ``Geom_OffsetSurface`` (:func:`volume_properties`)."""
     return (
         BRepAdaptor_Surface(face.wrapped).GetType()
@@ -365,7 +365,7 @@ def _offset_body_reading(shape: BodyShape) -> VolumeReading:
     lx, ly, lz = location.X(), location.Y(), location.Z()
     mass = mx = my = mz = 0.0
     for face in shape.faces():
-        if _is_offset(face):
+        if is_offset(face):
             own = _checked_offset_moments(face, location)
             if own is not None:
                 mass += own[0]
@@ -421,7 +421,7 @@ def volume_properties(shape: BodyShape) -> VolumeReading:
     byte-for-byte as before.
     """
     faces = shape.faces()
-    if any(_is_offset(face) for face in faces):
+    if any(is_offset(face) for face in faces):
         return _offset_body_reading(shape)
     props = GProp_GProps()
     BRepGProp.VolumeProperties_s(
@@ -573,12 +573,12 @@ def common_volumes(shapes: Sequence[BodyShape]) -> list[float] | None:
 
 def _face_volume(face: Face, about: gp_Pnt) -> float:
     """A face's share as :func:`_offset_body_reading` takes it."""
-    if _is_offset(face):
+    if is_offset(face):
         moments = _checked_offset_moments(face, about)
         if moments is not None:
             return moments[0]
     target = face.wrapped
-    if _is_offset(face) or _sweeps_a_spline(face):
+    if is_offset(face) or _sweeps_a_spline(face):
         target = BRepBuilderAPI_NurbsConvert(face.wrapped, True).Shape()
     return float(_adaptive_face(TopoDS.Face_s(target), about).Mass())
 

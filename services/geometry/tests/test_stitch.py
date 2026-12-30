@@ -27,8 +27,14 @@ from geometry.kernel import measure_shape
 from geometry.kernel import stitch as stitch_module
 from geometry.kernel.export import export_step_bytes
 from geometry.kernel.fork import fork_shapes
-from geometry.kernel.healing import body_is_valid, shape_volume
-from geometry.kernel.stitch import Stitched, StitchedSolid, stitch
+from geometry.kernel.healing import body_is_valid
+from geometry.kernel.properties import volume_properties
+from geometry.kernel.stitch import (
+    Stitched,
+    StitchedSolid,
+    stitch,
+    stitched_holds,
+)
 from geometry.kernel.touched import children_of
 from loft_wire.features import EvaluateTreeRequest
 from OCP.BRepAlgoAPI import BRepAlgoAPI_Fuse
@@ -114,15 +120,33 @@ def _assert_same(short: TreeEvaluation, full: TreeEvaluation) -> None:
         ours, theirs = getattr(box, end), getattr(other_box, end)
         assert ours.model_dump() == pytest.approx(theirs.model_dump(), abs=1e-6)
     assert short.mesh is not None and full.mesh is not None
-    assert short.mesh.model_dump(exclude={"glb_bytes"}) == full.mesh.model_dump(
-        exclude={"glb_bytes"}
-    )
     assert short.glb is not None and full.glb is not None
+    assert short.mesh.vertices == full.mesh.vertices
+    assert short.mesh.triangles == full.mesh.triangles
+    assert _besides_order(short.glb) == _besides_order(full.glb)
     ours, theirs = _points(short.glb), _points(full.glb)
     assert ours.shape == theirs.shape and np.allclose(ours, theirs, atol=1e-6)
     for body_id, body in short.bodies.items():
         assert body_is_valid(body) and body_is_valid(full.bodies[body_id])
         assert _named(short, body) == _named(full, full.bodies[body_id])
+
+
+def _besides_order(glb: bytes) -> tuple[Any, ...]:
+    """All a GLB holds but the order of its faces and the last digit of a number.
+    Both change the text's length: the order moves the offsets into the points, which
+    are longer or shorter numbers for it, and the text is filled up to four bytes."""
+    size = struct.unpack_from("<I", glb, 12)[0]
+    data = json.loads(glb[20 : 20 + size])
+    accessors: list[str] = []
+    for held in data.pop("accessors"):
+        del held["byteOffset"]
+        for end in ("min", "max"):
+            if end in held:
+                held[end] = [round(v, 12) + 0.0 for v in held[end]]
+        accessors.append(json.dumps(held, sort_keys=True))
+    meshes = len(data["meshes"]), sum(len(m["primitives"]) for m in data.pop("meshes"))
+    rest = json.dumps(data, sort_keys=True)
+    return len(glb) - size, sorted(accessors), meshes, rest
 
 
 def _points(glb: bytes) -> Any:
@@ -259,6 +283,17 @@ _PLAIN: dict[str, tuple[Callable[[], Any], str]] = {
     "a post on the pocket's floor": (lambda: Pos(0, 0, 3) * Cylinder(1, 2), "fuse"),
     "a pocket from below": (lambda: Pos(0, 15, -4) * Box(4, 4, 2), "cut"),
     "a pocket in the side": (lambda: Pos(29, 0, 0) * Box(2, 6, 4), "cut"),
+    "right through": (lambda: Pos(20, 20, 0) * Cylinder(2, 30), "cut"),
+    "as deep as the wall": (lambda: Pos(20, 20, 0) * Cylinder(2, 10), "cut"),
+    "a slanted hole right through": (
+        lambda: Pos(18, 18, 0) * Rot(0, 20, 0) * Cylinder(2, 40),
+        "cut",
+    ),
+    "through the pocket's floor": (lambda: Pos(0, 0, 0) * Cylinder(1, 30), "cut"),
+    "through, two microns inside the outline": (
+        lambda: Pos(27.998, 20, 0) * Cylinder(2, 30),
+        "cut",
+    ),
     "a hole just short of the far side": (
         lambda: Pos(20, 20, 0.01) * Cylinder(2, 9.98),
         "cut",
@@ -279,12 +314,19 @@ _NEAR_MISSES: dict[str, tuple[Callable[[], Any], str]] = {
         lambda: Pos(25.0005, -10, 4) * Box(10, 4, 2),
         "cut",
     ),
-    "as deep as the wall": (lambda: Pos(20, 20, 0) * Cylinder(2, 10), "cut"),
     "half a micron short of the wall": (
         lambda: Pos(20, 20, 0.0005) * Cylinder(2, 9.9999),
         "cut",
     ),
-    "right through": (lambda: Pos(20, 20, 0) * Cylinder(2, 30), "cut"),
+    "a post right through": (lambda: Pos(20, 20, 0) * Cylinder(2, 30), "fuse"),
+    "through, touching the outline from inside": (
+        lambda: Pos(28, 20, 0) * Cylinder(2, 30),
+        "cut",
+    ),
+    "through, half a micron inside the outline": (
+        lambda: Pos(27.9995, 20, 0) * Cylinder(2, 30),
+        "cut",
+    ),
     "through the pocket's wall": (lambda: Pos(5, 0, 4) * Cylinder(1, 4), "cut"),
     "touching the pocket's wall": (lambda: Pos(6.5, 0, 4) * Box(4, 4, 2), "cut"),
     "over the whole pocket": (lambda: Pos(0, 0, 4) * Box(12, 12, 2), "cut"),
@@ -304,14 +346,16 @@ _NEAR_MISSES: dict[str, tuple[Callable[[], Any], str]] = {
 }
 
 
-def _against_the_long_way(body: Solid, tool: Solid, operation: Any) -> Stitched | None:
+def _against_the_long_way(
+    body: Solid, tool: Solid, operation: Any, volume: float | None = None
+) -> Stitched | None:
     long: Any = body - tool if operation == "cut" else body + tool
-    done = stitch(body, tool, operation)
+    done = stitch(body, tool, operation, volume)
     if done is None:
         return None
     whole = long.solid()
-    assert _close(done.volume, whole.volume)
-    assert _close(shape_volume(done.body), done.volume)
+    assert stitched_holds(done.body) and done.body.since is None
+    assert _close(volume_properties(done.body).volume, volume_properties(whole).volume)
     assert _close(done.body.area, whole.area)
     for part in ("faces", "edges", "vertices", "wires"):
         assert len(getattr(done.body, part)()) == len(getattr(whole, part)())
@@ -425,8 +469,195 @@ def test_a_wrong_stitched_body_is_never_published(
     assert said and set(said) == {"stitched_volume_wrong"}
 
 
+def test_no_checkpoint_holds_a_wrong_stitched_body(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Wrong at the seventh stitch: what was kept before it still gives the part."""
+    real, calls = stitch_module._stitch, 0
+    tree = BIG.housing_tree(40)
+
+    def broken(body: Solid, tool: Solid, operation: Any) -> Any:
+        nonlocal calls
+        shape, change = real(body, tool, operation)
+        calls += 1
+        return (body.wrapped if calls == 7 else shape), change
+
+    monkeypatch.setattr(stitch_module, "_stitch", broken)
+    built = _build(tree, monkeypatch, on=True)
+    stopped = calls
+    full = built.result.model_dump(mode="json", exclude={"mesh_glb_id"})
+    del built
+    monkeypatch.setattr(stitch_module, "_stitch", real)
+    calls = 0
+
+    def counted(*args: Any) -> Any:
+        nonlocal calls
+        calls += 1
+        return real(*args)
+
+    monkeypatch.setattr(stitch_module, "_stitch", counted)
+    again = _build(tree, monkeypatch, on=True)
+    assert again.result.properties is not None
+    reset_rebuild_cache()
+    cold = _build(tree, monkeypatch, on=True)
+    assert again.glb == cold.glb and again.result == cold.result
+    assert 7 <= stopped < calls  # it stopped at the next checkpoint
+    assert full["features"] == again.result.model_dump(mode="json")["features"]
+
+
 def test_a_fork_keeps_what_is_known_of_a_stitched_body() -> None:
     done = stitch(_plate(), (Pos(20, 20, 4) * Box(6, 5, 2)).solid(), "cut")
-    assert done is not None
+    assert done is not None and done.body.since is not None
     twin = fork_shapes([done.body]).shapes[0]
-    assert isinstance(twin, StitchedSolid) and not twin.volume_held
+    assert isinstance(twin, StitchedSolid) and twin.since is None
+
+
+# --- tools that go through -----------------------------------------------------------
+
+
+def _awkward() -> Solid:
+    """80 x 60 x 12, top at z = 6. Below: a round groove at x = -25, a step at
+    x = 20, a pocket, and a hole from side to side at y = 15."""
+    body: Any = Box(80, 60, 12)
+    body -= Pos(-25, 0, -8) * Rot(90, 0, 0) * Cylinder(5, 80)
+    body -= Pos(35, 0, -5) * Box(30, 80, 4)
+    body -= Pos(0, -15, -5) * Box(12, 10, 3)
+    body -= Pos(0, 15, 0) * Rot(0, 90, 0) * Cylinder(2, 100)
+    body -= Pos(5, 0, 0) * Cylinder(3, 40)
+    return body.solid()
+
+
+_EXITS: dict[str, tuple[Callable[[], Any], bool]] = {
+    "clear of everything": (lambda: Pos(-10, 0, 0) * Cylinder(2, 40), True),
+    "out through the step": (lambda: Pos(30, -10, 0) * Cylinder(2, 40), True),
+    "out into the pocket below": (lambda: Pos(0, -15, 0) * Cylinder(2, 40), True),
+    "between two things below": (lambda: Pos(-15, 0, 0) * Cylinder(2, 40), True),
+    "a square hole": (lambda: Pos(-10, 0, 0) * Box(4, 3, 40), True),
+    "out through the round groove": (lambda: Pos(-25, 0, 0) * Cylinder(2, 40), False),
+    "out on the groove's edge": (lambda: Pos(-20.5, 0, 0) * Cylinder(2, 40), False),
+    "out on the step's edge": (lambda: Pos(20, -10, 0) * Cylinder(2, 40), False),
+    "out touching the step's edge": (lambda: Pos(18, -10, 0) * Cylinder(2, 40), False),
+    "out half a micron off that edge": (
+        lambda: Pos(17.9995, -10, 0) * Cylinder(2, 40),
+        False,
+    ),
+    "across the hole from side to side": (
+        lambda: Pos(-10, 15, 0) * Cylinder(1, 40),
+        False,
+    ),
+    "wider than the hole it crosses": (
+        lambda: Pos(-10, 15, 0) * Cylinder(3, 40),
+        False,
+    ),
+    "beside the hole, touching": (lambda: Pos(-10, 18, 0) * Cylinder(1, 40), False),
+    "beside the hole, half a micron off": (
+        lambda: Pos(-10, 18.0005, 0) * Cylinder(1, 40),
+        False,
+    ),
+    "over a hole that is there": (lambda: Pos(5, 0, 0) * Cylinder(4, 40), False),
+    "the same hole again": (lambda: Pos(5, 0, 0) * Cylinder(3, 40), False),
+    "overlapping a hole that is there": (
+        lambda: Pos(8, 0, 0) * Cylinder(2, 40),
+        False,
+    ),
+    "partly in the pocket below": (lambda: Pos(6, -15, 0) * Cylinder(2, 40), False),
+}
+
+
+@pytest.mark.parametrize("case", list(_EXITS))
+def test_a_hole_goes_through_by_the_short_path_only_when_clear(case: str) -> None:
+    make, plain = _EXITS[case]
+    tool = make().solid()
+    assert (_against_the_long_way(_awkward(), tool, "cut") is not None) == plain
+
+
+def test_random_through_tools_give_what_the_long_way_gives() -> None:
+    rng = random.Random(20261232)
+    body, done, tried = _awkward(), 0, 0
+    for _ in range(2000 if _ALL else 150):
+        x, y = rng.uniform(-41, 41), rng.uniform(-31, 31)
+        if rng.random() < 0.3:
+            x, y = float(round(x)), float(round(y))
+        r = rng.choice([0.5, 1.0, 2.0, 3.5])
+        shape: Any = rng.choice([Cylinder(r, 60), Box(2 * r, 3 * r, 60)])
+        tilt = rng.choice([0, 0, 0, 10, 35])
+        tool = (Pos(x, y, 0) * Rot(tilt, 0, rng.choice([0, 0, 30])) * shape).solid()
+        try:
+            found = _against_the_long_way(body, tool, "cut")
+        except ValueError:  # the whole cut leaves two solids or none
+            assert stitch(body, tool, "cut") is None
+            continue
+        tried += 1
+        done += found is not None
+    assert done > (500 if _ALL else 30) and tried > done
+
+
+def test_holes_one_after_another_give_what_the_long_way_gives() -> None:
+    """Each random hole goes into what the ones before it left."""
+    rng = random.Random(20261233)
+    done = 0
+    for _ in range(25 if _ALL else 3):
+        body, volume = _awkward(), None
+        for _ in range(12):
+            deep = rng.choice([4.0, 9.0, 12.0, 60.0])
+            tool = (
+                Pos(rng.uniform(-38, 38), rng.uniform(-28, 28), 6)
+                * Cylinder(rng.choice([1.0, 2.0, 3.0]), deep if deep > 12 else 2 * deep)
+            ).solid()
+            found = _against_the_long_way(body, tool, "cut", volume)
+            volume = None if found is None else found.volume
+            if found is not None:
+                body, done = found.body, done + 1
+            else:
+                cut: Any = body - tool
+                if len(cut.solids()) == 1:
+                    body = cut.solid()
+    assert done > (80 if _ALL else 8)
+
+
+def _with_holes(tree: dict[str, Any], rng: random.Random) -> dict[str, Any]:
+    """*tree* with random through holes after its features, some on each other."""
+    more = json.loads(json.dumps(tree))
+    pattern = next(
+        item
+        for item in more["features"]
+        if item["feature"]["params"].get("depth", {}) == {"kind": "through_all"}
+    )
+    x = y = 0.0
+    for n in range(6):
+        if n % 3:
+            x, y = x + rng.uniform(-5, 5), y + rng.uniform(-5, 5)
+        else:
+            x, y = rng.uniform(-178, 178), rng.uniform(-118, 118)
+        hole = json.loads(json.dumps(pattern))
+        hole["id"] = BIG._uid(9000 + n)
+        params = hole["feature"]["params"]
+        params["position"].update(x=round(x, 3), y=round(y, 3))
+        params["diameter_mm"] = rng.choice([2.0, 4.0, 6.5])
+        more["features"].append(hole)
+    return more
+
+
+def test_a_part_with_random_through_holes_is_the_same_both_ways(
+    stitched: list[bool], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    rng = random.Random(20261234)
+    tree = BIG.housing_tree(40)
+    for _ in range(40 if _ALL else 5):
+        _both_ways(_with_holes(tree, rng), monkeypatch)
+    assert sum(stitched) > 40
+
+
+def test_a_hole_through_two_bodies_is_the_same_both_ways(
+    stitched: list[bool], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    two = _load("test_hole_owner_body")
+    for y in (10.0, 12.0, 17.0, 16.9995, 18.5):
+        a, features_a = two._iid("a2"), two._box("a", 0, 0, merge=None)
+        b, features_b = two._iid("b2"), two._box("b", 30, 0, merge=False)
+        hole = two._hole(b, (1, 0, 0), (50, 10, 10), scope=[a])
+        hole["feature"]["params"]["position"]["y"] = y
+        tree = two._tree([*features_a, *features_b, hole])
+        built = _both_ways(tree.model_dump(mode="json"), monkeypatch)
+        assert len(built.bodies) == 2
+    assert sum(stitched) == 4  # both bodies, for the first two

@@ -41,7 +41,7 @@ from geometry.kernel.naming import BodyNames, NameHook, carry_names, tool_face_n
 from geometry.kernel.provenance import FaceProvenanceRecorder
 from geometry.kernel.removal import Bounds, shape_bounds
 from geometry.kernel.resolution import ResolutionTally
-from geometry.kernel.stitch import StitchedSolid, carried_volume_holds
+from geometry.kernel.stitch import StitchedSolid, stitched_holds
 from geometry.kernel.types import BodyShape
 from geometry.sheet_metal import (
     BendProvenance,
@@ -640,16 +640,11 @@ class EvaluationState:
         if isinstance(shape, StitchedSolid):
             self.stitched = True
         else:
-            carried_volume_holds(self.bodies[body_id], self.body_volumes.get(body_id))
+            stitched_holds(self.bodies[body_id])
 
     def short_path_holds(self) -> bool:
         """Whether every body still measures the volume carried for it."""
-        return all(
-            [
-                carried_volume_holds(body, self.body_volumes.get(body_id))
-                for body_id, body in self.bodies.items()
-            ]
-        )
+        return all([stitched_holds(body) for body in self.bodies.values()])
 
     def _rename(
         self,
@@ -774,7 +769,10 @@ class EvaluationState:
         container a later feature appends to is copied; the values inside the
         non-shape containers (solved sketches, planes, frozen sheet-metal records)
         are never mutated after insertion and are shared.
+
+        A stitched body is checked first: a copy forgets what it was made from.
         """
+        self.short_path_holds()
         twin = dataclasses.replace(
             self,
             solved_sketches=dict(self.solved_sketches),

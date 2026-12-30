@@ -1,17 +1,19 @@
-"""Cut or fuse a tool that opens ONE flat face, clear of everything else, by
-stitching its walls into that face (RESEARCH §15d).
+"""Cut or fuse a tool that opens one flat face, or cut one that goes in at one and
+out at another, clear of everything else, by stitching its walls in (RESEARCH §15d).
 
-Most pockets, blind holes and bosses of a real part do exactly this, and nothing
-but that face changes. :mod:`~geometry.kernel.local_boolean` already fuses only the
+Most pockets, holes and bosses of a real part do exactly this, and nothing but
+those faces change. :mod:`~geometry.kernel.local_boolean` already fuses only the
 faces near the tool, but the face is the part's big one, with a wire for every
 feature before, and the body it makes is then merged, checked and measured as a
 whole. Here the tool meets the face WITHOUT its far wires, and the body is every
 other face as it was, the face with one more wire, and the tool's walls.
 
 WHAT MAKES IT EXACT. The tool must be clear, by a measured distance, of every face
-but one and of every edge of that one. The body's shell is connected, so nothing of
-the body can be inside the tool and out of reach of that face: below the face the
-tool is in material, above it in the open. What the tool adds or removes is then the
+but those it opens and of every edge of theirs. The body's shell is connected, so
+nothing of the body can be inside the tool and out of reach of those faces. No piece
+of the tool lies on both sides of the plane of one, so the plane cuts the tool at the
+mouth and nowhere else: below every face opened the tool is in material, above one it
+is in the open. What the tool adds or removes is then the
 solid its walls and its mouth bound. That solid is checked closed and well oriented
 by OCCT, and the new faces valid. Its volume is what the body's changes by.
 
@@ -22,9 +24,13 @@ because it would change nothing, which is asked of OCCT: for the body the first 
 REFUSE, NEVER GUESS. Anything else is ``None`` and the caller goes the long way.
 
 THE VOLUME IS CARRIED, not measured, so it is the check on all of this. It is
-compared with a measurement before the body is published and before anything but
-another stitch works on it (:func:`carried_volume_holds`). A difference is a bug: it
-is logged, and the part is built again without this module (:class:`ShortPath`).
+compared with a measurement before the body goes into a checkpoint, before anything
+but another stitch works on it and before it is published (:func:`stitched_holds`). A
+difference is a bug: it is logged, and the part is built again without this module
+(:class:`ShortPath`). The quick rule the guards measure with errs on some flat faces
+with a round edge, and not by the same amount on the next body, up to 4e-7 of the
+volume. So where it finds a difference, the body and the one the stitches started
+from are both measured as reported.
 """
 
 # OCP ships no type stubs; everything below this line is checked as Unknown.
@@ -42,7 +48,7 @@ import structlog
 from build123d import Solid
 from OCP.BOPAlgo import BOPAlgo_Builder
 from OCP.BOPTools import BOPTools_AlgoTools3D
-from OCP.BRep import BRep_Builder
+from OCP.BRep import BRep_Builder, BRep_Tool
 from OCP.BRepAdaptor import BRepAdaptor_Surface
 from OCP.BRepExtrema import BRepExtrema_DistShapeShape
 from OCP.BRepGProp import BRepGProp
@@ -51,7 +57,13 @@ from OCP.gp import gp_Pln, gp_Pnt, gp_Pnt2d
 from OCP.GProp import GProp_GProps
 from OCP.ShapeAnalysis import ShapeAnalysis_ShapeTolerance
 from OCP.ShapeUpgrade import ShapeUpgrade_UnifySameDomain
-from OCP.TopAbs import TopAbs_FORWARD, TopAbs_REVERSED, TopAbs_WIRE
+from OCP.TopAbs import (
+    TopAbs_FORWARD,
+    TopAbs_REVERSED,
+    TopAbs_VERTEX,
+    TopAbs_WIRE,
+)
+from OCP.TopExp import TopExp
 from OCP.TopoDS import (
     TopoDS,
     TopoDS_Compound,
@@ -60,6 +72,7 @@ from OCP.TopoDS import (
     TopoDS_Shell,
     TopoDS_Solid,
 )
+from OCP.TopTools import TopTools_IndexedMapOfShape
 
 from geometry.kernel.healing import faces_are_valid, shape_volume
 from geometry.kernel.local_boolean import (
@@ -72,6 +85,7 @@ from geometry.kernel.local_boolean import (
     single_shell,
     sound_solid,
 )
+from geometry.kernel.properties import is_offset, volume_properties
 from geometry.kernel.touched import children_of, on_one_surface
 from geometry.kernel.types import BodyShape
 
@@ -87,8 +101,8 @@ _ON_PLANE_MM = 1e-7
 #: Two planes this parallel (radians) can be one.
 _PARALLEL = 1e-6
 
-#: How many flat faces a tool may open. A tool that goes through opens two.
-MOST_OPENED = 1
+#: How many flat faces a tool may open: a cut can go through.
+_MOST_OPENED: dict[LocalOperation, int] = {"cut": 2, "fuse": 1}
 
 #: How far a carried volume may be from the measured one: this share of the body's,
 #: or this many mm^3 on a small one. Rounding alone stays far below.
@@ -100,8 +114,16 @@ class StitchedSolid(Solid):
     """A body :func:`stitch` made: one shell, its faces merged, its flat faces'
     wires sound, and its volume carried. A fork keeps the class."""
 
-    #: Its carried volume was compared with a measurement.
-    volume_held = False
+    #: The last body before it that was measured or checked, that one's volume, and
+    #: what the stitches since brought. ``None`` once it is checked, and on a fork.
+    since: "_Since | None" = None
+
+
+@dataclass(frozen=True)
+class _Since:
+    body: BodyShape
+    volume: float
+    gained: float
 
 
 @dataclass
@@ -149,14 +171,22 @@ def stitch_enabled() -> bool:
     return (path is None or path.allowed) and os.environ.get("LOFT_STITCH", "1") != "0"
 
 
-def carried_volume_holds(body: BodyShape, carried: float | None) -> bool:
+def _agree(a: float, b: float) -> bool:
+    return abs(a - b) <= max(_VOLUME_FLOOR_MM3, _VOLUME_SHARE * abs(b))
+
+
+def stitched_holds(body: BodyShape) -> bool:
     """Whether *body*, when stitched, measures what was carried for it. If not, the
     evaluation is marked broken."""
-    if not isinstance(body, StitchedSolid) or body.volume_held or carried is None:
+    if not isinstance(body, StitchedSolid) or body.since is None:
         return True
-    measured = shape_volume(body)
-    if abs(measured - carried) <= max(_VOLUME_FLOOR_MM3, _VOLUME_SHARE * abs(measured)):
-        body.volume_held = True
+    since = body.since
+    carried, measured = since.volume + since.gained, shape_volume(body)
+    if not _agree(carried, measured):
+        carried = volume_properties(since.body).volume + since.gained
+        measured = volume_properties(body).volume
+    if _agree(carried, measured):
+        body.since = None
         return True
     _logger.error("stitched_volume_wrong", carried=carried, measured=measured)
     path = _PATH.get()
@@ -188,14 +218,19 @@ def stitch(
         return None
     try:
         shape, change = _stitch(body, tool, operation)
-        gained = shape_volume(change)
+        gained = volume_properties(change).volume
         if not 0.0 < gained <= shape_volume(tool) * (1 + 1e-9) + _VOLUME_FLOOR_MM3:
             return None
-        known = shape_volume(body) if volume is None else volume
+        since = body.since if isinstance(body, StitchedSolid) else None
+        if since is None:
+            known = shape_volume(body) if volume is None else volume
+            since = _Since(body, known, 0.0)
     except Exception:  # Refused, or OCCT: its failures are no stable taxonomy
         return None
-    signed = -gained if operation == "cut" else gained
-    return Stitched(StitchedSolid(shape), known + signed, change)
+    total = since.gained + (-gained if operation == "cut" else gained)
+    made = StitchedSolid(shape)
+    made.since = _Since(since.body, since.volume, total)
+    return Stitched(made, since.volume + total, change)
 
 
 def stitch_cuts(
@@ -304,7 +339,7 @@ class _Host:
 
 
 def _hosts(
-    faces: Sequence[TopoDS_Face], tool: TopoDS_Shape, clear: float
+    faces: Sequence[TopoDS_Face], tool: TopoDS_Shape, clear: float, most: int
 ) -> list[_Host]:
     """The faces *tool* meets, every one of them flat and met away from its edges."""
     reach = box_of(tool)
@@ -332,8 +367,8 @@ def _hosts(
                 if not box_of(edge).IsOut(reach) and _apart(tool, edge) <= margin:
                     raise Refused("the tool meets an edge of the face")
         hosts.append(_Host(index, face, wires, close, small, plane))
-        if len(hosts) > MOST_OPENED:
-            raise Refused("the tool goes through")
+        if len(hosts) > most:
+            raise Refused("the tool opens too many faces")
     if not hosts:
         raise Refused("nothing near the tool")
     return hosts
@@ -363,6 +398,15 @@ def _opened(
         raise Refused("the wire is not the mouth's")
     whole = _with_wires(host.face, [*host.wires, fresh[0]])
     return whole, _with_wires(host.face, [*host.near, fresh[0]]), mouth
+
+
+def _corners(face: TopoDS_Face) -> list[gp_Pnt]:
+    found = TopTools_IndexedMapOfShape()
+    TopExp.MapShapes_s(face, TopAbs_VERTEX, found)
+    return [
+        BRep_Tool.Pnt_s(TopoDS.Vertex_s(found.FindKey(i)))
+        for i in range(1, found.Extent() + 1)
+    ]
 
 
 def _walls(
@@ -401,6 +445,12 @@ def _walls(
             heights = [host.above(point) for host in hosts]
             if min(map(abs, heights)) <= _ON_PLANE_MM:
                 raise Refused("a wall in the plane of the face")
+            for corner in _corners(piece):
+                for host, height in zip(hosts, heights, strict=True):
+                    if host.above(corner) * height < 0 and (
+                        abs(host.above(corner)) > clear
+                    ):
+                        raise Refused("a wall on both sides of the face")
             below = all(height < 0 for height in heights)
             if below == (operation == "cut"):
                 walls.append(piece)
@@ -420,12 +470,14 @@ def _stitch(
         raise Refused("not one shell")
     faces = faces_of(shell)
     clear = _CLEAR_MM + _tolerance(cutter)
-    hosts = _hosts(faces, cutter, clear)
+    hosts = _hosts(faces, cutter, clear, _MOST_OPENED[operation])
     if not isinstance(body, StitchedSolid) and not (
         all(_wires_are_sound(f) for f in faces if _plane(f) is not None)
         and _merged(whole)
     ):
         raise Refused("a body the long way would tidy")
+    if not isinstance(body, StitchedSolid) and any(map(is_offset, body.faces())):
+        raise Refused("a body that is slow to measure")
 
     builder = BRep_Builder()
     near = TopoDS_Compound()

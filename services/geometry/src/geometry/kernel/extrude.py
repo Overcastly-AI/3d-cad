@@ -93,7 +93,7 @@ from geometry.kernel.lumps import assemble_lumps
 from geometry.kernel.naming import OpHistory
 from geometry.kernel.profile_edges import profile_entities
 from geometry.kernel.removal import removal_reaches_body
-from geometry.kernel.stitch import carried_volume_holds, stitch
+from geometry.kernel.stitch import stitch, stitched_holds
 from geometry.kernel.types import BodyShape
 from geometry.sketch.fitted_spline import chord_parameters, unit
 
@@ -761,7 +761,7 @@ def combine_body_measured(
         )
         if stitched is not None:
             return MeasuredBody(stitched.body, stitched.volume)
-        carried_volume_holds(body, body_volume)
+        stitched_holds(body)
     lump_count = len(body.solids())
     if (
         local is None
