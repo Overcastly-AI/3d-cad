@@ -610,7 +610,12 @@ The 22 s target was retired on 2026-10-16.
   met, a body or a wall the whole-body face merge would change (OCCT is asked).
 - **The carried volume is the check.** It is measured before anything but another
   stitch works on the body, and before publishing. If it is off, that is a bug: it is
-  logged, and the part is built again without stitching, sharing nothing.
+  logged, and the part is built without stitching. The cache remembers that, and
+  keeps such builds under keys of their own.
+- **Clearance is the only guard** against a wall that crosses a face it was not
+  fused with: that body is closed, valid face by face, and has the carried volume.
+- **Simple tools only:** plane, cylinder and cone walls, line and conic rims. Others
+  are measured too loosely for the volume check.
 - **No memory of an earlier build**, so a cold and an edited build stay the same.
 - **Mesh ids changed once.** OCCT orders faces and wires by its own whole-body
   fuse, which nothing cheaper gives. The GLB's offsets move with that order, and

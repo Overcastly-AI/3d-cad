@@ -20,14 +20,37 @@ from typing import Any
 
 import numpy as np
 import pytest
-from build123d import Axis, Box, Cylinder, Pos, Rot, Solid, import_step
+from build123d import (
+    Axis,
+    Box,
+    Circle,
+    Cone,
+    Cylinder,
+    Ellipse,
+    Face,
+    Plane,
+    Pos,
+    Rectangle,
+    Rot,
+    Solid,
+    Sphere,
+    Spline,
+    Torus,
+    extrude,
+    import_step,
+    loft,
+    make_face,
+)
 from geometry.features.evaluate import evaluate_tree, reset_rebuild_cache
 from geometry.features.tree import TreeEvaluation
+from geometry.kernel import extrude as extrude_module
 from geometry.kernel import measure_shape
 from geometry.kernel import stitch as stitch_module
+from geometry.kernel.boolean_guard import guarded_boolean
 from geometry.kernel.export import export_step_bytes
 from geometry.kernel.fork import fork_shapes
 from geometry.kernel.healing import body_is_valid
+from geometry.kernel.local_boolean import Refused
 from geometry.kernel.properties import volume_properties
 from geometry.kernel.stitch import (
     Stitched,
@@ -36,6 +59,7 @@ from geometry.kernel.stitch import (
     stitched_holds,
 )
 from geometry.kernel.touched import children_of
+from geometry.rebuild_cache import PrefixCache
 from loft_wire.features import EvaluateTreeRequest
 from OCP.BRepAlgoAPI import BRepAlgoAPI_Fuse
 from OCP.TopAbs import TopAbs_SOLID
@@ -469,42 +493,6 @@ def test_a_wrong_stitched_body_is_never_published(
     assert said and set(said) == {"stitched_volume_wrong"}
 
 
-def test_no_checkpoint_holds_a_wrong_stitched_body(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    """Wrong at the seventh stitch: what was kept before it still gives the part."""
-    real, calls = stitch_module._stitch, 0
-    tree = BIG.housing_tree(40)
-
-    def broken(body: Solid, tool: Solid, operation: Any) -> Any:
-        nonlocal calls
-        shape, change = real(body, tool, operation)
-        calls += 1
-        return (body.wrapped if calls == 7 else shape), change
-
-    monkeypatch.setattr(stitch_module, "_stitch", broken)
-    built = _build(tree, monkeypatch, on=True)
-    stopped = calls
-    full = built.result.model_dump(mode="json", exclude={"mesh_glb_id"})
-    del built
-    monkeypatch.setattr(stitch_module, "_stitch", real)
-    calls = 0
-
-    def counted(*args: Any) -> Any:
-        nonlocal calls
-        calls += 1
-        return real(*args)
-
-    monkeypatch.setattr(stitch_module, "_stitch", counted)
-    again = _build(tree, monkeypatch, on=True)
-    assert again.result.properties is not None
-    reset_rebuild_cache()
-    cold = _build(tree, monkeypatch, on=True)
-    assert again.glb == cold.glb and again.result == cold.result
-    assert 7 <= stopped < calls  # it stopped at the next checkpoint
-    assert full["features"] == again.result.model_dump(mode="json")["features"]
-
-
 def test_a_fork_keeps_what_is_known_of_a_stitched_body() -> None:
     done = stitch(_plate(), (Pos(20, 20, 4) * Box(6, 5, 2)).solid(), "cut")
     assert done is not None and done.body.since is not None
@@ -661,3 +649,205 @@ def test_a_hole_through_two_bodies_is_the_same_both_ways(
         built = _both_ways(tree.model_dump(mode="json"), monkeypatch)
         assert len(built.bodies) == 2
     assert sum(stitched) == 4  # both bodies, for the first two
+
+
+# --- what the review found ---------------------------------------------------------
+
+
+def _spline_prism(x: float, y: float, z: float, tall: float) -> Any:
+    line = Spline((-4, 0), (0, 3), (4, 1), (2, -3), (-2, -2), periodic=True)
+    drawn = Pos(x, y, z) * make_face(Plane.XY * line)
+    return extrude(drawn, tall)
+
+
+@pytest.mark.parametrize("operation", ["cut", "fuse"])
+@pytest.mark.parametrize(
+    "make",
+    [
+        lambda: _spline_prism(20, 20, 3, 4),
+        lambda: Pos(20, 20, 5) * Sphere(3),
+        lambda: Pos(20, 20, 5) * Torus(4, 1),
+        lambda: loft([Pos(20, 20, 3) * Circle(2), Pos(20, 20, 7) * Rectangle(5, 4)]),
+    ],
+    ids=["spline outline", "ball", "torus", "loft"],
+)
+def test_only_simple_tools_are_stitched(
+    make: Callable[[], Any], operation: Any
+) -> None:
+    assert stitch(_plate(), make().solid(), operation) is None
+
+
+def test_a_cone_and_an_oval_rim_are_stitched() -> None:
+    cone, slanted = Cone(2, 4, 4), Rot(0, 15, 0) * Cylinder(2, 6)
+    for shape in (cone, slanted):
+        tool: Any = Pos(20, 20, 4) * shape
+        assert _against_the_long_way(_plate(), tool.solid(), "cut") is not None
+
+
+def test_odd_outlines_on_the_body_raise_no_alarm() -> None:
+    """The body may have any face: only the tool is held to simple ones."""
+    body: Any = Pos(0, 0, 5) * Box(80, 60, 10)
+    body -= _spline_prism(-15, 0, 6, 10)
+    body -= Pos(15, -5, 10) * Sphere(4)
+    body -= extrude(Pos(-15, -20, 7) * Ellipse(5, 3), 10)
+    part: Any = body.solid()
+    done: Stitched | None = None
+    for x, y, deep in ((0, 15, 6), (0, -15, 40), (-20, 12, 3), (25, 8, 40), (5, 5, 8)):
+        tool = (Pos(x, y, 10) * Cylinder(1.5, deep)).solid()
+        done = _against_the_long_way(part, tool, "cut", done and done.volume)
+        assert done is not None
+        part = done.body
+
+
+def _forced(monkeypatch: pytest.MonkeyPatch, wrong_at: float) -> dict[str, int]:
+    """Every stitch at x = *wrong_at* gives a wrong body. Counts the long cuts."""
+    real, long = stitch_module._stitch, guarded_boolean
+    seen = {"stitched": 0, "long": 0}
+
+    def broken(body: Solid, tool: Solid, operation: Any) -> Any:
+        shape, change = real(body, tool, operation)
+        seen["stitched"] += 1
+        wrong = abs(tool.center().X - wrong_at) < 1e-6
+        return (body.wrapped if wrong else shape), change
+
+    def counted(*args: Any, **kwargs: Any) -> Any:
+        seen["long"] += 1
+        return long(*args, **kwargs)
+
+    monkeypatch.setattr(stitch_module, "_stitch", broken)
+    monkeypatch.setattr(extrude_module, "guarded_boolean", counted)
+    return seen
+
+
+def _hole_at(tree: dict[str, Any], index: int) -> float:
+    return float(tree["features"][index]["feature"]["params"]["position"]["x"])
+
+
+def test_after_an_alarm_the_next_request_comes_from_the_cache(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    tree = BIG.housing_tree(40)
+    holes = [
+        i for i, f in enumerate(tree["features"]) if f["feature"]["type"] == "hole"
+    ]
+    bad = next(i for i in holes if i > 16)
+    full = _build(tree, monkeypatch, on=False)
+    names = _named(full, next(iter(full.bodies.values())))
+    result = full.result
+    del full
+    reset_rebuild_cache()
+    seen = _forced(monkeypatch, _hole_at(tree, bad))
+
+    first = _build(tree, monkeypatch, on=True)
+    assert first.result == result and seen["stitched"] and seen["long"]
+    glb = first.glb
+    del first
+    # The same request: no feature is built at all.
+    seen.update(stitched=0, long=0)
+    again = _build(tree, monkeypatch, on=True)
+    assert seen == {"stitched": 0, "long": 0}
+    assert again.glb == glb and again.result == result
+    assert _named(again, next(iter(again.bodies.values()))) == names
+    del again
+    # An edit after the bad hole stays on the long way, from its own checkpoint, and
+    # gives what a cold build of that tree gives.
+    late = json.loads(json.dumps(tree))
+    late["features"][holes[-1]]["feature"]["params"]["diameter_mm"] *= 0.9
+    warm = _build(late, monkeypatch, on=True)
+    assert seen["stitched"] == 0 and 0 < seen["long"] < 15
+    # An edit that takes the bad hole out stitches again.
+    away = json.loads(json.dumps(tree))
+    away["features"][bad]["feature"]["suppressed"] = True
+    seen.update(stitched=0, long=0)
+    healed = _build(away, monkeypatch, on=True)
+    assert seen["stitched"] > 0
+    for edited, built in ((late, warm), (away, healed)):
+        reset_rebuild_cache()
+        cold = _build(edited, monkeypatch, on=True)
+        assert cold.glb == built.glb and cold.result == built.result
+
+
+def test_what_is_remembered_is_the_prefix_that_raised_the_alarm() -> None:
+    cache = PrefixCache[Any](4)
+    keys = ["a", "b", "c"]
+    assert cache.lineage(keys) == (keys, False)
+    cache.remember_long_way("b")
+    assert cache.lineage(keys) == (["a/long", "b/long", "c/long"], True)
+    assert cache.lineage(["a", "x"]) == (["a", "x"], False)
+    # Found only when published: nothing is known of a longer tree.
+    cache.remember_long_way("p", published=True)
+    assert cache.lineage(["a", "p"])[1] and not cache.lineage(["a", "p", "q"])[1]
+    cache.remember_long_way("p")
+    cache.remember_long_way("p", published=True)
+    assert cache.lineage(["a", "p", "q"])[1]
+    cache.file_under(["a", "b"], ["a", "n"])  # the same part with its picks named
+    assert cache.lineage(["a", "n", "o"])[1]
+    cache.clear()
+    assert cache.lineage(keys) == (keys, False)
+
+
+# Clearance: the one thing between these and a wrong body no later check can see.
+
+
+def _tunnelled() -> Solid:
+    """60 x 60 x 20, top at z = 10, with a flat-walled tunnel along y under the top:
+    x from -5 to 5, z from -4 to 2. And a step down to z = 4 beyond x = 20."""
+    body: Any = Box(60, 60, 20)
+    body -= Pos(0, 0, -1) * Box(10, 80, 6)
+    body -= Pos(30, 0, 7) * Box(20, 80, 6)
+    return body.solid()
+
+
+_CLEARED: dict[str, Callable[[], Any]] = {
+    "into the tunnel and on through its floor": lambda: Pos(0, 0, 2) * Box(4, 4, 16),
+    "half across the tunnel's wall": lambda: Pos(5, 0, 5) * Box(4, 4, 10),
+    "across the tunnel's edge, round": lambda: Pos(5, 0, 5) * Cylinder(2, 10),
+    "into the step's floor": lambda: Pos(18, 0, 6) * Box(8, 4, 8),
+    "touching the tunnel's wall": lambda: Pos(7, 0, 5) * Box(4, 4, 10),
+    "half a micron from the tunnel's wall": lambda: Pos(7.0005, 0, 5) * Box(4, 4, 10),
+    "a floor half a micron over the tunnel": (
+        lambda: Pos(0, 0, 6.0005) * Box(4, 4, 7.9999)
+    ),
+}
+
+
+@pytest.mark.parametrize("case", list(_CLEARED))
+def test_the_clearance_is_what_refuses_it(
+    case: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    body, tool = _tunnelled(), _CLEARED[case]().solid()
+    said: list[str] = []
+    told = Refused.__init__
+
+    def heard(self: Any, *args: Any) -> None:
+        said.extend(map(str, args))
+        told(self, *args)
+
+    monkeypatch.setattr(Refused, "__init__", heard)
+    assert stitch(body, tool, "cut") is None
+    assert said[-1] in {
+        "the tool meets an edge of the face",
+        "the tool opens too many faces",
+        "not one mouth in the face",  # a face too near, that it does not reach
+    }
+
+
+def test_without_the_clearance_a_wrong_body_passes_every_other_check(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Why the distances may never be skipped: this body has the tunnel's air cut
+    out of it once more, and nothing later notices."""
+    body = _tunnelled()
+    tool = (Pos(0, 0, 2) * Box(4, 4, 16)).solid()
+    real = stitch_module._apart
+
+    def only_the_top(a: Any, b: Any) -> float:
+        near = real(a, b)
+        return near if Face(b).bounding_box().min.Z > 9.9 else 1.0
+
+    monkeypatch.setattr(stitch_module, "_apart", only_the_top)
+    wrong = stitch(body, tool, "cut")
+    assert wrong is not None
+    assert body_is_valid(wrong.body) and stitched_holds(wrong.body)
+    right: Any = body - tool
+    assert right.volume - wrong.volume == pytest.approx(4 * 4 * 6)

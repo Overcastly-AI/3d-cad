@@ -84,7 +84,13 @@ from geometry.kernel.naming import BodyNames, mark_alike
 from geometry.kernel.provenance import FaceProvenance, FaceProvenanceRecorder
 from geometry.kernel.removal import Bounds, shape_bounds
 from geometry.kernel.resolution import ResolutionTally
-from geometry.kernel.stitch import ShortPathBroken, short_path, short_path_cacheable
+from geometry.kernel.stitch import (
+    ShortPathBroken,
+    go_the_long_way,
+    short_path,
+    short_path_broken,
+    short_path_closed,
+)
 from geometry.kernel.types import BodyShape
 from geometry.mesh_store import store_mesh_glb
 from geometry.rebuild_cache import (
@@ -546,8 +552,6 @@ class _Ladder:
 
     keys: Sequence[str]
     speculative: bool
-    #: Building again after a stitched body turned out wrong: nothing is shared.
-    long_way: bool = False
 
 
 def _climb_rung(
@@ -597,7 +601,7 @@ def _climb_rung(
         suppressed_ids=frozenset(suppressed_ids),
         artifacts=None,
     )
-    if not state.failure_may_not_repeat and short_path_cacheable():
+    if not state.failure_may_not_repeat and not short_path_broken():
         _REBUILD_CACHE.store_rung(
             ladder.keys,
             position,
@@ -690,7 +694,7 @@ def _dispatch_prefix(
         replaying = position <= failed_at and not ladder.speculative
         if stop is not None and not replaying and stop():
             break
-        if not short_path_cacheable() and not ladder.long_way:
+        if short_path_broken():
             break
         item = features[position]
         clean = True
@@ -738,6 +742,9 @@ def _dispatch_prefix(
                     ladder,
                 ),
             )
+    if short_path_broken():
+        # A failed feature may have taken the pass back to before what broke it.
+        _REBUILD_CACHE.remember_long_way(ladder.keys[max(position, failed_at + 1)])
     return _Pass(last_good_feature_id, position)
 
 
@@ -756,8 +763,7 @@ def _rewind(
     if rung is not None:
         back, clean = rung[0], rung[1].fork()
     else:
-        shared = ladder.keys[: 0 if ladder.long_way else position + 1]
-        resume = _REBUILD_CACHE.take(shared)
+        resume = _REBUILD_CACHE.take(ladder.keys[: position + 1])
         if resume is not None:
             back, clean = resume.prefix_length, resume.checkpoint
         else:
@@ -980,9 +986,8 @@ def warm_rebuild_cache(
             return True
         return cancelled is not None and cancelled()
 
-    keys = prefix_keys(
-        request,
-        capture_scope=_tool_scope_ids(request),
+    keys, long_way = _REBUILD_CACHE.lineage(
+        prefix_keys(request, capture_scope=_tool_scope_ids(request))
     )
     resume = _REBUILD_CACHE.take(keys[: target + 1])
     start = 0 if resume is None else resume.prefix_length
@@ -1034,7 +1039,7 @@ def warm_rebuild_cache(
 
     built = start
     while True:
-        with short_path() as path:
+        with short_path(allowed=not long_way) as path:
             done = _dispatch_prefix(
                 request.features[:target],
                 state,
@@ -1162,7 +1167,7 @@ def evaluate_tree(
                 return _evaluate_tree(request, dropped)
         except ShortPathBroken:  # logged where it was found
             with short_path(allowed=False):
-                return _evaluate_tree(request, dropped, long_way=True)
+                return _evaluate_tree(request, dropped)
 
 
 def file_under_names(
@@ -1178,10 +1183,7 @@ def file_under_names(
 
 
 def _evaluate_tree(
-    request: EvaluateTreeRequest,
-    dropped: Callable[[], bool] | None,
-    *,
-    long_way: bool = False,
+    request: EvaluateTreeRequest, dropped: Callable[[], bool] | None
 ) -> TreeEvaluation:
     """Evaluate an ordered feature prefix (§4.3).
 
@@ -1236,14 +1238,16 @@ def _evaluate_tree(
     after a failure that might not repeat (a time limit), and a tree whose
     publish-time re-check found the body invalidated.
     """
-    keys = prefix_keys(
-        request,
-        capture_scope=_tool_scope_ids(request),
+    keys, long_way = _REBUILD_CACHE.lineage(
+        prefix_keys(request, capture_scope=_tool_scope_ids(request)),
+        long_way=short_path_closed(),
     )
+    if long_way:
+        go_the_long_way()
     if dropped is not None and dropped():
         # Before `take`, which would remove the checkpoint it hands out.
         raise EvaluationDroppedError("Nobody waits for this evaluation.")
-    resume = None if long_way else _REBUILD_CACHE.take(keys)
+    resume = _REBUILD_CACHE.take(keys)
     start = 0 if resume is None else resume.prefix_length
     checkpoint = None if resume is None else resume.checkpoint
     if checkpoint is None:
@@ -1271,10 +1275,10 @@ def _evaluate_tree(
         suppressed_ids,
         last_good_feature_id,
         start=start,
-        ladder=_Ladder(keys, speculative=False, long_way=long_way),
+        ladder=_Ladder(keys, speculative=False),
         stop=dropped,
     )
-    if not long_way and not short_path_cacheable():
+    if short_path_broken():
         raise ShortPathBroken
     last_good_feature_id = done.last_good_feature_id
     if done.position < len(request.features) or (dropped is not None and dropped()):
@@ -1285,7 +1289,7 @@ def _evaluate_tree(
         # who are waiting, but a slow part whose tries were all refused a slot
         # would start over every time and never open.
         cheap = time.monotonic() - began < _WORTH_KEEPING_S
-        if done.position > 0 and not state.failure_may_not_repeat and not long_way:
+        if done.position > 0 and not state.failure_may_not_repeat:
             _REBUILD_CACHE.store(
                 keys[done.position],
                 _Checkpoint(
@@ -1326,6 +1330,7 @@ def _evaluate_tree(
         body_is_valid(body) for body in state.bodies.values()
     )
     if not state.short_path_holds() or (body_invalidated and state.stitched):
+        _REBUILD_CACHE.remember_long_way(keys[-1], published=True)
         raise ShortPathBroken
     if body_invalidated:
         # A failed feature is not why (the pass went back to a clean state after
@@ -1460,7 +1465,7 @@ def _evaluate_tree(
     # pass replayed without it from a clean state (:func:`_dispatch_prefix`). NOT
     # offered when the failure might not repeat (a time limit), or when the
     # publish-time re-check found the body invalidated.
-    if not state.failure_may_not_repeat and not body_invalidated and not long_way:
+    if not state.failure_may_not_repeat and not body_invalidated:
         _REBUILD_CACHE.store_on_release(
             evaluation,
             keys[len(request.features)],

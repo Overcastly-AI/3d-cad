@@ -34,6 +34,7 @@ from geometry.features.evaluate import reset_rebuild_cache
 from geometry.kernel import extrude as extrude_module
 from geometry.kernel import hole as hole_module
 from geometry.kernel import local_boolean as local_module
+from geometry.kernel import stitch as stitch_module
 from loft_wire.features import EvaluateTreeRequest
 
 _BUILDERS_PATH = Path(__file__).resolve().parent / "_big_part_builders.py"
@@ -69,8 +70,8 @@ def booleans(monkeypatch: pytest.MonkeyPatch) -> Iterator[Counter[str]]:
 
 @pytest.fixture
 def local_sizes(monkeypatch: pytest.MonkeyPatch) -> Iterator[list[int | None]]:
-    """The faces each local boolean put through the General Fuse (``None``
-    for a refused case), wherever the kernel calls it."""
+    """The faces each stitch or local boolean put through the General Fuse
+    (``None`` for a case both refused), wherever the kernel calls it."""
     sizes: list[int | None] = []
     original = local_module.local_boolean
 
@@ -79,8 +80,17 @@ def local_sizes(monkeypatch: pytest.MonkeyPatch) -> Iterator[list[int | None]]:
         sizes.append(None if local is None else local.touched)
         return local
 
-    monkeypatch.setattr(extrude_module, "local_boolean", recording)
-    monkeypatch.setattr(hole_module, "local_boolean", recording)
+    stitching = stitch_module.stitch
+
+    def stitched(*args: Any, **kwargs: Any) -> Any:
+        found = stitching(*args, **kwargs)
+        if found is not None:
+            sizes.append(2)  # at most: the faces it opens
+        return found
+
+    for module in (extrude_module, hole_module):
+        monkeypatch.setattr(module, "local_boolean", recording)
+        monkeypatch.setattr(module, "stitch", stitched)
     yield sizes
 
 

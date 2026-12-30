@@ -21,16 +21,25 @@ WHAT TODAY'S PATH DOES BESIDES is a merge of the whole body's faces. It is skipp
 because it would change nothing, which is asked of OCCT: for the body the first time
 (a :class:`StitchedSolid` is known to be merged), for the walls every time.
 
+CLEARANCE IS THE ONLY GUARD against a wall that crosses a face of the body it was
+never fused with. The body that gives is closed and well oriented, each of its faces
+is valid, and it encloses just the volume that was carried, so no later check can
+tell. Nothing here may skip the distances :func:`_hosts` measures.
+
+ONLY SIMPLE SHAPES: walls that are plane, cylinder or cone, round a mouth of lines
+and conics. OCCT measures anything else (a spline outline, a ball) too loosely for the
+carried volume to be held to its limit.
+
 REFUSE, NEVER GUESS. Anything else is ``None`` and the caller goes the long way.
 
 THE VOLUME IS CARRIED, not measured, so it is the check on all of this. It is
 compared with a measurement before the body goes into a checkpoint, before anything
 but another stitch works on it and before it is published (:func:`stitched_holds`). A
-difference is a bug: it is logged, and the part is built again without this module
-(:class:`ShortPath`). The quick rule the guards measure with errs on some flat faces
-with a round edge, and not by the same amount on the next body, up to 4e-7 of the
-volume. So where it finds a difference, the body and the one the stitches started
-from are both measured as reported.
+difference is a bug: it is logged, and the part is built without this module, now and
+the next time (:class:`ShortPath`). The quick rule the guards measure with errs on some
+flat faces with a round edge, and not by the same amount on the next body, up to 4e-7
+of the volume. So where it finds a difference, the body and the one the stitches
+started from are both measured as reported.
 """
 
 # OCP ships no type stubs; everything below this line is checked as Unknown.
@@ -49,10 +58,10 @@ from build123d import Solid
 from OCP.BOPAlgo import BOPAlgo_Builder
 from OCP.BOPTools import BOPTools_AlgoTools3D
 from OCP.BRep import BRep_Builder, BRep_Tool
-from OCP.BRepAdaptor import BRepAdaptor_Surface
+from OCP.BRepAdaptor import BRepAdaptor_Curve, BRepAdaptor_Surface
 from OCP.BRepExtrema import BRepExtrema_DistShapeShape
 from OCP.BRepGProp import BRepGProp
-from OCP.GeomAbs import GeomAbs_Plane
+from OCP.GeomAbs import GeomAbs_CurveType, GeomAbs_Plane, GeomAbs_SurfaceType
 from OCP.gp import gp_Pln, gp_Pnt, gp_Pnt2d
 from OCP.GProp import GProp_GProps
 from OCP.ShapeAnalysis import ShapeAnalysis_ShapeTolerance
@@ -110,6 +119,25 @@ _VOLUME_SHARE = 1e-9
 _VOLUME_FLOOR_MM3 = 1e-6
 
 
+#: What :func:`stitch` takes for a wall, and for an edge of the mouth.
+_WALL_KINDS = frozenset(
+    {
+        GeomAbs_SurfaceType.GeomAbs_Plane,
+        GeomAbs_SurfaceType.GeomAbs_Cylinder,
+        GeomAbs_SurfaceType.GeomAbs_Cone,
+    }
+)
+_RIM_KINDS = frozenset(
+    {
+        GeomAbs_CurveType.GeomAbs_Line,
+        GeomAbs_CurveType.GeomAbs_Circle,
+        GeomAbs_CurveType.GeomAbs_Ellipse,
+        GeomAbs_CurveType.GeomAbs_Hyperbola,
+        GeomAbs_CurveType.GeomAbs_Parabola,
+    }
+)
+
+
 class StitchedSolid(Solid):
     """A body :func:`stitch` made: one shell, its faces merged, its flat faces'
     wires sound, and its volume carried. A fork keeps the class."""
@@ -134,12 +162,6 @@ class ShortPath:
     allowed: bool = True
     broken: bool = False
 
-    @property
-    def cacheable(self) -> bool:
-        """What a part built the long way after a break holds is not what the same
-        prefix holds elsewhere, so none of it is shared."""
-        return self.allowed and not self.broken
-
 
 _PATH: ContextVar[ShortPath | None] = ContextVar("loft_short_path", default=None)
 
@@ -148,10 +170,23 @@ class ShortPathBroken(Exception):
     """A stitched body is not what was carried: build the part the long way."""
 
 
-def short_path_cacheable() -> bool:
-    """:attr:`ShortPath.cacheable` of the evaluation this is called in."""
+def short_path_broken() -> bool:
+    """:attr:`ShortPath.broken` of the evaluation this is called in."""
     path = _PATH.get()
-    return path is None or path.cacheable
+    return path is not None and path.broken
+
+
+def go_the_long_way() -> None:
+    """Stitch nothing more in the evaluation this is called in."""
+    path = _PATH.get()
+    if path is not None:
+        path.allowed = False
+
+
+def short_path_closed() -> bool:
+    """Whether the evaluation this is called in was told not to stitch."""
+    path = _PATH.get()
+    return path is not None and not path.allowed
 
 
 @contextmanager
@@ -275,6 +310,10 @@ def _with_wires(face: TopoDS_Face, wires: Sequence[TopoDS_Shape]) -> TopoDS_Face
 def _plane(face: TopoDS_Face) -> gp_Pln | None:
     surface = BRepAdaptor_Surface(face, False)
     return surface.Plane() if surface.GetType() == GeomAbs_Plane else None
+
+
+def _surface_kind(face: TopoDS_Face) -> GeomAbs_SurfaceType:
+    return BRepAdaptor_Surface(face, False).GetType()
 
 
 def _edges(wires: Sequence[TopoDS_Shape]) -> list[tuple[int, int]]:
@@ -468,6 +507,8 @@ def _stitch(
     shell = single_shell(whole)
     if shell is None or single_shell(cutter) is None:
         raise Refused("not one shell")
+    if any(_surface_kind(face) not in _WALL_KINDS for face in faces_of(cutter)):
+        raise Refused("a wall that is not plane, cylinder or cone")
     faces = faces_of(shell)
     clear = _CLEAR_MM + _tolerance(cutter)
     hosts = _hosts(faces, cutter, clear, _MOST_OPENED[operation])
@@ -494,6 +535,13 @@ def _stitch(
 
     opened = [_opened(host, general) for host in hosts]
     mouths = [mouth for _, _, mouth in opened]
+    if any(
+        BRepAdaptor_Curve(TopoDS.Edge_s(edge)).GetType() not in _RIM_KINDS
+        for mouth in mouths
+        for wire in children_of(mouth)
+        for edge in children_of(wire)
+    ):
+        raise Refused("a rim that is not lines and conics")
     walls = _walls(cutter, operation, hosts, mouths, general, clear)
     if operation == "cut":
         change = sound_solid(builder, [*mouths, *walls], one_piece=True)
