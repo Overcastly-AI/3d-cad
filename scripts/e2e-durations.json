@@ -320,7 +320,7 @@
     "sweep.spec.ts": 45.9,
     "thumbnails.spec.ts": 27.4,
     "timber-frame-b6.spec.ts": 33.5,
-    "timeline.spec.ts": 65.2,
+    "timeline.spec.ts": 200,
     "toolbar-overflow.spec.ts": 41.7,
     "two-windows.spec.ts": 60.2,
     "undo-redo.spec.ts": 25.0,
