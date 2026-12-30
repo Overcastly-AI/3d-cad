@@ -178,6 +178,12 @@ UI-RIGHT-PANEL (5), UI-SELECT-FACE (6).
 - [ ] **NUMBER-FORMAT**: sizes as decimals, fractions of an inch or significant
       digits; fractions typed in any size field (closes B7-MIXED-FRACTION).
 
+- [ ] **SKETCH-CONSTRUCTION-MODE** (frontend-builder): with nothing selected,
+      Construction (N) stays on and everything drawn is construction until it is
+      turned off, as in Fusion; the strip says so. Then: a diameter dimension
+      across a centerline for revolve profiles, and an infinite construction
+      line. _Accept:_ a shaft's half-profile is dimensioned by its diameters.
+
 ### Equations (founder, 2026-12-30; in this order, after COMPACT)
 
 1. [ ] **EXPR-IF-POWER**: `if(test, a, b)` with comparisons, `and`, `or`, `not`,
