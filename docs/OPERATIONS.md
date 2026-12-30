@@ -254,7 +254,7 @@ of RAM per worker.** An idle worker's floor is about 500 MiB, plus about
 0.5 GiB for its blend server, which runs every fillet, chamfer and draft in a
 forked child so an OCCT crash cannot take the worker down (~30 ms per blend).
 Shell runs OCCT offsets there under a CPU budget too: a sealed shell's
-Intersection build, the offset of a rounded shell with a concave edge, and
+Intersection build, most offsets of bodies with fillets or inside corners, and
 that of a body of 500 faces or more.
 The server starts at boot; `BLEND_SERVER_PREWARM=false` defers it to the first
 blend, which then waits 5-9 s. If geometry's `/readyz` has a `warnings` entry
