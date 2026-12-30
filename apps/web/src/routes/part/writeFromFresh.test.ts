@@ -9,12 +9,16 @@ import {
   type FeatureTreeResponse,
   fetchFeatureTree,
 } from "../../api/parts";
+import { forgetInMemory } from "../../api/ownWrites";
 import { FeatureChangedError, writeOverFeature } from "./writeFromFresh";
 
 import { basisOf } from "../../lib/saveOver";
 
 vi.mock("../../api/parts");
-afterEach(() => vi.resetAllMocks());
+afterEach(() => {
+  vi.resetAllMocks();
+  forgetInMemory();
+});
 
 const feature = (depth: number, at = `t${depth}`) =>
   ({

@@ -3,6 +3,7 @@
 import { beforeEach, expect, it, vi } from "vitest";
 
 import { type DrawingTreeResponse, fetchDrawing } from "../../api/drawings";
+import { forgetInMemory } from "../../api/ownWrites";
 import { newSheet, newView } from "../../drawing/newIn";
 import { LayoutGesture } from "./layoutGesture";
 
@@ -32,6 +33,7 @@ const tree = () =>
   }) as unknown as DrawingTreeResponse;
 
 beforeEach(() => {
+  forgetInMemory();
   version = 1;
   sheets = [];
   sameSteps = [];
@@ -89,6 +91,7 @@ it("is one undo step", async () => {
 it("puts each in once, whichever write breaks and however", async () => {
   for (const fate of ["lost", "cut", "never"] as const) {
     for (let at = 0; at < 4; at += 1) {
+      forgetInMemory();
       version = 1;
       sheets = [];
       sameSteps = [];

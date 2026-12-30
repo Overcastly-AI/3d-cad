@@ -380,6 +380,9 @@ without work.
 - LOOK-HOVER-MANY-BODIES: with 60 bodies in realistic view, hovering a swatch blocks the page up to 0.8 s on a software renderer.
 - LOOK-WEAK-GPU: the realistic style has only been timed on a software renderer; time it on an integrated GPU.
 - LOOK-DRAWINGS: shaded views and exports carry a look's color, never its grain; a body with a material and no appearance exports uncolored.
+- RENDER-WEBGPU: the picture renderer (`three-gpu-pathtracer` 0.0.27) is moving to WebGPU; revisit it when three.js goes to 0.187.
+- RENDER-CARD-TIMING: pictures have only been timed on a software renderer; time a 4K pass on an integrated and a discrete card.
+- RENDER-DENOISE: a draft is grainy; the library has a denoiser that could smooth it.
 
 ### Sketching
 
@@ -609,6 +612,7 @@ without work.
 - DUPLICATE-NAMES-NULLED: `duplicate.py` clears names in assembly and drawing copies, which did not need it.
 - DESIGN-INTENT-REFS: sweeps, twists, a body-scope cut pattern, `mirror_cut`, the corner-relief notch and curved shell walls have no face names.
 - DESIGN-INTENT-BACKFILL: mates and drawing anchors are not backfilled; names lost by undo, or past the rollback bar, wait for the sweep or `--part`.
+- BACKFILL-PROJECTED-SKETCH: a sketch that projects an old pick repeats it in its result, so the first rebuild after naming restarts from the checkpoint before it.
 - BACKFILL-GIVEUP-ACTIVE: an active editor can stale three backfill runs and give the part up.
 - BACKFILL-JOURNAL-TRIGGER: the `gave_up` row stores its reason in `trigger`; give it a column.
 - BACKFILL-FAILURE-VERSION: a late failure report counts against the current version.
@@ -774,6 +778,7 @@ without work.
 - DRAWING-EXPORT-NOTES: a second export during one is dropped; Ctrl+Z during a save is ignored.
 - REVISION-ID: revision rows have no stable id, so two that read the same are refused.
 - DRAW-VIEW-HOME: a view stopped by a smaller sheet's border does not return on the larger one.
+- DRAW-VIEW-FAILED-DROP: a view whose drop failed for want of a connection seems to stay where it was dropped until the sheet is next drawn (`DrawingSheet.tsx`, seen in the code only).
 - DRAW-FIT-UNASKED: Fit offers are asked on every version of a sheet with an issue; ask when Fit opens.
 - DRAW-GRAB-UNDER-FRAME: a value between a part and its caption cannot be picked up; the panel's Move works.
 - DRAW-GHOST-INSIDE: a new edge-to-edge dimension's ghost opens inside the part though it prints outside.
