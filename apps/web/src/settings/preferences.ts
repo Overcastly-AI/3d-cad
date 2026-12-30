@@ -5,8 +5,8 @@
  * file, for everyone who opens it.
  *
  * This store is what every surface reads. `accountSettings.ts` keeps it and
- * the account the same. A copy in this browser, one per account, spares a flash of the defaults at the next start and holds a change until the
- * account has it.
+ * the account the same. A copy in this browser, one per account, spares a flash
+ * of the defaults at the next start and holds a change until the account has it.
  *
  * A setting is only real if something reads it: one that nothing honors yet
  * has no row on the settings page.

@@ -447,7 +447,7 @@ function Strip({
         <BandActionCell
           label="Roll to end"
           // One width whatever it says, or the names would come and go.
-          className="w-32"
+          className="w-[8rem]"
           {...(gate === undefined ? {} : { caption: gate })}
           data-testid="timeline-to-tip"
           aria-label="Roll forward to the tip (include all features)"
