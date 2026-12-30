@@ -316,7 +316,7 @@ test("F2 renames a component, never over another window's name", async ({
   await expect(gearbox).toBeFocused();
   expect(await nameOf(unit.id("Housing <1>"))).toBe("Gearbox");
 
-  await (await componentRow(page, foot)).focus();
+  await (await componentRow(page, foot)).click();
   await page.keyboard.press("F2");
   await expect(field).toHaveValue("Rubber foot <2>");
   await field.press("Escape");
