@@ -64,7 +64,7 @@ export type OfferTest = (instanceId: string, faceIndex: number) => boolean;
 /**
  * The column of offered faces under the cursor, near → far.
  *
- * Hits with no `pickId` are not pick surfaces at all (the balloon `Html`, an
+ * Hits with no `pickId` are not pick surfaces at all (the name tag `Html`, an
  * instance body's own select handler) and are skipped rather than treated as
  * anonymous geometry — a candidate nobody can name is a dead entry in a list
  * whose whole job is to be chosen from.

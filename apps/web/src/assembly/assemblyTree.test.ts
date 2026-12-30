@@ -4,7 +4,7 @@ import type { InstanceResponse, Mate } from "../api/assemblies";
 import {
   componentGroups,
   currentVersions,
-  looseComponents,
+  freedoms,
   outOfDateComponents,
 } from "./assemblyTree";
 
@@ -59,6 +59,20 @@ describe("which components share a row", () => {
     expect(fasteners).toEqual([]);
   });
 
+  it("keeps the part's own name when a copy is renamed", () => {
+    const { parts } = componentGroups(
+      [part("1", "Front foot"), part("2", "Foot <2>")].map((row) => ({
+        ...row,
+        ref_document_id: "foot",
+      })),
+      () => false,
+      () => "Foot",
+    );
+    expect(parts.map((g) => [g.name, g.instances.length])).toEqual([
+      ["Foot", 2],
+    ]);
+  });
+
   it("keeps two parts of one name apart, and a part from an assembly", () => {
     const { parts } = componentGroups(
       [
@@ -92,43 +106,79 @@ describe("which components share a row", () => {
   });
 });
 
-describe("which components are under-constrained", () => {
+describe("which components can still move", () => {
   const base = part("base", "Base <1>", { grounded: true });
-  const loose = (...mates: ReturnType<typeof mate>[]) =>
-    [
-      ...looseComponents([base, part("a", "A <1>"), part("b", "B <1>")], mates),
-    ].sort();
+  const free = (
+    mates: ReturnType<typeof mate>[],
+    remaining: number | null = null,
+    ids = ["a", "b"],
+  ) =>
+    Object.fromEntries(
+      freedoms(
+        [base, ...ids.map((id) => part(id, `${id} <1>`))],
+        mates,
+        remaining,
+      ),
+    );
 
-  it("is one that nothing leads from to a grounded part", () => {
-    expect(loose()).toEqual(["a", "b"]);
-    expect(loose(mate("joint", "a", "b"))).toEqual(["a", "b"]);
-    expect(loose(mate("joint", "base", "a"), mate("joint", "b", "a"))).toEqual(
-      [],
+  it("is every one that nothing leads from to a grounded part", () => {
+    expect(free([])).toEqual({ a: 6, b: 6 });
+    // Joined to each other they still go anywhere together.
+    expect(free([mate("joint", "a", "b")])).toEqual({ a: 6, b: 6 });
+    expect(free([mate("lock", "base", "a"), mate("lock", "b", "a")])).toEqual(
+      {},
     );
   });
 
-  it("is one its mates cannot hold, but not one on a hinge", () => {
+  it("counts a hinge, and what hangs from it", () => {
+    expect(free([mate("joint", "base", "a")])).toEqual({ a: 1, b: 6 });
     expect(
-      loose(mate("coincident", "base", "a"), mate("joint", "base", "b")),
-    ).toEqual(["a"]);
-    // Seven of six: they may repeat each other, which only the solver knows.
+      free([mate("joint", "base", "a"), mate("joint", "a", "b", "planar")]),
+    ).toEqual({ a: 1, b: 4 });
     expect(
-      loose(
-        mate("coincident", "base", "a"),
-        mate("concentric", "base", "a"),
-        mate("lock", "base", "b"),
-      ),
-    ).toEqual([]);
+      free([mate("joint", "base", "a"), mate("joint", "a", "b", "rigid")]),
+    ).toEqual({ a: 1, b: 1 });
+    expect(free([mate("concentric", "base", "a")], null, ["a"])).toEqual({
+      a: 2,
+    });
+  });
+
+  it("takes the solver's word for mates that may repeat each other", () => {
+    // A bolt in its hole: flush and concentric leave it turning.
+    const bolt = [
+      mate("coincident", "base", "a"),
+      mate("concentric", "base", "a"),
+    ];
+    expect(free(bolt, 1, ["a"])).toEqual({ a: 1 });
+    expect(free(bolt, 0, ["a"])).toEqual({});
+    // The hinge has one of the two; the bolt has the other.
+    expect(free([...bolt, mate("joint", "base", "b")], 2)).toEqual({
+      a: 1,
+      b: 1,
+    });
+    // Nothing to say how far.
+    expect(free(bolt, null, ["a"])).toEqual({ a: null });
+  });
+
+  it("does not guess how a loop of joints shares its motion", () => {
+    const loop = [
+      mate("joint", "base", "a"),
+      mate("joint", "a", "b"),
+      mate("joint", "b", "base"),
+    ];
+    expect(free(loop, 1)).toEqual({ a: null, b: null });
+    expect(free(loop, 0)).toEqual({});
   });
 
   it("follows a joint to a part inside a sub-assembly", () => {
     expect([
-      ...looseComponents(
+      ...freedoms(
         [base, part("wheel", "Wheel <1>")],
-        [mate("joint", "base", "rim-in-wheel")],
-        (id) => (id === "rim-in-wheel" ? "wheel" : id),
+        [mate("joint", "base", "wheel/hub")],
+        null,
+        (id) => id.split("/")[0] as string,
       ),
-    ]).toEqual([]);
+    ]).toEqual([["wheel", 1]]);
   });
 });
 

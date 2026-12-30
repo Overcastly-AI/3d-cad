@@ -48,7 +48,7 @@ async function docVersion(
 /**
  * Stand up an inch assembly of three plates where A and B genuinely overlap,
  * then append an unresolved A–C pair to the real interference response.
- * Returns the three instance ids in tree (balloon) order.
+ * Returns the three instance ids in tree (name tag) order.
  */
 async function inchAssemblyWithBothClashStates(page: Page): Promise<{
   idA: string;
@@ -174,16 +174,20 @@ test.describe("clash schedule — measured vs unverified (1440)", () => {
     // still says "look here" about the unmeasurable pair, but with the
     // unverified language — never the alarm, and never the word "interfering"
     // to a screen reader (UI-REVIEW 2026-07-30 P1).
-    const balloonB = page.locator(`[data-testid="assembly-balloon-${idB}"]`);
-    await expect(balloonB).toHaveAttribute("data-clash-state", "clash");
-    await expect(balloonB).toHaveAttribute("data-clashing", "true");
-    await expect(balloonB).toHaveAttribute("aria-label", /interfering/);
+    const tagB = page.locator(`[data-testid="component-tag-${idB}"]`);
+    await expect(tagB).toHaveAttribute("data-clash-state", "clash");
+    await expect(tagB).toHaveAttribute("data-clashing", "true");
+    // The words are on the tree's rows, which a screen reader reads.
+    await expect(
+      page.getByTestId(`instance-select-${idB}`),
+    ).toHaveAccessibleName(/overlaps another part/);
 
-    const balloonC = page.locator(`[data-testid="assembly-balloon-${idC}"]`);
-    await expect(balloonC).toHaveAttribute("data-clash-state", "unverified");
-    await expect(balloonC).toHaveAttribute("data-clashing", "false");
-    await expect(balloonC).toHaveAttribute("aria-label", /overlap unverified/);
-    await expect(balloonC).not.toHaveAttribute("aria-label", /interfering/);
+    const tagC = page.locator(`[data-testid="component-tag-${idC}"]`);
+    await expect(tagC).toHaveAttribute("data-clash-state", "unverified");
+    await expect(tagC).toHaveAttribute("data-clashing", "false");
+    const rowC = page.getByTestId(`instance-select-${idC}`);
+    await expect(rowC).toHaveAccessibleName(/overlap not measured/);
+    await expect(rowC).not.toHaveAccessibleName(/overlaps another part/);
   });
 });
 

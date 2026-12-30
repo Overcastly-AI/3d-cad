@@ -106,7 +106,7 @@ describe("AssemblyCommandBand — copy", () => {
     expect(copyAt).toBe(cells.indexOf("move-instance") + 1);
     expect(copyAt).toBeLessThan(cells.indexOf("mate-joint"));
     expect(copyAt).toBeLessThan(cells.indexOf("mate-more"));
-    expect(screen.getByRole("group", { name: "Mate" })).not.toContainElement(
+    expect(screen.getByRole("group", { name: "Joints" })).not.toContainElement(
       button,
     );
     button.click();

@@ -76,7 +76,7 @@ const JOINT_MOTION_LABELS: Record<
  * THE MATE'S HANDLE — the tag the panel prints on its row and the ONLY name any
  * other surface may call it by.
  *
- * A component has a balloon number; a mate had nothing, so two Coincident mates
+ * A component has a name; a mate had nothing, so two Coincident mates
  * between the same pair of instances rendered as two identical rows reading
  * `Coincident · ①1 · ②2`. The solve diagnosis then said "Remove or relax mate
  * 4ae95465-…" and the user was pointed at an object with no visible identity —
@@ -86,8 +86,7 @@ const JOINT_MOTION_LABELS: Record<
  * processes mates front-to-back in `(order_index, id)` order and reports
  * redundancy greedily in that same order, so "M2" is the position the solver
  * considered it in, which is information a reader of a redundancy diagnosis
- * actually needs. Components are circles (drafting balloons); mates are
- * squared tags, because a joint is not a part.
+ * actually needs.
  */
 export function mateTag(index: number): string {
   return `M${index + 1}`;

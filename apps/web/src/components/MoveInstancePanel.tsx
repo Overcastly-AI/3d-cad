@@ -154,7 +154,7 @@ export function MoveInstancePanel({
         </div>
         <p className="px-3 pb-3 font-body text-xs text-gauge">
           {mated
-            ? "Mated: after the move, the part settles where its mates hold it."
+            ? "Joined: after the move, the part settles where its joints hold it."
             : "Drag the triad or type a position. Angles turn about the world X, then Y, then Z."}
         </p>
       </Panel>

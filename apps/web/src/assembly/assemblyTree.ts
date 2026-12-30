@@ -4,7 +4,12 @@
  * which are fasteners, which can still move, and which are drawn from an older
  * version of their part. No React, so it is unit-tested.
  */
-import type { InstanceResponse, Mate, MateResponse } from "../api/assemblies";
+import type {
+  InstanceResponse,
+  JointMate,
+  Mate,
+  MateResponse,
+} from "../api/assemblies";
 import { mateInstanceIds } from "./mates";
 import { partNameOf } from "./partFailures";
 
@@ -31,6 +36,8 @@ export interface ComponentGroups {
 export function componentGroups(
   instances: readonly InstanceResponse[],
   isFastener: (instance: InstanceResponse) => boolean,
+  documentName: (instance: InstanceResponse) => string | undefined = () =>
+    undefined,
 ): ComponentGroups {
   const groups = new Map<
     string,
@@ -38,7 +45,8 @@ export function componentGroups(
   >();
   for (const instance of instances) {
     const fastener = isFastener(instance);
-    const name = partNameOf(instance.name);
+    // A copy can be renamed; the row they share keeps the part's name.
+    const name = documentName(instance) ?? partNameOf(instance.name);
     const key = fastener
       ? `fastener:${name}`
       : `${instance.ref_document_kind}:${instance.ref_document_id}`;
@@ -54,55 +62,141 @@ export function componentGroups(
   };
 }
 
-/** How many of a component's six freedoms a relation mate takes at most. */
-const TAKES: Record<Exclude<Mate["type"], "joint">, number> = {
+/** What one relation mate leaves free of a component's six freedoms. */
+const MATE_LEAVES: Record<Exclude<Mate["type"], "joint">, number> = {
   coincident: 3,
   distance: 3,
-  concentric: 4,
-  angle: 1,
-  lock: 6,
+  concentric: 2,
+  angle: 5,
+  lock: 0,
+};
+/** What a joint leaves free, by its motion. */
+const JOINT_LEAVES: Record<JointMate["motion"], number> = {
+  rigid: 0,
+  revolute: 1,
+  slider: 1,
+  cylindrical: 2,
+  planar: 3,
+  ball: 3,
 };
 
+/** A component that can still move, by how many degrees of freedom. Null where
+ * only the solver could say how the assembly's are shared out. */
+export type Freedoms = ReadonlyMap<string, number | null>;
+
 /**
- * The components that can still move and were not given a joint to move on:
- * nothing leads from them to a fixed component, or their mates cannot hold all
- * six freedoms. Never one that may be held: past six the mates may or may not
- * repeat each other, which only the solver knows. A part on a hinge is meant to
- * turn, so it is not one either.
+ * The components that can still move, as SolidWorks marks each one: nothing
+ * leads from them to a fixed component, or what does leaves them a motion. A
+ * part on a hinge is one of them.
+ *
+ * Counted where one chain of joints holds a component. In a closed loop, or
+ * where several mates hold one pair and may repeat each other, only the solver
+ * knows; *remaining* is its total for the assembly, and what the counted ones
+ * leave over of it decides those.
  *
  * @param componentOf the top-level component a mate's end belongs to
+ * @param remaining the solver's count; null while there is none to trust
  */
-export function looseComponents(
+export function freedoms(
   instances: readonly Pick<InstanceResponse, "id" | "grounded">[],
   mates: readonly Pick<MateResponse, "id" | "mate">[],
+  remaining: number | null = null,
   componentOf: (instanceId: string) => string = (id) => id,
-): ReadonlySet<string> {
-  const beside = new Map<string, string[]>();
-  const held = new Map<string, number>();
-  for (const { mate } of mates) {
+): Freedoms {
+  // What is fixed to each other moves as one; everything grounded is one.
+  const parent = new Map<string, string>();
+  const find = (id: string): string => {
+    const up = parent.get(id);
+    return up === undefined || up === id ? id : find(up);
+  };
+  const FIXED = "";
+  for (const { id, grounded } of instances) if (grounded) parent.set(id, FIXED);
+  const links = mates.map(({ mate }) => {
     const [a, b] = mateInstanceIds(mate).map(componentOf) as [string, string];
-    const takes = mate.type === "joint" ? 6 : TAKES[mate.type];
-    for (const [one, other] of [
-      [a, b],
-      [b, a],
-    ] as const) {
-      beside.set(one, [...(beside.get(one) ?? []), other]);
-      held.set(one, (held.get(one) ?? 0) + takes);
+    const leaves =
+      mate.type === "joint"
+        ? JOINT_LEAVES[mate.motion]
+        : MATE_LEAVES[mate.type];
+    if (leaves === 0) {
+      const [one, other] = [find(a), find(b)];
+      // The fixed group stays the root.
+      if (one !== other)
+        if (one === FIXED) parent.set(other, one);
+        else parent.set(one, other);
+    }
+    return { a, b, leaves };
+  });
+  // One edge for each two groups that are joined; null for several mates.
+  const beside = new Map<string, Map<string, number | null>>();
+  const join = (one: string, other: string, leaves: number) => {
+    const edges = beside.get(one) ?? new Map<string, number | null>();
+    edges.set(other, edges.has(other) ? null : leaves);
+    beside.set(one, edges);
+  };
+  for (const { a, b, leaves } of links) {
+    const [one, other] = [find(a), find(b)];
+    if (one === other) continue;
+    join(one, other, leaves);
+    join(other, one, leaves);
+  }
+
+  /** By group: its freedoms, or null for "only the solver knows". */
+  const free = new Map<string, number | null>();
+  let counted = 0;
+  let unsure = 0;
+  let single: string[] = [];
+  const walk = (root: string, own: number) => {
+    const reached = [root];
+    const from = new Map<string, string>();
+    free.set(root, own);
+    let edges = 0;
+    let known = own;
+    let doubtful = 0;
+    const behind: string[] = [];
+    for (const at of reached) {
+      for (const [next, leaves] of beside.get(at) ?? []) {
+        edges += 1;
+        if (from.get(at) === next) continue;
+        if (free.has(next)) continue;
+        from.set(next, at);
+        reached.push(next);
+        const so = free.get(at) ?? null;
+        const sure = leaves !== null && so !== null;
+        free.set(next, sure ? Math.min(6, so + leaves) : null);
+        if (!sure) behind.push(next);
+        if (leaves === null) doubtful += 1;
+        else known += leaves;
+      }
+    }
+    // Every edge was met from both of its ends.
+    if (edges / 2 > reached.length - 1) {
+      for (const group of reached) if (group !== root) free.set(group, null);
+      unsure += 2;
+    } else {
+      counted += known;
+      unsure += doubtful;
+      if (doubtful === 1) single = behind;
+    }
+    // Held to nothing fixed, all of it can go anywhere.
+    if (own === 6) for (const group of reached) free.set(group, own);
+  };
+  walk(FIXED, 0);
+  for (const { id } of instances) if (!free.has(find(id))) walk(find(id), 6);
+
+  const left = remaining === null ? null : Math.max(0, remaining - counted);
+  const out = new Map<string, number | null>();
+  for (const { id } of instances) {
+    const group = find(id);
+    const count = free.get(group) ?? null;
+    if (count !== null) {
+      if (count > 0) out.set(id, count);
+    } else if (left === null || left > 0) {
+      // One pair alone is in doubt: what is left over is its own.
+      const only = unsure === 1 && single.length === 1 && single[0] === group;
+      out.set(id, only ? left : null);
     }
   }
-  const fixed = instances.filter((i) => i.grounded).map((i) => i.id);
-  const reached = new Set(fixed);
-  for (const id of reached) {
-    for (const next of beside.get(id) ?? []) reached.add(next);
-  }
-  return new Set(
-    instances
-      .filter(
-        ({ id, grounded }) =>
-          !grounded && (!reached.has(id) || (held.get(id) ?? 0) < 6),
-      )
-      .map(({ id }) => id),
-  );
+  return out;
 }
 
 /** What a component was last drawn from, by id. */

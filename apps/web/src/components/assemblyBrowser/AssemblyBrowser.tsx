@@ -1,6 +1,6 @@
 /**
  * The assembly's browser (docs/design/workspace-redesign, slice 3): Components,
- * Patterns, Mirrors and Joints in one tree. Copies of one part share a row with
+ * Patterns, Mirrors, Joints and Mates in one tree. Copies of one part share a row with
  * a count, library fasteners share a fold, and a row says something only when
  * there is something to say. What a row can do is in its right-click menu and
  * on the keyboard, not in buttons on it.
@@ -9,7 +9,13 @@
  * what is open, searched and filtered is `features/assemblyBrowserStore`.
  */
 import { FolderIcon } from "@loft/design";
-import { useEffect, useMemo, useRef, type ReactNode } from "react";
+import {
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  type ReactNode,
+} from "react";
 
 import type { InstanceResponse, MateResponse } from "../../api/assemblies";
 import type { MirrorResponse, MirrorState } from "../../api/mirrors";
@@ -17,6 +23,7 @@ import type { PatternCount, PatternResponse } from "../../api/patterns";
 import type {
   ComponentGroup,
   ComponentGroups,
+  Freedoms,
 } from "../../assembly/assemblyTree";
 import { jointLabels } from "../../assembly/joints";
 import {
@@ -69,7 +76,12 @@ import { type ComponentFacts, ComponentRow, CopiesRow, MateRow } from "./rows";
 export type AssemblyRowThing =
   | { is: "fold"; fold: AssemblyFold }
   /** Copies of one part, or every fastener. */
-  | { is: "copies"; name: string; instances: readonly InstanceResponse[] }
+  | {
+      is: "copies";
+      key: string;
+      name: string;
+      instances: readonly InstanceResponse[];
+    }
   | { is: "component"; instance: InstanceResponse }
   | { is: "mate"; mate: MateResponse }
   | { is: "pattern"; pattern: PatternResponse }
@@ -87,6 +99,8 @@ export interface AssemblyBrowserProps {
   mirrors: readonly MirrorResponse[];
   /** The name of the component a joint's end is on, or is inside. */
   componentName: (instanceId: string) => string;
+  /** The component a joint's end is on, or is inside. */
+  componentOf: (instanceId: string) => string;
   /**
    * What may be claimed about the solve on screen: a joint row reads its fault
    * from `solve.mateErrors` and `solve.diagnosis`, never from the evaluation,
@@ -99,7 +113,8 @@ export interface AssemblyBrowserProps {
   jointProbes?: ReadonlyMap<string, JointProbe>;
   /** A joint failed when the assembly was last solved: Joints opens for it. */
   jointsFailed: boolean;
-  loose: ReadonlySet<string>;
+  /** The components that can still move. */
+  freedoms: Freedoms;
   outOfDate: ReadonlySet<string>;
   clashing: ReadonlySet<string>;
   unverified: ReadonlySet<string>;
@@ -117,6 +132,8 @@ export interface AssemblyBrowserProps {
   /** Double-click or Enter. */
   onEdit: (thing: AssemblyRowThing) => void;
   onRemove: (thing: AssemblyRowThing) => void;
+  /** *was*: its whole name when the field opened. */
+  onRename: (instanceId: string, was: string, name: string) => void;
   onToggleView: (instanceIds: readonly string[]) => void;
   onMenu: (key: string, thing: AssemblyRowThing, at: MenuPlace) => void;
 }
@@ -131,7 +148,37 @@ const FOLD_NAME: Record<AssemblyFold, string> = {
   patterns: "Patterns",
   mirrors: "Mirrors",
   joints: "Joints",
+  mates: "Mates",
 };
+/** Which is which, on the two headings that could be taken for each other. */
+const FOLD_TITLE: Partial<Record<AssemblyFold, string>> = {
+  joints: "A joint sets how one component moves on another",
+  mates: "A mate holds one relation, such as Concentric or Distance",
+};
+
+const degrees = (n: number) =>
+  `${n} ${n === 1 ? "degree" : "degrees"} of freedom`;
+
+/** What the icon of a component that can still move says when pointed at. */
+function movesText(
+  of: readonly InstanceResponse[],
+  freedoms: Freedoms,
+): string | null {
+  const free = of.filter(({ id }) => freedoms.has(id));
+  const [first] = free;
+  if (first === undefined) return null;
+  const who =
+    of.length === 1
+      ? "Can still move"
+      : free.length === of.length
+        ? "All can still move"
+        : `${free.length} can still move`;
+  const count = freedoms.get(first.id) ?? null;
+  if (free.some(({ id }) => freedoms.get(id) !== count)) return who;
+  return count === null
+    ? `${who}: how far depends on the other joints it is held by`
+    : `${who}: ${degrees(count)}${of.length === 1 ? "" : " each"}`;
+}
 
 /** A probe's numbers as attributes (full precision; JSON for vectors). */
 function probeAttributes(probe: JointProbe | undefined) {
@@ -172,7 +219,7 @@ export function AssemblyBrowser(props: AssemblyBrowserProps) {
     mirrorStates,
     jointProbes,
     jointsFailed,
-    loose,
+    freedoms,
     outOfDate,
     clashing,
     unverified,
@@ -193,6 +240,9 @@ export function AssemblyBrowser(props: AssemblyBrowserProps) {
   const setOpen = useAssemblyBrowserStore((state) => state.setOpen);
   const pick = useAssemblyBrowserStore((state) => state.pick);
   const requestFocus = useAssemblyBrowserStore((state) => state.requestFocus);
+  const renaming = useAssemblyBrowserStore((state) => state.renaming);
+  const rename = useAssemblyBrowserStore((state) => state.rename);
+  const clearSearch = useAssemblyBrowserStore((state) => state.clearSearch);
   const searching = query.trim() !== "" || filter !== "all";
 
   // --- WHAT IS TRUE OF EACH ROW --------------------------------------------
@@ -230,7 +280,8 @@ export function AssemblyBrowser(props: AssemblyBrowserProps) {
     ).length;
     return {
       grounded: howMany(of, (i) => i.grounded),
-      loose: howMany(of, (i) => loose.has(i.id)),
+      loose: howMany(of, (i) => freedoms.has(i.id)),
+      moves: movesText(of, freedoms),
       failed: of.some(isFailed),
       clash: of.some((i) => clashing.has(i.id))
         ? "measured"
@@ -265,7 +316,7 @@ export function AssemblyBrowser(props: AssemblyBrowserProps) {
       filter === "all" ||
       (filter === "wrong" &&
         (isFailed(instance) || clashing.has(id) || unverified.has(id))) ||
-      (filter === "loose" && loose.has(id)) ||
+      (filter === "loose" && freedoms.has(id)) ||
       (filter === "grounded" && instance.grounded) ||
       (filter === "hidden" && visibilityModeOf(visibility, id) === "hidden");
     return inFilter && matchesSearch(query, instance.name, kindOf(group));
@@ -280,7 +331,13 @@ export function AssemblyBrowser(props: AssemblyBrowserProps) {
   const keptMate = (row: (typeof mateRows)[number]) =>
     !searching ||
     ((filter === "all" || (filter === "wrong" && row.fault !== null)) &&
-      matchesSearch(query, row.label, row.tag, row.joins, "joint"));
+      matchesSearch(
+        query,
+        row.label,
+        row.tag,
+        row.joins,
+        row.joint ? "joint" : "mate",
+      ));
   const copyRows = {
     patterns: patterns.map((pattern) => {
       const state = solve.stale ? undefined : patternStates.get(pattern.id);
@@ -322,7 +379,7 @@ export function AssemblyBrowser(props: AssemblyBrowserProps) {
     if (key === foldKey("components")) return true;
     if (key === foldKey("patterns")) return patterns.length <= OPEN_AT_MOST;
     if (key === foldKey("mirrors")) return mirrors.length <= OPEN_AT_MOST;
-    if (key === foldKey("joints"))
+    if (key === foldKey("joints") || key === foldKey("mates"))
       return jointsFailed || mates.length <= OPEN_AT_MOST;
     return false;
   };
@@ -376,7 +433,12 @@ export function AssemblyBrowser(props: AssemblyBrowserProps) {
       const open = copiesOpen(placed);
       add(
         copiesKey(group.key),
-        { is: "copies", name: group.name, instances: group.instances },
+        {
+          is: "copies",
+          key: copiesKey(group.key),
+          name: group.name,
+          instances: group.instances,
+        },
         { name: group.name, level, open },
       );
       if (!open) continue;
@@ -400,7 +462,12 @@ export function AssemblyBrowser(props: AssemblyBrowserProps) {
     if (showFasteners) {
       add(
         FASTENERS_KEY,
-        { is: "copies", name: "Fasteners", instances: allFasteners },
+        {
+          is: "copies",
+          key: FASTENERS_KEY,
+          name: "Fasteners",
+          instances: allFasteners,
+        },
         { name: "Fasteners", level: 2, open: fastenersOpen },
       );
       if (fastenersOpen) addGroups(fasteners, 3);
@@ -437,14 +504,25 @@ export function AssemblyBrowser(props: AssemblyBrowserProps) {
       })),
     );
   }
-  const shownMates = mateRows.filter(keptMate);
-  const showJoints = loaded && (!searching || shownMates.length > 0);
-  if (showJoints) {
-    addFold("joints");
-    if (foldOpen("joints")) {
-      for (const { mate, label } of shownMates)
-        add(mateKey(mate.id), { is: "mate", mate }, { name: label, level: 2 });
-    }
+  // The solver counts them together, so a mate keeps its number in the list.
+  const jointFolds = (["joints", "mates"] as const).map((fold) => {
+    const rows = mateRows.filter((row) => row.joint === (fold === "joints"));
+    const shown = rows.filter(keptMate);
+    return {
+      fold,
+      rows,
+      // With no mates there is nothing to tell apart from the joints.
+      listed: fold === "joints" ? loaded : rows.length > 0,
+      shown: loaded && (searching ? shown.length > 0 : true),
+      found: shown,
+    };
+  });
+  for (const { fold, listed, shown, found } of jointFolds) {
+    if (!listed || !shown) continue;
+    addFold(fold);
+    if (!foldOpen(fold)) continue;
+    for (const { mate, label } of found)
+      add(mateKey(mate.id), { is: "mate", mate }, { name: label, level: 2 });
   }
 
   // --- SELECTION, FOCUS AND SCROLLING --------------------------------------
@@ -463,27 +541,37 @@ export function AssemblyBrowser(props: AssemblyBrowserProps) {
       menuKey,
       focusRequest,
       onFocusServed: () => requestFocus(null),
+      renamingKey: renaming === null ? null : componentKey(renaming.id),
     });
-  // Selected in the 3D view: open what holds it and bring it into view.
-  const holder = [...groups.parts, ...groups.fasteners].find((group) =>
-    group.instances.some((i) => i.id === selectedInstanceId),
-  );
-  const holderKey =
-    holder !== undefined && holder.instances.length > 1
-      ? copiesKey(holder.key)
-      : null;
-  const inFasteners = holder?.fastener === true;
-  const known = holder !== undefined;
-  useEffect(() => {
-    if (selectedInstanceId === null || !known) return;
+  /** The rows *id*'s own row is folded under. */
+  const holdersOf = (id: string | null) => {
+    const holder = [...groups.parts, ...groups.fasteners].find((group) =>
+      group.instances.some((i) => i.id === id),
+    );
+    return {
+      holder,
+      holderKey:
+        holder !== undefined && holder.instances.length > 1
+          ? copiesKey(holder.key)
+          : null,
+    };
+  };
+  const unfold = (fastener: boolean, holderKey: string | null) =>
     setOpen(
       [
         foldKey("components"),
-        ...(inFasteners ? [FASTENERS_KEY] : []),
+        ...(fastener ? [FASTENERS_KEY] : []),
         ...(holderKey === null ? [] : [holderKey]),
       ],
       true,
     );
+  // Selected in the 3D view: open what holds it and bring it into view.
+  const { holder, holderKey } = holdersOf(selectedInstanceId);
+  const inFasteners = holder?.fastener === true;
+  const known = holder !== undefined;
+  useEffect(() => {
+    if (selectedInstanceId === null || !known) return;
+    unfold(inFasteners, holderKey);
     // Once for each selection: a row folded afterwards stays folded.
   }, [selectedInstanceId, known, inFasteners, holderKey, setOpen]);
   useReveal(treeRef, known ? selectedInstanceId : null, () => {
@@ -492,6 +580,19 @@ export function AssemblyBrowser(props: AssemblyBrowserProps) {
       block: "nearest",
     });
   });
+
+  // F2 in the 3D view: the row can be folded away or left out by a search. It
+  // is brought back first; the field waits until it can be seen.
+  const renamingKey = renaming === null ? null : componentKey(renaming.id);
+  const renamingShown = renamingKey === null || things.has(renamingKey);
+  useLayoutEffect(() => {
+    if (renaming === null || renamingShown) return;
+    const { holder, holderKey } = holdersOf(renaming.id);
+    if (holder === undefined) return rename(null);
+    if (searching) clearSearch();
+    unfold(holder.fastener, holderKey);
+    // Once for each rename: a search typed later is the user's own.
+  }, [renaming]);
 
   // --- WHAT A ROW ASKS FOR -------------------------------------------------
 
@@ -506,7 +607,13 @@ export function AssemblyBrowser(props: AssemblyBrowserProps) {
     else if (thing.is === "component") props.onSelect(thing.instance.id);
     else {
       props.onSelect(null);
-      pick(key);
+      // Its two components light in the 3D view.
+      pick(
+        key,
+        thing.is === "mate"
+          ? mateInstanceIds(thing.mate.mate).map(props.componentOf)
+          : undefined,
+      );
     }
   };
   const edit = (key: string) => {
@@ -534,10 +641,45 @@ export function AssemblyBrowser(props: AssemblyBrowserProps) {
     return true;
   });
 
+  const commitRename: RowActions["commitRename"] = (
+    key,
+    typed,
+    shown,
+    leave,
+  ) => {
+    // Enter closes the field, and closing it is also a blur.
+    if (renaming === null || componentKey(renaming.id) !== key) return;
+    if (leave === undefined) requestFocus(key);
+    rename(null);
+    const next = typed.trim();
+    if (next !== "" && next !== shown)
+      props.onRename(renaming.id, renaming.was, next);
+  };
+  const cancelRename = (key: string) => {
+    requestFocus(key);
+    rename(null);
+  };
+
   // One object for the tree's life, so a row re-renders for its own facts
   // only; it always calls this render's functions.
-  const latest = useRef({ select, edit, toggle, toggleView, openMenu });
-  latest.current = { select, edit, toggle, toggleView, openMenu };
+  const latest = useRef({
+    select,
+    edit,
+    toggle,
+    toggleView,
+    openMenu,
+    commitRename,
+    cancelRename,
+  });
+  latest.current = {
+    select,
+    edit,
+    toggle,
+    toggleView,
+    openMenu,
+    commitRename,
+    cancelRename,
+  };
   const isFoldRow = useRef((key: string) => things.has(key));
   isFoldRow.current = (key) => {
     const is = things.get(key)?.is;
@@ -555,8 +697,8 @@ export function AssemblyBrowser(props: AssemblyBrowserProps) {
       toggleView: (key) => latest.current.toggleView(key),
       openMenu: (key, at) => latest.current.openMenu(key, at),
       focused: setFocusKey,
-      commitRename: none,
-      cancelRename: none,
+      commitRename: (...args) => latest.current.commitRename(...args),
+      cancelRename: (key) => latest.current.cancelRename(key),
       dragStart: none,
       dragMove: none,
       dragEnd: none,
@@ -572,11 +714,16 @@ export function AssemblyBrowser(props: AssemblyBrowserProps) {
     },
     select,
     edit,
-    rename: () => {},
+    rename: (key) => {
+      const thing = things.get(key);
+      if (thing?.is === "component" && !commandOpen)
+        rename({ id: thing.instance.id, was: thing.instance.name });
+    },
     remove: (key) => {
       const thing = things.get(key);
-      if (thing === undefined || thing.is === "fold" || thing.is === "copies")
-        return;
+      if (thing === undefined || thing.is === "fold") return;
+      // All of the copies only once they are what is selected.
+      if (thing.is === "copies" && picked !== key) return;
       passOn(key);
       props.onRemove(thing);
     },
@@ -599,6 +746,7 @@ export function AssemblyBrowser(props: AssemblyBrowserProps) {
       {...rowState(foldKey(fold))}
       level={1}
       name={FOLD_NAME[fold]}
+      title={FOLD_TITLE[fold]}
       said={count === 0 ? "" : String(count)}
       count={count === 0 ? undefined : count}
       open={foldOpen(fold)}
@@ -685,6 +833,7 @@ export function AssemblyBrowser(props: AssemblyBrowserProps) {
           fullName={instance.name}
           kind={kindOf(group)}
           copies={1}
+          renaming={renamingShown && renamingKey === componentKey(instance.id)}
         />
         {listed ? notesFor([instance], { parts: alone, own: true }) : null}
       </li>
@@ -889,54 +1038,56 @@ export function AssemblyBrowser(props: AssemblyBrowserProps) {
               </ul>
             </li>
           )}
-          {!loaded ? null : (
-            <li role="none" hidden={!showJoints}>
-              {foldRow("joints", mates.length)}
-              {mates.length === 0 && foldOpen("joints") ? (
-                <Quiet testId="mates-empty">
-                  No joints yet. Press J to join two parts.
-                </Quiet>
-              ) : null}
-              <ul role="none" data-testid="mate-list">
-                {mateRows.map((row) => {
-                  const { mate } = row;
-                  const probe =
-                    row.joint && !solve.stale
-                      ? jointProbes?.get(mate.id)
-                      : undefined;
-                  return (
-                    <li
-                      key={mate.id}
-                      role="none"
-                      hidden={!foldOpen("joints") || !keptMate(row)}
-                      data-testid="mate-row"
-                      data-mate-id={mate.id}
-                      data-mate-tag={row.tag}
-                      // Its own word about itself, for a reader that wants to
-                      // tell "no fault" from "not yet known".
-                      data-mate-state={
-                        solve.stale ? "pending" : (row.fault ?? "ok")
-                      }
-                      data-mate-label={row.label}
-                      {...probeAttributes(probe)}
-                    >
-                      <MateRow
-                        {...rowState(mateKey(mate.id))}
-                        level={2}
-                        id={mate.id}
-                        type={mate.mate.type}
-                        label={row.label}
-                        tag={row.tag}
-                        joins={row.joins}
-                        value={mateDetail(mate.mate, unit)}
-                        atLimit={probe?.atLimit === true}
-                        fault={row.fault}
-                      />
-                    </li>
-                  );
-                })}
-              </ul>
-            </li>
+          {jointFolds.map(({ fold, rows, listed, shown }) =>
+            !listed ? null : (
+              <li key={fold} role="none" hidden={!shown}>
+                {foldRow(fold, rows.length)}
+                {mates.length === 0 && foldOpen(fold) ? (
+                  <Quiet testId="mates-empty">
+                    No joints yet. Press J to join two parts.
+                  </Quiet>
+                ) : null}
+                <ul role="none" data-testid={`${fold}-list`}>
+                  {rows.map((row) => {
+                    const { mate } = row;
+                    const probe =
+                      row.joint && !solve.stale
+                        ? jointProbes?.get(mate.id)
+                        : undefined;
+                    return (
+                      <li
+                        key={mate.id}
+                        role="none"
+                        hidden={!foldOpen(fold) || !keptMate(row)}
+                        data-testid="mate-row"
+                        data-mate-id={mate.id}
+                        data-mate-tag={row.tag}
+                        // Its own word about itself, for a reader that wants to
+                        // tell "no fault" from "not yet known".
+                        data-mate-state={
+                          solve.stale ? "pending" : (row.fault ?? "ok")
+                        }
+                        data-mate-label={row.label}
+                        {...probeAttributes(probe)}
+                      >
+                        <MateRow
+                          {...rowState(mateKey(mate.id))}
+                          level={2}
+                          id={mate.id}
+                          type={mate.mate.type}
+                          label={row.label}
+                          tag={row.tag}
+                          joins={row.joins}
+                          value={mateDetail(mate.mate, unit)}
+                          atLimit={probe?.atLimit === true}
+                          fault={row.fault}
+                        />
+                      </li>
+                    );
+                  })}
+                </ul>
+              </li>
+            ),
           )}
         </ul>
         {nothingFound ? (

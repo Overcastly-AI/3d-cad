@@ -6,6 +6,8 @@ import type { CommandEntry } from "../shortcuts/commandSearch";
 import {
   type AssemblyMenu,
   componentMenu,
+  copiesMenu,
+  type CopiesMenuInput,
   type ComponentMenuState,
   emptyAssemblyMenu,
   jointMenu,
@@ -40,6 +42,7 @@ function component(
     ...(fastener
       ? { editFastener: vi.fn() }
       : { editInPlace: vi.fn(), open: vi.fn() }),
+    rename: vi.fn(),
     move: vi.fn(),
     copy: vi.fn(),
     toggleGrounded: vi.fn(),
@@ -83,6 +86,7 @@ describe("componentMenu", () => {
       "remove",
     ]);
     expect(rows.get("more")?.submenu?.map((item) => item.key)).toEqual([
+      "rename",
       "joint",
       "pattern",
       "mirror",
@@ -263,5 +267,50 @@ describe("openCommandMenu", () => {
   it("leaves OK out of a command that has none", () => {
     const menu = openCommandMenu({ ...input, ok: null, clearPicks: null });
     expect(keysOf(menu)).toEqual(["cancel", "view-fit"]);
+  });
+});
+
+describe("copiesMenu", () => {
+  const copies = (more: Partial<CopiesMenuInput> = {}) => {
+    const input: CopiesMenuInput = {
+      name: "Foot",
+      count: 4,
+      visibility: "solid",
+      alone: false,
+      grounded: "none",
+      busy: false,
+      select: vi.fn(),
+      ground: vi.fn(),
+      remove: vi.fn(),
+      open: null,
+      toggleVisibility: vi.fn(),
+      isolate: vi.fn(),
+      setVisibility: vi.fn(),
+      ...more,
+    };
+    const items = copiesMenu(input).sections.flatMap((s) => s.items);
+    return { input, items, labels: items.map((item) => item.label) };
+  };
+
+  it("acts on all of them, and says how many Delete takes", () => {
+    const { input, items, labels } = copies();
+    expect(labels).toEqual([
+      "Select all",
+      "Ground all",
+      "Hide all",
+      "Isolate all",
+      "Ghost",
+      "Delete all 4",
+    ]);
+    items[1]?.onSelect?.();
+    expect(input.ground).toHaveBeenCalledWith(true);
+  });
+
+  it("offers both ways for a mixture, and waits for a write", () => {
+    expect(copies({ grounded: "all" }).labels).not.toContain("Ground all");
+    const { items } = copies({ grounded: "some", busy: true });
+    expect(
+      items.filter((item) => item.disabled).map((item) => item.label),
+    ).toEqual(["Ground all", "Unground all", "Delete all 4"]);
   });
 });

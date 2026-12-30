@@ -73,6 +73,7 @@ export interface ComponentActions {
   editFastener?: (() => void) | undefined;
   /** Its own document; a library fastener has none to edit. */
   open?: (() => void) | undefined;
+  rename: () => void;
   move: () => void;
   copy: () => void;
   toggleGrounded: () => void;
@@ -187,6 +188,10 @@ export function componentMenu(
     }),
   ];
   const others = [
+    ...row("rename", "Rename", <RenameIcon />, actions.rename, {
+      shortcut: "F2",
+      ...waits,
+    }),
     ...row(
       "joint",
       "Joint",
@@ -321,6 +326,12 @@ export interface CopiesMenuInput {
   visibility: VisibilityMode;
   /** They are all there is, so there is nothing to hide around them. */
   alone: boolean;
+  grounded: "all" | "some" | "none";
+  /** A write is in flight. */
+  busy: boolean;
+  select: () => void;
+  ground: (grounded: boolean) => void;
+  remove: () => void;
   /** Their part; null for the fasteners, which are of several. */
   open: { label: string; run: () => void } | null;
   toggleVisibility: () => void;
@@ -328,17 +339,34 @@ export interface CopiesMenuInput {
   setVisibility: (mode: VisibilityMode) => void;
 }
 
-/** Every copy of one part, or every fastener. The rest is on one component. */
+/** Every copy of one part, or every fastener. What takes one component (Move,
+ * Copy, Joint) is on each of them. */
 export function copiesMenu(input: CopiesMenuInput): AssemblyMenu {
   const hidden = input.visibility === "hidden";
   const ghost = input.visibility === "ghost";
+  const waits = blocked(input.busy ? WAITING : null);
+  const ground = (grounded: boolean): ContextMenuItem => ({
+    key: grounded ? "ground" : "unground",
+    label: grounded ? "Ground all" : "Unground all",
+    icon: <FixedIcon />,
+    onSelect: () => input.ground(grounded),
+    "data-testid": `copies-ctx-${grounded ? "ground" : "unground"}`,
+    ...waits,
+  });
   return {
     heading: { label: input.name, detail: `${input.count} of them` },
     sections: filled([
       {
         key: "edit",
-        items:
-          input.open === null
+        items: [
+          {
+            key: "select",
+            label: "Select all",
+            icon: <CheckIcon />,
+            onSelect: input.select,
+            "data-testid": "copies-ctx-select",
+          },
+          ...(input.open === null
             ? []
             : [
                 {
@@ -348,7 +376,15 @@ export function copiesMenu(input: CopiesMenuInput): AssemblyMenu {
                   onSelect: input.open.run,
                   "data-testid": "copies-ctx-open",
                 },
-              ],
+              ]),
+        ],
+      },
+      {
+        key: "place",
+        items: [
+          ...(input.grounded === "all" ? [] : [ground(true)]),
+          ...(input.grounded === "none" ? [] : [ground(false)]),
+        ],
       },
       {
         key: "view",
@@ -374,6 +410,20 @@ export function copiesMenu(input: CopiesMenuInput): AssemblyMenu {
             icon: ghost ? <EyeIcon /> : <EyeGhostIcon />,
             onSelect: () => input.setVisibility(ghost ? "solid" : "ghost"),
             "data-testid": "copies-ctx-ghost",
+          },
+        ],
+      },
+      {
+        key: "remove",
+        items: [
+          {
+            key: "remove",
+            label: `Delete all ${input.count}`,
+            icon: <CloseIcon />,
+            danger: true,
+            onSelect: input.remove,
+            "data-testid": "copies-ctx-remove",
+            ...waits,
           },
         ],
       },

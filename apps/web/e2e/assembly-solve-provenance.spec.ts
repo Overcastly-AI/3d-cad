@@ -3,7 +3,7 @@ import { expect, test, type Page } from "./fixtures";
 import {
   armMate,
   authorConflictingMates,
-  balloonPose,
+  drawnPose,
   fromRowMenu,
   pickDispatch,
   setupTwoInstances,
@@ -30,7 +30,7 @@ import {
  * `test_status_alone_cannot_distinguish_the_two` proves a seating solve and a
  * constraint-free solve BOTH report `under_constrained`, so a status-keyed gate
  * passes in a world where mates do nothing. Every claim here is paired with the
- * balloon's solved pose — the number that actually differs.
+ * name tag's solved pose — the number that actually differs.
  *
  * The retained evaluation itself is DELIBERATE and stays: `AssemblyPage`'s
  * evaluate query carries `placeholderData: keepPreviousData` so the camera does
@@ -137,10 +137,10 @@ async function installSampler(
           '[data-testid="assembly-workspace"]',
         );
         const stamp = workspace?.getAttribute("data-eval-stale") ?? "(absent)";
-        const balloon = document.querySelector(
-          `[data-testid="assembly-balloon-${id}"]`,
+        const nameTag = document.querySelector(
+          `[data-testid="component-tag-${id}"]`,
         ) as HTMLElement | null;
-        const y = balloon === null ? NaN : Number(balloon.dataset.solvedY);
+        const y = nameTag === null ? NaN : Number(nameTag.dataset.solvedY);
 
         // ARMED — the write is out. The mate HUD switches to "Solving the
         // assembly…" the instant `submitting` flips, which is t+0 of the POST;
@@ -162,7 +162,7 @@ async function installSampler(
 
         const line =
           `status=${status} dof=${dof} eval-stale=${stamp} ` +
-          `solved-y=${Number.isNaN(y) ? "(no balloon)" : y}`;
+          `solved-y=${Number.isNaN(y) ? "(no name tag)" : y}`;
         if (line !== last) {
           last = line;
           trace.timeline.push(
@@ -173,7 +173,7 @@ async function installSampler(
         if (trace.armed >= 0) {
           const at = elapsed - trace.armed;
           // THE POSE IS THE SUBJECT. A claim only counts as a lie while the
-          // balloon still carries the PRE-mate seat; once the mated pose is up,
+          // name tag still carries the PRE-mate seat; once the mated pose is up,
           // every one of these readouts is entitled to say whatever it likes.
           const preMatePose = !Number.isNaN(y) && Math.abs(y - before) < 0.05;
           // CASE-INSENSITIVE, and that is not pedantry — it is the second half
@@ -204,7 +204,7 @@ async function installSampler(
       };
 
       // EVERY COMMIT, not every 25 ms (MATE-OBS-3). The status cell and the
-      // balloon are written by DIFFERENT React roots — the page's, then
+      // name tag are written by DIFFERENT React roots — the page's, then
       // react-three-fiber's, then each drei `<Html>` root — so the gap between
       // them is a scheduler task or two: ~0 ms on an idle machine, a whole
       // 25 ms tick on a loaded CI runner. A timer catches that gap by luck. A
@@ -256,8 +256,8 @@ async function assertNoClaimOverPreMatePose(
   }
   const { idA, idB } = await setupTwoInstances(page);
 
-  const before = await balloonPose(page, idB);
-  expect(before, "the free instance's balloon is on screen").not.toBeNull();
+  const before = await drawnPose(page, idB);
+  expect(before, "the free instance's name tag is on screen").not.toBeNull();
   expect(
     before?.stale,
     "the fixture must start from a SETTLED solve, else the sampler's " +
@@ -374,7 +374,7 @@ test.describe("MATE-OBS — a mate in flight is never reported as the solve", ()
   }) => {
     // MATE-OBS-3, the race the 25 ms sampler above only caught under CI load
     // (one sample, t+800 ms, shard 1/6 of 0fbd6cf): the readouts and the
-    // balloon commit from different React roots, so for a scheduler task or
+    // name tag commit from different React roots, so for a scheduler task or
     // two the status said "Under constrained" over the pre-mate seat. Here
     // every DOM write is inspected, and the solve is held back 1.5 s so the
     // answer lands at a fixed point long after the write — the window cannot
@@ -402,8 +402,8 @@ test.describe("MATE-OBS — a mate in flight is never reported as the solve", ()
     });
 
     const status = await waitForSolved(page);
-    const pose = await balloonPose(page, idB);
-    expect(pose, "the free instance's balloon is on screen").not.toBeNull();
+    const pose = await drawnPose(page, idB);
+    expect(pose, "the free instance's name tag is on screen").not.toBeNull();
     expect(
       pose?.stale,
       "waitForSolved returned while the workspace still reported a superseded " +

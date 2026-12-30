@@ -201,7 +201,7 @@ describe("AssemblyClashPanel — threaded engagements", () => {
     );
     expect(screen.queryByTestId("clash-row")).toBeNull();
     expect(screen.getByTestId("engagement-row")).toHaveTextContent(
-      "Plate 1 · Plate 2",
+      "Plate 1 and Plate 2",
     );
   });
 

@@ -56,7 +56,7 @@ export interface AssemblyInspectorPanelProps {
   bomLoading: boolean;
   bomError: Error | null;
   /**
-   * The graph's instances — the clash view's balloon numbers + names, and the
+   * The graph's instances — the clash view's names, and the
    * SOLVE view's names for any component the mass roll-up could not weigh.
    */
   instances: readonly InstanceResponse[];

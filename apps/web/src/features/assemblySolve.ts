@@ -108,7 +108,7 @@ export interface AssemblySolveInput {
    * yet (MATE-OBS-3, `assembly/posePublication`).
    *
    * The status cell commits from the page's React root; the meshes and the
-   * balloons' `data-solved-*` poses commit from react-three-fiber's and drei
+   * name tags' `data-solved-*` poses commit from react-three-fiber's and drei
    * `<Html>`'s roots a scheduler task or two later. Without this input the
    * verdict for the new solve stood over the PRE-mate pose for that gap —
    * ~85 ms with the solve held back, one 25 ms sample under CI load.
@@ -127,7 +127,7 @@ export interface AssemblySolve {
    *
    * The `data-eval-stale` stamp on the workspace is exactly this, so a reader
    * holding ANY readout in the assembly — a status cell, a DOF count, a
-   * balloon's `data-solved-*` pose — can ask its ancestor whether the number it
+   * name tag's `data-solved-*` pose — can ask its ancestor whether the number it
    * just read is current, in the same DOM read.
    */
   readonly stale: boolean;

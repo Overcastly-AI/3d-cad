@@ -148,11 +148,11 @@ export function assemblyFaultSummary(
     parts.push(`${plural(faults.conflictingJoints, "joint")} conflicting`);
   if (faults.conflictingMates > 0)
     parts.push(`${plural(faults.conflictingMates, "mate")} conflicting`);
-  if (faults.unsolved === "conflicting") parts.push("mates conflicting");
+  if (faults.unsolved === "conflicting") parts.push("joints conflicting");
   if (faults.unsolved === "not_converged") parts.push("solve did not converge");
   if (faults.subAssemblies > 0)
     parts.push(
-      `${faults.subAssemblies} ${faults.subAssemblies === 1 ? "sub-assembly" : "sub-assemblies"} with failed mates or patterns`,
+      `${faults.subAssemblies} ${faults.subAssemblies === 1 ? "sub-assembly" : "sub-assemblies"} with failed joints or patterns`,
     );
   if (faults.failedPatterns > 0)
     parts.push(`${plural(faults.failedPatterns, "pattern")} failed`);
@@ -283,7 +283,7 @@ export function assemblyExportGate(
   if (pose !== null) {
     sentences.push(
       `${capitalise(pose)}, so the file would hold the ${PARTIAL_POSE_CLAUSE}` +
-        ", not where the mates put them.",
+        ", not where the joints put them.",
     );
   }
   sentences.push("Its name will say partial.", ...warnings);

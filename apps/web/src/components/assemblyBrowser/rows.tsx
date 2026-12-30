@@ -43,8 +43,10 @@ const COMPONENT_ICON: Record<ComponentKind, ReactNode> = {
 export interface ComponentFacts {
   /** All of them; "some" when a shared row stands for a mixture. */
   grounded: "all" | "some" | "none";
-  /** Under-constrained: it can move and was given no joint to move on. */
+  /** Under-constrained: it can still move, on a joint it was given or freely. */
   loose: "all" | "some" | "none";
+  /** By how much: "Can still move: 1 degree of freedom". */
+  moves: string | null;
   /** Its part, a joint inside it or its length is wrong. */
   failed: boolean;
   clash: "measured" | "unverified" | null;
@@ -55,7 +57,6 @@ export interface ComponentFacts {
   someHidden: number;
 }
 
-const LOOSE = "Under-constrained: it can still move";
 const UNVERIFIED = "The exact overlap could not be measured; inspect this pair";
 
 /** "2 grounded", "grounded", or nothing. */
@@ -70,8 +71,10 @@ export const ComponentRow = memo(function ComponentRow({
   copies,
   open,
   holdsSelected = false,
+  renaming = false,
   grounded,
   loose,
+  moves,
   failed,
   clash,
   outOfDate,
@@ -90,6 +93,7 @@ export const ComponentRow = memo(function ComponentRow({
     open?: boolean | undefined;
     /** Folded over the selected copy. */
     holdsSelected?: boolean;
+    renaming?: boolean;
   }) {
   const shared = copies > 1;
   const said = [
@@ -116,6 +120,8 @@ export const ComponentRow = memo(function ComponentRow({
       icon={COMPONENT_ICON[kind]}
       open={open}
       marked={holdsSelected}
+      renaming={renaming}
+      renameTestId="instance-rename"
       bad={failed}
       dim={view === "hidden" || outOfDate !== null}
       view={view}
@@ -154,7 +160,7 @@ export const ComponentRow = memo(function ComponentRow({
           {loose === "none" ? null : (
             <Mark
               icon={MoveIcon}
-              title={loose === "some" ? "Some are under-constrained" : LOOSE}
+              title={moves ?? "Under-constrained"}
               testId={shared ? undefined : `instance-loose-${id}`}
             />
           )}

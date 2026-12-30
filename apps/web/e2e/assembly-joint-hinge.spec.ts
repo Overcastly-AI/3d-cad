@@ -21,7 +21,7 @@
  */
 import { expect, test } from "./fixtures";
 
-import { setupTwoInstances, waitForSolved } from "./assemblyFlow";
+import { clickBody, setupTwoInstances, waitForSolved } from "./assemblyFlow";
 import {
   gap,
   openEditor,
@@ -52,7 +52,7 @@ test.describe("assembly joint — hinge", () => {
         async () =>
           Number(
             await page
-              .getByTestId(`assembly-balloon-${idB}`)
+              .getByTestId(`component-tag-${idB}`)
               .getAttribute("data-solved-x"),
           ),
         { timeout: 30_000, message: "the preview never snapped B onto A" },
@@ -81,7 +81,7 @@ test.describe("assembly joint — hinge", () => {
     expect(gap(before.axis, [0, 0, 1])).toBeLessThan(1e-9);
 
     // ——— 2. Drag B about the hinge: its origin on the axis holds still ————
-    await page.getByTestId(`assembly-balloon-${idB}`).click();
+    await clickBody(page, idB);
     const stamp = await settledStamp(page);
     expect(stamp.mateId).toBe(await row.getAttribute("data-mate-id"));
     // Points of B's top face (kernel z = 20) at 15 mm from the axis.

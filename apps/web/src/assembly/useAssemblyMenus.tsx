@@ -69,12 +69,14 @@ const TEST_IDS: Record<Asked["about"], string> = {
   command: "viewport-context-menu",
 };
 
-/** Where a menu opened from the keyboard goes: at the component's balloon. */
-function atBalloon(id: string): { x: number; y: number } | null {
+/** Where a menu opened from the keyboard goes: at the component's name. */
+function atName(id: string): { x: number; y: number } | null {
   const rect = document
     .querySelector(`[data-component-id="${id}"]`)
     ?.getBoundingClientRect();
-  return rect === undefined ? null : { x: rect.right, y: rect.bottom };
+  return rect === undefined
+    ? null
+    : { x: rect.left + rect.width / 2, y: rect.bottom };
 }
 
 type OpenMenu = RowMenuRequest & {
@@ -187,13 +189,10 @@ export function useAssemblyMenus(input: AssemblyMenusInput) {
       const id =
         request.from === "keyboard"
           ? selected
-          : (request.target?.closest<HTMLElement>("[data-component-id]")
-              ?.dataset["componentId"] ??
-            probeRef.current?.(request.x, request.y, selected) ??
-            null);
+          : (probeRef.current?.(request.x, request.y, selected) ?? null);
       if (id !== null) {
         asked = { about: "component", id, inTree: false };
-        if (request.from === "keyboard") at = atBalloon(id);
+        if (request.from === "keyboard") at = atName(id);
       }
     }
     setMenu({ x: at?.x ?? request.x, y: at?.y ?? request.y, touch, asked });

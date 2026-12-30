@@ -22,7 +22,7 @@
 import { expect, test, type Page } from "./fixtures";
 
 import {
-  balloonPose,
+  drawnPose,
   componentRow,
   setupTwoInstances,
   waitForSolved,
@@ -132,9 +132,9 @@ async function drag(
 /** B's settled pose: scene position + scene quaternion (x, y, z, w). */
 async function settledPose(page: Page, id: string) {
   await waitForSolved(page);
-  const pose = await balloonPose(page, id);
+  const pose = await drawnPose(page, id);
   const quat = await page
-    .getByTestId(`assembly-balloon-${id}`)
+    .getByTestId(`component-tag-${id}`)
     .getAttribute("data-solved-quat");
   return {
     pose,
@@ -221,9 +221,10 @@ test.describe("Assembly Move (S5a)", () => {
     const patches = countPatches(page);
 
     // The grounded anchor wears the pin, and Move says why it is not offered.
-    await expect(
-      page.getByTestId(`assembly-balloon-${idA}`).locator("svg"),
-    ).toHaveCount(1);
+    await expect(page.getByTestId(`component-tag-${idA}`)).toHaveAttribute(
+      "data-grounded",
+      "true",
+    );
     await (await componentRow(page, idA)).click();
     await expect(page.getByTestId("move-instance")).toHaveAttribute(
       "aria-disabled",
@@ -347,7 +348,7 @@ test.describe("Assembly Move (S5a)", () => {
     // Esc drops a typed edit: the preview returns and nothing is written.
     await page.getByTestId("move-y").fill("55");
     await expect
-      .poll(async () => (await balloonPose(page, idB))?.z)
+      .poll(async () => (await drawnPose(page, idB))?.z)
       .toBeCloseTo(-55, 3);
     await page.keyboard.press("Escape");
     await expect(page.getByTestId("move-panel")).toHaveCount(0);
@@ -426,17 +427,19 @@ test.describe("Assembly Move (S5a)", () => {
 
     // The copy is free (no pin) and sits 20 mm along X from its source, which
     // is still grounded at the origin.
-    await expect(
-      page.getByTestId(`assembly-balloon-${idC}`).locator("svg"),
-    ).toHaveCount(0);
-    await expect(
-      page.getByTestId(`assembly-balloon-${idA}`).locator("svg"),
-    ).toHaveCount(1);
+    await expect(page.getByTestId(`component-tag-${idC}`)).toHaveAttribute(
+      "data-grounded",
+      "false",
+    );
+    await expect(page.getByTestId(`component-tag-${idA}`)).toHaveAttribute(
+      "data-grounded",
+      "true",
+    );
     await expect
       .poll(
         async () => {
           await waitForSolved(page);
-          const pose = await balloonPose(page, idC);
+          const pose = await drawnPose(page, idC);
           if (pose === null || pose.stale) return "stale";
           return [pose.x, pose.y, pose.z].map((n) => n.toFixed(3)).join(",");
         },
@@ -456,7 +459,7 @@ test.describe("Assembly Move (S5a)", () => {
       timeout: 15_000,
     });
     await expect(page.getByTestId(`instance-select-${idC}`)).toHaveCount(0);
-    await expect(page.getByTestId(`assembly-balloon-${idC}`)).toHaveCount(0);
+    await expect(page.getByTestId(`component-tag-${idC}`)).toHaveCount(0);
     await expectAtSeed(page, idB);
   });
 });

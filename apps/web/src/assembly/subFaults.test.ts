@@ -47,7 +47,7 @@ describe("subFaultNotes", () => {
       pattern_errors: [{ pattern_id: "p", error_code: "pattern_too_large" }],
     } as unknown as SubAssemblyFault;
     expect(subFaultNotes([fault], request)[0]?.summary).toBe(
-      "mates conflicting, 1 pattern failed",
+      "joints conflicting, 1 pattern failed",
     );
   });
 });

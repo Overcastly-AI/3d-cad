@@ -99,17 +99,17 @@ test.describe("UI-W2 — per-instance visibility moves the render", () => {
       page.locator(`[data-testid="instance-row"][data-instance-id="${idB}"]`),
     ).toHaveAttribute("data-visibility", "hidden");
 
-    // A hidden instance draws NOTHING — not the body, and not the balloon
+    // A hidden instance draws NOTHING — not the body, and not the name tag
     // that would otherwise float over an absent part.
-    await expect(page.getByTestId(`assembly-balloon-${idB}`)).toHaveCount(0);
-    await expect(page.getByTestId(`assembly-balloon-${idA}`)).toHaveCount(1);
+    await expect(page.getByTestId(`component-tag-${idB}`)).toHaveCount(0);
+    await expect(page.getByTestId(`component-tag-${idA}`)).toHaveCount(1);
 
     const hidden = await settledBands(page);
     expect(hidden.bright).toBeLessThan(both.bright * 0.8);
 
     // --- SHOW again: the render comes back --------------------------------
     await eyeB.click();
-    await expect(page.getByTestId(`assembly-balloon-${idB}`)).toHaveCount(1);
+    await expect(page.getByTestId(`component-tag-${idB}`)).toHaveCount(1);
     const restored = await settledBands(page);
     expect(restored.bright).toBeGreaterThan(hidden.bright * 1.1);
 
@@ -137,8 +137,8 @@ test.describe("UI-W2 — per-instance visibility moves the render", () => {
     expect(ghosted.mid).toBeGreaterThan(selectedSolid.mid * 1.1);
     expect(ghosted.mid).toBeGreaterThan(hidden.mid);
 
-    // A ghost is still drawn, so it keeps its balloon.
-    await expect(page.getByTestId(`assembly-balloon-${idB}`)).toHaveCount(1);
+    // A ghost is still drawn, so it keeps its nameTag.
+    await expect(page.getByTestId(`component-tag-${idB}`)).toHaveCount(1);
 
     // --- The eye preserves the opacity stop --------------------------------
     await eyeB.click();
@@ -174,8 +174,8 @@ test.describe("UI-W2 — per-instance visibility moves the render", () => {
     await page.getByTestId("instance-ctx-isolate").click();
 
     // Only the isolated instance is drawn.
-    await expect(page.getByTestId(`assembly-balloon-${idA}`)).toHaveCount(1);
-    await expect(page.getByTestId(`assembly-balloon-${idB}`)).toHaveCount(0);
+    await expect(page.getByTestId(`component-tag-${idA}`)).toHaveCount(1);
+    await expect(page.getByTestId(`component-tag-${idB}`)).toHaveCount(0);
     const isolated = await settledBands(page);
     expect(isolated.bright).toBeLessThan(solid.bright * 0.8);
 
@@ -201,7 +201,7 @@ test.describe("UI-W2 — per-instance visibility moves the render", () => {
 
     await page.getByTestId("visibility-show-all").click();
     await expect(page.getByTestId("visibility-stamp")).toHaveCount(0);
-    await expect(page.getByTestId(`assembly-balloon-${idB}`)).toHaveCount(1);
+    await expect(page.getByTestId(`component-tag-${idB}`)).toHaveCount(1);
     const shownAgain = await settledBands(page);
     expect(shownAgain.bright).toBeGreaterThan(isolated.bright * 1.1);
   });

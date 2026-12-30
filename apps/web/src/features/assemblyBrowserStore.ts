@@ -5,8 +5,10 @@
  */
 import { create } from "zustand";
 
-/** The four headings. */
-export type AssemblyFold = "components" | "patterns" | "mirrors" | "joints";
+/** The headings. Joints name the motion they leave; Mates are the single
+ * relations (Concentric, Distance), which name what they hold. */
+export type AssemblyFold =
+  "components" | "patterns" | "mirrors" | "joints" | "mates";
 
 /** The kinds the filter button offers. */
 export type AssemblyFilter = "all" | "wrong" | "loose" | "grounded" | "hidden";
@@ -34,8 +36,12 @@ interface AssemblyBrowserState {
   open: ReadonlyMap<string, boolean>;
   query: string;
   filter: AssemblyFilter;
-  /** A joint, pattern or mirror picked here, by row key. */
+  /** A joint, a pattern, a mirror or all of a part's copies picked here, by row
+   * key, and the components the 3D view lights for it. */
   picked: string | null;
+  pickedIds: readonly string[];
+  /** The component whose name is being typed, as it was named when that began. */
+  renaming: { id: string; was: string } | null;
   /** A row to scroll to and focus as soon as it is on screen. */
   focusRequest: string | null;
   setAssembly: (assemblyId: string) => void;
@@ -44,15 +50,19 @@ interface AssemblyBrowserState {
   setFilter: (filter: AssemblyFilter) => void;
   /** Everything listed again. */
   clearSearch: () => void;
-  pick: (key: string | null) => void;
+  pick: (key: string | null, instanceIds?: readonly string[]) => void;
+  rename: (component: { id: string; was: string } | null) => void;
   requestFocus: (key: string | null) => void;
 }
 
 const SHOWING_ALL = { query: "", filter: "all" as AssemblyFilter };
+const NOTHING: readonly string[] = [];
 const FRESH = {
   open: new Map<string, boolean>(),
   ...SHOWING_ALL,
   picked: null,
+  pickedIds: NOTHING,
+  renaming: null,
   focusRequest: null,
 };
 
@@ -74,7 +84,19 @@ export const useAssemblyBrowserStore = create<AssemblyBrowserState>(
     setQuery: (query) => set({ query }),
     setFilter: (filter) => set({ filter }),
     clearSearch: () => set(SHOWING_ALL),
-    pick: (picked) => set({ picked }),
+    pick: (picked, pickedIds = NOTHING) => {
+      if (picked === null && get().picked === null) return;
+      set({ picked, pickedIds });
+    },
+    rename: (renaming) => set({ renaming }),
     requestFocus: (focusRequest) => set({ focusRequest }),
   }),
 );
+
+/** The copies selected together ("Select all"), or none. */
+export const pickedCopies = (
+  state: Pick<AssemblyBrowserState, "picked" | "pickedIds">,
+): readonly string[] =>
+  state.picked?.startsWith("copies:") === true || state.picked === FASTENERS_KEY
+    ? state.pickedIds
+    : NOTHING;

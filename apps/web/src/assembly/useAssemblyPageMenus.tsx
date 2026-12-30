@@ -57,6 +57,8 @@ export interface AssemblyPageMenusInput extends Pick<
   mirrors: Mirrors;
   startMove: (instance: InstanceResponse) => void;
   copyComponent: (instance: InstanceResponse) => void;
+  /** Puts the tree's name field on it. */
+  rename: (instance: InstanceResponse) => void;
   toggleGrounded: (instance: InstanceResponse) => unknown;
   remove: (instance: InstanceResponse) => unknown;
   removeMate: (mate: MateResponse) => unknown;
@@ -154,6 +156,7 @@ export function useAssemblyPageMenus(page: AssemblyPageMenusInput) {
           : {}),
         move: () => page.startMove(instance),
         copy: () => page.copyComponent(instance),
+        rename: () => page.rename(instance),
         toggleGrounded: () => void page.toggleGrounded(instance),
         toggleVisibility: () => view.toggleVisibility(id),
         isolate: () => view.isolate(id),

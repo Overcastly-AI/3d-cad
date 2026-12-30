@@ -226,7 +226,6 @@ describe("patterns in the request and the scene", () => {
     const copy = scene.find((s) => s.id === "copy-1");
     expect(copy).toMatchObject({
       name: "M3x8 <1> (2)",
-      balloon: 3,
       groupId: "s1",
     });
     expect(scene).toHaveLength(4);

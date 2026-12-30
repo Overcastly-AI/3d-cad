@@ -14,14 +14,14 @@ const seat = (y: number): SceneTransform => ({
 });
 
 describe("posesPending — the viewport has not drawn the pose this page renders", () => {
-  it("is pending while a balloon still shows the PRE-mate seat", () => {
-    // The measured frame: the page holds the mated pose (y=10), the balloon's
+  it("is pending while a name tag still shows the PRE-mate seat", () => {
+    // The measured frame: the page holds the mated pose (y=10), the name tag's
     // root has not committed yet and still carries y=0.
     const drawn = recordDrawnPose(NO_DRAWN_POSES, "b", poseKey(seat(0)));
     expect(posesPending([{ id: "b", transform: seat(10) }], drawn)).toBe(true);
   });
 
-  it("clears once the balloon acknowledges the pose", () => {
+  it("clears once the name tag acknowledges the pose", () => {
     let drawn = recordDrawnPose(NO_DRAWN_POSES, "b", poseKey(seat(0)));
     drawn = recordDrawnPose(drawn, "b", poseKey(seat(10)));
     expect(posesPending([{ id: "b", transform: seat(10) }], drawn)).toBe(false);
@@ -36,7 +36,7 @@ describe("posesPending — the viewport has not drawn the pose this page renders
     expect(posesPending([{ id: "b", transform: turned }], drawn)).toBe(true);
   });
 
-  it("is never pending for an instance with no balloon on screen", () => {
+  it("is never pending for an instance with no name tag on screen", () => {
     // Hidden, not yet mounted, or no WebGL: no pose is shown, so none can be
     // contradicted — and the verdict must not wait forever on a receipt that
     // will never come.

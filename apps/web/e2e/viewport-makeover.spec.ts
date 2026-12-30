@@ -279,12 +279,12 @@ test.describe("assembly fit (Batch 1, P1)", () => {
         { timeout: 20_000 },
       )
       .toBeGreaterThan(150);
-    // Both balloons on-screen (the audit shot had instance 2 clipped off).
-    const balloons = page.locator('[data-testid^="assembly-balloon-"]');
-    await expect(balloons).toHaveCount(2, { timeout: 20_000 });
+    // Both nameTags on-screen (the audit shot had instance 2 clipped off).
+    const nameTags = page.locator('[data-testid^="component-tag-"]');
+    await expect(nameTags).toHaveCount(2, { timeout: 20_000 });
     const size = page.viewportSize();
     for (let i = 0; i < 2; i += 1) {
-      const box = await balloons.nth(i).boundingBox();
+      const box = await nameTags.nth(i).boundingBox();
       expect(box).not.toBeNull();
       expect(box?.x ?? -1).toBeGreaterThan(0);
       expect((box?.x ?? 0) + (box?.width ?? 0)).toBeLessThan(size?.width ?? 0);

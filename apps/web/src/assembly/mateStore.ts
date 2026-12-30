@@ -118,7 +118,7 @@ function acceptSecond(
   if (first.instanceId === instanceId) {
     return {
       ok: false,
-      error: "Pick the mating geometry on the OTHER part, not the same one.",
+      error: "Pick the matching geometry on the OTHER part, not the same one.",
     };
   }
   return { ok: true, error: null };

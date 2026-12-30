@@ -245,7 +245,7 @@ test.describe("Assemblies — component patterns", () => {
     });
     await waitForSolved(page);
     await expect.poll(async () => (await copyPoses(page, pin2)).length).toBe(0);
-    await expect(page.getByTestId(`assembly-balloon-${pin2}`)).toBeAttached();
+    await expect(page.getByTestId(`component-tag-${pin2}`)).toBeAttached();
   });
 
   test("a wheel of 32 spokes, twice in a bike: the indented BOM", async ({

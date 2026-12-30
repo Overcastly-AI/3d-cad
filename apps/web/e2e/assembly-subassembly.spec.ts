@@ -26,33 +26,31 @@ import { SCREENSHOT_DIR, distinctCanvasColors } from "./support";
  *     mates are all fine (ASM-SUB-MATE-ERRORS).
  */
 
-/** A balloon's solved scene pose (Y-up: scene y = kernel z). */
+/** A name tag's solved scene pose (Y-up: scene y = kernel z). */
 async function scenePose(
   page: Page,
   id: string,
 ): Promise<{ x: number; y: number }> {
-  const balloon = page.getByTestId(`assembly-balloon-${id}`);
+  const nameTag = page.getByTestId(`component-tag-${id}`);
   return {
-    x: Number(await balloon.getAttribute("data-solved-x")),
-    y: Number(await balloon.getAttribute("data-solved-y")),
+    x: Number(await nameTag.getAttribute("data-solved-x")),
+    y: Number(await nameTag.getAttribute("data-solved-y")),
   };
 }
 
-/** Every drawn plate's balloon id, with the sub-assembly it belongs to. */
-async function balloons(
+/** Every drawn plate's name tag id, with the sub-assembly it belongs to. */
+async function nameTags(
   page: Page,
 ): Promise<{ id: string; group: string | null }[]> {
-  return page
-    .locator('[data-testid^="assembly-balloon-"]')
-    .evaluateAll((nodes) =>
-      nodes.map((node) => ({
-        id: (node.getAttribute("data-testid") ?? "").replace(
-          "assembly-balloon-",
-          "",
-        ),
-        group: node.getAttribute("data-group-id"),
-      })),
-    );
+  return page.locator('[data-testid^="component-tag-"]').evaluateAll((nodes) =>
+    nodes.map((node) => ({
+      id: (node.getAttribute("data-testid") ?? "").replace(
+        "component-tag-",
+        "",
+      ),
+      group: node.getAttribute("data-group-id"),
+    })),
+  );
 }
 
 const NAUO = /NEXT_ASSEMBLY_USAGE_OCCURRENCE\s*\(/g;
@@ -116,8 +114,8 @@ test.describe("Assemblies — nested sub-assemblies", () => {
 
     await waitForSolved(page);
     // Five plates drawn: two in each wheel (tagged with it), and the loose one.
-    await expect.poll(async () => (await balloons(page)).length).toBe(5);
-    const drawn = await balloons(page);
+    await expect.poll(async () => (await nameTags(page)).length).toBe(5);
+    const drawn = await nameTags(page);
     expect(drawn.filter((b) => b.group === front)).toHaveLength(2);
     expect(drawn.filter((b) => b.group === rear)).toHaveLength(2);
     expect(

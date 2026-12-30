@@ -13,7 +13,7 @@
  */
 import { expect, type Page, test } from "./fixtures";
 
-import { setupTwoInstances, waitForSolved } from "./assemblyFlow";
+import { clickBody, setupTwoInstances, waitForSolved } from "./assemblyFlow";
 import {
   type DriveStamp,
   gap,
@@ -123,7 +123,7 @@ test.describe("assembly joint — cylindrical and planar", () => {
     expect(gap(before.axis, [0, 0, 1])).toBeLessThan(1e-9);
 
     // ——— a plain drag turns about the axis ————————————————————————————
-    await page.getByTestId(`assembly-balloon-${idB}`).click();
+    await clickBody(page, idB);
     let stamp = await settledStamp(page);
     expect(stamp.motion).toBe("cylindrical");
     const patches = recordPatches(page);
@@ -218,7 +218,7 @@ test.describe("assembly joint — cylindrical and planar", () => {
     expect(before.originB[2]).toBeCloseTo(10, 6);
 
     // Move on the jointed part: the drive card says so too.
-    await page.getByTestId(`assembly-balloon-${idB}`).click();
+    await clickBody(page, idB);
     await page.keyboard.press("m");
     await expect(page.getByTestId("joint-drive")).toBeVisible();
     await expect(page.getByTestId("joint-drive-at-limit")).toBeVisible();

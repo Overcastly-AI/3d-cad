@@ -116,7 +116,7 @@ test.describe("Assembly inspect — export + interference", () => {
     await componentRow(page, idB);
     await expect(page.getByTestId(`instance-clash-${idB}`)).toBeVisible();
     await expect(
-      page.locator(`[data-testid="assembly-balloon-${idB}"]`),
+      page.locator(`[data-testid="component-tag-${idB}"]`),
     ).toHaveAttribute("data-clashing", "true");
 
     await page.screenshot({

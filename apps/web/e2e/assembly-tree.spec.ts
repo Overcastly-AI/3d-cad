@@ -1,4 +1,4 @@
-import { componentRow, waitForSolved } from "./assemblyFlow";
+import { clickBody, componentRow, onBody, waitForSolved } from "./assemblyFlow";
 import { breakJoint, seedDriveUnit, type DriveUnit } from "./driveUnit";
 import { expect, test } from "./fixtures";
 import type { Page } from "./fixtures";
@@ -21,7 +21,7 @@ const shoot = async (page: Page, name: string) => {
   await page.screenshot({ path: `${folder}/${name}.png` });
 };
 
-const row = (page: Page, name: string) =>
+const row = (page: Page, name: string | RegExp) =>
   page.getByRole("tree").getByRole("treeitem", { name });
 
 async function open(
@@ -41,8 +41,14 @@ test("copies share a row, and one selection is in the tree, the view and the pan
   await expect(feet).toHaveAttribute("aria-expanded", "false");
   await expect(row(page, "Base plate, grounded")).toBeVisible();
   await expect(row(page, "Shaft, under-constrained")).toBeVisible();
-  // On a hinge: it is meant to turn.
-  await expect(row(page, "End cap")).toHaveAccessibleName("End cap");
+  // Six for the shaft and one for the cap on its hinge: the seven of the panel.
+  await expect(
+    page.getByTestId(`instance-loose-${id("Shaft <1>")}`),
+  ).toHaveAttribute("title", "Can still move: 6 degrees of freedom");
+  await expect(
+    page.getByTestId(`instance-loose-${id("End cap <1>")}`),
+  ).toHaveAttribute("title", "Can still move: 1 degree of freedom");
+  await expect(page.getByTestId("assembly-dof")).toHaveText(/7$/);
   await expect(row(page, "Fasteners, 4")).toBeVisible();
   await expect(row(page, "Joints, 9")).toHaveAttribute(
     "aria-expanded",
@@ -50,9 +56,17 @@ test("copies share a row, and one selection is in the tree, the view and the pan
   );
   await shoot(page, "after");
 
+  // Nothing is numbered; a name shows over what the pointer rests on.
+  const housing = page.getByTestId(`component-tag-${id("Housing <1>")}`);
+  await expect(housing).toHaveText("Housing <1>");
+  await expect(housing).toHaveCSS("opacity", "0");
+  await onBody(page, id("Housing <1>"));
+  await expect(housing).toHaveCSS("opacity", "1");
+  await shoot(page, "hover");
+
   // Picked in the view: its row is opened to, and the panel is about it.
   const third = id("Rubber foot <3>");
-  await page.getByTestId(`assembly-balloon-${third}`).click();
+  await clickBody(page, third);
   const copy = page.getByTestId(`instance-select-${third}`);
   await expect(copy).toBeInViewport();
   await expect(copy).toHaveAttribute("aria-selected", "true");
@@ -60,9 +74,7 @@ test("copies share a row, and one selection is in the tree, the view and the pan
     "Rubber foot <3>",
   );
   // A screw is two folds down.
-  await page
-    .getByTestId(`assembly-balloon-${id("ISO 4762 M8 x 16 <2>")}`)
-    .click();
+  await clickBody(page, id("ISO 4762 M8 x 16 <2>"));
   await expect(
     page.getByTestId(`instance-select-${id("ISO 4762 M8 x 16 <2>")}`),
   ).toBeInViewport();
@@ -83,7 +95,7 @@ test("a shared row hides, isolates and shows all of its copies", async ({
 }) => {
   const { id } = await open(page);
   const feet = row(page, "Rubber foot, 4 of them");
-  const drawn = page.locator('[data-testid^="assembly-balloon-"]');
+  const drawn = page.locator('[data-testid^="component-tag-"]');
   await expect(drawn).toHaveCount(12);
   await feet.hover();
   await page.getByTestId(`copies-visibility-${id("Rubber foot <1>")}`).click();
@@ -93,7 +105,6 @@ test("a shared row hides, isolates and shows all of its copies", async ({
   await feet.click({ button: "right" });
   const menu = page.getByTestId("tree-context-menu");
   await expect(menu).toContainText("Rubber foot");
-  await shoot(page, "group-menu");
   await page.getByTestId("copies-ctx-isolate").click();
   await expect(drawn).toHaveCount(4);
   await page.getByTestId("browser-group-components").click({ button: "right" });
@@ -185,4 +196,134 @@ test("find, filter and the keyboard; a held finger opens the menu", async ({
   await expect(page.getByTestId("instance-context-menu-heading")).toContainText(
     "Housing <1>",
   );
+});
+
+/** Names of the components, as the server has them. */
+async function stored(page: Page, unit: DriveUnit) {
+  const reply = await page.request.get(
+    `/api/v1/assemblies/${unit.assemblyId}`,
+    {
+      headers: { Authorization: `Bearer ${unit.token}` },
+    },
+  );
+  return (await reply.json()) as {
+    doc_version: number;
+    instances: { id: string; name: string; grounded: boolean }[];
+    mates: unknown[];
+  };
+}
+
+test("a joint picked in the tree lights what it joins, and Escape clears it", async ({
+  page,
+}) => {
+  const { id } = await open(page);
+  await page.getByTestId("browser-group-joints").click();
+  const joint = row(page, /^Revolute 1/);
+  await joint.click();
+  await expect(joint).toHaveAttribute("aria-selected", "true");
+  const lit = page.locator("[data-lit-component]");
+  await expect(lit).toHaveCount(2);
+  for (const name of ["Housing <1>", "End cap <1>"])
+    await expect(page.getByTestId(`component-tag-${id(name)}`)).toHaveAttribute(
+      "data-lit-component",
+      "true",
+    );
+  await shoot(page, "joint-picked");
+  await page.keyboard.press("Escape");
+  await expect(joint).toHaveAttribute("aria-selected", "false");
+  await expect(lit).toHaveCount(0);
+});
+
+test("select, ground and delete all the copies, each in one undo step", async ({
+  page,
+}) => {
+  const unit = await open(page);
+  const feet = row(page, /^Rubber foot, 4 of them/);
+  const choose = async (item: string) => {
+    await feet.click({ button: "right" });
+    await page.getByTestId(`copies-ctx-${item}`).click();
+  };
+  await choose("select");
+  await expect(feet).toHaveAttribute("aria-selected", "true");
+  await expect(page.locator("[data-lit-component]")).toHaveCount(4);
+  await expect(page.getByTestId("selected-copies")).toContainText(
+    "4 components",
+  );
+  await shoot(page, "all-selected");
+  // The keys act on all of them, as on one.
+  await page.keyboard.press("v");
+  await expect(feet).toHaveAccessibleName(/hidden/);
+  await page.keyboard.press("v");
+
+  const before = await stored(page, unit);
+  await choose("ground");
+  await expect(feet).toHaveAccessibleName(/, grounded/);
+  expect((await stored(page, unit)).doc_version).toBe(before.doc_version + 1);
+  await waitForSolved(page);
+  await choose("unground");
+  await expect(feet).not.toHaveAccessibleName(/grounded/);
+  await waitForSolved(page);
+
+  await feet.click({ button: "right" });
+  await expect(page.getByTestId("copies-ctx-remove")).toHaveText(
+    /Delete all 4/,
+  );
+  await shoot(page, "group-menu");
+  await page.getByTestId("copies-ctx-remove").click();
+  await expect(feet).toHaveCount(0);
+  await expect(page.getByTestId("instance-row")).toHaveCount(8);
+  await waitForSolved(page);
+  await page.keyboard.press("Control+z");
+  await expect(feet).toBeVisible();
+  const after = await stored(page, unit);
+  expect(after.instances).toEqual(before.instances);
+  expect(after.mates).toEqual(before.mates);
+});
+
+test("F2 renames a component, never over another window's name", async ({
+  page,
+}) => {
+  const unit = await open(page);
+  const foot = unit.id("Rubber foot <2>");
+  const field = page.getByTestId("instance-rename");
+  const nameOf = async (id: string) =>
+    (await stored(page, unit)).instances.find((i) => i.id === id)?.name;
+
+  // Selected in the view, its row brought out from under the shared one.
+  await clickBody(page, unit.id("Housing <1>"));
+  await page.keyboard.press("F2");
+  await expect(field).toHaveValue("Housing");
+  await field.fill("Gearbox");
+  await field.press("Enter");
+  const gearbox = row(page, /^Gearbox/);
+  await expect(gearbox).toBeFocused();
+  expect(await nameOf(unit.id("Housing <1>"))).toBe("Gearbox");
+
+  await (await componentRow(page, foot)).focus();
+  await page.keyboard.press("F2");
+  await expect(field).toHaveValue("Rubber foot <2>");
+  await field.press("Escape");
+  await expect(field).toHaveCount(0);
+  await page.keyboard.press("F2");
+  await field.fill("Front foot");
+  // Another window renames it while this one types.
+  const { doc_version } = await stored(page, unit);
+  const theirs = await page.request.patch(
+    `/api/v1/assemblies/${unit.assemblyId}/instances/${foot}`,
+    {
+      data: { expected_version: doc_version, name: "Rear foot" },
+      headers: { Authorization: `Bearer ${unit.token}` },
+    },
+  );
+  expect(theirs.ok()).toBe(true);
+  await field.press("Enter");
+  await expect(page.getByTestId("assembly-action-error")).toContainText(
+    "changed in another window",
+  );
+  expect(await nameOf(foot)).toBe("Rear foot");
+  // The copies still share a row, under the part's own name.
+  await expect(page.getByTestId(`instance-select-${foot}`)).toHaveText(
+    "Rear foot",
+  );
+  await expect(row(page, /^Rubber foot, 4 of them/)).toBeVisible();
 });

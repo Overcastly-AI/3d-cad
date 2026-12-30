@@ -88,7 +88,7 @@ function subjectsOf(
     if (identity !== undefined) named.push({ mateId, ...identity });
   }
   const anonymous = ids.length - named.length;
-  const plural = (n: number) => (n === 1 ? "mate" : "mates");
+  const plural = (n: number) => (n === 1 ? "joint" : "joints");
   if (named.length === 0) {
     return { phrase: `${ids.length} ${plural(ids.length)}`, named };
   }
@@ -139,8 +139,8 @@ export function assemblyDiagnosisReadout(
           ? `${subjects.phrase} are redundant — the assembly solves without them`
           : `${subjects.phrase} is redundant — the assembly solves without it`,
         many
-          ? "Remove any one of them to simplify the mate set"
-          : "Remove it to simplify the mate set",
+          ? "Remove any one of them to simplify the assembly"
+          : "Remove it to simplify the assembly",
       ),
       subjects: subjects.named,
     };
@@ -153,7 +153,7 @@ export function assemblyDiagnosisReadout(
         dof === 1
           ? "1 degree of freedom remains"
           : `${dof} degrees of freedom remain`,
-        "The free components sit where they were seeded; add mates to locate them",
+        "The free components sit where they were seeded; add joints to locate them",
       ),
       subjects: [],
     };
@@ -164,8 +164,8 @@ export function assemblyDiagnosisReadout(
   // a guess dressed as a diagnosis.
   return {
     text: sentence(
-      "The solver could not settle these mates to tolerance",
-      "Loosen or remove a conflicting mate, then solve again",
+      "The solver could not settle these joints to tolerance",
+      "Loosen or remove a conflicting joint, then solve again",
     ),
     subjects: [],
   };

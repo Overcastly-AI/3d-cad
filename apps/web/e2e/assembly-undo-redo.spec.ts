@@ -3,7 +3,7 @@ import { expect, test } from "./fixtures";
 import {
   armMate,
   authorBoltMates,
-  balloonX,
+  drawnX,
   fromRowMenu,
   setupTwoInstances,
 } from "./assemblyFlow";
@@ -50,7 +50,7 @@ test.describe("Assembly undo/redo (UR3)", () => {
     // Author the bolt (coincident + concentric); the free plate snaps in.
     await authorBoltMates(page, idA, idB);
     await expect
-      .poll(() => balloonX(page, idB), { timeout: 30_000 })
+      .poll(() => drawnX(page, idB), { timeout: 30_000 })
       .toBeLessThan(seedX - 20);
     const boltedMateIds = await page
       .getByTestId("mate-row")
@@ -75,7 +75,7 @@ test.describe("Assembly undo/redo (UR3)", () => {
       timeout: 30_000,
     });
     await expect
-      .poll(() => balloonX(page, idB), { timeout: 30_000 })
+      .poll(() => drawnX(page, idB), { timeout: 30_000 })
       .toBeGreaterThan(60);
     await expectHistoryGates(page, { undo: true, redo: true });
 
@@ -93,7 +93,7 @@ test.describe("Assembly undo/redo (UR3)", () => {
       );
     expect(redoneMateIds).toEqual(boltedMateIds);
     await expect
-      .poll(() => balloonX(page, idB), { timeout: 30_000 })
+      .poll(() => drawnX(page, idB), { timeout: 30_000 })
       .toBeLessThan(seedX - 20);
     await expectHistoryGates(page, { undo: true, redo: false });
 
@@ -124,7 +124,7 @@ test.describe("Assembly undo/redo (UR3)", () => {
       );
     expect(restoredMateIds).toEqual(boltedMateIds);
     await expect
-      .poll(() => balloonX(page, idB), { timeout: 30_000 })
+      .poll(() => drawnX(page, idB), { timeout: 30_000 })
       .toBeLessThan(seedX - 20);
     await expectHistoryGates(page, { undo: true, redo: true });
 

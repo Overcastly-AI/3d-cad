@@ -3,7 +3,7 @@
  * failed pinned above it. Works out what the rows say from the graph and the
  * solve, and hands what they ask for to the page's own menus and verbs.
  */
-import { useEffect, useMemo, useRef } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 
 import type { AssemblyGraphResponse } from "../api/assemblies";
 import type { FeatureTreeResponse } from "../api/parts";
@@ -26,6 +26,7 @@ import {
   useAssemblyBrowserStore,
 } from "../features/assemblyBrowserStore";
 import type { AssemblySolve } from "../features/assemblySolve";
+import { useGlobalKeys } from "../lib/modalGate";
 import type { AssemblyCommandId } from "../shortcuts/commands";
 import {
   sharedMode,
@@ -35,11 +36,12 @@ import {
 import {
   componentGroups,
   currentVersions,
-  looseComponents,
+  type Freedoms,
+  freedoms,
   outOfDateComponents,
 } from "./assemblyTree";
 import { copiesMenu, foldMenu, repeatMenu } from "./assemblyMenus";
-import { mateNamesById } from "./mates";
+import { mateInstanceIds, mateNamesById } from "./mates";
 import { mirrorTitle } from "./mirrors";
 import type { FailedPart } from "./partFailures";
 import { patternTitle } from "./patterns";
@@ -53,13 +55,14 @@ import { useLastSettled } from "./useLastSettled";
 import type { Mirrors } from "./useMirrors";
 import type { Patterns } from "./usePatterns";
 
-const NONE: ReadonlySet<string> = new Set();
+const NONE: Freedoms = new Map();
 
 const FOLDS: Record<AssemblyFold, { name: string; adds: AssemblyCommandId }> = {
   components: { name: "Components", adds: "add-part" },
   patterns: { name: "Patterns", adds: "pattern" },
   mirrors: { name: "Mirrors", adds: "mirror" },
   joints: { name: "Joints", adds: "mate-joint" },
+  mates: { name: "Mates", adds: "mate-coincident" },
 };
 
 export interface AssemblyBrowserRailProps {
@@ -70,6 +73,8 @@ export interface AssemblyBrowserRailProps {
   solve: AssemblySolve;
   /** The parts' features; undefined while they are being read again. */
   partTrees: ReadonlyMap<string, FeatureTreeResponse> | undefined;
+  /** Each part's own name, by document; undefined while they are read. */
+  partNames: ReadonlyMap<string, string> | undefined;
   /** What the sub-assemblies were read as; empty while they are. */
   subStamp: string;
   clashing: ReadonlySet<string>;
@@ -96,6 +101,12 @@ export interface AssemblyBrowserRailProps {
   drive: JointDriveApi;
   patterns: Patterns;
   mirrors: Mirrors;
+  onRename: (instanceId: string, was: string, name: string) => unknown;
+  /** One write and one undo step for all of them. */
+  onBatch: (
+    instanceIds: readonly string[],
+    action: "ground" | "unground" | "remove",
+  ) => unknown;
   onRemoveMate: (mate: AssemblyGraphResponse["mates"][number]) => unknown;
 }
 
@@ -120,18 +131,40 @@ export function AssemblyBrowserRail(props: AssemblyBrowserRailProps) {
   const setAssembly = useAssemblyBrowserStore((state) => state.setAssembly);
   useEffect(() => setAssembly(assemblyId), [assemblyId, setAssembly]);
 
+  // The name field can be asked for from the 3D view, with this panel folded.
+  const renaming = useAssemblyBrowserStore((state) => state.renaming);
+  const [asked, setAsked] = useState(0);
+  useEffect(() => {
+    if (renaming !== null) setAsked((times) => times + 1);
+  }, [renaming]);
+  const { selectedInstanceId } = props;
+  useGlobalKeys(
+    "rename the selected component",
+    selectedInstanceId !== null && !props.commandOpen && !busy
+      ? (event) => {
+          if (event.key !== "F2") return;
+          const instance = instances.find((i) => i.id === selectedInstanceId);
+          if (instance === undefined) return;
+          event.preventDefault();
+          menus.component(instance).actions.rename();
+        }
+      : null,
+  );
+
   // --- WHAT THE ROWS SAY ---------------------------------------------------
 
   // The parts are read again after every edit; until they are, a screw is
   // still a screw.
   const trees = useLastSettled(partTrees ?? null, assemblyId);
+  const partNames = useLastSettled(props.partNames ?? null, assemblyId);
   const groups = useMemo(
     () =>
       componentGroups(
         instances,
         ({ ref_document_id }) => trees?.get(ref_document_id)?.fastener != null,
+        ({ ref_document_id }) => partNames?.get(ref_document_id),
       ),
-    [instances, trees],
+    [instances, trees, partNames],
   );
   const names = useMemo(
     () => new Map(instances.map((instance) => [instance.id, instance.name])),
@@ -168,11 +201,22 @@ export function AssemblyBrowserRail(props: AssemblyBrowserRailProps) {
     settled ? solve.status !== "well_constrained" : null,
     assemblyId,
   );
-  const loose = useMemo(
-    () =>
-      canMove === true ? looseComponents(instances, mates, componentOf) : NONE,
-    [canMove, instances, mates, componentOf],
-  );
+  // A solve that conflicts counts nothing left to move, whatever still can.
+  const remaining =
+    settled && solve.status === "under_constrained"
+      ? (solve.diagnosis?.remaining_dof ?? null)
+      : null;
+  const free = useMemo(() => {
+    if (canMove !== true) return NONE;
+    // One that could not be placed holds nothing.
+    const unplaced = new Set(solve.mateErrors.map((error) => error.mate_id));
+    return freedoms(
+      instances,
+      mates.filter((mate) => !unplaced.has(mate.id)),
+      remaining,
+      componentOf,
+    );
+  }, [canMove, remaining, solve.mateErrors, instances, mates, componentOf]);
   const failing = useMemo(
     () => ({
       unresolved: new Set(solve.mateErrors.map((error) => error.mate_id)),
@@ -244,9 +288,16 @@ export function AssemblyBrowserRail(props: AssemblyBrowserRailProps) {
     const browser = useAssemblyBrowserStore.getState();
     browser.clearSearch();
     if (key.startsWith("mate:")) {
-      browser.setOpen(foldKey("joints"), true);
+      const mate = mates.find((row) => mateKey(row.id) === key)?.mate;
+      browser.setOpen(
+        foldKey(mate?.type === "joint" ? "joints" : "mates"),
+        true,
+      );
       props.onSelect(null);
-      browser.pick(key);
+      browser.pick(
+        key,
+        mate === undefined ? [] : mateInstanceIds(mate).map(componentOf),
+      );
     } else props.onSelect(key.slice(componentKey("").length));
     browser.requestFocus(key);
   };
@@ -288,6 +339,13 @@ export function AssemblyBrowserRail(props: AssemblyBrowserRailProps) {
     if (busy) return;
     if (thing.is === "component")
       menus.component(thing.instance).actions.remove();
+    if (thing.is === "copies") {
+      useAssemblyBrowserStore.getState().pick(null);
+      void props.onBatch(
+        thing.instances.map((i) => i.id),
+        "remove",
+      );
+    }
     if (thing.is === "mate") void props.onRemoveMate(thing.mate);
     if (thing.is === "pattern") patterns.remove(thing.pattern);
     if (thing.is === "mirror") mirrors.remove(thing.mirror);
@@ -329,6 +387,24 @@ export function AssemblyBrowserRail(props: AssemblyBrowserRailProps) {
           name: thing.name,
           count: ids.length,
           visibility: sharedMode(view.visibility, ids),
+          grounded: members.every((i) => i.grounded)
+            ? "all"
+            : members.some((i) => i.grounded)
+              ? "some"
+              : "none",
+          busy,
+          select: () => {
+            props.onSelect(null);
+            const browser = useAssemblyBrowserStore.getState();
+            browser.pick(thing.key, ids);
+            browser.requestFocus(thing.key);
+          },
+          ground: (grounded) =>
+            void props.onBatch(ids, grounded ? "ground" : "unground"),
+          remove: () => {
+            useAssemblyBrowserStore.getState().pick(null);
+            void props.onBatch(ids, "remove");
+          },
           alone: ids.length === instances.length,
           open:
             alike && open !== undefined
@@ -388,6 +464,7 @@ export function AssemblyBrowserRail(props: AssemblyBrowserRailProps) {
           side="left"
           title="Browser"
           id="tree"
+          asked={asked}
           contentScrollsItself
           header={
             <>
@@ -407,12 +484,13 @@ export function AssemblyBrowserRail(props: AssemblyBrowserRailProps) {
             patterns={graph?.patterns ?? []}
             mirrors={graph?.mirrors ?? []}
             componentName={componentName}
+            componentOf={componentOf}
             solve={solve}
             patternStates={patterns.states}
             mirrorStates={mirrors.states}
             jointProbes={props.drive.probes}
             jointsFailed={(held?.mates.length ?? 0) > 0}
-            loose={loose}
+            freedoms={free}
             outOfDate={outOfDate}
             clashing={props.clashing}
             unverified={props.unverified}
@@ -426,6 +504,7 @@ export function AssemblyBrowserRail(props: AssemblyBrowserRailProps) {
             onSelect={props.onSelect}
             onEdit={edit}
             onRemove={remove}
+            onRename={(...rename) => void props.onRename(...rename)}
             onToggleView={(ids) =>
               ids.length === 1
                 ? view.toggleVisibility(ids[0] as string)

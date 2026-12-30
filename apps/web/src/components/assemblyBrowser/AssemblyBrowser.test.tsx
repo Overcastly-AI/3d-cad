@@ -3,7 +3,7 @@
  * is claimed of a joint while the solve on screen is of an older graph. The
  * whole page is driven in `e2e/assembly-tree.spec.ts`.
  */
-import { fireEvent, render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { InstanceResponse, MateResponse } from "../../api/assemblies";
@@ -64,7 +64,9 @@ function show(more: Partial<AssemblyBrowserProps> = {}) {
     patternStates: new Map(),
     mirrorStates: new Map(),
     jointsFailed: false,
-    loose: new Set(),
+    freedoms: new Map(),
+    componentOf: (id) => id,
+    onRename: vi.fn(),
     outOfDate: new Set(),
     clashing: new Set(),
     unverified: new Set(),
@@ -96,7 +98,7 @@ beforeEach(() => {
 
 describe("AssemblyBrowser", () => {
   it("lists copies once and fasteners apart, and says each row's state", () => {
-    show({ loose: new Set(["f2"]), outOfDate: new Set(["base"]) });
+    show({ freedoms: new Map([["f2", 6]]), outOfDate: new Set(["base"]) });
     expect(names()).toEqual([
       "Components, 4",
       "Base, grounded, out of date",
@@ -156,5 +158,79 @@ describe("AssemblyBrowser", () => {
     fireEvent.doubleClick(row("Base, grounded"));
     fireEvent.keyDown(row("Base, grounded"), { key: "Enter" });
     expect(busy.onEdit).not.toHaveBeenCalled();
+  });
+
+  it("keeps the single relations under a heading of their own", () => {
+    const relation = {
+      id: "m2",
+      mate: {
+        type: "concentric",
+        a: { instance_id: "base" },
+        b: { instance_id: "f2" },
+      },
+    } as unknown as MateResponse;
+    show({ mates: [MATE, relation] });
+    expect(names().slice(-4)).toEqual([
+      "Joints, 1",
+      "Revolute 1, M1, between Base <1>, Foot <1>",
+      "Mates, 1",
+      "Concentric, M2, between Base <1>, Foot <2>",
+    ]);
+  });
+
+  it("says by how much a component can still move", () => {
+    show({
+      freedoms: new Map([
+        ["f1", 1],
+        ["f2", 1],
+        ["base", null],
+      ]),
+    });
+    expect(screen.getByTestId("instance-loose-base")).toHaveAttribute(
+      "title",
+      expect.stringMatching(/^Can still move: how far depends/),
+    );
+    expect(
+      screen.getByTitle("All can still move: 1 degree of freedom each"),
+    ).toBeInTheDocument();
+  });
+
+  it("lights the two components of a joint that is picked", () => {
+    show();
+    fireEvent.click(row("Revolute 1, M1, between Base <1>, Foot <1>"));
+    expect(useAssemblyBrowserStore.getState().pickedIds).toEqual([
+      "base",
+      "f1",
+    ]);
+  });
+
+  it("deletes all the copies only once they are what is selected", () => {
+    const { props } = show();
+    const foot = row("Foot, 2 of them");
+    fireEvent.keyDown(foot, { key: "Delete" });
+    expect(props.onRemove).not.toHaveBeenCalled();
+    const key = foot.dataset["rowKey"] as string;
+    act(() => useAssemblyBrowserStore.getState().pick(key, ["f1", "f2"]));
+    fireEvent.keyDown(foot, { key: "Delete" });
+    expect(props.onRemove).toHaveBeenCalledWith(
+      expect.objectContaining({ is: "copies", key }),
+    );
+  });
+
+  it("renames with F2, against the whole name the field opened on", () => {
+    const { props } = show();
+    fireEvent.keyDown(row("Base, grounded"), { key: "F2" });
+    const field = screen.getByTestId("instance-rename");
+    expect(field).toHaveValue("Base");
+    fireEvent.change(field, { target: { value: " Plate " } });
+    fireEvent.keyDown(field, { key: "Enter" });
+    expect(props.onRename).toHaveBeenCalledExactlyOnceWith(
+      "base",
+      "Base <1>",
+      "Plate",
+    );
+    fireEvent.keyDown(row("Base, grounded"), { key: "F2" });
+    fireEvent.keyDown(screen.getByTestId("instance-rename"), { key: "Enter" });
+    expect(props.onRename).toHaveBeenCalledTimes(1);
   });
 });

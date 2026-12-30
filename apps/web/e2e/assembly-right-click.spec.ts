@@ -1,6 +1,8 @@
 import { expect, type Page, test } from "./fixtures";
 
 import {
+  clickBody,
+  onBody,
   componentRow,
   createPlateWithHoleViaApi,
   setupTwoInstances,
@@ -29,8 +31,8 @@ test.use({
 
 const EMPTY: Point = { x: 640, y: 780 };
 
-const balloon = (page: Page, id: string) =>
-  page.getByTestId(`assembly-balloon-${id}`);
+const nameTag = (page: Page, id: string) =>
+  page.getByTestId(`component-tag-${id}`);
 const row = (page: Page, id: string) =>
   page.locator(`[data-testid="instance-row"][data-instance-id="${id}"]`);
 const selected = (page: Page, id: string) =>
@@ -38,12 +40,6 @@ const selected = (page: Page, id: string) =>
 const component = (page: Page) => menuAt(page, "instance-context-menu");
 const viewport = (page: Page) => menuAt(page, "viewport-context-menu");
 const joint = (page: Page) => menuAt(page, "joint-context-menu");
-
-/** A point on the component's body: its balloon floats just above it. */
-async function onBody(page: Page, id: string): Promise<Point> {
-  const at = await middleOf(balloon(page, id));
-  return { x: at.x, y: at.y + 34 };
-}
 
 /** Two plates of one part, at these places along X, by the API. */
 async function seedPlates(page: Page, at: readonly number[]) {
@@ -83,7 +79,7 @@ async function seedPlates(page: Page, at: readonly number[]) {
     .poll(
       async () => {
         const now = JSON.stringify(
-          await middleOf(balloon(page, ids[0] as string)),
+          await middleOf(nameTag(page, ids[0] as string)),
         );
         const still = now === last;
         last = now;
@@ -134,13 +130,13 @@ test("a right-drag over a component pans: no menu, and the selection stays", asy
   const [idA, idB] = await seedPlates(page, [0, 80]);
   await (await componentRow(page, idA)).click();
   const from = await onBody(page, idB);
-  const before = await middleOf(balloon(page, idB));
+  const before = await middleOf(nameTag(page, idB));
   await page.mouse.move(from.x, from.y);
   await page.mouse.down({ button: "right" });
   await page.mouse.move(from.x + 60, from.y + 30, { steps: 6 });
   await page.mouse.up({ button: "right" });
   await expect
-    .poll(async () => (await middleOf(balloon(page, idB))).x)
+    .poll(async () => (await middleOf(nameTag(page, idB))).x)
     .not.toBeCloseTo(before.x, 0);
   await expect(component(page).menu).toHaveCount(0);
   await expect(selected(page, idA)).toBeVisible();
@@ -151,8 +147,8 @@ test("two components in one place: the selected one is meant", async ({
 }) => {
   const [idA, idB] = await seedPlates(page, [0, 0]);
   const { heading, menu } = component(page);
-  // Close up, so the balloons float higher over the plates than elsewhere.
-  const above = await middleOf(balloon(page, idA));
+  // Close up, so the names float higher over the plates than elsewhere.
+  const above = await middleOf(nameTag(page, idA));
   const at = { x: above.x, y: above.y + 180 };
   for (const [id, name] of [
     [idB, "Hole plate <2>"],
@@ -215,7 +211,7 @@ test("Shift+F10 opens it on the selection, or on empty space without one", async
   await expect(viewport(page).menu).toHaveCount(0);
 
   // Select in the view: the key belongs to the row while the row is focused.
-  await balloon(page, idB).click();
+  await clickBody(page, idB);
   await page.keyboard.press("Shift+F10");
   await expect(component(page).heading).toContainText("Hole plate <2>");
   await expect(
