@@ -433,7 +433,8 @@ export function usePickOverlays({
     drawnBody,
     onScreen,
     bodyFeatureId,
-    idle: mode === "off" && !measureActive && selectedFeatureId === null,
+    idle: mode === "off" && !measureActive,
+    featureLit: selectedFaceIndices !== null,
     editorOpen: editor !== null,
     setSelectedFeatureId,
   });

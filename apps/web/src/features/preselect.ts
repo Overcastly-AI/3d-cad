@@ -25,6 +25,8 @@
  *     with a reference that cannot resolve would be worse than prefilling
  *     nothing. (Anchor, not tree version: adding a sketch or a datum bumps the
  *     version without touching the body, and a selection should survive that.)
+ *     The anchor also survives a rebuild that moves the face, so a command never
+ *     reads this store: it takes what `routes/part/useSelectedFaces` shows lit.
  *  2. **It is a suggestion, never a commitment.** Seeding fills a form field
  *     the user can still re-pick, and nothing is written until they submit.
  *  3. **A pick from a cancelled command is never a pre-selection**
@@ -71,7 +73,7 @@ export interface ClickedFaceFacts {
   edges: readonly EdgeSignature[];
 }
 
-/** The picks, as stored. Read them through the helpers below, never raw. */
+/** The picks, as stored. Commands read `useSelectedFaces`, never this. */
 export interface PreselectSelection {
   /** Faces picked in the viewport, in pick order (newest last). */
   faces: readonly PreselectedFace[];
@@ -89,6 +91,12 @@ export interface PreselectSelection {
    * edges (a flange, a pipe) does not, because no edge was picked. */
   clickedEdges: readonly EdgeSignature[];
   clickedAnchorId: string | null;
+  /**
+   * Why nothing is selected any more, when the part and not the user let go of
+   * it: the face is gone, or the part changed before it could be read. The next
+   * New sketch says so; anything else selected or opened forgets it.
+   */
+  lost: "gone" | "changed" | null;
 }
 
 /** How a pick was made: inside a still-open command, or as a settled one. */
@@ -117,6 +125,8 @@ export interface PreselectState extends PreselectSelection {
   settle: () => void;
   /** The open command ended without a save: forget what it picked. */
   dropProvisional: () => void;
+  /** The part let go of the selection. */
+  lose: (why: "gone" | "changed") => void;
   /** Drop everything. */
   clear: () => void;
 }
@@ -130,12 +140,14 @@ const EMPTY: PreselectSelection = {
   clicked: null,
   clickedEdges: [],
   clickedAnchorId: null,
+  lost: null,
 };
 
 export const usePreselectStore = create<PreselectState>((set, get) => ({
   ...EMPTY,
   rememberFaces: (faces, options = {}) =>
     set({
+      lost: null,
       faces: [...faces],
       facesProvisional: options.provisional === true,
       clicked: null,
@@ -144,6 +156,7 @@ export const usePreselectStore = create<PreselectState>((set, get) => ({
     }),
   rememberEdges: (edges, anchorId, options = {}) =>
     set({
+      lost: null,
       edges: [...edges],
       edgeAnchorId: anchorId,
       edgesProvisional: options.provisional === true,
@@ -161,11 +174,13 @@ export const usePreselectStore = create<PreselectState>((set, get) => ({
   settle: () => set({ facesProvisional: false, edgesProvisional: false }),
   dropProvisional: () => {
     const state = get();
+    if (state.lost !== null) set({ lost: null });
     if (state.facesProvisional) set({ faces: [], facesProvisional: false });
     if (state.edgesProvisional) {
       set({ edges: [], edgeAnchorId: null, edgesProvisional: false });
     }
   },
+  lose: (lost) => set({ ...EMPTY, lost }),
   clear: () => set({ ...EMPTY }),
 }));
 
@@ -178,8 +193,9 @@ type EdgeReading = Pick<PreselectSelection, "edges" | "edgeAnchorId"> &
   Partial<Pick<PreselectSelection, "edgesProvisional">>;
 
 /**
- * The faces a command may seed from — only those picked on the body that is
- * still the tip of the chain (rule 1 above).
+ * The remembered faces that may still be on the body: those picked on the one
+ * that is still the tip of the chain (rule 1 above). The body on screen has the
+ * last word (`routes/part/useSelectedFaces`), and a command asks that.
  */
 export function preselectedFaces(
   state: FaceReading,
@@ -189,55 +205,12 @@ export function preselectedFaces(
   return state.faces.filter((face) => face.anchorId === bodyFeatureId);
 }
 
-/** The clicked face while its pick data is still on the way, or null. */
-export function undescribedClick(
-  state: Pick<PreselectSelection, "clicked" | "clickedAnchorId">,
-): ClickedFace | null {
-  return state.clickedAnchorId === null ? state.clicked : null;
-}
-
-/**
- * The ONE face a single-reference command (hole placement, on_face datum,
- * sketch-on-face) seeds from: the most recent live pick, or null.
- *
- * Most recent rather than first because a second click is a correction — the
- * user's last word on what they meant.
- */
-export function preselectedFace(
-  state: FaceReading,
-  bodyFeatureId: string | null,
-): PreselectedFace | null {
-  const faces = preselectedFaces(state, bodyFeatureId);
-  return faces.length > 0 ? (faces[faces.length - 1] as PreselectedFace) : null;
-}
-
-/**
- * The edges a command may seed from. `limit` caps the seed for single-edge
- * verbs (the edge flange / hem fold ONE edge): those take the most recent pick
- * rather than an arbitrary member of a set their form cannot hold.
- */
+/** The edges picked on the body that is still the tip of the chain. */
 export function preselectedEdges(
   state: EdgeReading,
   bodyFeatureId: string | null,
-  limit?: number,
 ): readonly EdgeSignature[] {
   if (state.edgesProvisional === true) return [];
   if (bodyFeatureId === null || state.edgeAnchorId !== bodyFeatureId) return [];
-  const edges = state.edges;
-  if (limit === undefined || edges.length <= limit) return edges;
-  return edges.slice(edges.length - limit);
-}
-
-/**
- * The edges Fillet and Chamfer open with: the ones picked, or else the ones
- * around the clicked face, as in Fusion.
- */
-export function preselectedBlendEdges(
-  state: EdgeReading &
-    Pick<PreselectSelection, "clickedEdges" | "clickedAnchorId">,
-  bodyFeatureId: string | null,
-): readonly EdgeSignature[] {
-  const picked = preselectedEdges(state, bodyFeatureId);
-  if (picked.length > 0 || bodyFeatureId === null) return picked;
-  return state.clickedAnchorId === bodyFeatureId ? state.clickedEdges : [];
+  return state.edges;
 }

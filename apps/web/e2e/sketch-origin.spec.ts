@@ -148,7 +148,7 @@ test.describe("the sketch plane's own origin", () => {
     ).toBe(true);
   });
 
-  test("names a face-seated sketch's zero honestly — it is a centroid, and it moves", async ({
+  test("names a face-seated sketch's zero honestly — it is the center of the face", async ({
     page,
   }) => {
     const account = await seedSession(page);
@@ -170,15 +170,13 @@ test.describe("the sketch plane's own origin", () => {
       timeout: 30_000,
     });
 
-    // NOT "Origin". The sketch's zero here is the face's area centroid, which
-    // moves when the outline changes — calling it the origin would imply a
-    // stability it does not have. The caveat rides the accessible name, so the
-    // surface that states it is the one the user is reading.
+    // The rebuilt part says the zero is at the face's center, and the
+    // accessible name says what it does when the face is resized.
     const origin = page.getByTestId("sketch-origin");
     await expect(origin).toHaveAttribute("data-origin-label", "Face center");
     await expect(origin).toHaveAttribute(
       "aria-label",
-      /moves if the outline changes/,
+      /stays here if the face is resized/,
     );
   });
 });

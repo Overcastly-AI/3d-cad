@@ -22,7 +22,7 @@ import { type KeyboardEvent, useCallback, useEffect } from "react";
 
 import type { ShellParams } from "../api/parts";
 import { useCommandBridge } from "../features/commandActions";
-import { useFacePickStore } from "../features/facePickStore";
+import { type Unpicked, useFacePickStore } from "../features/facePickStore";
 import { useDocumentLengthUnit } from "../units/documentUnit";
 import { lengthInputValue } from "../units/length";
 import {
@@ -99,6 +99,13 @@ function openCountText(count: number): string {
   return `${count} faces open`;
 }
 
+/** What became of the face clicked before the command opened. */
+const UNPICKED_TEXT: Record<Unpicked, string> = {
+  changed: "The part changed. Click the face again.",
+  unread: "The face could not be read. Click it again.",
+  curved: "The selected face is curved. Only flat faces can be opened.",
+};
+
 export function ShellEditor({
   mode,
   initial,
@@ -145,14 +152,23 @@ export function ShellEditor({
 
   const picked = useFacePickStore((s) => s.picked);
   const awaited = useFacePickStore((s) => s.awaited !== null);
+  const unpicked = useFacePickStore((s) => s.unpicked);
   const overlayError = useFacePickStore((s) => s.overlayError);
   const clearPicks = useFacePickStore((s) => s.clearPicks);
 
+  // The user asked for this face open: a sealed hollow is not what they get
+  // until they say so.
+  const unanswered = awaited
+    ? "Reading the selected face."
+    : unpicked === "changed" || unpicked === "unread"
+      ? UNPICKED_TEXT[unpicked]
+      : null;
+
   const submit = useCallback(() => {
     const params = buildShellParams(form, picked, bodyFeatureId, unit);
-    if (params === null || awaited) return;
+    if (params === null || unanswered !== null) return;
     onSubmit(params);
-  }, [form, picked, awaited, bodyFeatureId, onSubmit, unit]);
+  }, [form, picked, unanswered, bodyFeatureId, onSubmit, unit]);
 
   const onKeyDown = useCallback(
     (event: KeyboardEvent) => {
@@ -170,9 +186,7 @@ export function ShellEditor({
   // that already.
   const blocker = saving
     ? null
-    : awaited
-      ? "Reading the selected face."
-      : shellSubmitBlocker(form, picked, bodyFeatureId, unit);
+    : (unanswered ?? shellSubmitBlocker(form, picked, bodyFeatureId, unit));
   const canSubmit = blocker === null && !saving;
   useCommandBridge(submit, canSubmit);
 
@@ -259,7 +273,7 @@ export function ShellEditor({
                 <button
                   type="button"
                   data-testid="shell-pick-clear"
-                  disabled={picked.length === 0}
+                  disabled={picked.length === 0 && unanswered === null}
                   onClick={clearPicks}
                   className="font-display text-2xs uppercase tracking-[0.14em] text-brass focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brass disabled:text-gauge disabled:opacity-50"
                 >
@@ -271,8 +285,19 @@ export function ShellEditor({
                 aria-live="polite"
                 className="font-data text-base text-mist"
               >
-                {awaited ? "Reading the face…" : openCountText(picked.length)}
+                {awaited
+                  ? "Reading the face…"
+                  : (unanswered ?? openCountText(picked.length))}
               </p>
+              {unpicked === "curved" ? (
+                <p
+                  role="status"
+                  data-testid="shell-curved"
+                  className="font-body text-xs text-mist"
+                >
+                  {UNPICKED_TEXT.curved}
+                </p>
+              ) : null}
               <p className="font-body text-xs text-gauge">
                 Click faces in the view to leave those sides open. Pick none for
                 a fully enclosed hollow.

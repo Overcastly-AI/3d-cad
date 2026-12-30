@@ -12,9 +12,7 @@ import { beforeEach, describe, expect, it } from "vitest";
 
 import type { EdgeSignature, PlanarFaceSignature } from "../api/parts";
 import {
-  preselectedBlendEdges,
   preselectedEdges,
-  preselectedFace,
   preselectedFaces,
   usePreselectStore,
   type PreselectedFace,
@@ -41,6 +39,10 @@ const edge = (x: number): EdgeSignature => ({
   end_a: { x: x - 10, y: 0, z: 0 },
   end_b: { x: x + 10, y: 0, z: 0 },
 });
+
+/** The one a single-face command takes: the last. */
+const preselectedFace = (...of: Parameters<typeof preselectedFaces>) =>
+  preselectedFaces(...of).at(-1) ?? null;
 
 beforeEach(() => usePreselectStore.getState().clear());
 
@@ -92,12 +94,6 @@ describe("preselected edges", () => {
 
   it("withholds the set once the body has moved on", () => {
     expect(preselectedEdges(state, "fillet-1")).toEqual([]);
-  });
-
-  it("caps a single-edge verb at the most recent pick", () => {
-    const seeded = preselectedEdges(state, "extrude-1", 1);
-    expect(seeded).toHaveLength(1);
-    expect(seeded[0]?.midpoint.x).toBe(40);
   });
 });
 
@@ -154,14 +150,12 @@ describe("a face clicked with no command open", () => {
       edges: [edge(20)],
     });
     expect(preselectedFace(now(), "extrude-1")?.signature).toBe(signature);
-    expect(preselectedBlendEdges(now(), "extrude-1")).toEqual([edge(20)]);
+    expect(now().clickedEdges).toEqual([edge(20)]);
     // No edge was picked, so a flange or a pipe takes none.
     expect(preselectedEdges(now(), "extrude-1")).toEqual([]);
-    // Another body: nothing carries over.
-    expect(preselectedBlendEdges(now(), "fillet-1")).toEqual([]);
   });
 
-  it("gives Fillet its edges even when it is round", () => {
+  it("has its edges even when it is round", () => {
     now().clickFace(click);
     now().describeClicked(click, {
       anchorId: "extrude-1",
@@ -169,7 +163,7 @@ describe("a face clicked with no command open", () => {
       edges: [edge(20)],
     });
     expect(preselectedFace(now(), "extrude-1")).toBeNull();
-    expect(preselectedBlendEdges(now(), "extrude-1")).toHaveLength(1);
+    expect(now().clickedEdges).toHaveLength(1);
   });
 
   it("ignores an answer about an earlier click, and yields to a pick", () => {

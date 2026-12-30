@@ -96,7 +96,7 @@ import {
   type SketchSnapshot,
 } from "./history";
 import { mirrorAxisFor, toggleMirrorTarget, type MirrorAxis } from "./mirror";
-import { originIdentity } from "./origin";
+import { originIdentity, originSnapOf } from "./originName";
 import { typedJoin, withNamedPointAt } from "./pointEntry";
 import type { DatumPlaneName, Point2D, SketchPlaneSpec } from "./plane";
 import { nextRequestNonce } from "./requestNonce";
@@ -760,9 +760,9 @@ function resolveAim(
     axisLock: modifiers.axisLock,
     entitySnap: placing,
     axisSnap: state.tool === "line",
-    // The plane's own frame, named by what its zero IS — a datum's fixed zero
-    // or a seated face's area centroid (`sketch/origin.ts`).
-    originSnap: placing ? { label: originIdentity(state.plane).label } : null,
+    // The plane's own frame, named by what its zero IS, and the center of the
+    // face it sits on (`sketch/origin.ts`).
+    originSnap: placing ? originSnapOf(state.plane) : null,
   });
 }
 

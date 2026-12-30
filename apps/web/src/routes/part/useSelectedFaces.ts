@@ -2,14 +2,25 @@
  * The faces selected with no command open: one clicked in the 3D view, or what
  * an earlier command picked and saved (`features/preselect`). A selection
  * nobody can see is a trap, because the next command starts from it, so they
- * stay lit; a selected feature or body lights instead of them.
+ * stay lit; a feature that made faces, or a body, lights instead of them.
+ *
+ * WHAT IS LIT IS WHAT A TOOL GETS. The store outlives a rebuild, so nothing but
+ * `selection` below may seed a command: it holds only what is lit on the body
+ * on screen. A face that body no longer has is let go of.
  */
 import { useCallback, useEffect, useMemo } from "react";
 
-import type { OverlayFace } from "../../api/parts";
+import type { EdgeSignature, OverlayFace } from "../../api/parts";
+import { edgeSignatureKey } from "../../features/edge";
 import { faceSignatureKey, isPickableFace } from "../../features/face";
 import { usePartBrowserStore } from "../../features/partBrowserStore";
-import { preselectedFaces, usePreselectStore } from "../../features/preselect";
+import {
+  type ClickedFace,
+  preselectedEdges,
+  preselectedFaces,
+  type PreselectedFace,
+  usePreselectStore,
+} from "../../features/preselect";
 import type { BodyHit } from "../../viewport/bodyProbe";
 import { faceEdgeIndices } from "../../viewport/faceEdges";
 import { faceCount } from "../../viewport/glbGeometry";
@@ -18,11 +29,28 @@ import { type DrawnBody, useDrawnOverlay } from "./bodyOverlay";
 
 const NO_FACES: readonly OverlayFace[] = [];
 
+/** What the next command starts from. */
+export interface LitSelection {
+  /** The lit flat faces, in pick order (newest last). */
+  readonly faces: readonly PreselectedFace[];
+  /** Edges picked in an earlier command. */
+  readonly edges: readonly EdgeSignature[];
+  /** What Fillet and Chamfer open with: those, or else the edges around the
+   * clicked face, as in Fusion. */
+  readonly blendEdges: readonly EdgeSignature[];
+  /** A click with no flat face to give: it is curved, or still being read, or
+   * its body is being replaced. */
+  readonly awaited: ClickedFace | null;
+  /** The part, not the user, let go of the face that was selected. */
+  readonly lost: "gone" | "changed" | null;
+}
+
 export function useSelectedFaces({
   drawnBody,
   onScreen,
   bodyFeatureId,
   idle,
+  featureLit,
   editorOpen,
   setSelectedFeatureId,
 }: {
@@ -30,25 +58,37 @@ export function useSelectedFaces({
   /** The mesh on screen is `drawnBody`'s, so its face numbers mean something. */
   onScreen: boolean;
   bodyFeatureId: string | null;
-  /** No sketch, no measurement, and no feature selected. */
+  /** No sketch and no measurement. */
   idle: boolean;
+  /** The selected feature's faces are lit, in place of these. */
+  featureLit: boolean;
   editorOpen: boolean;
   setSelectedFeatureId: (id: string | null) => void;
 }) {
-  const remembered = usePreselectStore((s) => s.faces);
-  const facesProvisional = usePreselectStore((s) => s.facesProvisional);
-  const clicked = usePreselectStore((s) => s.clicked);
-  const { meshId } = drawnBody;
+  const held = usePreselectStore();
+  const { clicked } = held;
+  const { meshId, beforeId } = drawnBody;
+  const hidden = usePartViewStore((state) => state.pickHiddenFaces);
+  const shown = idle && !featureLit;
   const live = useMemo(
     () =>
-      preselectedFaces({ faces: remembered, facesProvisional }, bodyFeatureId),
-    [remembered, facesProvisional, bodyFeatureId],
+      clicked === null ? preselectedFaces(held, bodyFeatureId) : held.faces,
+    [held, clicked, bodyFeatureId],
+  );
+  const liveEdges = useMemo(
+    () => preselectedEdges(held, bodyFeatureId),
+    [held, bodyFeatureId],
   );
   const clickedFace =
-    idle && !editorOpen && onScreen && clicked?.mesh === meshId
+    shown &&
+    !editorOpen &&
+    onScreen &&
+    clicked?.mesh === meshId &&
+    !hidden.has(clicked.face)
       ? clicked
       : null;
-  const active = idle && (live.length > 0 || clickedFace !== null);
+  const active =
+    shown && (live.length > 0 || liveEdges.length > 0 || clickedFace !== null);
   const { overlay } = useDrawnOverlay(drawnBody, active);
 
   const faces = useMemo<readonly OverlayFace[]>(() => {
@@ -59,9 +99,11 @@ export function useSelectedFaces({
     const keys = new Set(live.map((face) => faceSignatureKey(face.signature)));
     return overlay.faces.filter(
       (face) =>
-        isPickableFace(face) && keys.has(faceSignatureKey(face.signature)),
+        isPickableFace(face) &&
+        keys.has(faceSignatureKey(face.signature)) &&
+        !hidden.has(face.index),
     );
-  }, [active, overlay, clickedFace, live]);
+  }, [active, overlay, clickedFace, live, hidden]);
 
   const indices = useMemo<number[] | null>(() => {
     // The mesh knows its faces before the pick data arrives.
@@ -82,6 +124,91 @@ export function useSelectedFaces({
       ) ?? null
     );
   }, [clickedFace, live, faces]);
+
+  const selection = useMemo<LitSelection>(() => {
+    const lit = new Set(
+      faces.flatMap((face) =>
+        isPickableFace(face) ? [faceSignatureKey(face.signature)] : [],
+      ),
+    );
+    const flat =
+      bodyFeatureId === null
+        ? []
+        : live
+            .filter(
+              (face) =>
+                clickedFace !== null ||
+                lit.has(faceSignatureKey(face.signature)),
+            )
+            .map(({ signature }) => ({ signature, anchorId: bodyFeatureId }));
+    const known = new Set(
+      liveEdges.length === 0
+        ? []
+        : overlay?.edges.flatMap((edge) =>
+            edge.seam ? [] : [edgeSignatureKey(edge.signature)],
+          ),
+    );
+    const edges = shown
+      ? liveEdges.filter((edge) => known.has(edgeSignatureKey(edge)))
+      : [];
+    return {
+      faces: flat,
+      edges,
+      blendEdges:
+        edges.length > 0 || clickedFace === null ? edges : held.clickedEdges,
+      awaited: shown && flat.length === 0 ? clicked : null,
+      lost:
+        shown &&
+        clicked !== null &&
+        clicked.mesh !== meshId &&
+        flat.length === 0
+          ? "changed"
+          : held.lost,
+    };
+  }, [
+    faces,
+    live,
+    liveEdges,
+    overlay,
+    shown,
+    clicked,
+    clickedFace,
+    held.clickedEdges,
+    held.lost,
+    meshId,
+    bodyFeatureId,
+  ]);
+
+  // Another body is on screen, or one was hidden: find the face again, or let
+  // go of it. A round face, and one not read in time, cannot be found again.
+  const lost =
+    shown &&
+    !editorOpen &&
+    onScreen &&
+    beforeId === null &&
+    clickedFace === null &&
+    (clicked !== null || live.length > 0) &&
+    (live.length === 0 || overlay !== null);
+  useEffect(() => {
+    if (!lost) return;
+    const [again] = faces;
+    if (again === undefined) {
+      const store = usePreselectStore.getState();
+      const keys = new Set(live.map((one) => faceSignatureKey(one.signature)));
+      const there = overlay?.faces.some(
+        (face) =>
+          isPickableFace(face) && keys.has(faceSignatureKey(face.signature)),
+      );
+      // Its body was hidden, or it was round and no sketch could lie on it.
+      const known = clicked === null || store.clickedAnchorId !== null;
+      if (there || clicked?.mesh === meshId || (known && live.length === 0))
+        store.clear();
+      else store.lose(known ? "gone" : "changed");
+    } else if (clicked !== null && meshId !== null)
+      usePreselectStore
+        .getState()
+        .clickFace({ mesh: meshId, face: again.index });
+  }, [lost, faces, live, overlay, clicked, meshId]);
 
   // Tell the next command what was clicked, once that is known.
   const geometry = usePartViewStore((state) => state.pickGeometry);
@@ -130,6 +257,14 @@ export function useSelectedFaces({
     last,
     /** One was clicked, whether or not its details are here yet. */
     clicked: clickedFace !== null,
+    /** Something is remembered, even if the body on screen is still to say
+     * whether it has it. */
+    held:
+      clicked !== null ||
+      held.lost !== null ||
+      live.length > 0 ||
+      liveEdges.length > 0,
+    selection,
     click,
     clear,
   };

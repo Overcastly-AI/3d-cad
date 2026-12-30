@@ -1,7 +1,16 @@
 import { expect, test, type Page } from "./fixtures";
-import { angleBetween, cameraPose, installSceneProbe } from "./invariants";
+import { angleBetween, cameraPose } from "./invariants";
 import { buildBracket, outlineSketch, PartWriter, rect } from "./materialParts";
 import { openGroup, showFeature } from "./partBrowser";
+import {
+  card,
+  facesInView,
+  openPart,
+  SETTLE,
+  type Spot,
+  subject,
+  view,
+} from "./selectFace";
 import { createPartViaApi, SCREENSHOT_DIR, seedSession } from "./support";
 
 /**
@@ -9,18 +18,8 @@ import { createPartViaApi, SCREENSHOT_DIR, seedSession } from "./support";
  * Onshape (docs/design/workspace-redesign, slice 6), and a selected feature
  * lights the faces it made and no others.
  */
-const SETTLE = { timeout: 60_000 };
-
-const subject = (page: Page) => page.getByTestId("panel-subject");
-const card = (page: Page, of: string) => page.getByTestId(`selected-${of}`);
-const view = (page: Page) => page.getByTestId("viewport");
 const shot = (page: Page, name: string) =>
   page.screenshot({ path: `${SCREENSHOT_DIR}/select-face-${name}.png` });
-
-interface Spot {
-  x: number;
-  y: number;
-}
 
 /** How far the view has turned since *from*, in degrees. */
 const turned = async (
@@ -45,42 +44,6 @@ async function seedPlate(page: Page): Promise<string> {
   // The same block again: it adds nothing, so it makes no face.
   await part.extrude("Filler", outlineSketch(rect(0, 0, 10, 60)), 20);
   return id;
-}
-
-async function openPart(page: Page, id: string): Promise<void> {
-  await installSceneProbe(page);
-  await page.goto(`/parts/${id}`);
-  await expect(page.getByTestId("eval-status")).toHaveText("Solved", SETTLE);
-  await expect(page.getByTestId("body-inspector")).toBeVisible(SETTLE);
-  await expect(view(page)).toHaveAttribute("data-total-faces", /[1-9]/, SETTLE);
-}
-
-/**
- * A point well inside each face in view, by the face's number: the viewport
- * says what the pointer is on, so nothing here guesses at the camera.
- */
-async function facesInView(page: Page): Promise<Spot[]> {
-  const box = (await view(page).boundingBox())!;
-  const spots = new Map<string, Spot[]>();
-  for (let dy = -168; dy <= 168; dy += 24) {
-    for (let dx = -216; dx <= 216; dx += 24) {
-      const at = {
-        x: box.x + box.width / 2 + dx,
-        y: box.y + box.height / 2 + dy,
-      };
-      await page.mouse.move(at.x, at.y);
-      const face = await view(page).getAttribute("data-hovered-face");
-      if (face !== null) spots.set(face, [...(spots.get(face) ?? []), at]);
-    }
-  }
-  return [...spots.values()].map((all) => {
-    const mid = {
-      x: all.reduce((sum, at) => sum + at.x, 0) / all.length,
-      y: all.reduce((sum, at) => sum + at.y, 0) / all.length,
-    };
-    const from = (at: Spot) => Math.hypot(at.x - mid.x, at.y - mid.y);
-    return all.reduce((best, at) => (from(at) < from(best) ? at : best));
-  });
 }
 
 /** The spots on the plate's top and on the hole's wall. */
@@ -210,6 +173,14 @@ test.describe("a face clicked with no command open", () => {
     await expect(page.getByTestId("selected-count")).toContainText("5");
     await page.keyboard.press("Escape");
     await expect(page.getByTestId("fillet-editor")).toHaveCount(0);
+    // A round face cannot be left open, and Shell says so.
+    await pick(wall, "Cylindrical face");
+    await page.getByTestId("new-shell").click();
+    await expect(page.getByTestId("shell-curved")).toHaveText(
+      "The selected face is curved. Only flat faces can be opened.",
+    );
+    await page.keyboard.press("Escape");
+    await expect(page.getByTestId("shell-editor")).toHaveCount(0);
     await pick(wall, "Cylindrical face");
     await page.getByTestId("new-fillet").click();
     await expect(page.getByTestId("selected-count")).toContainText("2");
@@ -358,6 +329,18 @@ test.describe("what a selection lights", () => {
       SETTLE,
     );
     await expect(view(page)).toHaveAttribute("data-total-faces", "13");
+
+    // A face of a body that is then hidden is let go of.
+    const [at] = await facesInView(page);
+    await page.mouse.click(at!.x, at!.y);
+    await expect(card(page, "face")).toBeVisible();
+    for (const body of [0, 1])
+      await page.getByTestId(`body-visibility-${body}`).click();
+    await expect(card(page, "face")).toHaveCount(0);
+    await page.getByTestId("new-shell").click();
+    await expect(page.getByTestId("shell-open-count")).toHaveText(
+      "No faces open — a sealed hollow",
+    );
   });
 
   test("on the bracket", async ({ page }) => {

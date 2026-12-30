@@ -47,11 +47,11 @@ import {
   ORIGIN_GAP_FRACTION,
   ORIGIN_RING_FRACTION,
   originAxisSpans,
-  originIdentity,
   originRingSegments,
   parkedFrameHalfHeightMm,
   SKETCH_CAMERA_FOV_DEG,
 } from "../sketch/origin";
+import { originIdentity } from "../sketch/originName";
 import { DrawDimensionTag, placeDrawn } from "./DrawDimensionTag";
 import {
   type SketchFitLayer,
@@ -88,6 +88,7 @@ import {
   sceneOriginBasis,
   planeToWorld,
   resolveSpecBasis,
+  samePlace,
   worldToPlane,
   type CameraPose,
   type DatumPlaneName,
@@ -854,9 +855,8 @@ function SnapMarker({ basis }: { basis: PlaneBasis }) {
   // The candidate's OWN word wins where it carries one: the origin's honest
   // name depends on what this plane's zero is (`sketch/origin.ts`).
   const label = candidate.label ?? SNAP_LABELS[candidate.kind];
-  // …and where that zero can MOVE — a seated face's area centroid — the caveat
-  // rides the accessible name, so the one surface that states it is the one the
-  // user is reading at the moment they take it.
+  // …and a seated face's note rides the accessible name, so the surface that
+  // states it is the one the user is reading at the moment they take it.
   const note = candidate.kind === "origin" ? originIdentity(plane).note : null;
   return (
     <CursorMark
@@ -936,8 +936,7 @@ function PickMarker({ basis }: { basis: PlaneBasis }) {
   // without this the mark would reappear at a stale spot until the user twitched.
   useEffect(() => invalidate(), [held, invalidate]);
   if (mark === null || held) return null;
-  // The frame's zero can MOVE on a face-seated sketch, and that caveat belongs
-  // wherever its name appears — the same sentence the snap mark carries.
+  // The same sentence the snap mark carries.
   const note = mark.kind === "origin" ? originIdentity(plane).note : null;
   const named = `${mark.label.toLowerCase()}${note === null ? "" : ` — ${note}`}`;
   return (
@@ -1778,7 +1777,7 @@ function SketchCameraRig({
       // this effect runs again for it.
       if (!(camera instanceof OrthographicCamera)) return;
       const last = parkedFor.current;
-      if (last !== null && last.plane === plane && last.camera === camera) {
+      if (last?.camera === camera && samePlace(last.plane, plane)) {
         return;
       }
       parkedFor.current = { plane, camera };

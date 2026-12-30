@@ -54,17 +54,10 @@ import { defaultShellForm } from "../../features/shell";
 import { defaultDraftForm } from "../../features/draft";
 import { defaultHoleForm } from "../../features/hole";
 import { rememberedHoleSettings } from "../../features/holeSettings";
-import {
-  preselectedBlendEdges,
-  undescribedClick,
-  preselectedEdges,
-  preselectedFace,
-  preselectedFaces,
-  usePreselectStore,
-} from "../../features/preselect";
 import type { PartDocument } from "./usePartDocument";
 import type { PickState } from "./usePickState";
 import type { EditorSeat } from "./useEditorSeat";
+import type { LitSelection } from "./useSelectedFaces";
 import type { PickOverlays } from "./usePickOverlays";
 
 type FeatureOpenersParams = Pick<
@@ -80,7 +73,10 @@ type FeatureOpenersParams = Pick<
     | "setEditorError"
     | "setEditor"
   > &
-  Pick<PickOverlays, "bodyFeatureId">;
+  Pick<PickOverlays, "bodyFeatureId"> & {
+    /** What is lit: the only thing a command may start from. */
+    selection: LitSelection;
+  };
 
 export function useFeatureOpeners({
   partId,
@@ -94,6 +90,7 @@ export function useFeatureOpeners({
   setEditorError,
   setEditor,
   bodyFeatureId,
+  selection,
 }: FeatureOpenersParams) {
   /**
    * Open the Extrude editor, seeded on `seedProfileId` when one is named and on
@@ -130,7 +127,7 @@ export function useFeatureOpeners({
         typeof seedProfileId === "string" ? seedProfileId : null,
       );
       if (profileId === null) return;
-      const face = preselectedFace(usePreselectStore.getState(), bodyFeatureId);
+      const face = selection.faces.at(-1) ?? null;
       useMeasureStore.getState().deactivate();
       setEditorError(null);
       setSelectedFeatureId(null);
@@ -150,7 +147,7 @@ export function useFeatureOpeners({
         },
       });
     },
-    [tree.data, bodyFeatureId],
+    [tree.data, selection],
   );
 
   const openCreateRevolve = useCallback(() => {
@@ -190,14 +187,13 @@ export function useFeatureOpeners({
   // the editor, and the model edges the cursor already has selected (UI-W3,
   // the fillet's rule) riding along as the first picks.
   const openCreatePipe = useCallback(() => {
-    const picked = preselectedEdges(
-      usePreselectStore.getState(),
-      bodyFeatureId,
-    );
     const edges =
       bodyFeatureId === null
         ? []
-        : picked.map((signature) => ({ signature, anchorId: bodyFeatureId }));
+        : selection.edges.map((signature) => ({
+            signature,
+            anchorId: bodyFeatureId,
+          }));
     useMeasureStore.getState().deactivate();
     setEditorError(null);
     setSelectedFeatureId(null);
@@ -206,7 +202,7 @@ export function useFeatureOpeners({
       mode: "create",
       initial: defaultPipeForm(edges),
     });
-  }, [bodyFeatureId]);
+  }, [bodyFeatureId, selection]);
 
   // A rib (RIB-WEB) grows from the open lines of a sketch, the last one drawn
   // unless the user picks another.
@@ -258,7 +254,7 @@ export function useFeatureOpeners({
   //
   // IT KEEPS THE SELECTION, and it is the only opener here that does, alongside
   // its mirror twin (REACH-2-FLOW P1-3). Every other verb seeds from a FACE or
-  // EDGE preselect, which lives in `usePreselectStore` and survives the editor
+  // EDGE preselect, which lives in the preselect store and survives the editor
   // on its own; these two seed from `selectedFeatureId`, so clearing it at the
   // door destroys the very thing that made the proposal — and Cancel then has
   // nothing to hand back, costing the user the whole click/Escape/press
@@ -291,10 +287,6 @@ export function useFeatureOpeners({
   // (FILLET-RULES: edge pick is the default, as in Fusion 360 and SolidWorks;
   // a rule is one click away), seeded with those picks when there are any.
   const openCreateFillet = useCallback(() => {
-    const picked = preselectedBlendEdges(
-      usePreselectStore.getState(),
-      bodyFeatureId,
-    );
     useMeasureStore.getState().deactivate();
     setEditorError(null);
     setSelectedFeatureId(null);
@@ -302,15 +294,11 @@ export function useFeatureOpeners({
       kind: "fillet",
       mode: "create",
       initial: defaultFilletForm(),
-      initialPicked: [...picked],
+      initialPicked: [...selection.blendEdges],
     });
-  }, [bodyFeatureId]);
+  }, [selection]);
 
   const openCreateChamfer = useCallback(() => {
-    const picked = preselectedBlendEdges(
-      usePreselectStore.getState(),
-      bodyFeatureId,
-    );
     useMeasureStore.getState().deactivate();
     setEditorError(null);
     setSelectedFeatureId(null);
@@ -318,9 +306,9 @@ export function useFeatureOpeners({
       kind: "chamfer",
       mode: "create",
       initial: defaultChamferForm(),
-      initialPicked: [...picked],
+      initialPicked: [...selection.blendEdges],
     });
-  }, [bodyFeatureId]);
+  }, [selection]);
 
   // A shell, like fillet/chamfer/pattern, hollows the current BODY (no sketch
   // profile) — it only needs a solid to exist (canModify), so it mirrors their
@@ -335,13 +323,10 @@ export function useFeatureOpeners({
       initial: defaultShellForm(),
       // The faces the cursor already has selected are the faces to leave open
       // (UI-W3) — an empty selection still means a sealed hollow.
-      initialPickedFaces: preselectedFaces(
-        usePreselectStore.getState(),
-        bodyFeatureId,
-      ).map((face) => face.signature),
-      awaitedFace: undescribedClick(usePreselectStore.getState()),
+      initialPickedFaces: selection.faces.map((face) => face.signature),
+      awaitedFace: selection.awaited,
     });
-  }, [bodyFeatureId]);
+  }, [selection]);
 
   // A draft, like shell, tapers the current BODY's picked faces (no sketch
   // profile) — it only needs a solid to exist (canModify), so it mirrors the
@@ -357,13 +342,10 @@ export function useFeatureOpeners({
       initial: defaultDraftForm(),
       // Seeded from the cursor selection (UI-W3); Apply stays gated until at
       // least one face is chosen either way.
-      initialPickedFaces: preselectedFaces(
-        usePreselectStore.getState(),
-        bodyFeatureId,
-      ).map((face) => face.signature),
-      awaitedFace: undescribedClick(usePreselectStore.getState()),
+      initialPickedFaces: selection.faces.map((face) => face.signature),
+      awaitedFace: selection.awaited,
     });
-  }, [bodyFeatureId]);
+  }, [selection]);
 
   // A hole, like fillet/shell/draft, modifies the current BODY (no sketch
   // profile) — it only needs a solid to exist (canModify), so it mirrors their
@@ -376,7 +358,7 @@ export function useFeatureOpeners({
   // clicking a face just takes it — no arming step, which is the other half of
   // the "must select the same face twice" complaint.
   const openCreateHole = useCallback(() => {
-    const seed = preselectedFace(usePreselectStore.getState(), bodyFeatureId);
+    const seed = selection.faces.at(-1) ?? null;
     useMeasureStore.getState().deactivate();
     setEditorError(null);
     setSelectedFeatureId(null);
@@ -392,7 +374,7 @@ export function useFeatureOpeners({
     });
     setHolePickError(null);
     setHolePick(seed === null ? "face" : null);
-  }, [bodyFeatureId, lengthUnit, partId]);
+  }, [selection, lengthUnit, partId]);
 
   // A mirror, like pattern/fillet/shell, reflects the current BODY about a
   // plane (no sketch profile) — it only needs a solid to exist (canModify), so
@@ -467,11 +449,10 @@ export function useFeatureOpeners({
   // A datum plane needs no sketch/body — it's a construction plane parallel to
   // an origin datum. Available as soon as the tree exists (its own feature row).
   const openCreateDatum = useCallback(() => {
-    const preselect = usePreselectStore.getState();
-    const seed = preselectedFace(preselect, bodyFeatureId);
+    const seed = selection.faces.at(-1) ?? null;
     // A selected straight edge means "a plane at an angle about THIS"
     // (Fusion's Plane at Angle): the most recent edge pick, if it is straight.
-    const [edge] = preselectedEdges(preselect, bodyFeatureId, 1);
+    const edge = selection.edges.at(-1);
     const edgeSeed =
       edge !== undefined && bodyFeatureId !== null && isStraightEdge(edge)
         ? { signature: edge, anchorId: bodyFeatureId }
@@ -486,7 +467,7 @@ export function useFeatureOpeners({
       mode: "create",
       initial: defaultDatumForm(seed, edgeSeed),
     });
-  }, [bodyFeatureId]);
+  }, [bodyFeatureId, selection]);
 
   // Fusion's Construct > Plane Along Path, as its own menu row: the datum
   // editor, opened already on the along-path kind.
@@ -530,11 +511,9 @@ export function useFeatureOpeners({
       initial: defaultEdgeFlangeForm(),
       // ONE edge folds a flange, so a multi-edge selection seeds its most
       // recent member rather than an arbitrary one (UI-W3).
-      initialPicked: [
-        ...preselectedEdges(usePreselectStore.getState(), bodyFeatureId, 1),
-      ],
+      initialPicked: selection.edges.slice(-1),
     });
-  }, [bodyFeatureId]);
+  }, [selection]);
 
   // A hem folds ONE picked straight edge 180° back onto the sheet (parity §2) —
   // closed (pressed flat) or open (a deliberate gap), chosen in the editor. It
@@ -547,11 +526,9 @@ export function useFeatureOpeners({
       kind: "hem",
       mode: "create",
       initial: defaultHemForm(),
-      initialPicked: [
-        ...preselectedEdges(usePreselectStore.getState(), bodyFeatureId, 1),
-      ],
+      initialPicked: selection.edges.slice(-1),
     });
-  }, [bodyFeatureId]);
+  }, [selection]);
 
   // A corner relief notches the shared corner of two edge flanges (parity §4.4).
   // It references two edge-flange FEATURES (not an edge pick), so it seeds the

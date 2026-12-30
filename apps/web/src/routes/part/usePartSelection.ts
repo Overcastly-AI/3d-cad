@@ -46,7 +46,7 @@ export function usePartSelection({
   hole: () => void;
 }) {
   const pickedBody = usePartBrowserStore((state) => state.pickedBody);
-  const { faces, clicked, clear } = selectedFaces;
+  const { faces, held, clear } = selectedFaces;
   const commandOpen = mode !== "off" || editorOpen;
   const subject = useMemo(
     () =>
@@ -68,7 +68,7 @@ export function usePartSelection({
   );
   useGlobalKeys(
     "clear the selection",
-    (subject.is !== "part" || clicked) && !measuring && !pickerOpen
+    (subject.is !== "part" || held) && !measuring && !pickerOpen
       ? (event) => {
           if (event.key !== "Escape") return;
           event.preventDefault();

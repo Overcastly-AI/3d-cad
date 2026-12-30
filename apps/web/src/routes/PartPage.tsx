@@ -225,7 +225,7 @@ export function PartPage() {
     tree,
     evaluation,
   });
-  const { datumById, datumBasisById, solved } = solvedSketches;
+  const { datumById, datumBasisById, seatedFaces, solved } = solvedSketches;
 
   // Keyboard-first: Escape cascade always; tools, snap, constraint verbs and
   // Delete while drawing. One keyboard, two vocabularies — selection
@@ -320,6 +320,7 @@ export function PartPage() {
     evaluation,
     part,
     datumById,
+    seatedFaces,
   });
   const { features, sketchProfiles, closedProfiles, bodies, specFromPlaneRef } =
     featureCatalog;
@@ -524,6 +525,7 @@ export function PartPage() {
     setEditorError,
     setEditor,
     bodyFeatureId,
+    selection: selectedFaces.selection,
   });
   const {
     openCreateExtrude,
@@ -758,7 +760,7 @@ export function PartPage() {
     features,
     setOffsetPlaneBusy,
     setOffsetPlaneError,
-    bodyFeatureId,
+    selection: selectedFaces.selection,
     facePickRefusal,
     handleNewSketch,
     openCreateExtrude,

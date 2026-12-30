@@ -34,7 +34,7 @@ type FeatureCatalogParams = Pick<
   PartDocument,
   "partId" | "tree" | "evaluation" | "part"
 > &
-  Pick<SolvedSketches, "datumById">;
+  Pick<SolvedSketches, "datumById" | "seatedFaces">;
 
 export function useFeatureCatalog({
   partId,
@@ -42,6 +42,7 @@ export function useFeatureCatalog({
   evaluation,
   part,
   datumById,
+  seatedFaces,
 }: FeatureCatalogParams) {
   // ---------------------------------------------------------------------
   // Extrude authoring + feature-tree interactions. Discrete user actions
@@ -179,11 +180,12 @@ export function useFeatureCatalog({
           ref.feature_id,
           params.face.selector.signature,
           params.offset_mm,
+          seatedFaces.get(ref.feature_id),
         );
       }
       return null;
     },
-    [datumPlaneOptions, datumById],
+    [datumPlaneOptions, datumById, seatedFaces],
   );
   // Axis line-entity choices per profile sketch — the revolve editor scopes its
   // axis picker to the selected profile's own lines.

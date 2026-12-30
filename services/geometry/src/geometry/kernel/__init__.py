@@ -82,6 +82,7 @@ from geometry.kernel.faces import (
     face_match_tier,
     planar_faces,
     resolve_face_plane,
+    resolve_face_seat,
     resolve_faces,
 )
 from geometry.kernel.fillet import FilletError, FilletSizeError, fillet_body
@@ -372,6 +373,7 @@ __all__ = [
     "resolve_edge_durable",
     "resolve_edges_each",
     "resolve_face_plane",
+    "resolve_face_seat",
     "resolve_faces",
     "resolve_iso_metric_thread",
     "resolve_revolve_axis",

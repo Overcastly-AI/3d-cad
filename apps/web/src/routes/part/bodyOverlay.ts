@@ -64,6 +64,9 @@ export function useDrawnOverlay(
     queryFn: () => fetchStampedOverlay(body),
     enabled: enabled && meshId !== null,
     staleTime: Infinity,
+    // A change that leaves the body as it was leaves its pick data as it was.
+    placeholderData: (before) =>
+      before !== undefined && before.meshId === meshId ? before : undefined,
     retry: false,
   });
   // Someone else changed the part: read the tree again, and the body with it.

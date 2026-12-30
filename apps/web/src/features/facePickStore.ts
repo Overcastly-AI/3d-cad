@@ -18,6 +18,12 @@ import type { PlanarFaceSignature } from "../api/parts";
 import { isPickableFace, toggleFace } from "./face";
 import type { ClickedFace } from "./preselect";
 
+/**
+ * Why the clicked face did not join the set: the part changed under it, its
+ * pick data could not be read, or it is curved and cannot be opened.
+ */
+export type Unpicked = "changed" | "unread" | "curved";
+
 export interface FacePickState {
   /** A shell editor is open — the overlay is shown + hittable. */
   active: boolean;
@@ -33,6 +39,11 @@ export interface FacePickState {
    * set is not the user's answer.
    */
   awaited: ClickedFace | null;
+  /**
+   * That face did not join. An empty set is still not the user's answer, until
+   * they pick a face or clear the set; a curved one was never going to open.
+   */
+  unpicked: Unpicked | null;
   /** Overlay face index under the pointer / focus, or null. */
   hoverFace: number | null;
 
@@ -60,6 +71,7 @@ export const useFacePickStore = create<FacePickState>((set) => ({
   overlayError: null,
   picked: [],
   awaited: null,
+  unpicked: null,
   hoverFace: null,
 
   open: (picked, awaited = null) =>
@@ -67,6 +79,7 @@ export const useFacePickStore = create<FacePickState>((set) => ({
       active: true,
       picked: [...picked],
       awaited,
+      unpicked: null,
       overlay: null,
       overlayError: null,
       hoverFace: null,
@@ -78,6 +91,7 @@ export const useFacePickStore = create<FacePickState>((set) => ({
       overlayError: null,
       picked: [],
       awaited: null,
+      unpicked: null,
       hoverFace: null,
     }),
   setOverlay: (overlay) =>
@@ -89,24 +103,24 @@ export const useFacePickStore = create<FacePickState>((set) => ({
         overlay.meshId === awaited.mesh
           ? overlay.faces.find((one) => one.index === awaited.face)
           : undefined;
-      return {
-        overlay,
-        overlayError: null,
-        awaited: null,
-        picked:
-          face !== undefined && isPickableFace(face)
-            ? [...picked, face.signature]
-            : picked,
-      };
+      const read = { overlay, overlayError: null, awaited: null };
+      if (face === undefined) return { ...read, unpicked: "changed" };
+      return isPickableFace(face)
+        ? { ...read, picked: [...picked, face.signature] }
+        : { ...read, unpicked: "curved" };
     }),
   setOverlayError: (overlayError) =>
-    set(
-      overlayError === null
+    set(({ awaited }) =>
+      overlayError === null || awaited === null
         ? { overlayError }
-        : { overlayError, awaited: null },
+        : { overlayError, awaited: null, unpicked: "unread" },
     ),
   toggle: (signature) =>
-    set((state) => ({ picked: toggleFace(state.picked, signature) })),
-  clearPicks: () => set({ picked: [] }),
+    set((state) => ({
+      picked: toggleFace(state.picked, signature),
+      awaited: null,
+      unpicked: null,
+    })),
+  clearPicks: () => set({ picked: [], awaited: null, unpicked: null }),
   setHoverFace: (hoverFace) => set({ hoverFace }),
 }));

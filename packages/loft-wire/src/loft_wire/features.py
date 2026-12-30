@@ -148,6 +148,7 @@ from loft_wire.revolve_axis import RevolveAxis as RevolveAxis
 from loft_wire.revolve_axis import SketchLineAxis as SketchLineAxis
 from loft_wire.rib import RibFeature as RibFeature
 from loft_wire.rib import RibParamsV1 as RibParamsV1
+from loft_wire.seated_face import SEATED_FACE, SeatedFace
 from loft_wire.sheet_metal import (
     HEM_CLOSED_MAX_RADIUS_RATIO as HEM_CLOSED_MAX_RADIUS_RATIO,
 )
@@ -3106,10 +3107,8 @@ class FeatureResult(BaseModel):
     subshape_resolution: SubshapeResolutionSummary | None = Field(
         default=None,
         description="For an ok feature that names picked edges/faces: which "
-        "tier re-found them on this rebuild. Null when the feature has no "
-        "picked subshape reference (or did not evaluate ok). A worst_tier other "
-        "than 'exact' means the feature rebuilt on a best-effort re-match - "
-        "worth a dismissable warning, never a refusal.",
+        "tier re-found them on this rebuild, else null. A worst_tier other than "
+        "'exact' is a best-effort re-match: a warning, never a refusal.",
     )
     cut_bodies: list[uuid.UUID] | None = Field(
         default=None,
@@ -3128,6 +3127,7 @@ class FeatureResult(BaseModel):
         "chamfer RULE that found no edge on this rebuild and left the body "
         "unchanged (rule_no_edges). Absent when there is nothing to say.",
     )
+    seated_face: SeatedFace | None = SEATED_FACE
 
 
 class BodyLumpInfo(BaseModel):

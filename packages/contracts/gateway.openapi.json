@@ -11210,6 +11210,17 @@
             "title": "Feature Id",
             "type": "string"
           },
+          "seated_face": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SeatedFace"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "For an ok on_face datum: where its plane and its face are on this rebuild. Absent for every other feature."
+          },
           "status": {
             "enum": [
               "ok",
@@ -11229,7 +11240,7 @@
                 "type": "null"
               }
             ],
-            "description": "For an ok feature that names picked edges/faces: which tier re-found them on this rebuild. Null when the feature has no picked subshape reference (or did not evaluate ok). A worst_tier other than 'exact' means the feature rebuilt on a best-effort re-match - worth a dismissable warning, never a refusal."
+            "description": "For an ok feature that names picked edges/faces: which tier re-found them on this rebuild, else null. A worst_tier other than 'exact' is a best-effort re-match: a warning, never a refusal."
           },
           "warning": {
             "anyOf": [
@@ -21065,6 +21076,30 @@
           }
         },
         "title": "RoofingTakeoff",
+        "type": "object"
+      },
+      "SeatedFace": {
+        "description": "The plane of an ``on_face`` datum and the center of its face, now.",
+        "properties": {
+          "center": {
+            "$ref": "#/components/schemas/Vec3",
+            "description": "The face's area center as it is now, world mm. Equal to the origin (offset aside) until the face is resized or moved"
+          },
+          "normal": {
+            "$ref": "#/components/schemas/Vec3",
+            "description": "The face's outward unit normal"
+          },
+          "origin": {
+            "$ref": "#/components/schemas/Vec3",
+            "description": "The plane's zero, world mm: the picked point carried onto the face as it is now, plus the datum's offset"
+          }
+        },
+        "required": [
+          "origin",
+          "normal",
+          "center"
+        ],
+        "title": "SeatedFace",
         "type": "object"
       },
       "SectionCutLine": {
