@@ -500,7 +500,7 @@ export function AssemblyBrowser(props: AssemblyBrowserProps) {
       if (kept.size === 0) continue;
       const [only] = group.instances;
       if (group.instances.length === 1 && only !== undefined) {
-        addComponent(only, group.name, level);
+        addComponent(only, group.numbered ? only.name : group.name, level);
         continue;
       }
       const open = copiesOpen(placed);
@@ -945,7 +945,9 @@ export function AssemblyBrowser(props: AssemblyBrowserProps) {
           {...factsOf([instance])}
           level={level}
           id={instance.id}
-          name={alone ? partNameOf(instance.name) : instance.name}
+          name={
+            alone && !group.numbered ? partNameOf(instance.name) : instance.name
+          }
           fullName={instance.name}
           kind={kindOf(group)}
           copies={1}

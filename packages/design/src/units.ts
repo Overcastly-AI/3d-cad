@@ -352,16 +352,49 @@ export function isPartialLength(input: string): boolean {
   return SUFFIX_UNIT.some(([suffix]) => suffix.startsWith(fragment));
 }
 
+/** How many decimals a document shows; `auto` leaves it to each readout. */
+export type DecimalPlaces =
+  components["schemas"]["PartResponse"]["decimal_places"];
+
+/** The choices, in display order. */
+export const DECIMAL_PLACES: readonly DecimalPlaces[] = [
+  "auto",
+  0,
+  1,
+  2,
+  3,
+  4,
+  5,
+  6,
+  7,
+  8,
+];
+
+/** A value at the decimals a document asks for, zeros kept: `10.00`. */
+export function fixedDecimal(value: number, places: number): string {
+  const text = value.toFixed(places);
+  // What rounds to zero has no sign.
+  return Number(text) === 0 ? text.replace("-", "") : text;
+}
+
 /** Options for {@link formatLength}. */
 export interface FormatLengthOptions {
+  /** The document's decimals, for a readout; never for text that is edited. */
+  decimalPlaces?: DecimalPlaces;
   /** Max digits after the decimal point before trailing zeros are trimmed. */
   maxFractionDigits?: number;
   /** Append the unit suffix (`"2 in"`); false yields the bare number (`"2"`). */
   unitSuffix?: boolean;
 }
 
-/** Trailing-zero-trimmed decimal string; normalises `-0` to `0`. */
-function trimDecimal(value: number, maxFractionDigits: number): string {
+/** Trailing-zero-trimmed decimal string, unless the document sets its decimals;
+ * normalises `-0` to `0`. */
+function trimDecimal(
+  value: number,
+  maxFractionDigits: number,
+  places: DecimalPlaces = "auto",
+): string {
+  if (places !== "auto") return fixedDecimal(value, places);
   const rounded = Number(value.toFixed(maxFractionDigits));
   const normalised = Object.is(rounded, -0) ? 0 : rounded;
   return String(normalised);
@@ -376,8 +409,8 @@ export function formatLength(
   unit: LengthUnit,
   opts: FormatLengthOptions = {},
 ): string {
-  const { maxFractionDigits = 4, unitSuffix = true } = opts;
-  const text = trimDecimal(fromMm(mm, unit), maxFractionDigits);
+  const { maxFractionDigits = 4, unitSuffix = true, decimalPlaces } = opts;
+  const text = trimDecimal(fromMm(mm, unit), maxFractionDigits, decimalPlaces);
   return unitSuffix ? `${text} ${unit}` : text;
 }
 
@@ -425,36 +458,46 @@ export function formatAngle(
   return unitSuffix ? `${text}°` : text;
 }
 
-/**
- * The mass units a readout may use (docs/design/materials.md §5).
- *
- * This vocabulary lives HERE and nowhere else, deliberately: the wire carries
- * canonical grams forever, so py-kit declares no mass-unit enum — a literal on
- * the contract would be a second declaration of a rule with exactly one
- * consumer, the display boundary. Length is the mirror image: py-kit owns the
- * `LengthUnit` vocabulary (documents PERSIST it) and this package owns the
- * factors; nothing persists a mass unit, so this package owns both.
- */
-export type MassUnit = "g" | "kg" | "lb";
+/** A document's mass unit, `auto` included; single source: the contract. */
+export type MassUnitChoice = components["schemas"]["PartResponse"]["mass_unit"];
+
+/** The units a mass is read in (docs/design/materials.md §5). The wire carries
+ * canonical grams; only a document's choice of unit is stored. */
+export type MassUnit = Exclude<MassUnitChoice, "auto">;
+
+/** The choices, in display order. */
+export const MASS_UNIT_CHOICES: readonly MassUnitChoice[] = [
+  "auto",
+  "g",
+  "kg",
+  "oz",
+  "lb",
+];
 
 /**
  * Exact grams per mass unit. The pound is exact by definition
- * (1 lb ≡ 453.59237 g), like the inch — never rounded, so a mass never drifts
- * through a display conversion.
+ * (1 lb ≡ 453.59237 g ≡ 16 oz), like the inch: never rounded, so a mass never
+ * drifts through a display conversion.
  */
 export const MASS_G_PER_UNIT: Readonly<Record<MassUnit, number>> = {
   g: 1,
   kg: 1000,
+  oz: 453.59237 / 16,
   lb: 453.59237,
 };
 
 /**
- * The mass unit a document reads in — DERIVED from its length unit, so there is
- * no second setting to keep in sync (materials.md §5): an imperial document
- * (`in`/`ft`) reads pounds; every metric one reads grams, promoting to
- * kilogrammes above 1000 g so a 12 kg weldment never reads as `12000 g`.
+ * The mass unit a document reads in: the one it chose, else the one that goes
+ * with its length unit. An imperial document (`in`/`ft`) reads pounds; every
+ * metric one reads grams, promoting to kilograms above 1000 g so a 12 kg
+ * weldment never reads as `12000 g`.
  */
-export function massUnitFor(lengthUnit: LengthUnit, grams: number): MassUnit {
+export function massUnitFor(
+  lengthUnit: LengthUnit,
+  grams: number,
+  choice: MassUnitChoice = "auto",
+): MassUnit {
+  if (choice !== "auto") return choice;
   if (lengthUnit === "in" || lengthUnit === "ft") return "lb";
   return Math.abs(grams) >= MASS_G_PER_UNIT.kg ? "kg" : "g";
 }
@@ -466,6 +509,9 @@ export function fromGrams(grams: number, unit: MassUnit): number {
 
 /** Options for {@link formatMass}. */
 export interface FormatMassOptions {
+  /** The document's mass unit and decimals. */
+  massUnit?: MassUnitChoice;
+  decimalPlaces?: DecimalPlaces;
   /** Max digits after the decimal point before trailing zeros are trimmed. */
   maxFractionDigits?: number;
   /** Append the unit suffix (`"27 g"`); false yields the bare number (`"27"`). */
@@ -473,7 +519,7 @@ export interface FormatMassOptions {
 }
 
 /**
- * Canonical GRAMS → a display string in the document's derived mass unit
+ * Canonical GRAMS → a display string in the document's mass unit
  * (`formatMass(27, "mm") === "27 g"`, `formatMass(27, "in") === "0.0595 lb"`).
  * The wire stays grams; this is the only place a mass is ever converted.
  *
@@ -487,8 +533,12 @@ export function formatMass(
   lengthUnit: LengthUnit,
   opts: FormatMassOptions = {},
 ): string {
-  const { maxFractionDigits = 4, unitSuffix = true } = opts;
-  const unit = massUnitFor(lengthUnit, grams);
-  const text = trimDecimal(fromGrams(grams, unit), maxFractionDigits);
+  const { maxFractionDigits = 4, unitSuffix = true, decimalPlaces } = opts;
+  const unit = massUnitFor(lengthUnit, grams, opts.massUnit);
+  const text = trimDecimal(
+    fromGrams(grams, unit),
+    maxFractionDigits,
+    decimalPlaces,
+  );
   return unitSuffix ? `${text} ${unit}` : text;
 }

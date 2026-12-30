@@ -32,7 +32,7 @@ import { Panel, PanelSection } from "@loft/design";
 import type { InstanceResponse, InterferenceResult } from "../api/assemblies";
 import { clashEyebrow, clashRows } from "../assembly/clash";
 import { componentName, type NestedPart } from "../assembly/subAssemblies";
-import { useDocumentLengthUnit } from "../units/documentUnit";
+import { useReadoutUnits } from "../units/documentUnit";
 
 export interface AssemblyClashPanelProps {
   /** The graph's instances (for their names). */
@@ -58,11 +58,11 @@ export function AssemblyClashPanel({
   error,
 }: AssemblyClashPanelProps) {
   const clashes = result?.clashes ?? [];
-  const unit = useDocumentLengthUnit();
-  const rows = clashRows(clashes, unit);
+  const { unit, places } = useReadoutUnits();
+  const rows = clashRows(clashes, unit, places);
   // Library fasteners in their threads (ASM-FASTENER-CLASH): real metal, not a
   // fault, so they are listed apart and nothing is marked red for them.
-  const engagements = clashRows(result?.engagements ?? [], unit);
+  const engagements = clashRows(result?.engagements ?? [], unit, places);
   const hasUnresolved = rows.some((row) => row.unresolved);
 
   const nameOf = (id: string) =>

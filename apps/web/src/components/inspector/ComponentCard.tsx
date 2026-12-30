@@ -27,7 +27,7 @@ import { componentPose } from "../../assembly/sceneInstances";
 import { isCustomRow } from "../../features/customFeature";
 import { materialName } from "../../features/materials";
 import { formatVec3 } from "../../lib/format";
-import { useDocumentLengthUnit } from "../../units/documentUnit";
+import { useReadoutUnits } from "../../units/documentUnit";
 import type { VisibilityMode } from "../../viewport/instanceVisibility";
 import { MassRow, SizeRows } from "./numbers";
 import { CARD_ACTIONS, PanelHead } from "./pieces";
@@ -55,7 +55,7 @@ export function ComponentCard({
   };
   onClear: () => void;
 }) {
-  const unit = useDocumentLengthUnit();
+  const { unit, places } = useReadoutUnits();
   const library = useQuery({
     queryKey: ["materials"],
     queryFn: () => fetchMaterials(),
@@ -105,6 +105,7 @@ export function ComponentCard({
         {formatVec3(
           componentPose(instance, evaluation, subPoses).position,
           unit,
+          places,
         )}
       </PanelRow>
       <SegmentedControl<VisibilityMode>

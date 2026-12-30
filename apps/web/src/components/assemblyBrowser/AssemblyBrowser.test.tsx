@@ -122,6 +122,25 @@ describe("AssemblyBrowser", () => {
     expect(row("Foot <2>, under-constrained")).toBeInTheDocument();
   });
 
+  it("tells copies apart when each has its own row", () => {
+    show({
+      groups: componentGroups(
+        INSTANCES,
+        (i) => i.name.startsWith("ISO"),
+        undefined,
+        undefined,
+        false,
+      ),
+    });
+    expect(names().slice(0, 5)).toEqual([
+      "Components, 4",
+      "Base, grounded",
+      "Foot <1>",
+      "Foot <2>",
+      "Fasteners, 1",
+    ]);
+  });
+
   it("says what is wrong with a screw while its rows are folded away", () => {
     show({ shortScrews: new Map([["s1", 0.4]]) });
     expect(row("Fasteners, 1, failed")).toBeInTheDocument();

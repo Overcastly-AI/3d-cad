@@ -1409,30 +1409,24 @@ export async function renameFeature(
 }
 
 /**
- * Change the part's document display unit (docs/design/units.md §U2). DISPLAY
- * metadata only — the server never touches a stored mm value, so this is a pure
- * re-label; it bumps `tree_version` under the OCC guard like any part edit. The
- * route + types are generated (`@loft/ts-client`); the server envelope surfaces
- * verbatim on a stale version (422) or unknown part (404).
+ * Change how the part shows its values: units and decimals (docs/design/units.md
+ * §U2). DISPLAY only: the server never touches a stored value. It bumps
+ * `tree_version` under the OCC guard like any part edit.
  */
-export async function updatePartUnit(
+export async function updatePartSettings(
   partId: string,
-  lengthUnit: LengthUnit,
+  change: Partial<
+    Pick<PartResponse, "length_unit" | "mass_unit" | "decimal_places">
+  >,
   expectedTreeVersion: number,
   client: GatewayClient = gatewayClient,
 ): Promise<PartResponse> {
   const { data, error } = await client.PATCH("/api/v1/parts/{part_id}", {
     params: { path: { part_id: partId } },
-    body: {
-      length_unit: lengthUnit,
-      expected_tree_version: expectedTreeVersion,
-    },
+    body: { ...change, expected_tree_version: expectedTreeVersion },
   });
   if (error !== undefined) {
-    const why = envelopeMessage(
-      error,
-      "The document unit could not be changed.",
-    );
+    const why = envelopeMessage(error, "The settings could not be changed.");
     throw asRefusal(error, new Error(why));
   }
   return data;

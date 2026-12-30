@@ -30,6 +30,7 @@ import {
   uniqueSubAssemblyIds,
   type NestedPart,
 } from "./subAssemblies";
+import { usePreferencesStore } from "../settings/preferences";
 import { useLastSettled } from "./useLastSettled";
 import { useMaterialName } from "./useMaterialName";
 
@@ -107,9 +108,10 @@ export function useInnerParts(
 } {
   const held = useLastSettled(request, assemblyId);
   const materialName = useMaterialName();
+  const identical = usePreferencesStore((state) => state.group_components);
   const inner = useMemo(
-    () => innerParts(held, evaluation, materialName),
-    [held, evaluation, materialName],
+    () => innerParts(held, evaluation, materialName, identical),
+    [held, evaluation, materialName, identical],
   );
   return { inner, missing: held === null ? (error?.message ?? "") : null };
 }

@@ -89,6 +89,8 @@ import { useRowReorder, type FeatureOrderRefusal } from "./useRowReorder";
 export interface FeatureMoves {
   up: (() => void) | undefined;
   down: (() => void) | undefined;
+  /** Asked for on the timeline, where they go left and right. */
+  sideways?: true;
 }
 
 export interface PartBrowserProps {

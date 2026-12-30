@@ -24,7 +24,15 @@ from loft_wire.face_appearances import FaceAppearance, FaceAppearanceList
 from loft_wire.folders import FOLDER_ID_DESCRIPTION
 from loft_wire.materials import EMPTY_MATERIAL_ASSIGNMENT, MaterialAssignment
 from loft_wire.names import CLEAN_UNSAFE_NAME_CHARS, REFUSE_UNSAFE_NAME_CHARS
-from loft_wire.units import DEFAULT_LENGTH_UNIT, LengthUnit
+from loft_wire.units import (
+    DECIMAL_PLACES_DESCRIPTION,
+    DEFAULT_LENGTH_UNIT,
+    MASS_UNIT_DESCRIPTION,
+    DecimalPlaces,
+    LengthUnit,
+    MassUnit,
+    decimal_places_of,
+)
 
 #: Internal header carrying the authenticated user id (gateway → documents).
 PRINCIPAL_HEADER = "X-Loft-User"
@@ -224,6 +232,10 @@ class PartUpdate(BaseModel):
     length_unit: LengthUnit | None = Field(
         default=None, description="New document display unit (metadata only)"
     )
+    mass_unit: MassUnit | None = Field(default=None, description=MASS_UNIT_DESCRIPTION)
+    decimal_places: DecimalPlaces | None = Field(
+        default=None, description=DECIMAL_PLACES_DESCRIPTION
+    )
     materials: MaterialAssignment | None = Field(
         default=None,
         description="Replace the part's WHOLE material assignment (default + "
@@ -314,6 +326,10 @@ class PartResponse(BaseModel):
         description="Document display unit (docs/design/units.md §1); DISPLAY "
         "metadata only — storage stays canonical mm."
     )
+    mass_unit: MassUnit = Field(default="auto", description=MASS_UNIT_DESCRIPTION)
+    decimal_places: DecimalPlaces = Field(
+        default="auto", description=DECIMAL_PLACES_DESCRIPTION
+    )
     materials: MaterialAssignment = Field(
         description="What the part is made of (docs/design/materials.md §2). "
         "Always present; an assignment with `default_material: null` and no "
@@ -389,6 +405,11 @@ class PartResponse(BaseModel):
     )
     created_at: datetime
     updated_at: datetime
+
+    @field_validator("decimal_places", mode="before")
+    @classmethod
+    def _auto_when_unset(cls, value: object) -> object:
+        return decimal_places_of(value)
 
     @field_validator("materials", mode="before")
     @classmethod

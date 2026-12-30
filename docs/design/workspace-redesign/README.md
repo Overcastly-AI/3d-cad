@@ -20,7 +20,7 @@ Mock-ups, not working software. The pictures are in `shots/`. Each `*-before-*` 
 
 **Never hidden:** a failure (pinned above the browser, whatever is folded or scrolled), "Export partial" on the button, the unit, and mass. Mass says so when features are missing from it.
 
-**Settings (yours, from the account menu):** unit for new documents, view controls, perspective or orthographic, display style, grouping, timeline on or off, shortcuts, add-ons, account. **Document settings (saved with the file, from its name or the unit):** length unit, mass unit, decimal places. **Details (closed):** center of mass, bounding-box corners, face, edge and shell counts. Mass unit, decimal places, the perspective default, grouping and the timeline switch do not exist yet.
+**Settings (yours, from the account menu):** unit for new documents, view controls, perspective or orthographic, display style, grouping, timeline on or off, shortcuts, add-ons, account. **Document settings (saved with the file, from its name or the unit):** length unit, mass unit, decimal places. **Details (closed):** center of mass, bounding-box corners, face, edge and shell counts. Grouping is stored but has no row in Settings until the assembly tree groups.
 
 **Keyboard and screen reader:** the browser is one Tab stop with the `tree` role. Up and Down move; Right and Left open and close; typing jumps to a name; Enter edits; F2 renames; V hides or shows; Delete deletes; Shift+F10 opens the menu. A focused row shows the same eye and menu as a hovered one. A row reads as "Pillow block, 2 of them, grounded" or "Breather boss, failed". Failures are announced. V works only in assemblies today, and F2 is new.
 

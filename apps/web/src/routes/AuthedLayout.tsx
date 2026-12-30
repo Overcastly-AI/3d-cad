@@ -5,6 +5,7 @@ import { useEffect, useState } from "react";
 import { fetchMe } from "../api/auth";
 import { useSessionStore } from "../auth/session";
 import { ShortcutSheetHost } from "../components/ShortcutSheet";
+import { useAccountSettings } from "../settings/accountSettings";
 
 /**
  * Gate for everything behind sign-in. Reactive on purpose: a mid-session
@@ -17,6 +18,7 @@ export function AuthedLayout() {
   if (token === null) return <ToSignIn />;
   return (
     <>
+      <AccountSettings />
       <SessionProbe token={token} />
       {/* `?` opens the key card from any authed surface (UI-REVIEW F4).
           Mounted HERE rather than per page so there is one listener and one
@@ -49,6 +51,11 @@ function ToSignIn() {
     rememberDeepLink(from);
     void navigate({ to: "/sign-in", replace: true });
   }, [from, navigate, rememberDeepLink]);
+  return null;
+}
+
+function AccountSettings() {
+  useAccountSettings();
   return null;
 }
 

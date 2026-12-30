@@ -378,3 +378,24 @@ test("Delete takes the component that is lit, and nothing when none is", async (
   await expect(foot).toBeAttached();
   await expect(rows).toHaveCount(12);
 });
+
+test("with grouping off in Settings, every component has its own row", async ({
+  page,
+}) => {
+  const { assemblyId } = await open(page);
+  await expect(row(page, "Rubber foot, 4 of them")).toBeVisible();
+  await page.goto("/settings");
+  await page.getByTestId("settings-grouping-off").click();
+  await expect(page.getByTestId("settings-error")).toHaveCount(0);
+  await page.goto(`/assemblies/${assemblyId}`);
+  await waitForSolved(page);
+  for (const n of [1, 2, 3, 4]) {
+    await expect(row(page, `Rubber foot <${n}>`)).toBeVisible();
+  }
+  await expect(row(page, "Rubber foot, 4 of them")).toHaveCount(0);
+  // The screws keep their fold.
+  await expect(row(page, "Fasteners, 4")).toHaveAttribute(
+    "aria-expanded",
+    "false",
+  );
+});

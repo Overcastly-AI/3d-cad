@@ -165,6 +165,25 @@ describe("a level with several of a part, a pattern and a mirror", () => {
     for (const row of rows) expect(at.at(row.key)).toEqual(row);
   });
 
+  it("gives each its own numbered row when identical ones are not grouped", () => {
+    const apart = innerParts(
+      { instances: [cart] },
+      undefined,
+      undefined,
+      false,
+    );
+    expect(
+      apart
+        .rows(["cart"])
+        .map((r) => [r.is === "part" ? r.label : r.name, r.kind]),
+    ).toEqual([
+      ["Foot <1>", "part"],
+      ["Foot <2>", "part"],
+      ["Hub", "sub-assembly"],
+      ["Fasteners", "fasteners"],
+    ]);
+  });
+
   it("finds a copy, and what is inside a copied sub-assembly", () => {
     expect(at.drawnAs("o-twin")).toMatchObject({
       name: "Foot <1>, mirror copy",

@@ -16,7 +16,7 @@ import {
   type DriveTarget,
   gestureAtLimit,
 } from "../assembly/useJointDrive";
-import { useDocumentLengthUnit } from "../units/documentUnit";
+import { useReadoutUnits } from "../units/documentUnit";
 import { EditorCard } from "./EditorCard";
 
 export interface JointDriveCardProps {
@@ -45,9 +45,9 @@ export function JointDriveCard({
   onEdit,
   onDone,
 }: JointDriveCardProps) {
-  const unit = useDocumentLengthUnit();
+  const { unit, places } = useReadoutUnits();
   const deg = formatDegrees;
-  const mm = (n: number) => formatLength(n, unit);
+  const mm = (n: number) => formatLength(n, unit, { decimalPlaces: places });
   const live = (mode: "turn" | "slide", axis: DriveAxis) =>
     gesture !== null && gesture.mode === mode ? gesture.value : axis.value;
   const range = (axis: DriveAxis, show: (n: number) => string) => {

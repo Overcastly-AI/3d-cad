@@ -2812,6 +2812,50 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/settings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Settings
+         * @description Your settings, the same on every computer you sign in from.
+         */
+        get: operations["get_settings_api_v1_settings_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * Update Settings
+         * @description Change the settings you name; the others stay as they are.
+         */
+        patch: operations["update_settings_api_v1_settings_patch"];
+        trace?: never;
+    };
+    "/api/v1/settings/adopt": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Adopt Settings
+         * @description Move in the settings this browser kept, only while your account has none.
+         */
+        post: operations["adopt_settings_api_v1_settings_adopt_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -3406,6 +3450,12 @@ export interface components {
              */
             created_at: string;
             /**
+             * Decimal Places
+             * @description How many decimals values are shown with; 'auto' is as many as the unit needs. Display metadata only: values keep their full precision.
+             * @default auto
+             */
+            decimal_places: number | "auto";
+            /**
              * Doc Version
              * @description Monotonic optimistic-concurrency counter (design §1.2)
              */
@@ -3426,6 +3476,13 @@ export interface components {
              * @enum {string}
              */
             length_unit: "mm" | "cm" | "m" | "in" | "ft";
+            /**
+             * Mass Unit
+             * @description The unit masses are shown in; 'auto' follows the length unit. Display metadata only: masses stay grams.
+             * @default auto
+             * @enum {string}
+             */
+            mass_unit: "auto" | "g" | "kg" | "oz" | "lb";
             /** Name */
             name: string;
             /**
@@ -3521,6 +3578,11 @@ export interface components {
          */
         AssemblyUpdate: {
             /**
+             * Decimal Places
+             * @description How many decimals values are shown with; 'auto' is as many as the unit needs. Display metadata only: values keep their full precision.
+             */
+            decimal_places?: number | "auto" | null;
+            /**
              * Expected Version
              * @description Optimistic-concurrency guard: the doc_version the client last saw; a stale value is rejected 422 (design §1.2)
              */
@@ -3530,6 +3592,11 @@ export interface components {
              * @description New document display unit (metadata only)
              */
             length_unit?: ("mm" | "cm" | "m" | "in" | "ft") | null;
+            /**
+             * Mass Unit
+             * @description The unit masses are shown in; 'auto' follows the length unit. Display metadata only: masses stay grams.
+             */
+            mass_unit?: ("auto" | "g" | "kg" | "oz" | "lb") | null;
             /**
              * Name
              * @description New assembly name
@@ -13293,6 +13360,12 @@ export interface components {
              */
             created_at: string;
             /**
+             * Decimal Places
+             * @description How many decimals values are shown with; 'auto' is as many as the unit needs. Display metadata only: values keep their full precision.
+             * @default auto
+             */
+            decimal_places: number | "auto";
+            /**
              * Eval Scope
              * @description How much of the tree the live verdict covers: 'whole' (the entire tree ran) or 'rolled_back' (the travel stop held features out, so `eval_state` describes a PREFIX — an 'ok' here is NOT a claim that the part builds). Null when there is no live verdict to qualify ('never'/'stale') or when the record predates scope tracking; null must not be read as 'whole'. Orthogonal to `eval_state` because the two combine: a rolled-back tree can also fail (see PartEvalScope).
              */
@@ -13339,6 +13412,13 @@ export interface components {
              * @enum {string}
              */
             length_unit: "mm" | "cm" | "m" | "in" | "ft";
+            /**
+             * Mass Unit
+             * @description The unit masses are shown in; 'auto' follows the length unit. Display metadata only: masses stay grams.
+             * @default auto
+             * @enum {string}
+             */
+            mass_unit: "auto" | "g" | "kg" | "oz" | "lb";
             /** @description What the part is made of (docs/design/materials.md §2). Always present; an assignment with `default_material: null` and no overrides is the honest empty state — no material, therefore no mass. A stored NULL reads back as that empty assignment so a consumer has ONE shape to render, never null-vs-empty. */
             materials: components["schemas"]["MaterialAssignment"];
             /** Name */
@@ -13384,6 +13464,11 @@ export interface components {
              */
             body_names?: components["schemas"]["BodyName"][] | null;
             /**
+             * Decimal Places
+             * @description How many decimals values are shown with; 'auto' is as many as the unit needs. Display metadata only: values keep their full precision.
+             */
+            decimal_places?: number | "auto" | null;
+            /**
              * Expected Tree Version
              * @description Optimistic-concurrency guard: the tree_version the client last saw; a stale value is rejected 422 (feature-tree.md §1.2)
              */
@@ -13398,6 +13483,11 @@ export interface components {
              * @description New document display unit (metadata only)
              */
             length_unit?: ("mm" | "cm" | "m" | "in" | "ft") | null;
+            /**
+             * Mass Unit
+             * @description The unit masses are shown in; 'auto' follows the length unit. Display metadata only: masses stay grams.
+             */
+            mass_unit?: ("auto" | "g" | "kg" | "oz" | "lb") | null;
             /** @description Replace the part's WHOLE material assignment (default + per-body overrides, docs/design/materials.md §2). Omitted/null leaves it untouched; send an EMPTY assignment ({}) to clear it back to 'no material', which makes mass unknown again. Wholesale replacement, not a merge, so the request states the full intended state and two concurrent edits cannot interleave into an assignment neither sent. Unlike a rename or a unit change this DOES invalidate the recorded evaluate: mass is derived from it. */
             materials?: components["schemas"]["MaterialAssignment"] | null;
             /**
@@ -18276,6 +18366,105 @@ export interface components {
              * Format: uuid
              */
             id: string;
+        };
+        /**
+         * UserSettings
+         * @description Every setting, at its default where the user has not set it.
+         */
+        UserSettings: {
+            /**
+             * Display Style
+             * @description 'auto' is realistic, unless the computer draws too slowly.
+             * @default auto
+             * @enum {string}
+             */
+            display_style: "auto" | "realistic" | "shaded";
+            /**
+             * Group Components
+             * @description Identical components share one row, with a count.
+             * @default true
+             */
+            group_components: boolean;
+            /**
+             * Invert Zoom
+             * @description The wheel zooms the other way.
+             * @default false
+             */
+            invert_zoom: boolean;
+            /**
+             * New Document Unit
+             * @description The length unit new parts and assemblies are made in.
+             * @default mm
+             * @enum {string}
+             */
+            new_document_unit: "mm" | "cm" | "m" | "in" | "ft";
+            /**
+             * Orbit Speed
+             * @default standard
+             * @enum {string}
+             */
+            orbit_speed: "slow" | "standard" | "fast";
+            /**
+             * Pan Speed
+             * @default standard
+             * @enum {string}
+             */
+            pan_speed: "slow" | "standard" | "fast";
+            /**
+             * Projection
+             * @description How a document's 3D view opens.
+             * @default perspective
+             * @enum {string}
+             */
+            projection: "perspective" | "orthographic";
+            /**
+             * Show Timeline
+             * @description A part shows its timeline.
+             * @default true
+             */
+            show_timeline: boolean;
+            /**
+             * Zoom Speed
+             * @default standard
+             * @enum {string}
+             */
+            zoom_speed: "slow" | "standard" | "fast";
+        };
+        /**
+         * UserSettingsResponse
+         * @description The caller's settings.
+         */
+        UserSettingsResponse: {
+            settings: components["schemas"]["UserSettings"];
+            /**
+             * Stored
+             * @description The account has settings of its own. While it has none, a browser may move in the ones it kept from before (``/adopt``).
+             */
+            stored: boolean;
+        };
+        /**
+         * UserSettingsUpdate
+         * @description The settings to change; one left out or null stays as it is.
+         */
+        UserSettingsUpdate: {
+            /** Display Style */
+            display_style?: ("auto" | "realistic" | "shaded") | null;
+            /** Group Components */
+            group_components?: boolean | null;
+            /** Invert Zoom */
+            invert_zoom?: boolean | null;
+            /** New Document Unit */
+            new_document_unit?: ("mm" | "cm" | "m" | "in" | "ft") | null;
+            /** Orbit Speed */
+            orbit_speed?: ("slow" | "standard" | "fast") | null;
+            /** Pan Speed */
+            pan_speed?: ("slow" | "standard" | "fast") | null;
+            /** Projection */
+            projection?: ("perspective" | "orthographic") | null;
+            /** Show Timeline */
+            show_timeline?: boolean | null;
+            /** Zoom Speed */
+            zoom_speed?: ("slow" | "standard" | "fast") | null;
         };
         /** ValidationError */
         ValidationError: {
@@ -23189,6 +23378,92 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["PriceBookVersionEnvelope"];
+                };
+            };
+        };
+    };
+    get_settings_api_v1_settings_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UserSettingsResponse"];
+                };
+            };
+        };
+    };
+    update_settings_api_v1_settings_patch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UserSettingsUpdate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UserSettingsResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    adopt_settings_api_v1_settings_adopt_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UserSettingsUpdate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UserSettingsResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };

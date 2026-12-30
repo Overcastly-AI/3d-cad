@@ -49,7 +49,7 @@ import { formatSolveCell } from "../sketch/solveFeedback";
 import { describePlane } from "../sketch/plane";
 import { gridStepOptions } from "../sketch/pointEntry";
 import { useSketchStore } from "../sketch/store";
-import { useDocumentLengthUnit } from "../units/documentUnit";
+import { useReadoutUnits } from "../units/documentUnit";
 
 const SOLVE_TONE_CLASS = {
   brass: "text-brass",
@@ -90,7 +90,7 @@ export function SketchDro({ solving }: SketchDroProps) {
   const snapSuppressed = useSketchStore((state) => state.snapSuppressed);
   const toggleSnap = useSketchStore((state) => state.toggleSnap);
   const setSnapStep = useSketchStore((state) => state.setSnapStep);
-  const lengthUnit = useDocumentLengthUnit();
+  const { unit: lengthUnit, places } = useReadoutUnits();
   const solve = useSketchStore((state) => state.solve);
   const over = useOverDefinition();
   const fullyDefined = useSketchFullyDefined();
@@ -136,7 +136,7 @@ export function SketchDro({ solving }: SketchDroProps) {
             className="block font-data text-md tabular-nums text-brass"
             data-testid={`dro-${axis}`}
           >
-            {formatDro(cursor?.[axis] ?? null, lengthUnit)}
+            {formatDro(cursor?.[axis] ?? null, lengthUnit, places)}
           </span>
         </div>
       ))}

@@ -4,7 +4,8 @@
  * depth, and the copies its own patterns and mirrors make. They are read one
  * level at a time, as a row is opened, from what the assembly sends to be
  * solved, so the tree lists exactly what is drawn. A level is listed as the
- * assembly's own is: identical parts share a row, fasteners share another.
+ * assembly's own is: identical parts share a row (a setting), fasteners share
+ * another.
  *
  * A component here is named by its PATH, the ids from the top-level
  * sub-assembly down to it, which is there before anything is solved. What the
@@ -132,6 +133,8 @@ export function innerParts(
   request: { instances: readonly EvaluatedInstance[] } | null,
   evaluation: EvaluateAssemblyResult | undefined,
   materialName: (key: string) => string = (key) => key,
+  /** Off: every component has its own row, as in the assembly's own list. */
+  identical = true,
 ): InnerParts {
   const byComponent = new Map<string, InstancePlacementResult[]>();
   const pathOf = new Map<string, readonly string[]>();
@@ -308,10 +311,19 @@ export function innerParts(
       ({ instance }) => instance.fastener != null,
       undefined,
       ({ instance }) => madeOf(instance.materials, materialName),
+      identical,
     );
-    const groupRow = ({ key, name, instances }: (typeof parts)[number]) =>
+    const groupRow = ({
+      key,
+      name,
+      instances,
+      numbered,
+    }: (typeof parts)[number]) =>
       instances.length === 1
-        ? { ...partOf(instances[0] as Member, true), label: name }
+        ? {
+            ...partOf(instances[0] as Member, true),
+            label: numbered ? (instances[0] as Member).name : name,
+          }
         : setOf(
             "copies",
             key,
