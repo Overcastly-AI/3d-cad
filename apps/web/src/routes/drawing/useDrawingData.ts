@@ -446,6 +446,7 @@ export function useDrawingData(drawingId: string) {
             evaluation: evalQuery.data,
             sheet,
             views,
+            dimensions,
             annotations,
             sourceId: effectiveSourceId,
             version: docVersion,
@@ -665,6 +666,7 @@ export function useDrawingData(drawingId: string) {
     shownVersion: shown?.version ?? docVersion,
     shownSheet: shown?.sheet ?? sheet,
     shownViews: shown?.views ?? views,
+    shownDimensions: shown?.dimensions ?? dimensions,
     shownAnnotations: shown?.annotations ?? annotations,
     /** The sheet on screen is waiting for a newer one, or for its views to move. */
     sheetBehind: behind,

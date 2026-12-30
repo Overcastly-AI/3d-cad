@@ -1,12 +1,14 @@
 import { expect, test, type Page } from "./fixtures";
 
+import { pickDocumentAction } from "./header";
 import { seedCube } from "./partSeed";
 import { createPartViaApi, SCREENSHOT_DIR, seedSession } from "./support";
 import { showFeature } from "./partBrowser";
+import { chooseMaterial, materialRow } from "./rightPanel";
 
 /**
  * NAMED VERSIONS in the part workspace (LOFT-VERSIONS, docs/FILE-FORMAT.md):
- * save "v1" from the export strip, change the extrude depth, save "v2", then
+ * save "v1" from the name's menu, change the extrude depth, save "v2", then
  * restore v1 from the Versions panel and see the depth and the body come
  * back; Ctrl+Z undoes the restore, because a restore is one undoable edit.
  *
@@ -51,7 +53,7 @@ test.describe("part versions", () => {
 
     // Save "v1" at 20 mm from the Versions panel, reached from the export
     // strip's status line.
-    await page.getByTestId("part-versions").click();
+    await pickDocumentAction(page, "part-versions");
     const panel = page.getByRole("dialog", { name: /Versions/ });
     await expect(panel.getByTestId("versions-empty")).toBeVisible();
     await panel.getByRole("button", { name: "Save version…" }).click();
@@ -81,8 +83,7 @@ test.describe("part versions", () => {
     await expect(page.getByTestId("extrude-editor")).toBeHidden();
 
     // A material v1 does not have.
-    const material = page.getByTestId("material-default-select");
-    await material.selectOption("steel_1018");
+    await chooseMaterial(page, "steel_1018");
     await expect(page.getByTestId("prop-mass")).toBeVisible({
       timeout: 30_000,
     });
@@ -92,7 +93,7 @@ test.describe("part versions", () => {
     await nameVersion(page, "v2");
 
     // The panel lists both, newest first.
-    await page.getByTestId("part-versions").click();
+    await pickDocumentAction(page, "part-versions");
     await expect(panel).toBeVisible();
     const rows = panel.getByTestId("version-row");
     await expect(rows).toHaveCount(2);
@@ -120,7 +121,7 @@ test.describe("part versions", () => {
       .toBe(20);
     await expect(volume).toContainText("8,000", { timeout: 30_000 });
     await expect(page.getByTestId("feature-row")).toHaveCount(2);
-    await expect(material).toHaveValue("");
+    await expect(materialRow(page)).toHaveAttribute("data-value", "");
     await expect(page.getByTestId("prop-mass")).toHaveCount(0);
 
     // Ctrl+Z undoes the restore: v2's depth and body are back.
@@ -131,7 +132,7 @@ test.describe("part versions", () => {
       })
       .toBe(35);
     await expect(volume).toContainText("14,000", { timeout: 30_000 });
-    await expect(material).toHaveValue("steel_1018");
+    await expect(materialRow(page)).toHaveAttribute("data-value", "steel_1018");
     await expect(page.getByTestId("prop-mass")).toBeVisible();
 
     // The editor agrees with the stored tree.

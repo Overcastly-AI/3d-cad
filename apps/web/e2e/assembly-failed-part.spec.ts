@@ -2,6 +2,7 @@ import { readFile } from "node:fs/promises";
 
 import { expect, test, type Page } from "./fixtures";
 
+import { clickExport, expectExportNotice } from "./header";
 import { createPlateWithHoleViaApi, waitForSolved } from "./assemblyFlow";
 import { pickHoleCentres } from "./jointFlow";
 import { SCREENSHOT_DIR, seedSession } from "./support";
@@ -81,7 +82,7 @@ async function shoot(page: Page, name: string): Promise<void> {
   const target =
     name === "row"
       ? page.getByTestId("assembly-tree")
-      : page.getByTestId("assembly-export-controls").locator("..");
+      : page.getByTestId("topbar");
   await target.screenshot({
     path: `${SCREENSHOT_DIR}/asm-failed-part-${tag}-${name}.png`,
   });
@@ -89,7 +90,7 @@ async function shoot(page: Page, name: string): Promise<void> {
 
 /** Export STEP through the strip; returns the file name and its NAUO count. */
 async function exportStep(page: Page, confirmLabel: string | null) {
-  await page.getByTestId("assembly-export-step").click();
+  await clickExport(page, "step");
   const pending = page.waitForEvent("download", { timeout: 90_000 });
   if (confirmLabel !== null) {
     await page.getByRole("button", { name: confirmLabel }).click();
@@ -202,13 +203,11 @@ test.describe("an assembly with a part that failed to build", () => {
       "data-export-state",
       "partial",
     );
-    await expect(page.getByTestId("assembly-export-notice")).toContainText(
-      "the file would leave out 1 body",
+    await expectExportNotice(page, "the file would leave out 1 body");
+    await expect(page.getByTestId("assembly-export-button")).toHaveText(
+      "Export partial",
     );
-    await expect(page.getByTestId("assembly-export-band-stl")).toContainText(
-      "Crank arm failed to build",
-    );
-    await page.getByTestId("assembly-export-step").click();
+    await clickExport(page, "step");
     const confirm = page.getByTestId("assembly-export-confirm");
     await expect(confirm).toContainText("Crank arm failed to build.");
     await page.getByTestId("assembly-export-confirm-cancel").click();

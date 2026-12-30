@@ -1,5 +1,6 @@
 import { expect, test, type Page } from "./fixtures";
 
+import { signOut } from "./header";
 import { SESSION_STORAGE_KEY } from "../src/auth/session";
 import { seedCube } from "./partSeed";
 import {
@@ -55,7 +56,7 @@ test.describe("auth v1 — sign-in sheet", () => {
 
     // Sign out: back to the sheet, session gone (no expired notice — this
     // was deliberate), and a reload stays signed out.
-    await page.getByTestId("sign-out").click();
+    await signOut(page);
     await expect(page).toHaveURL(/\/sign-in$/);
     await expect(page.getByTestId("session-expired-notice")).toHaveCount(0);
     expect(
@@ -562,7 +563,7 @@ test.describe("session refresh (any stack)", () => {
 
     // The return path is used once: a later deliberate sign-out and sign-in
     // lands on the parts home as it always did.
-    await page.getByTestId("sign-out").click();
+    await signOut(page);
     await expect(page).toHaveURL(/\/sign-in$/);
     await expect(page.getByTestId("session-expired-notice")).toHaveCount(0);
     await page.getByTestId("auth-email").fill(email);
@@ -589,7 +590,7 @@ test.describe("session refresh (any stack)", () => {
     const tabB = await context.newPage();
     await tabB.goto("/");
     await expect(tabB.getByTestId("session-email")).toHaveText(x.email);
-    await tabB.getByTestId("sign-out").click();
+    await signOut(tabB);
     await expect(tabB).toHaveURL(/\/sign-in$/);
     const yEmail = uniqueEmail();
     await tabB.getByTestId("auth-mode-register").click();

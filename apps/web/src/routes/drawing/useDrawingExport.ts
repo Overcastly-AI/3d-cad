@@ -12,6 +12,7 @@ import {
   exportDrawingMaterialsCsv,
 } from "../../api/exportDrawing";
 import { downloadBlob } from "../../api/exportPart";
+import { useLastExport } from "../../features/lastExport";
 import { exportSheetSvg, saysNotComplete } from "../../drawing/exportSvg";
 import { printGapReason } from "../../drawing/printGaps";
 import type { DrawingActionContext, DrawingData } from "./useDrawingData";
@@ -105,6 +106,7 @@ export function useDrawingExport(
           const svg = sheetSvgRef.current;
           if (format === "svg" && current && svg !== null) {
             exportSheetSvg(svg, name, saysNotComplete(on.composed?.notes));
+            useLastExport.getState().note("sheet", format);
             return;
           }
           try {
@@ -116,6 +118,7 @@ export function useDrawingExport(
               { allowIncomplete },
             );
             downloadBlob(blob, filename);
+            useLastExport.getState().note("sheet", format);
           } catch (error) {
             if (!(error instanceof DrawingIncompleteError)) throw error;
             // The sheet changed since it was drawn here: ask with the server's
@@ -165,6 +168,7 @@ export function useDrawingExport(
         activeSheetId,
       );
       downloadBlob(blob, filename);
+      useLastExport.getState().note("sheet", "csv");
     });
   }, [setActionError, issue, drawingId, activeSheetId]);
 

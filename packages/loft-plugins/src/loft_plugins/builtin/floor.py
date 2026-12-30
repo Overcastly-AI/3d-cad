@@ -90,6 +90,7 @@ from loft_wire.plugins import (
 from loft_wire.sketch import Point2D, SketchLine
 
 from loft_plugins.api import ExpandInputs, Member, Plugin, lumber_options
+from loft_plugins.builtin.addons import CONSTRUCTION
 
 #: Rounding of an input's inch value (see the module docstring).
 _INCH_DIGITS = 9
@@ -146,6 +147,7 @@ MANIFEST_V1 = PluginManifest(
     id="loft.floor",
     version="1.0.0",
     title="Floor",
+    addon=CONSTRUCTION,
     description="A framed platform floor: sill plates, rim joists and joists "
     "on a layout, with a cut list (Chief Architect, Medeek Foundation).",
     inputs=[

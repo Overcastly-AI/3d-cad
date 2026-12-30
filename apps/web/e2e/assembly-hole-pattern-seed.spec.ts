@@ -2,6 +2,7 @@ import { readFile } from "node:fs/promises";
 
 import { expect, test, type Page } from "./fixtures";
 
+import { clickExport, expectExportNotice } from "./header";
 import { waitForSolved } from "./assemblyFlow";
 import {
   assemblyViaApi,
@@ -21,7 +22,7 @@ import { SCREENSHOT_DIR, seedSession } from "./support";
  * patterned by clicking ANOTHER hole, and then the hole under its own head.
  * Either way the three copies land in the three free holes, they are on screen
  * before OK. A bolt in no hole is an offset pattern: placed, with a warning in
- * the dialog, on its row and on the export strip. The STEP holds every copy,
+ * the dialog, on its row and on the Export button. The STEP holds every copy,
  * and undo takes the pattern back out.
  */
 
@@ -154,16 +155,14 @@ test("the pattern starts from the hole the bolt is in, whichever hole is clicked
   await expect(page.getByTestId("assembly-export-status")).toHaveText(
     "Check 1 pattern",
   );
-  await expect(page.getByTestId("assembly-export-notice")).toContainText(
-    warning,
-  );
+  await expectExportNotice(page, warning);
   await page.screenshot({
     path: `${SCREENSHOT_DIR}/asm-hole-pattern-seed/offset-pattern-warning.png`,
   });
 
   // ——— STEP: the bracket and eight bolts ——————————————————————————————————
   const pending = page.waitForEvent("download");
-  await page.getByTestId("assembly-export-band-step").click();
+  await clickExport(page, "step");
   const file = await pending;
   expect(file.suggestedFilename()).not.toContain("partial");
   const text = (await readFile(await file.path())).toString("utf-8");

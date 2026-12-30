@@ -57,6 +57,7 @@ from loft_wire.plugins import (
     LengthInput,
     ListInput,
     MaterialInput,
+    PluginAddon,
     PluginCatalog,
     PluginInput,
     PluginManifest,
@@ -84,6 +85,7 @@ class PluginRegistry:
 
     def __init__(self, plugins: Iterable[Plugin] = ()) -> None:
         self._plugins: dict[str, dict[str, Plugin]] = {}
+        self._addons: dict[str, PluginAddon] = {}
         for plugin in plugins:
             self.register(plugin)
 
@@ -94,6 +96,9 @@ class PluginRegistry:
         versions = self._plugins.setdefault(manifest.id, {})
         if manifest.version in versions:
             raise ValueError(f"{manifest.id} {manifest.version} is registered twice")
+        addon = manifest.addon
+        if addon is not None and self._addons.setdefault(addon.id, addon) != addon:
+            raise ValueError(f"{manifest.id} states add-on {addon.id!r} differently")
         versions[manifest.version] = plugin
 
     def get(self, plugin_id: str, version: str) -> Plugin:
@@ -119,6 +124,10 @@ class PluginRegistry:
         if not versions:
             raise PluginError(PLUGIN_NOT_FOUND, f"No plugin {plugin_id!r}.")
         return versions[max(versions, key=semver_key)]
+
+    def addons(self) -> list[PluginAddon]:
+        """Every add-on a registered manifest names, by title."""
+        return sorted(self._addons.values(), key=lambda addon: addon.title)
 
     def catalog(self) -> PluginCatalog:
         """Every manifest, by id, newest version first, the newest flagged."""

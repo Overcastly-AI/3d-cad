@@ -1,6 +1,7 @@
 import { readFile } from "node:fs/promises";
 
 import { expect, test, type Page } from "./fixtures";
+import { clickExport } from "./header";
 
 import { pickDispatch, waitForSolved } from "./assemblyFlow";
 import {
@@ -190,10 +191,8 @@ test.describe("Assemblies — component patterns", () => {
     await expect.poll(async () => (await copyPoses(page, pin1)).length).toBe(5);
     expect(await bomTotals(page, "parts")).toEqual({ rows: 2, total: "16" });
 
-    const step = page.getByTestId("assembly-export-band-step");
-    await expect(step).toBeEnabled({ timeout: 30_000 });
     const download = page.waitForEvent("download");
-    await step.click();
+    await clickExport(page, "step");
     const text = (await readFile(await (await download).path())).toString(
       "utf-8",
     );

@@ -1,3 +1,4 @@
+import { turnOnAddons } from "./addons";
 import { expectSolved, openBuildTool, openCutList } from "./buildFlow";
 import { expect, type Page, test } from "./fixtures";
 import { createFeature } from "./partSeed";
@@ -71,6 +72,7 @@ test.describe("Stairs — B1's stair and a free stair", () => {
   }) => {
     test.setTimeout(420_000);
     const account = await seedSession(page);
+    await turnOnAddons(page, account.token, "construction");
     const auth = { Authorization: `Bearer ${account.token}` };
     const created = await page.request.post("/api/v1/parts", {
       data: { name: "B1 deck and stair", length_unit: "in" },

@@ -1,5 +1,6 @@
 import { expect, test, type Page } from "./fixtures";
 
+import { clickExport } from "./header";
 import { createFeature, rectangleSketch } from "./partSeed";
 import { createPartViaApi, seedSession } from "./support";
 
@@ -8,7 +9,7 @@ import { createPartViaApi, seedSession } from "./support";
  *
  * The geometry service refuses a 3MF of a many-turn twisted body as
  * `export_mesh_too_dense` (`4c49218`): lib3mf re-meshes a copy of the body at
- * full cost. STL and STEP of the same body are fine. Before this, the band said
+ * full cost. STL and STEP of the same body are fine. Before this, the app said
  * "Failed — check the gateway, then retry", which sends the user to the wrong
  * place. Driven against the real stack for both surfaces that export: the part
  * workspace and the assembly workspace.
@@ -77,23 +78,20 @@ test.describe("a refused 3MF names the cure", () => {
     const account = await seedSession(page);
     const partId = await seedDenseTwist(page, account.token);
     await page.goto(`/parts/${partId}`);
-    await expect(page.getByTestId("part-export-band-controls")).toHaveAttribute(
+    await expect(page.getByTestId("part-export-controls")).toHaveAttribute(
       "data-export-state",
       "ready",
       { timeout: 60_000 },
     );
 
-    const cell = page.getByTestId("part-export-band-3mf");
-    await cell.click();
-    await expect(page.getByTestId("part-export-band-error")).toHaveText(
-      TOO_DENSE,
-      { timeout: 60_000 },
-    );
-    await expect(cell).toContainText("Too dense — use STL or STEP");
+    await clickExport(page, "3mf");
+    await expect(page.getByTestId("part-export-error")).toHaveText(TOO_DENSE, {
+      timeout: 60_000,
+    });
 
     // The cure is real: STL of the same body downloads.
     const pending = page.waitForEvent("download");
-    await page.getByTestId("part-export-band-stl").click();
+    await clickExport(page, "stl");
     expect((await pending).suggestedFilename()).toMatch(/\.stl$/);
   });
 
@@ -116,13 +114,10 @@ test.describe("a refused 3MF names the cure", () => {
     });
     await page.getByTestId("add-instance-done").click();
 
-    const cell = page.getByTestId("assembly-export-band-3mf");
-    await expect(cell).toBeEnabled({ timeout: 60_000 });
-    await cell.click();
-    await expect(page.getByTestId("assembly-export-band-error")).toHaveText(
+    await clickExport(page, "3mf");
+    await expect(page.getByTestId("assembly-export-error")).toHaveText(
       TOO_DENSE,
       { timeout: 60_000 },
     );
-    await expect(cell).toContainText("Too dense — use STL or STEP");
   });
 });

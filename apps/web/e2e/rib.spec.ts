@@ -18,6 +18,7 @@
  */
 import { installSceneProbe, waitForCameraStill } from "./invariants";
 import { expect, test, type Page } from "./fixtures";
+import { setUnit } from "./header";
 import { createFeature, rectangleSketch } from "./partSeed";
 import { createPartViaApi, SCREENSHOT_DIR, seedSession } from "./support";
 import { lastFeatureRow, showFeature } from "./partBrowser";
@@ -261,9 +262,10 @@ test("in an inch document a rib is typed, drawn, built and reopened in inches", 
   const part = await seedEnclosure(page);
   await page.goto(`/parts/${part.id}`);
   await waitSolved(page);
-  const unit = page.getByTestId("document-unit-select");
-  await unit.selectOption("in");
-  await expect(unit).toHaveValue("in", { timeout: 30_000 });
+  await setUnit(page, "in");
+  await expect(page.getByTestId("document-unit-value")).toHaveText("in", {
+    timeout: 30_000,
+  });
   await waitSolved(page);
 
   // 1/8 in is 3.175 mm. Enter comes straight after the typing, before the

@@ -13,6 +13,7 @@ import {
   createDimension,
   deleteDimension,
 } from "../../api/drawings";
+import { onlyOwnSince } from "../../api/ownWrites";
 import {
   type DimensionGrabEvent,
   type EdgePickEvent,
@@ -62,7 +63,7 @@ import {
 import { dimensionRemoval } from "../../drawing/editOf";
 import { newDimension } from "../../drawing/newIn";
 import { sameValue } from "../../lib/saveEdit";
-import { basisOf } from "../../lib/saveOver";
+import { basisOf, ChangedElsewhereError } from "../../lib/saveOver";
 import { changeDimension } from "./saveDimension";
 import type { DrawingActionContext, DrawingData } from "./useDrawingData";
 import type { DrawingWrite } from "./useDrawingWrites";
@@ -101,6 +102,8 @@ export function useDimensionAuthoring(
     activeSheetId,
     shownVersion,
     dimensions,
+    shownDimensions,
+    docVersion,
     composed,
     measuredById,
   }: Pick<
@@ -108,6 +111,8 @@ export function useDimensionAuthoring(
     | "activeSheetId"
     | "shownVersion"
     | "dimensions"
+    | "shownDimensions"
+    | "docVersion"
     | "composed"
     | "measuredById"
   >,
@@ -201,10 +206,25 @@ export function useDimensionAuthoring(
   /** Save the dimension the gesture in `from` made, and put the gesture down. */
   const saveDimension = useCallback(
     (from: AuthoringState, ...edit: Parameters<DrawingWrite>) => {
+      const [send, ...rest] = edit;
+      let theirs = false;
+      const noting: typeof send = async (now) => {
+        try {
+          return await send(now);
+        } catch (error) {
+          theirs = error instanceof ChangedElsewhereError;
+          throw error;
+        }
+      };
       setDimBusy(true);
-      void write(...edit).then((version) => {
+      void write(noting, ...rest).then((version) => {
         setDimBusy(false);
-        if (version === null) return;
+        if (version === null) {
+          // Put down, to be picked up again from where the other window has it.
+          // After any other failure it stays in hand, to be dropped again.
+          if (theirs) setAuthoring((state) => (state === from ? IDLE : state));
+          return;
+        }
         const ghost = from.kind === "placing" ? ghostFor(from.target) : null;
         if (ghost !== null) {
           const replaces = placementReplaces(from);
@@ -355,11 +375,21 @@ export function useDimensionAuthoring(
                 event.dim.text_anchor,
               );
       if (target === null) return;
+      // Another window's move may have been read and not be on the paper yet.
+      const seen = onlyOwnSince(drawingId, shownVersion, docVersion)
+        ? row
+        : shownDimensions.find((d) => d.id === row.id);
       setAuthoring(
-        beginReplacement(row.id, row.view_id, row.dimension, target),
+        beginReplacement(
+          row.id,
+          row.view_id,
+          row.dimension,
+          target,
+          seen?.dimension,
+        ),
       );
     },
-    [dimBusy, dimensions],
+    [dimBusy, dimensions, shownDimensions, drawingId, shownVersion, docVersion],
   );
 
   /**

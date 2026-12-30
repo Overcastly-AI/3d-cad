@@ -129,6 +129,7 @@ from loft_wire.plugins import (
 from loft_wire.sketch import Point2D, SketchCircle, SketchEntity, SketchLine
 
 from loft_plugins.api import ExpandInputs, Member, Plugin, PluginError, lumber_options
+from loft_plugins.builtin.addons import CONSTRUCTION
 
 #: Spec defaults (B1) and guard rules, in inches.
 GUARD_HEIGHT = 36.0
@@ -229,6 +230,7 @@ MANIFEST_V1 = PluginManifest(
     id="loft.deck",
     version="1.0.0",
     title="Deck",
+    addon=CONSTRUCTION,
     description="A framed lumber deck: ledger, beam, posts, joists, rim and "
     "decking, with a cut list (Medeek Deck, Chief Architect).",
     inputs=[

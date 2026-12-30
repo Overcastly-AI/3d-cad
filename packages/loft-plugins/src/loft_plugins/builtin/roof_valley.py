@@ -96,6 +96,7 @@ from loft_wire.plugins import (
 )
 
 from loft_plugins.api import ExpandInputs, Member, Plugin, lumber_options
+from loft_plugins.builtin.addons import CONSTRUCTION
 from loft_plugins.builtin.roof import (
     HEADROOM,
     HIP_PROFILES,
@@ -167,6 +168,7 @@ MANIFEST_V1_2 = PluginManifest(
     id="loft.roof",
     version="1.2.0",
     title="Roof",
+    addon=CONSTRUCTION,
     description="A gable, or a hip roof with valleys on walls you pick, of "
     "rafters with a birdsmouth on each wall, ridges, hips, valleys and their "
     "jacks, with a cut list (Chief Architect, Revit Roof by Footprint).",

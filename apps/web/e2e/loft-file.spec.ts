@@ -3,12 +3,13 @@ import { inflateRawSync } from "node:zlib";
 
 import { expect, test, type Page } from "./fixtures";
 
+import { pickDocumentAction } from "./header";
 import { createFeature, SQUARE_20 } from "./partSeed";
 import { createPartViaApi, seedSession } from "./support";
 
 /**
  * THE .LOFT ROUND TRIP, in the browser (docs/FILE-FORMAT.md): Export .loft from
- * the part's export strip, Open .loft from the parts register, and land on a NEW
+ * the menu on the part's name, Open .loft from the parts register, and land on a NEW
  * part whose tree.json is identical to the one that was written and whose
  * rebuilt volume matches the volume the file recorded.
  *
@@ -75,7 +76,7 @@ async function exportLoft(
   page: Page,
 ): Promise<{ bytes: Buffer; name: string }> {
   const pending = page.waitForEvent("download");
-  await page.getByTestId("part-export-loft").click();
+  await pickDocumentAction(page, "part-export-loft");
   const file = await pending;
   return {
     bytes: await readFile(await file.path()),

@@ -1,3 +1,4 @@
+import { turnOnAddons } from "./addons";
 import { expectSolved, openBuildTool, openCutList } from "./buildFlow";
 import { expect, type Page, test } from "./fixtures";
 import { createFeature } from "./partSeed";
@@ -83,6 +84,7 @@ test.describe("Cabinets", () => {
   }) => {
     test.setTimeout(240_000);
     const account = await seedSession(page);
+    await turnOnAddons(page, account.token, "cabinets", "construction");
     const partId = await newPart(page, account.token, "C1 B24");
     await page.goto(`/parts/${partId}`);
 
@@ -159,6 +161,7 @@ test.describe("Cabinets", () => {
   test("C3: a melamine V3021 prices to the last line", async ({ page }) => {
     test.setTimeout(240_000);
     const account = await seedSession(page);
+    await turnOnAddons(page, account.token, "cabinets", "construction");
     const partId = await newPart(page, account.token, "C3 V3021");
     await page.goto(`/parts/${partId}`);
 
@@ -223,6 +226,7 @@ test.describe("Cabinets", () => {
   }) => {
     test.setTimeout(240_000);
     const account = await seedSession(page);
+    await turnOnAddons(page, account.token, "cabinets", "construction");
     const partId = await newPart(page, account.token, "Wall run");
     // A 12 ft 2x4 wall along X from the origin, framed to the right of its
     // line: its inside face 3.5 in from it, where the run's backs sit.

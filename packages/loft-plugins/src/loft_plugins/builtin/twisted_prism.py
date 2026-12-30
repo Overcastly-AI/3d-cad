@@ -50,6 +50,7 @@ from loft_wire.plugins import (
 from loft_wire.sketch import Point2D, SketchLine
 
 from loft_plugins.api import ExpandInputs, Member, Plugin, PluginError
+from loft_plugins.builtin.addons import TWISTED_PRISM
 
 Vec = tuple[float, float, float]
 PlaneName = Literal["XY", "XZ", "YZ"]
@@ -211,6 +212,7 @@ MANIFEST_V1 = PluginManifest(
     id="loft.twisted_prism",
     version="1.0.0",
     title="Twisted prism",
+    addon=TWISTED_PRISM,
     description="A profile carried straight along its normal while it turns "
     "about an axis: a Sweep with twist along a straight path.",
     inputs=[

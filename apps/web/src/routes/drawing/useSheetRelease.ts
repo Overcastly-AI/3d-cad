@@ -8,7 +8,7 @@
 import { useCallback, useState } from "react";
 
 import { updateSheet } from "../../api/drawings";
-import { sheetEditOf } from "../../drawing/editOf";
+import { madeOn, sheetEditOf } from "../../drawing/editOf";
 import type { DrawingTreeResponse } from "../../api/drawings";
 import { emptyTitleBlock, type SheetEdit } from "../../drawing/release";
 import { ChangedElsewhereError } from "../../lib/saveOver";
@@ -43,8 +43,10 @@ export function useSheetRelease(
   );
 
   const handleSheetEdit = useCallback(
-    (edit: SheetEdit) => {
+    /** `seen`: the drawing it was made on, for an edit that may wait its turn. */
+    (edit: SheetEdit, seen?: DrawingTreeResponse) => {
       if (sheet === null) return;
+      const replaces = sheetEditOf(sheet.id, edit);
       void save(
         ({ version }) =>
           updateSheet(drawingId, sheet.id, {
@@ -52,7 +54,7 @@ export function useSheetRelease(
             expected_version: version,
           }),
         "The sheet could not be changed.",
-        sheetEditOf(sheet.id, edit),
+        seen === undefined ? replaces : madeOn(replaces, drawingId, seen),
       );
     },
     [sheet, drawingId, save],

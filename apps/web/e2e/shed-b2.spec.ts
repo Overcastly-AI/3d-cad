@@ -1,3 +1,4 @@
+import { turnOnAddons } from "./addons";
 import { expect, test } from "./fixtures";
 import {
   type CutRow,
@@ -71,6 +72,7 @@ test.describe("B2 shed — from Build features only", () => {
   }) => {
     test.setTimeout(420_000);
     const account = await seedSession(page);
+    await turnOnAddons(page, account.token, "construction");
     const created = await page.request.post("/api/v1/parts", {
       data: { name: "B2 shed", length_unit: "in" },
       headers: { Authorization: `Bearer ${account.token}` },

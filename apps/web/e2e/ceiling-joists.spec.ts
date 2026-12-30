@@ -1,3 +1,4 @@
+import { turnOnAddons } from "./addons";
 import { expectSolved, openBuildTool, openCutList } from "./buildFlow";
 import { expect, type Page, test } from "./fixtures";
 import { createFeature } from "./partSeed";
@@ -152,6 +153,7 @@ test.describe("Ceiling joists — B7's gable tied at the plates", () => {
   }) => {
     test.setTimeout(480_000);
     const account = await seedSession(page);
+    await turnOnAddons(page, account.token, "construction");
     const created = await page.request.post("/api/v1/parts", {
       data: { name: "B7 ceiling joists", length_unit: "in" },
       headers: { Authorization: `Bearer ${account.token}` },

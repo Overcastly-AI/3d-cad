@@ -174,13 +174,11 @@ test.describe("gated tools explain themselves", () => {
     const part = await createPartViaApi(page, account.token, "Empty part");
     await page.goto(`/parts/${part.id}`);
 
-    // GATED: the reason describes the cell, and the NAME stays the format. The
-    // name used to carry the reason too (an ExportToolGroup workaround for this
-    // very gap), which announced it twice and renamed the control per state.
-    const step = page.getByTestId("part-export-band-step");
-    await expect(step).toBeDisabled();
-    await expect(step).toHaveAccessibleName("Export STEP (exact B-rep)");
-    await expect(step).toHaveAccessibleDescription(/No body/);
+    // GATED: the reason describes the tool, and the NAME stays the tool's.
+    const fillet = page.getByTestId("new-fillet");
+    await expect(fillet).toBeDisabled();
+    await expect(fillet).toHaveAccessibleName(/^Fillet/);
+    await expect(fillet).toHaveAccessibleDescription(/body/);
 
     // ENABLED-BUT-QUALIFIED: the projection toggle always works and always says
     // what the click would switch TO. This description is empty before the fix.
