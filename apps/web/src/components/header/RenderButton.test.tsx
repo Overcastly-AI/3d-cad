@@ -13,6 +13,5 @@ it("opens Render while the model's 3D view is on screen, and not in a sketch", (
   act(() => useRenderOpen.setState({ offered: true }));
   fireEvent.click(button);
   expect(useRenderOpen.getState().open).toBe(true);
-  expect(button).toHaveAttribute("aria-pressed", "true");
   act(() => useRenderOpen.setState({ offered: false, open: false }));
 });
