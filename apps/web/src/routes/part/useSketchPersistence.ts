@@ -11,6 +11,7 @@ import {
   createFeature,
   type FeatureResponse,
   type FeatureTreeResponse,
+  type LengthUnit,
   sketchFeatureCreate,
   sketchFeatureUpdate,
   updateFeature,
@@ -20,6 +21,7 @@ import {
   describeInputError,
   INPUT_ERROR_CODES,
 } from "../../features/fieldFormulas";
+import { constraintsReadInMm } from "../../sketch/formulaUnits";
 import { type SolveInfo } from "../../sketch/solveFeedback";
 import { planeRefFromSpec } from "../../sketch/plane";
 import { useOffsetStatusStore } from "../../sketch/offsetStatus";
@@ -49,6 +51,11 @@ type SketchPersistenceParams = Pick<
   | "treeVersion"
   | "evaluation"
 >;
+
+const storedConstraints = (stored: FeatureResponse | null) =>
+  stored?.feature.type === "sketch"
+    ? (stored.feature.params.constraints ?? [])
+    : [];
 
 /** The live sketch, if it holds work that is not in the part. */
 function unsavedBuffer(lastSynced: number) {
@@ -193,22 +200,35 @@ export function useSketchPersistence({
           // sync error it replaced).
           try {
             const planeRef = planeRefFromSpec(payload.plane);
-            const body = (version: number) =>
+            const constraintsIn = (unit: LengthUnit) =>
+              unit === "mm"
+                ? payload.constraints
+                : constraintsReadInMm(
+                    payload.constraints,
+                    storedConstraints(basis.opened),
+                  );
+            const body = (version: number, unit: LengthUnit) =>
               sketchFeatureUpdate(
                 planeRef,
                 payload.entities,
-                payload.constraints,
+                constraintsIn(unit),
                 version,
               );
+            const inUnit = (unit: LengthUnit) =>
+              body(0, unit).feature as FeatureResponse["feature"];
+            // The unit matters to a formula typed here, and to nothing else.
+            const anyTyped = constraintsIn("in").some(
+              (constraint, index) => constraint !== payload.constraints[index],
+            );
             const response = await writeOverFeature(
               partId,
               queryClient,
               basis,
-              body(0).feature,
-              (version, tree) => {
+              anyTyped ? inUnit : inUnit("mm"),
+              (version, tree, unit) => {
                 const id = basis.opened?.id ?? payload.featureId;
                 if (id !== null)
-                  return updateFeature(partId, id, body(version));
+                  return updateFeature(partId, id, body(version, unit));
                 // The name numbers off the tree it is added to, never an older
                 // one: first sketch "Sketch1", next "Sketch2", never a dupe.
                 const count = (tree?.features ?? []).filter(
@@ -220,7 +240,7 @@ export function useSketchPersistence({
                     `Sketch${count + 1}`,
                     planeRef,
                     payload.entities,
-                    payload.constraints,
+                    constraintsIn(unit),
                     version,
                   ),
                 );

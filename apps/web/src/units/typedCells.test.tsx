@@ -17,15 +17,19 @@ import { MateHud } from "../components/MateHud";
 import { MoveInstancePanel } from "../components/MoveInstancePanel";
 import { degreesToOrientation } from "../assembly/movePose";
 import { useParameterScopeStore } from "../features/fieldFormulas";
-import { commitCell, type DraftRow } from "../features/parameters";
 import type { SketchConstraint } from "../sketch/constraints";
 import { PLANE_BASES } from "../sketch/plane";
 import { useSketchStore } from "../sketch/store";
 import { ConstraintGlyphs } from "../viewport/ConstraintGlyphs";
+import { DrawDimensionTag } from "../viewport/DrawDimensionTag";
 import { DocumentUnitProvider } from "./documentUnit";
 
 vi.mock("@react-three/drei", () => ({
   Html: ({ children }: { children?: ReactNode }) => <div>{children}</div>,
+}));
+vi.mock("@react-three/fiber", async (real) => ({
+  ...(await real<object>()),
+  useThree: () => () => undefined,
 }));
 vi.mock("../viewport/sketchInk", async (real) => ({
   ...(await real<object>()),
@@ -151,6 +155,61 @@ describe("the unit changes while a cell is open", () => {
     });
   });
 
+  it("and its hint is what will be saved", () => {
+    act(() =>
+      useParameterScopeStore.setState({
+        parameters: [{ name: "wall", unit: "length", value: 50.8 }] as never,
+      }),
+    );
+    openSketch([distance(25.4)]);
+    const toInches = inMm(<ConstraintGlyphs basis={PLANE_BASES.XY} />);
+    act(() => sketch().editDimension(0));
+    fireEvent.change(screen.getByTestId("dimension-input"), {
+      target: { value: "wall + 5" },
+    });
+    toInches();
+    expect(screen.getByTestId("dimension-input-hint")).toHaveTextContent(
+      "= 55.8 mm",
+    );
+  });
+
+  it("a formula typed in a size cell says the unit it was read in", () => {
+    act(() =>
+      useParameterScopeStore.setState({
+        parameters: [{ name: "wall", unit: "length", value: 3 }] as never,
+      }),
+    );
+    const draw = () => {
+      act(() => {
+        useSketchStore.setState({ tool: "rect", pending: [], entities: [] });
+        sketch().placeAt({ x: 0, y: 0 });
+        sketch().placeAt({ x: 40, y: 30 });
+      });
+    };
+    const type = (text: string) => {
+      const cell = screen.getByTestId("draw-dimension-width");
+      fireEvent.change(cell, { target: { value: text } });
+      return cell;
+    };
+    const saved = () =>
+      sketch().constraints.flatMap((c) =>
+        "expression" in c && c.expression != null ? [c] : [],
+      );
+    const toInches = inMm(<DrawDimensionTag basis={PLANE_BASES.XY} />);
+    draw();
+    const cell = type("wall + 5");
+    toInches();
+    fireEvent.keyDown(cell, { key: "Enter" });
+    expect(saved()).toMatchObject([{ expression: "wall + 5 mm", value_mm: 8 }]);
+    // Drawn in the inch part: inches, and drawn at that size.
+    openSketch([]);
+    draw();
+    fireEvent.keyDown(type("wall + 1"), { key: "Enter" });
+    expect(saved()).toMatchObject([
+      { expression: "wall + 1 in", value_mm: 28.4 },
+    ]);
+  });
+
   it("an offset does too", () => {
     openSketch([offset(25.4)]);
     const toInches = inMm(<ConstraintGlyphs basis={PLANE_BASES.XY} />);
@@ -239,24 +298,6 @@ describe("the unit changes while a cell is open", () => {
       position: { ...placement.position, x: 30 },
     });
   });
-
-  it("a parameter says the unit it was typed in", () => {
-    const rows = [
-      {
-        id: "1",
-        name: "wall",
-        unit: "length",
-        expression: "3",
-        bareUnit: null,
-      },
-      { id: "2", name: "gap", unit: "length", expression: "4", bareUnit: null },
-    ] as unknown as DraftRow[];
-    const typed = (text: string) =>
-      commitCell(rows, "2", "expression", text, "in", "mm")[1]?.expression;
-    expect(typed("40")).toBe("40 mm");
-    expect(typed("wall + 5")).toBe("wall + 5 mm");
-    expect(typed("wall / 2")).toBe("wall / 2");
-  });
 });
 
 /** 12.3456 read "12.35" and Enter stored it; 7.123456789012 has no inch text
@@ -291,6 +332,28 @@ describe.each(["mm", "in"] as const)("a stored number in %s", (unit) => {
       value_mm: value,
     });
   });
+
+  it.each(EXACT)(
+    "reference %d set to drive keeps what it measures",
+    (value) => {
+      openSketch([{ ...distance(1), driving: false } as SketchConstraint]);
+      act(() =>
+        useSketchStore.setState({
+          solvedFor: sketch().constraints,
+          solvedDimensions: [
+            { constraint_index: 0, driving: false, value_mm: value },
+          ] as never,
+        }),
+      );
+      draw(<ConstraintGlyphs basis={PLANE_BASES.XY} />);
+      act(() => sketch().editDimension(0));
+      fireEvent.click(screen.getByTestId("dimension-driving"));
+      enter("dimension-input");
+      const [now] = sketch().constraints;
+      expect(now).toMatchObject({ value_mm: value });
+      expect(now).not.toMatchObject({ driving: false });
+    },
+  );
 
   it.each([12.3456, 33.333333333333336, 45.00000000000001])(
     "angle %d: Enter untouched writes nothing",

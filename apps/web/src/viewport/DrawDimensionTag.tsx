@@ -75,6 +75,7 @@ import {
   resolveDrawCells,
   secondValueTyped,
 } from "../sketch/drawEntry";
+import { enteredFormula } from "../sketch/formulaUnits";
 import { chainAngleReference } from "../sketch/lineChain";
 import { placeSized } from "../sketch/placeSized";
 import { planeToWorld, type PlaneBasis, type Point2D } from "../sketch/plane";
@@ -241,10 +242,8 @@ export function DrawDimensionTag({ basis }: { basis: PlaneBasis }) {
   // cells, so a new rectangle never inherits the numbers typed into the last.
   const draftKey =
     draft !== null ? draft.ids.join(",") : typingLive ? sizingId : "live";
-  const unit = useHeldUnit(
-    useDocumentLengthUnit(),
-    draftKey === "live" ? null : draftKey,
-  );
+  const partUnit = useDocumentLengthUnit();
+  const unit = useHeldUnit(partUnit, draftKey === "live" ? null : draftKey);
 
   /** The live draft's identity, read from the STORE (it leads the render). */
   const liveDraftKey = (): string | null => {
@@ -272,7 +271,9 @@ export function DrawDimensionTag({ basis }: { basis: PlaneBasis }) {
         invalidate();
         return false;
       }
-      const cells = resolveDrawCells(fields, textOf, unit, names);
+      const cells = resolveDrawCells(fields, textOf, unit, names, (formula) =>
+        enteredFormula(formula, "length", unit, partUnit, dimensions),
+      );
       if (!drawCellsOk(cells)) {
         setErrors({ draft: key, byKey: cells.errors });
         invalidate();
@@ -291,7 +292,7 @@ export function DrawDimensionTag({ basis }: { basis: PlaneBasis }) {
       invalidate();
       return true;
     },
-    [commit, invalidate, names, unit],
+    [commit, dimensions, invalidate, names, partUnit, unit],
   );
 
   /**

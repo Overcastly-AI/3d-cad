@@ -58,16 +58,20 @@ import {
   type DimensionValue,
 } from "../sketch/dimensionExpr";
 import { ValueField } from "../components/ValueField";
-import { formulaKinds } from "../features/fieldFormulas";
 import { storedAngleInput, storedLengthInput } from "../features/storedNumber";
 import { useLiveReadouts } from "../sketch/liveReadouts";
 import { sketchDimensionScope } from "../sketch/readouts";
 import { useOverDefinedStore, useOverDefinition } from "../sketch/overDefined";
 import { cornerPoint } from "../sketch/corner";
+import { enteredFormula } from "../sketch/formulaUnits";
 import { planeToWorld, type PlaneBasis } from "../sketch/plane";
 import { useSketchStore } from "../sketch/store";
-import { useDocumentLengthUnit, useHeldUnit } from "../units/documentUnit";
-import { formulaReadIn, lengthInputValue } from "../units/length";
+import {
+  DocumentUnitProvider,
+  useDocumentLengthUnit,
+  useHeldUnit,
+} from "../units/documentUnit";
+import { lengthInputValue } from "../units/length";
 import { OffsetChainLayer } from "./OffsetChainLayer";
 import { PointDimensionInk } from "./PointDimensionInk";
 import { VirtualSharpMarks } from "./VirtualSharpMarks";
@@ -317,12 +321,19 @@ function DimensionEditor({ basis }: { basis: PlaneBasis }) {
   // A stored dimension opens with its whole number, not the drawing's rounding
   // of it (`storedNumber.ts`); one being placed offers the measured size.
   const stored = target !== null && target.constraintIndex !== null;
+  // A reference is worth what it measures now, whatever its cell rounds it to.
+  const opening =
+    target === null
+      ? 0
+      : target.initialDriving
+        ? target.initialValue
+        : (solved?.value ?? target.initialValue);
   const openedWith =
     target === null
       ? ""
       : (target.initialExpression ??
         (!stored || !target.initialDriving
-          ? cellText(target.initialValue)
+          ? cellText(opening)
           : lengthUnit === null
             ? storedAngleInput(target.initialValue)
             : storedLengthInput(target.initialValue, lengthUnit)));
@@ -374,17 +385,15 @@ function DimensionEditor({ basis }: { basis: PlaneBasis }) {
         : `= ${formatLength(solved.value, lengthUnit)}`
       : null;
 
-  // A formula typed now says the unit its bare numbers were read in: the save
-  // would read them in whatever unit the part has by then.
   const enteredExpression = (expression: string) =>
-    expression === target.initialExpression ||
-    (documentUnit === "mm" && partUnit === "mm")
+    expression === target.initialExpression
       ? expression
-      : formulaReadIn(
+      : enteredFormula(
           expression,
-          formulaKinds(dimensionScope),
           lengthUnit === null ? "angle" : "length",
           documentUnit,
+          partUnit,
+          dimensionScope,
         );
 
   const close = (commit: boolean) => {
@@ -423,8 +432,8 @@ function DimensionEditor({ basis }: { basis: PlaneBasis }) {
     commitDimension({
       value:
         isDriving && parsed.kind === "literal"
-          ? stored && untouched && target.initialDriving
-            ? target.initialValue
+          ? stored && untouched
+            ? opening
             : parsed.valueMm
           : placeholderValue,
       expression:
@@ -455,34 +464,38 @@ function DimensionEditor({ basis }: { basis: PlaneBasis }) {
       <Panel className="w-[13rem] space-y-2 p-2" data-testid="dimension-editor">
         <form onSubmit={onSubmit} className="space-y-2">
           {isDriving ? (
-            <ValueField
-              // Keyed on the target so a retarget REMOUNTS the cell. Moving
-              // `defaultValue` is not enough on its own: it sets the value
-              // ATTRIBUTE, which the HTML spec ignores once the field is dirty
-              // — so clicking a second glyph mid-edit would leave the first
-              // dimension's text sitting in the second one's cell.
-              key={`value:${editKey ?? ""}`}
-              label={noun}
-              unit={
-                lengthUnit === null ? target.unit : lengthUnitLabel(lengthUnit)
-              }
-              // The formula is the dimension's own `expression` (no pointer):
-              // it may read this sketch's named dimensions and the part's
-              // parameters, both offered as it is typed (PART-PARAMETERS).
-              kind={target.unit === "deg" ? "angle" : "length"}
-              lengthUnit="mm"
-              dimensions={dimensionScope}
-              inputRef={valueField.ref}
-              value={valueField.defaultValue}
-              error={valueError}
-              fallbackHint={resolved}
-              onValueChange={valueField.onText}
-              onKeyDown={onKeyDown}
-              autoFocus
-              onFocus={(event) => event.target.select()}
-              data-testid="dimension-input"
-              aria-label={`${noun} — value or expression`}
-            />
+            <DocumentUnitProvider unit={documentUnit}>
+              <ValueField
+                // Keyed on the target so a retarget REMOUNTS the cell. Moving
+                // `defaultValue` is not enough on its own: it sets the value
+                // ATTRIBUTE, which the HTML spec ignores once the field is dirty
+                // — so clicking a second glyph mid-edit would leave the first
+                // dimension's text sitting in the second one's cell.
+                key={`value:${editKey ?? ""}`}
+                label={noun}
+                unit={
+                  lengthUnit === null
+                    ? target.unit
+                    : lengthUnitLabel(lengthUnit)
+                }
+                // The formula is the dimension's own `expression` (no pointer):
+                // it may read this sketch's named dimensions and the part's
+                // parameters, both offered as it is typed (PART-PARAMETERS).
+                kind={target.unit === "deg" ? "angle" : "length"}
+                lengthUnit="mm"
+                dimensions={dimensionScope}
+                inputRef={valueField.ref}
+                value={valueField.defaultValue}
+                error={valueError}
+                fallbackHint={resolved}
+                onValueChange={valueField.onText}
+                onKeyDown={onKeyDown}
+                autoFocus
+                onFocus={(event) => event.target.select()}
+                data-testid="dimension-input"
+                aria-label={`${noun} — value or expression`}
+              />
+            </DocumentUnitProvider>
           ) : (
             // Driven: measured from geometry, read-only. Show the live measured
             // value; committing keeps it as the placeholder `value_mm`.

@@ -43,6 +43,7 @@ import { KEY_PARAMETERS } from "../../shortcuts/registry";
 import type { PartBody } from "./usePartBody";
 import type { PartDocument } from "./usePartDocument";
 import type { TreeWrites } from "./useTreeWrites";
+import { partUnitAt } from "./writeFromFresh";
 
 type PartParametersParams = Pick<
   PartDocument,
@@ -169,7 +170,7 @@ export function usePartParameters({
     // written over the newer table.
     const expected = sent.version;
     if (expected === null) return;
-    const wire = tableToWire(sent.rows, sent.base);
+    let wire = tableToWire(sent.rows, sent.base);
     if ("error" in wire) {
       setError(wire.error);
       return;
@@ -190,6 +191,13 @@ export function usePartParameters({
     setSaving(true);
     beginTreeWrite();
     try {
+      if (sent.rows.some((row) => row.bareUnit !== null)) {
+        // The unit they are read in, if the part is still at this version; if
+        // not, the save is refused as stale.
+        const unit = await partUnitAt(partId, queryClient, expected);
+        const inUnit = tableToWire(sent.rows, sent.base, unit);
+        if (!("error" in inUnit)) wire = inUnit;
+      }
       const response = await putPartParameters(partId, wire.body, expected);
       noteWrittenTreeVersion(response.tree_version);
       // The tree refetch below moves the query key to this version; seed it
@@ -271,9 +279,7 @@ export function usePartParameters({
       text: string,
       readIn: LengthUnit = lengthUnit,
     ) => {
-      editRows((rows) =>
-        commitCellRows(rows, id, field, text, lengthUnit, readIn),
-      );
+      editRows((rows) => commitCellRows(rows, id, field, text, readIn));
       void save();
     },
     [editRows, lengthUnit, save],

@@ -12,6 +12,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import * as api from "../../api/parameters";
 import type { PartParametersResponse } from "../../api/parameters";
+import * as parts from "../../api/parts";
 import { StaleTreeVersionError } from "../../api/parts";
 import { usePartParameters } from "./usePartParameters";
 
@@ -44,6 +45,9 @@ function setup(
   let version = 1;
   vi.spyOn(api, "fetchPartParameters").mockImplementation(() =>
     fetchImpl(version),
+  );
+  vi.spyOn(parts, "fetchPart").mockImplementation(
+    async () => ({ tree_version: version, length_unit: "mm" }) as never,
   );
   const put = vi.spyOn(api, "putPartParameters");
   const wrapper = ({ children }: { children: ReactNode }) => (
