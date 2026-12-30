@@ -58,7 +58,8 @@ const DECLARED: Readonly<Record<string, number>> = {
   "viewport/partView.ts": 1,
   "routes/DrawingPage.tsx": 1,
   "routes/AssembliesPage.tsx": 1,
-  "components/TimelineStrip.tsx": 1,
+  // The stop's drag, moved out of `components/TimelineStrip.tsx` unchanged.
+  "components/timeline/useTravelStop.ts": 1,
   "components/SketchStrip.tsx": 1,
   // `components/CreateStrip.tsx` was 1 and is now 0: the band's next-step dot
   // moved to the cancel cascade's "mark" rung, which is where it stopped
