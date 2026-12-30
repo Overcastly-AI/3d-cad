@@ -256,7 +256,7 @@ export function componentMenu(
 export interface JointMenuInput {
   /** "Revolute 1", or the relation mate's kind. */
   label: string;
-  /** "M2": the name the solve's messages use. */
+  /** "J2" or "M2": the name the solve's messages use. */
   tag: string;
   /** Null for a relation mate, which has nothing to edit. */
   edit: (() => void) | null;

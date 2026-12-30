@@ -161,7 +161,7 @@ describe("componentMenu", () => {
 describe("jointMenu", () => {
   const input = {
     label: "Revolute 1",
-    tag: "M2",
+    tag: "J2",
     edit: vi.fn(),
     drive: { run: vi.fn(), blocker: null },
     remove: vi.fn(),
@@ -170,7 +170,7 @@ describe("jointMenu", () => {
 
   it("names the joint and offers Edit, Drive and Remove", () => {
     const menu = jointMenu(input);
-    expect(menu.heading).toMatchObject({ label: "Revolute 1", detail: "M2" });
+    expect(menu.heading).toMatchObject({ label: "Revolute 1", detail: "J2" });
     expect(keysOf(menu)).toEqual(["edit", "drive", "remove"]);
   });
 

@@ -30,7 +30,7 @@ import {
   mateDetail,
   mateInstanceIds,
   mateLabel,
-  mateTag,
+  mateTags,
 } from "../../assembly/mates";
 import {
   mirrorSeedNames,
@@ -251,9 +251,10 @@ export function AssemblyBrowser(props: AssemblyBrowserProps) {
     const labels = jointLabels(mates);
     const failed = new Set(solve.mateErrors.map((e) => e.mate_id));
     const conflicting = new Set(solve.diagnosis?.conflicting_mates ?? []);
-    return mates.map((mate, index) => ({
+    const tags = mateTags(mates);
+    return mates.map((mate) => ({
       mate,
-      tag: mateTag(index),
+      tag: tags.get(mate.id) ?? "",
       joint: labels.has(mate.id),
       label: labels.get(mate.id) ?? mateLabel(mate.mate),
       joins: mateInstanceIds(mate.mate).map(componentName).join(", "),

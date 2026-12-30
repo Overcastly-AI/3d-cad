@@ -105,7 +105,7 @@ describe("AssemblyBrowser", () => {
       "Foot, 2 of them, some under-constrained",
       "Fasteners, 1",
       "Joints, 1",
-      "Revolute 1, M1, between Base <1>, Foot <1>",
+      "Revolute 1, J1, between Base <1>, Foot <1>",
     ]);
     fireEvent.click(row("Foot, 2 of them, some under-constrained"));
     expect(row("Foot <2>, under-constrained")).toBeInTheDocument();
@@ -172,9 +172,9 @@ describe("AssemblyBrowser", () => {
     show({ mates: [MATE, relation] });
     expect(names().slice(-4)).toEqual([
       "Joints, 1",
-      "Revolute 1, M1, between Base <1>, Foot <1>",
+      "Revolute 1, J1, between Base <1>, Foot <1>",
       "Mates, 1",
-      "Concentric, M2, between Base <1>, Foot <2>",
+      "Concentric, M1, between Base <1>, Foot <2>",
     ]);
   });
 
@@ -197,7 +197,7 @@ describe("AssemblyBrowser", () => {
 
   it("lights the two components of a joint that is picked", () => {
     show();
-    fireEvent.click(row("Revolute 1, M1, between Base <1>, Foot <1>"));
+    fireEvent.click(row("Revolute 1, J1, between Base <1>, Foot <1>"));
     expect(useAssemblyBrowserStore.getState().pickedIds).toEqual([
       "base",
       "f1",

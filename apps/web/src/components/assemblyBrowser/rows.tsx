@@ -234,7 +234,7 @@ export const MateRow = memo(function MateRow({
   id: string;
   type: Mate["type"];
   label: string;
-  /** "M2": the name the solver's messages use. */
+  /** "J2" or "M2": the name the solver's messages use. */
   tag: string;
   /** The two components it holds together. */
   joins: string;

@@ -16,7 +16,7 @@ import {
 import type { AssemblyCommand } from "./assemblyCommands";
 import { useEditInPlace } from "./InContextIssues";
 import { isJoint, jointLabels } from "./joints";
-import { mateLabel, mateTag, mateToolLabel } from "./mates";
+import { mateLabel, mateTags, mateToolLabel } from "./mates";
 import { isParametricMate, useMateAuthoringStore } from "./mateStore";
 import { usePatternPickStore } from "./patternStore";
 import { type AssemblyMenusInput, useAssemblyMenus } from "./useAssemblyMenus";
@@ -202,14 +202,14 @@ export function useAssemblyPageMenus(page: AssemblyPageMenusInput) {
             clearPicks: tool !== null && picks.length > 0 ? resetPicks : null,
           },
     component,
-    joint: (mate, index) => {
+    joint: (mate) => {
       const joint = isJoint(mate.mate) ? mate.mate : null;
       const free =
         joint !== null && joint.motion !== "rigid" && joint.motion !== "ball";
       const moving = instances.find((i) => i.id === joint?.b.instance_id);
       return {
         label: jointLabels(mates).get(mate.id) ?? mateLabel(mate.mate),
-        tag: mateTag(index),
+        tag: mateTags(mates).get(mate.id) ?? "",
         edit: joint === null ? null : () => page.jointDialog.openEdit(mate),
         drive: free
           ? {

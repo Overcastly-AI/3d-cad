@@ -55,7 +55,7 @@ export interface AssemblyMenusInput {
     state: Omit<ComponentMenuState, "last">;
     actions: ComponentActions;
   };
-  joint: (mate: MateResponse, index: number) => JointMenuInput;
+  joint: (mate: MateResponse) => JointMenuInput;
   /** Null when nothing is hidden. */
   showAll: (() => void) | null;
   partsList: () => void;
@@ -106,9 +106,8 @@ function rowsFor(
       );
     }
     case "joint": {
-      const index = mates.findIndex((mate) => mate.id === asked.id);
-      const mate = mates[index];
-      return mate === undefined ? null : jointMenu(input.joint(mate, index));
+      const mate = mates.find((mate) => mate.id === asked.id);
+      return mate === undefined ? null : jointMenu(input.joint(mate));
     }
     case "row":
       return asked.rows(live);

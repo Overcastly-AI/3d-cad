@@ -305,7 +305,7 @@ test("a joint's row: Edit, Drive and Remove are that joint's", async ({
 
   await mate.click({ button: "right" });
   await expect(joint(page).heading).toContainText("Revolute 1");
-  await expect(joint(page).heading).toContainText("M1");
+  await expect(joint(page).heading).toContainText("J1");
   await shoot(page, "assembly-joint");
   await page.getByTestId("joint-ctx-edit").click();
   await expect(page.getByTestId("joint-dialog")).toHaveAttribute(

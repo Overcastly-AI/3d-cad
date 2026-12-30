@@ -8,7 +8,7 @@
 import { formatLength, type LengthUnit } from "@loft/design";
 
 import type { Mate } from "../api/assemblies";
-import { jointDetail, jointLabels } from "./joints";
+import { isJoint, jointDetail, jointLabels } from "./joints";
 import type { MatePick, MateTool } from "./mateStore";
 
 /** A short human label for a mate kind — the tree + readout share it. */
@@ -73,7 +73,7 @@ const JOINT_MOTION_LABELS: Record<
 };
 
 /**
- * THE MATE'S HANDLE — the tag the panel prints on its row and the ONLY name any
+ * THE MATE'S HANDLE — the tag the tree prints on its row and the ONLY name any
  * other surface may call it by.
  *
  * A component has a name; a mate had nothing, so two Coincident mates
@@ -82,21 +82,28 @@ const JOINT_MOTION_LABELS: Record<
  * 4ae95465-…" and the user was pointed at an object with no visible identity —
  * a dead end with extra steps (MATEUI-1).
  *
- * The number is EARNED, not decoration (frontend-design §Structure): the solver
- * processes mates front-to-back in `(order_index, id)` order and reports
- * redundancy greedily in that same order, so "M2" is the position the solver
- * considered it in, which is information a reader of a redundancy diagnosis
- * actually needs.
+ * A joint is J1, J2 and a single relation M1, M2, each counted under its own
+ * heading in the tree, in the order the solver takes them. Worked out for
+ * display: nothing stores a tag.
  */
-export function mateTag(index: number): string {
-  return `M${index + 1}`;
+export function mateTags(
+  mates: readonly { readonly id: string; readonly mate: Mate }[],
+): Map<string, string> {
+  const counted = { J: 0, M: 0 };
+  return new Map(
+    mates.map(({ id, mate }) => {
+      const letter = isJoint(mate) ? "J" : "M";
+      counted[letter] += 1;
+      return [id, `${letter}${counted[letter]}`];
+    }),
+  );
 }
 
 /** How a mate is identified everywhere outside its own row. */
 export interface MateIdentity {
-  /** The handle alone — `M2`. Enough on its own once the name is in context. */
+  /** The handle alone — `J2`. Enough on its own once the name is in context. */
   readonly tag: string;
-  /** Handle plus kind — `M2 Coincident`. The full, unambiguous form. */
+  /** Handle plus name — `M2 Coincident`, `J1 Revolute 1`. The full, unambiguous form. */
   readonly name: string;
 }
 
@@ -111,9 +118,10 @@ export function mateNamesById(
   mates: readonly { readonly id: string; readonly mate: Mate }[],
 ): Map<string, MateIdentity> {
   const joints = jointLabels(mates);
+  const tags = mateTags(mates);
   return new Map(
-    mates.map((row, index) => {
-      const tag = mateTag(index);
+    mates.map((row) => {
+      const tag = tags.get(row.id) ?? "";
       const label = joints.get(row.id) ?? mateLabel(row.mate);
       return [row.id, { tag, name: `${tag} ${label}` }];
     }),

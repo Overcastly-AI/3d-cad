@@ -100,7 +100,13 @@ describe("joint names", () => {
       ["4", "Revolute 2"],
     ]);
     // The diagnosis names the same object the tree does.
-    expect(mateNamesById(mates).get("4")?.name).toBe("M4 Revolute 2");
+    // Joints and single relations are counted apart, as they are listed.
+    expect([...mateNamesById(mates).values()].map(({ name }) => name)).toEqual([
+      "J1 Revolute 1",
+      "M1 Lock",
+      "J2 Slider 1",
+      "J3 Revolute 2",
+    ]);
   });
 
   it("echoes the driven value on the free axis only", () => {
