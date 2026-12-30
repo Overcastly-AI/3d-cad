@@ -161,7 +161,7 @@ export function distRoot(): string {
 }
 
 /**
- * Census every JS file the build emitted.
+ * Census every JS file the build emitted for the page itself.
  *
  * It REFUSES (throws) on an empty walk rather than reporting zero copies. A
  * gate that examines nothing and reports success is the defect this repo has
@@ -180,8 +180,10 @@ export function censusBundle(root: string = distRoot()): BundleCensus {
         `\`vite build\` output, not the dev server (cause: ${String(cause)})`,
     );
   }
+  // A worker (Render's search tree) runs in a realm of its own: only plain data
+  // crosses over, so its copy of three never meets one of the page's objects.
   const files = names
-    .filter((name) => name.endsWith(".js"))
+    .filter((name) => name.endsWith(".js") && !/\.worker-[^.]*\.js$/.test(name))
     .map((name) => join(assets, name));
   if (files.length === 0) {
     throw new Error(
