@@ -933,6 +933,22 @@
             "title": "Created At",
             "type": "string"
           },
+          "decimal_places": {
+            "anyOf": [
+              {
+                "maximum": 8.0,
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "const": "auto",
+                "type": "string"
+              }
+            ],
+            "default": "auto",
+            "description": "How many decimals values are shown with; 'auto' is as many as the unit needs. Display metadata only: values keep their full precision.",
+            "title": "Decimal Places"
+          },
           "doc_version": {
             "description": "Monotonic optimistic-concurrency counter (design \u00a71.2)",
             "title": "Doc Version",
@@ -966,6 +982,19 @@
               "ft"
             ],
             "title": "Length Unit",
+            "type": "string"
+          },
+          "mass_unit": {
+            "default": "auto",
+            "description": "The unit masses are shown in; 'auto' follows the length unit. Display metadata only: masses stay grams.",
+            "enum": [
+              "auto",
+              "g",
+              "kg",
+              "oz",
+              "lb"
+            ],
+            "title": "Mass Unit",
             "type": "string"
           },
           "name": {
@@ -1089,6 +1118,24 @@
       "AssemblyUpdate": {
         "description": "Rename and/or re-unit an assembly. Bumps ``doc_version`` (any mutation\nbumps \u2014 \u00a71.2).\n\nBoth mutable fields are optional; at least one must be provided (mirroring\n:class:`InstanceUpdate`). Changing the display unit is a document edit\n(docs/design/units.md \u00a7U1) \u2014 metadata only, no stored ``*_mm`` value moves.",
         "properties": {
+          "decimal_places": {
+            "anyOf": [
+              {
+                "maximum": 8.0,
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "const": "auto",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "How many decimals values are shown with; 'auto' is as many as the unit needs. Display metadata only: values keep their full precision.",
+            "title": "Decimal Places"
+          },
           "expected_version": {
             "description": "Optimistic-concurrency guard: the doc_version the client last saw; a stale value is rejected 422 (design \u00a71.2)",
             "minimum": 0.0,
@@ -1113,6 +1160,25 @@
             ],
             "description": "New document display unit (metadata only)",
             "title": "Length Unit"
+          },
+          "mass_unit": {
+            "anyOf": [
+              {
+                "enum": [
+                  "auto",
+                  "g",
+                  "kg",
+                  "oz",
+                  "lb"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The unit masses are shown in; 'auto' follows the length unit. Display metadata only: masses stay grams.",
+            "title": "Mass Unit"
           },
           "name": {
             "anyOf": [
@@ -17479,6 +17545,22 @@
             "title": "Created At",
             "type": "string"
           },
+          "decimal_places": {
+            "anyOf": [
+              {
+                "maximum": 8.0,
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "const": "auto",
+                "type": "string"
+              }
+            ],
+            "default": "auto",
+            "description": "How many decimals values are shown with; 'auto' is as many as the unit needs. Display metadata only: values keep their full precision.",
+            "title": "Decimal Places"
+          },
           "eval_scope": {
             "anyOf": [
               {
@@ -17585,6 +17667,19 @@
             "title": "Length Unit",
             "type": "string"
           },
+          "mass_unit": {
+            "default": "auto",
+            "description": "The unit masses are shown in; 'auto' follows the length unit. Display metadata only: masses stay grams.",
+            "enum": [
+              "auto",
+              "g",
+              "kg",
+              "oz",
+              "lb"
+            ],
+            "title": "Mass Unit",
+            "type": "string"
+          },
           "materials": {
             "$ref": "#/components/schemas/MaterialAssignment",
             "description": "What the part is made of (docs/design/materials.md \u00a72). Always present; an assignment with `default_material: null` and no overrides is the honest empty state \u2014 no material, therefore no mass. A stored NULL reads back as that empty assignment so a consumer has ONE shape to render, never null-vs-empty."
@@ -17663,6 +17758,24 @@
             "description": "Replace the part's WHOLE set of body renames (BODY-NAMES): one name per body, keyed by the id of the feature or plugin member that created it. A rename wins over a member body's own name ('Front wall \u00b7 Stud 3'). Omitted/null leaves them untouched; an empty list clears them. Display metadata only: the recorded evaluate stays current.",
             "title": "Body Names"
           },
+          "decimal_places": {
+            "anyOf": [
+              {
+                "maximum": 8.0,
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "const": "auto",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "How many decimals values are shown with; 'auto' is as many as the unit needs. Display metadata only: values keep their full precision.",
+            "title": "Decimal Places"
+          },
           "expected_tree_version": {
             "description": "Optimistic-concurrency guard: the tree_version the client last saw; a stale value is rejected 422 (feature-tree.md \u00a71.2)",
             "minimum": 0.0,
@@ -17703,6 +17816,25 @@
             ],
             "description": "New document display unit (metadata only)",
             "title": "Length Unit"
+          },
+          "mass_unit": {
+            "anyOf": [
+              {
+                "enum": [
+                  "auto",
+                  "g",
+                  "kg",
+                  "oz",
+                  "lb"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The unit masses are shown in; 'auto' follows the length unit. Display metadata only: masses stay grams.",
+            "title": "Mass Unit"
           },
           "materials": {
             "anyOf": [
@@ -26068,6 +26200,251 @@
         "title": "UserResponse",
         "type": "object"
       },
+      "UserSettings": {
+        "description": "Every setting, at its default where the user has not set it.",
+        "properties": {
+          "display_style": {
+            "default": "auto",
+            "description": "'auto' is realistic, unless the computer draws too slowly.",
+            "enum": [
+              "auto",
+              "realistic",
+              "shaded"
+            ],
+            "title": "Display Style",
+            "type": "string"
+          },
+          "group_components": {
+            "default": true,
+            "description": "Identical components share one row, with a count.",
+            "title": "Group Components",
+            "type": "boolean"
+          },
+          "invert_zoom": {
+            "default": false,
+            "description": "The wheel zooms the other way.",
+            "title": "Invert Zoom",
+            "type": "boolean"
+          },
+          "new_document_unit": {
+            "default": "mm",
+            "description": "The length unit new parts and assemblies are made in.",
+            "enum": [
+              "mm",
+              "cm",
+              "m",
+              "in",
+              "ft"
+            ],
+            "title": "New Document Unit",
+            "type": "string"
+          },
+          "orbit_speed": {
+            "default": "standard",
+            "enum": [
+              "slow",
+              "standard",
+              "fast"
+            ],
+            "title": "Orbit Speed",
+            "type": "string"
+          },
+          "pan_speed": {
+            "default": "standard",
+            "enum": [
+              "slow",
+              "standard",
+              "fast"
+            ],
+            "title": "Pan Speed",
+            "type": "string"
+          },
+          "projection": {
+            "default": "perspective",
+            "description": "How a document's 3D view opens.",
+            "enum": [
+              "perspective",
+              "orthographic"
+            ],
+            "title": "Projection",
+            "type": "string"
+          },
+          "show_timeline": {
+            "default": true,
+            "description": "A part shows its timeline.",
+            "title": "Show Timeline",
+            "type": "boolean"
+          },
+          "zoom_speed": {
+            "default": "standard",
+            "enum": [
+              "slow",
+              "standard",
+              "fast"
+            ],
+            "title": "Zoom Speed",
+            "type": "string"
+          }
+        },
+        "title": "UserSettings",
+        "type": "object"
+      },
+      "UserSettingsResponse": {
+        "description": "The caller's settings.",
+        "properties": {
+          "settings": {
+            "$ref": "#/components/schemas/UserSettings"
+          },
+          "stored": {
+            "description": "The account has settings of its own. While it has none, a browser may move in the ones it kept from before (``/adopt``).",
+            "title": "Stored",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "settings",
+          "stored"
+        ],
+        "title": "UserSettingsResponse",
+        "type": "object"
+      },
+      "UserSettingsUpdate": {
+        "description": "The settings to change; one left out or null stays as it is.",
+        "properties": {
+          "display_style": {
+            "anyOf": [
+              {
+                "enum": [
+                  "auto",
+                  "realistic",
+                  "shaded"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Display Style"
+          },
+          "group_components": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Group Components"
+          },
+          "invert_zoom": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Invert Zoom"
+          },
+          "new_document_unit": {
+            "anyOf": [
+              {
+                "enum": [
+                  "mm",
+                  "cm",
+                  "m",
+                  "in",
+                  "ft"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "New Document Unit"
+          },
+          "orbit_speed": {
+            "anyOf": [
+              {
+                "enum": [
+                  "slow",
+                  "standard",
+                  "fast"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Orbit Speed"
+          },
+          "pan_speed": {
+            "anyOf": [
+              {
+                "enum": [
+                  "slow",
+                  "standard",
+                  "fast"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pan Speed"
+          },
+          "projection": {
+            "anyOf": [
+              {
+                "enum": [
+                  "perspective",
+                  "orthographic"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Projection"
+          },
+          "show_timeline": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Show Timeline"
+          },
+          "zoom_speed": {
+            "anyOf": [
+              {
+                "enum": [
+                  "slow",
+                  "standard",
+                  "fast"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Zoom Speed"
+          }
+        },
+        "title": "UserSettingsUpdate",
+        "type": "object"
+      },
       "ValidationError": {
         "properties": {
           "ctx": {
@@ -34332,6 +34709,125 @@
         "summary": "Put Price Book",
         "tags": [
           "price-book"
+        ]
+      }
+    },
+    "/api/v1/settings": {
+      "get": {
+        "description": "Your settings, the same on every computer you sign in from.",
+        "operationId": "get_settings_api_v1_settings_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UserSettingsResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Get Settings",
+        "tags": [
+          "settings"
+        ]
+      },
+      "patch": {
+        "description": "Change the settings you name; the others stay as they are.",
+        "operationId": "update_settings_api_v1_settings_patch",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UserSettingsUpdate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UserSettingsResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Update Settings",
+        "tags": [
+          "settings"
+        ]
+      }
+    },
+    "/api/v1/settings/adopt": {
+      "post": {
+        "description": "Move in the settings this browser kept, only while your account has none.",
+        "operationId": "adopt_settings_api_v1_settings_adopt_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UserSettingsUpdate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UserSettingsResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Adopt Settings",
+        "tags": [
+          "settings"
         ]
       }
     }

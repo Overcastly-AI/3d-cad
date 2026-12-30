@@ -78,7 +78,7 @@ from loft_wire.loft_formulas import DimensionFormulaError, move_in, move_out
 from loft_wire.materials import MaterialAssignment
 from loft_wire.parameters import PartParameter
 from loft_wire.parts import PartResponse, StoredPartName
-from loft_wire.units import LengthUnit
+from loft_wire.units import DecimalPlaces, LengthUnit, MassUnit
 from loft_wire.versions import (
     MAX_PART_VERSIONS,
     VersionAuthor,
@@ -318,6 +318,12 @@ class LoftTree(BaseModel):
 
     name: StoredPartName
     length_unit: LengthUnit = "mm"
+    #: How masses and decimals are shown. Left out of the dump while automatic,
+    #: so every tree without them keeps its bytes; an older reader ignores them.
+    mass_unit: MassUnit = Field(default="auto", exclude_if=lambda unit: unit == "auto")
+    decimal_places: DecimalPlaces = Field(
+        default="auto", exclude_if=lambda places: places == "auto"
+    )
     materials: MaterialAssignment | None = None
     rollback_feature_id: uuid.UUID | None = None
     features: list[LoftTreeFeature] = Field(max_length=MAX_TREE_FEATURES)

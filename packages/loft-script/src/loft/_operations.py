@@ -1367,6 +1367,36 @@ PUT_PRICE_BOOK: Final = Operation(
     required_query=(),
 )
 
+GET_SETTINGS: Final = Operation(
+    operation_id="get_settings_api_v1_settings_get",
+    method="GET",
+    path="/api/v1/settings",
+    request_model=None,
+    response_model="UserSettingsResponse",
+    path_params=(),
+    required_query=(),
+)
+
+PATCH_SETTINGS: Final = Operation(
+    operation_id="update_settings_api_v1_settings_patch",
+    method="PATCH",
+    path="/api/v1/settings",
+    request_model="UserSettingsUpdate",
+    response_model="UserSettingsResponse",
+    path_params=(),
+    required_query=(),
+)
+
+POST_SETTINGS_ADOPT: Final = Operation(
+    operation_id="adopt_settings_api_v1_settings_adopt_post",
+    method="POST",
+    path="/api/v1/settings/adopt",
+    request_model="UserSettingsUpdate",
+    response_model="UserSettingsResponse",
+    path_params=(),
+    required_query=(),
+)
+
 #: Every gateway operation, keyed by its OpenAPI ``operationId``. Lets a
 #: caller (and the contract-parity test) enumerate the whole surface
 #: without importing each constant by name.
@@ -1507,5 +1537,8 @@ OPERATIONS: Final[Mapping[str, Operation]] = MappingProxyType(
         "list_plugins_api_v1_plugins_get": GET_PLUGINS,
         "get_price_book_api_v1_price_book_get": GET_PRICE_BOOK,
         "put_price_book_api_v1_price_book_put": PUT_PRICE_BOOK,
+        "get_settings_api_v1_settings_get": GET_SETTINGS,
+        "update_settings_api_v1_settings_patch": PATCH_SETTINGS,
+        "adopt_settings_api_v1_settings_adopt_post": POST_SETTINGS_ADOPT,
     }
 )

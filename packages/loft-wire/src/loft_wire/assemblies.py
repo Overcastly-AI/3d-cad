@@ -22,7 +22,14 @@ from collections.abc import Sequence
 from datetime import datetime
 from typing import Annotated, Literal, Self
 
-from pydantic import BaseModel, ConfigDict, Field, StringConstraints, model_validator
+from pydantic import (
+    BaseModel,
+    ConfigDict,
+    Field,
+    StringConstraints,
+    field_validator,
+    model_validator,
+)
 
 from loft_wire.assembly_bom import AssemblyBomResponse as AssemblyBomResponse
 from loft_wire.assembly_bom import BomLine as BomLine
@@ -74,7 +81,15 @@ from loft_wire.materials import MaterialAssignment
 from loft_wire.names import REFUSE_UNSAFE_NAME_CHARS
 from loft_wire.omitted_occurrences import OmittedOccurrences
 from loft_wire.signatures import CylindricalFaceSignature, WritesReferences
-from loft_wire.units import DEFAULT_LENGTH_UNIT, LengthUnit
+from loft_wire.units import (
+    DECIMAL_PLACES_DESCRIPTION,
+    DEFAULT_LENGTH_UNIT,
+    MASS_UNIT_DESCRIPTION,
+    DecimalPlaces,
+    LengthUnit,
+    MassUnit,
+    decimal_places_of,
+)
 
 
 def _is_empty(value: object) -> bool:
@@ -436,6 +451,10 @@ class AssemblyUpdate(BaseModel):
     length_unit: LengthUnit | None = Field(
         default=None, description="New document display unit (metadata only)"
     )
+    mass_unit: MassUnit | None = Field(default=None, description=MASS_UNIT_DESCRIPTION)
+    decimal_places: DecimalPlaces | None = Field(
+        default=None, description=DECIMAL_PLACES_DESCRIPTION
+    )
 
 
 class InstanceCreate(BaseModel):
@@ -612,11 +631,20 @@ class AssemblyResponse(BaseModel):
         description="Document display unit (docs/design/units.md §1); DISPLAY "
         "metadata only — storage stays canonical mm."
     )
+    mass_unit: MassUnit = Field(default="auto", description=MASS_UNIT_DESCRIPTION)
+    decimal_places: DecimalPlaces = Field(
+        default="auto", description=DECIMAL_PLACES_DESCRIPTION
+    )
     doc_version: int = Field(
         description="Monotonic optimistic-concurrency counter (design §1.2)"
     )
     created_at: datetime
     updated_at: datetime
+
+    @field_validator("decimal_places", mode="before")
+    @classmethod
+    def _auto_when_unset(cls, value: object) -> object:
+        return decimal_places_of(value)
 
 
 class AssemblyListResponse(BaseModel):
