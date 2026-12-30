@@ -30,7 +30,7 @@ import type { CommandEntry } from "./commandSearch";
 import {
   CHORD_COPY_INSTANCE,
   CHORD_SAVE_VERSION,
-  KEY_DELETE_FEATURE,
+  KEY_DELETE,
   KEY_MEASURE,
   KEY_MOVE_INSTANCE,
   KEY_PARAMETERS,
@@ -423,7 +423,7 @@ export const PART_COMMANDS: Record<PartCommandId, CommandSpec> = {
     label: "Delete the selected feature",
     group: "Edit",
     words: ["remove", "erase", "clear"],
-    keys: KEY_DELETE_FEATURE,
+    keys: KEY_DELETE,
   },
   ...HISTORY,
   "save-version": {
@@ -587,7 +587,7 @@ export const SKETCH_COMMANDS: Record<SketchCommandId, CommandSpec> = {
     label: "Delete the selection",
     group: "Edit",
     words: ["remove", "erase", "clear"],
-    keys: KEY_DELETE_FEATURE,
+    keys: KEY_DELETE,
   },
   "finish-sketch": {
     label: "Finish the sketch",

@@ -218,7 +218,7 @@ describe("AssemblyBrowser", () => {
   });
 
   it("renames with F2, against the whole name the field opened on", () => {
-    const { props } = show();
+    const { props } = show({ selectedInstanceId: "base" });
     fireEvent.keyDown(row("Base, grounded"), { key: "F2" });
     const field = screen.getByTestId("instance-rename");
     expect(field).toHaveValue("Base");
@@ -232,5 +232,75 @@ describe("AssemblyBrowser", () => {
     fireEvent.keyDown(row("Base, grounded"), { key: "F2" });
     fireEvent.keyDown(screen.getByTestId("instance-rename"), { key: "Enter" });
     expect(props.onRename).toHaveBeenCalledTimes(1);
+  });
+
+  describe("keys act on what is lit, wherever the keyboard is", () => {
+    const base = () => row("Base, grounded");
+
+    it("Delete takes the lit component, not the row with the keyboard", () => {
+      const { props } = show({ selectedInstanceId: "f2" });
+      act(() => base().focus());
+      fireEvent.keyDown(base(), { key: "Delete" });
+      expect(props.onRemove).toHaveBeenCalledExactlyOnceWith(
+        expect.objectContaining({
+          is: "component",
+          instance: expect.objectContaining({ id: "f2" }) as unknown,
+        }),
+      );
+    });
+
+    it("does nothing with nothing lit", () => {
+      const { props } = show();
+      act(() => base().focus());
+      for (const key of ["Delete", "Backspace", "F2"])
+        fireEvent.keyDown(base(), { key });
+      expect(props.onRemove).not.toHaveBeenCalled();
+      expect(screen.queryByTestId("instance-rename")).toBeNull();
+    });
+
+    it("F2 names the lit component", () => {
+      show({ selectedInstanceId: "f2" });
+      act(() => base().focus());
+      fireEvent.keyDown(base(), { key: "F2" });
+      expect(screen.getByTestId("instance-rename")).toHaveValue("Foot <2>");
+    });
+
+    it("V hides the lit component", () => {
+      const { props } = show({ selectedInstanceId: "f2" });
+      act(() => base().focus());
+      fireEvent.keyDown(base(), { key: "ArrowUp" });
+      fireEvent.keyDown(base(), { key: "v" });
+      expect(props.onToggleView).toHaveBeenCalledExactlyOnceWith(["f2"]);
+    });
+
+    it("Delete takes the copies that were picked and still exist", () => {
+      const { props } = show();
+      const foot = row("Foot, 2 of them");
+      const key = foot.dataset["rowKey"] as string;
+      // One was deleted by another window; f2 was added by one.
+      act(() => useAssemblyBrowserStore.getState().pick(key, ["f1", "gone"]));
+      fireEvent.keyDown(foot, { key: "Delete" });
+      const thing = vi.mocked(props.onRemove).mock.calls[0]?.[0];
+      expect(
+        thing?.is === "copies" ? thing.instances.map((i) => i.id) : thing,
+      ).toEqual(["f1"]);
+    });
+
+    it("a menu from the 3D view leaves the keyboard where it was", async () => {
+      const { props, rerender } = show();
+      const frame = () => new Promise((done) => requestAnimationFrame(done));
+      const key = base().dataset["rowKey"] as string;
+      rerender(<AssemblyBrowser {...props} menuKey={key} />);
+      rerender(<AssemblyBrowser {...props} menuKey={null} />);
+      await act(frame);
+      expect(document.body).toHaveFocus();
+      // One opened on the row gives the keyboard back to it.
+      fireEvent.keyDown(base(), { key: "F10", shiftKey: true });
+      act(() => base().blur());
+      rerender(<AssemblyBrowser {...props} menuKey={key} />);
+      rerender(<AssemblyBrowser {...props} menuKey={null} />);
+      await act(frame);
+      expect(base()).toHaveFocus();
+    });
   });
 });

@@ -439,15 +439,22 @@ export function PartBrowser(props: PartBrowserProps) {
   const selectedKey =
     bodyPicked ??
     (selectedFeatureId === null ? null : featureKey(selectedFeatureId));
-  const { treeRef, tabKey, setFocusKey, elementOf, focusRow, passOn } =
-    useTreeFocus({
-      rows: keyRows,
-      selectedKey,
-      menuKey,
-      focusRequest,
-      onFocusServed: () => requestFocus(null),
-      renamingKey,
-    });
+  const {
+    treeRef,
+    tabKey,
+    setFocusKey,
+    elementOf,
+    focusRow,
+    passOn,
+    menuOpens,
+  } = useTreeFocus({
+    rows: keyRows,
+    selectedKey,
+    menuKey,
+    focusRequest,
+    onFocusServed: () => requestFocus(null),
+    renamingKey,
+  });
 
   // Selected somewhere else (the 3D view, the timeline, a new feature): open
   // what holds it and bring it into view, with the reason if it failed.
@@ -595,6 +602,7 @@ export function PartBrowser(props: PartBrowserProps) {
     view.toggle(viewKey);
   };
   const openMenu = (key: string, at: MenuPlace) => {
+    menuOpens(key);
     const thing = things.get(key);
     const viewKey = viewKeyOf(key);
     if (viewKey !== null) usePartViewStore.getState().setAddressed(viewKey);
@@ -680,6 +688,10 @@ export function PartBrowser(props: PartBrowserProps) {
     [],
   );
 
+  const litFeature =
+    bodyPicked !== null
+      ? null
+      : (features.find((feature) => feature.id === selectedFeatureId) ?? null);
   const keys = useBrowserKeys({
     rows: () => keyRows,
     focus: focusRow,
@@ -688,21 +700,20 @@ export function PartBrowser(props: PartBrowserProps) {
     },
     select,
     edit,
-    rename: (key) => {
-      const thing = things.get(key);
-      if (thing?.is === "body" || thing?.is === "feature") props.onRename(key);
+    rename: () => {
+      if (selectedKey !== null && (bodyPicked ?? litFeature) !== null)
+        props.onRename(selectedKey);
     },
-    remove: (key) => {
-      const thing = things.get(key);
-      if (thing?.is !== "feature") return;
-      passOn(key);
-      props.onDeleteFeature(thing.feature);
+    // A lit body is not deleted: the feature that made it is another row.
+    remove: () => {
+      if (litFeature === null) return;
+      passOn(featureKey(litFeature.id));
+      props.onDeleteFeature(litFeature);
     },
     toggleView,
     openMenu,
-    move: (key, delta) => {
-      const thing = things.get(key);
-      if (thing?.is === "feature") reorder.nudge(thing.feature.id, delta);
+    move: (delta) => {
+      if (litFeature !== null) reorder.nudge(litFeature.id, delta);
     },
   });
 

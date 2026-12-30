@@ -11,6 +11,7 @@ import {
   AssemblyBrowser,
   type AssemblyRowThing,
 } from "../components/assemblyBrowser/AssemblyBrowser";
+import { litThing, sharedThing } from "../components/assemblyBrowser/litThing";
 import { ChromeRail, ChromeRailProvider } from "../components/ChromeRail";
 import { FloatingPanel } from "../components/FloatingPanel";
 import { BrowserSearch } from "../components/partBrowser/BrowserSearch";
@@ -28,6 +29,7 @@ import {
 import type { AssemblySolve } from "../features/assemblySolve";
 import { useGlobalKeys } from "../lib/modalGate";
 import type { AssemblyCommandId } from "../shortcuts/commands";
+import { KEY_DELETE } from "../shortcuts/registry";
 import {
   sharedMode,
   type VisibilityMode,
@@ -337,10 +339,11 @@ export function AssemblyBrowserRail(props: AssemblyBrowserRailProps) {
   };
   const remove = (thing: AssemblyRowThing) => {
     if (busy) return;
+    // Nothing is lit once it is gone, so a second Delete finds nothing.
+    useAssemblyBrowserStore.getState().pick(null);
     if (thing.is === "component")
       menus.component(thing.instance).actions.remove();
     if (thing.is === "copies") {
-      useAssemblyBrowserStore.getState().pick(null);
       void props.onBatch(
         thing.instances.map((i) => i.id),
         "remove",
@@ -350,6 +353,31 @@ export function AssemblyBrowserRail(props: AssemblyBrowserRailProps) {
     if (thing.is === "pattern") patterns.remove(thing.pattern);
     if (thing.is === "mirror") mirrors.remove(thing.mirror);
   };
+  // Delete in the 3D view, as in Fusion: the component or the copies that are
+  // lit, or the joint or pattern picked in the tree. Undo brings them back.
+  const picked = useAssemblyBrowserStore((state) => state.picked);
+  const pickedIds = useAssemblyBrowserStore((state) => state.pickedIds);
+  const lit = litThing({
+    selectedInstanceId,
+    picked,
+    pickedIds,
+    groups,
+    instances,
+    mates,
+    patterns: graph?.patterns ?? [],
+    mirrors: graph?.mirrors ?? [],
+  });
+  useGlobalKeys(
+    "delete what is selected in the assembly",
+    lit !== null && !props.commandOpen && !busy
+      ? (event) => {
+          if (event.key !== KEY_DELETE && event.key !== "Backspace") return;
+          if (event.metaKey || event.ctrlKey || event.altKey) return;
+          event.preventDefault();
+          remove(lit);
+        }
+      : null,
+  );
   const { setOpen } = useAssemblyBrowserStore.getState();
   const folding = [
     ...[...groups.parts, ...groups.fasteners]
@@ -457,19 +485,14 @@ export function AssemblyBrowserRail(props: AssemblyBrowserRailProps) {
   const { groupRowsRef } = menus;
   useEffect(() => {
     groupRowsRef.current = (key, live) => {
-      const group = [...groups.parts, ...groups.fasteners].find(
-        (group) => copiesKey(group.key) === key,
+      const shared = sharedThing(groups, key);
+      if (shared === null) return null;
+      // The ones that are lit: a copy added since is not one of them.
+      const { picked, pickedIds } = useAssemblyBrowserStore.getState();
+      const instances = shared.instances.filter(
+        ({ id }) => picked !== key || pickedIds.includes(id),
       );
-      const shared =
-        key === FASTENERS_KEY
-          ? {
-              name: "Fasteners",
-              instances: groups.fasteners.flatMap((group) => group.instances),
-            }
-          : group;
-      if (shared === undefined) return null;
-      const { name, instances } = shared;
-      return latestMenu.current({ is: "copies", key, name, instances }, live);
+      return latestMenu.current({ ...shared, instances }, live);
     };
     return () => {
       groupRowsRef.current = null;

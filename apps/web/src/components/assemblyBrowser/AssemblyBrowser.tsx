@@ -71,6 +71,7 @@ import { ShortScrewNote } from "../ShortScrewNote";
 import { SubFaultNotes } from "../SubFaultNote";
 import { type MenuPlace, useMenuPress } from "../useMenuPress";
 import { type ComponentFacts, ComponentRow, CopiesRow, MateRow } from "./rows";
+import { litThing } from "./litThing";
 
 /** What a row stands for, for its menu and its keys. */
 export type AssemblyRowThing =
@@ -236,6 +237,7 @@ export function AssemblyBrowser(props: AssemblyBrowserProps) {
   const query = useAssemblyBrowserStore((state) => state.query);
   const filter = useAssemblyBrowserStore((state) => state.filter);
   const picked = useAssemblyBrowserStore((state) => state.picked);
+  const pickedIds = useAssemblyBrowserStore((state) => state.pickedIds);
   const focusRequest = useAssemblyBrowserStore((state) => state.focusRequest);
   const setOpen = useAssemblyBrowserStore((state) => state.setOpen);
   const pick = useAssemblyBrowserStore((state) => state.pick);
@@ -535,15 +537,22 @@ export function AssemblyBrowser(props: AssemblyBrowserProps) {
   useEffect(() => {
     if (selectedInstanceId !== null) pick(null);
   }, [selectedInstanceId, pick]);
-  const { treeRef, tabKey, setFocusKey, elementOf, focusRow, passOn } =
-    useTreeFocus({
-      rows: keyRows,
-      selectedKey,
-      menuKey,
-      focusRequest,
-      onFocusServed: () => requestFocus(null),
-      renamingKey: renaming === null ? null : componentKey(renaming.id),
-    });
+  const {
+    treeRef,
+    tabKey,
+    setFocusKey,
+    elementOf,
+    focusRow,
+    passOn,
+    menuOpens,
+  } = useTreeFocus({
+    rows: keyRows,
+    selectedKey,
+    menuKey,
+    focusRequest,
+    onFocusServed: () => requestFocus(null),
+    renamingKey: renaming === null ? null : componentKey(renaming.id),
+  });
   /** The rows *id*'s own row is folded under. */
   const holdersOf = (id: string | null) => {
     const holder = [...groups.parts, ...groups.fasteners].find((group) =>
@@ -632,7 +641,9 @@ export function AssemblyBrowser(props: AssemblyBrowserProps) {
   };
   const openMenu = (key: string, at: MenuPlace) => {
     const thing = things.get(key);
-    if (thing !== undefined) props.onMenu(key, thing, at);
+    if (thing === undefined) return;
+    menuOpens(key);
+    props.onMenu(key, thing, at);
   };
   const press = useMenuPress((target, at) => {
     const item = target.closest<HTMLElement>("[data-row-key]");
@@ -707,6 +718,16 @@ export function AssemblyBrowser(props: AssemblyBrowserProps) {
     };
   }, [setFocusKey]);
 
+  const lit = litThing({
+    selectedInstanceId,
+    picked,
+    pickedIds,
+    groups,
+    instances,
+    mates,
+    patterns,
+    mirrors,
+  });
   const keys = useBrowserKeys({
     rows: () => keyRows,
     focus: focusRow,
@@ -715,20 +736,22 @@ export function AssemblyBrowser(props: AssemblyBrowserProps) {
     },
     select,
     edit,
-    rename: (key) => {
-      const thing = things.get(key);
-      if (thing?.is === "component" && !commandOpen)
-        rename({ id: thing.instance.id, was: thing.instance.name });
+    rename: () => {
+      if (lit?.is === "component" && !commandOpen)
+        rename({ id: lit.instance.id, was: lit.instance.name });
     },
-    remove: (key) => {
-      const thing = things.get(key);
-      if (thing === undefined || thing.is === "fold") return;
-      // All of the copies only once they are what is selected.
-      if (thing.is === "copies" && picked !== key) return;
-      passOn(key);
-      props.onRemove(thing);
+    remove: () => {
+      if (lit === null || commandOpen) return;
+      if (selectedKey !== null) passOn(selectedKey);
+      props.onRemove(lit);
     },
-    toggleView,
+    // As in the 3D view; with no component lit, the row with the keyboard.
+    toggleView: (key) => {
+      if (lit?.is === "component") props.onToggleView([lit.instance.id]);
+      else if (lit?.is === "copies")
+        props.onToggleView(lit.instances.map((i) => i.id));
+      else toggleView(key);
+    },
     openMenu,
     move: () => {},
   });

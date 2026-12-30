@@ -82,17 +82,27 @@ export function useTreeFocus({
   /** *key*'s row is about to go: its neighbor takes the keyboard. */
   const passOn = (key: string) => {
     const at = rows.findIndex((row) => row.key === key);
+    if (at === -1) return;
     const heir = rows[at + 1] ?? rows[at - 1];
     if (heir !== undefined) next.current = { gone: key, key: heir.key };
   };
 
-  // A closed menu hands the keyboard back to its row, unless what was chosen
-  // took it somewhere (a rename field, an editor).
+  // A menu opened on a row hands the keyboard back to it when it closes, unless
+  // what was chosen took it somewhere (a rename field, an editor). One opened
+  // in the 3D view or the timeline lights its row too, but the keyboard was
+  // never here.
   const menuWas = useRef<string | null>(null);
+  const openedOn = useRef<string | null>(null);
+  const menuOpens = (key: string) => {
+    openedOn.current = key;
+  };
   useEffect(() => {
     const was = menuWas.current;
     menuWas.current = menuKey;
     if (was === null || menuKey !== null) return;
+    const own = openedOn.current === was;
+    openedOn.current = null;
+    if (!own) return;
     const frame = requestAnimationFrame(() => {
       const active = document.activeElement;
       if (active === null || active === document.body) focusRow(was);
@@ -100,7 +110,15 @@ export function useTreeFocus({
     return () => cancelAnimationFrame(frame);
   }, [menuKey, focusRow]);
 
-  return { treeRef, tabKey, setFocusKey, elementOf, focusRow, passOn };
+  return {
+    treeRef,
+    tabKey,
+    setFocusKey,
+    elementOf,
+    focusRow,
+    passOn,
+    menuOpens,
+  };
 }
 
 /**
