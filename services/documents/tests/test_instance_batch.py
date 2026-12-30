@@ -5,13 +5,19 @@ conftest.py). Helpers are self-contained: test modules cannot import each
 other under ``--import-mode=importlib``.
 """
 
+import random
+import uuid
 from collections.abc import Iterator
 from typing import Any
 
 import pytest
+from documents import expansion
 from documents.main import DocumentsSettings, build_app
 from fastapi.testclient import TestClient
+from loft_wire.assemblies import nested_occurrence_id
 from loft_wire.parts import PRINCIPAL_HEADER
+from sqlalchemy import event
+from sqlalchemy.engine import Engine
 
 OWNER = "6f3f6b64-0000-4000-8000-0000000000c1"
 INTRUDER = "6f3f6b64-0000-4000-8000-0000000000c2"
@@ -207,3 +213,198 @@ def test_not_yours(client: TestClient) -> None:
     assembly, _, feet = _rig(client)
     response = _batch(client, assembly, "remove", feet, owner=INTRUDER)
     assert response.status_code == 404
+
+
+EDGE: dict[str, Any] = {
+    "curve": "circle",
+    "end_a": {"x": 5.0, "y": 0.0, "z": 0.0},
+    "end_b": {"x": 5.0, "y": 0.0, "z": 0.0},
+    "midpoint": {"x": -5.0, "y": 0.0, "z": 0.0},
+    "length_mm": 31.41592653589793,
+}
+FACE: dict[str, Any] = {
+    "normal": {"x": 1.0, "y": 0.0, "z": 0.0},
+    "centroid": {"x": 60.0, "y": 5.0, "z": 5.0},
+    "area_mm2": 100.0,
+}
+
+
+def _send(client: TestClient, method: str, path: str, body: dict[str, Any]) -> Any:
+    response = client.request(
+        method, f"/api/v1/assemblies/{path}", json=body, headers=_headers()
+    )
+    assert response.status_code in (200, 201), response.text
+    return response.json()
+
+
+def _tangle(client: TestClient, rng: random.Random, name: str) -> tuple[str, list[str]]:
+    """An assembly of parts and sub-assemblies with everything that can name a
+    component: mates to it or to a part inside it, patterns and mirrors that
+    repeat it or read their geometry from it."""
+    part = _create_part(client, f"{name} part")
+    wheel = _create_assembly(client, f"{name} wheel")
+    rim = _add_instance(client, wheel, part, "Rim <1>")
+    assembly = _create_assembly(client, name)
+    top: list[str] = []
+    #: What geometry can be picked on, by the component it moves with.
+    ends: list[tuple[str, str]] = []
+    for n in range(10):
+        if n % 4 == 3:
+            made = _send(
+                client,
+                "POST",
+                f"{assembly}/instances",
+                {
+                    "expected_version": _version(client, assembly),
+                    "ref_document_id": wheel,
+                    "ref_document_kind": "assembly",
+                    "name": f"Wheel <{n}>",
+                },
+            )["instance"]["id"]
+            inside = nested_occurrence_id(uuid.UUID(made), uuid.UUID(rim))
+            ends.append((made, str(inside)))
+        else:
+            made = _add_instance(client, assembly, part, f"Part <{n}>")
+            ends.append((made, made))
+        top.append(made)
+
+    def add(kind: str, what: dict[str, Any]) -> None:
+        version = _version(client, assembly)
+        _send(
+            client,
+            "POST",
+            f"{assembly}/{kind}s",
+            {"expected_version": version, kind: what},
+        )
+
+    for _ in range(12):
+        (_, a), (_, b) = rng.sample(ends, 2)
+        add("mate", {"type": "lock", "a_instance_id": a, "b_instance_id": b})
+    for n in range(5):
+        seeds = rng.sample(top, rng.randint(1, 3))
+        others = [end for group, end in ends if group not in seeds]
+        axis: dict[str, Any] = {"kind": "origin_axis", "axis": "x"}
+        if n % 2:
+            axis = {
+                "kind": "edge",
+                "instance_id": rng.choice(others),
+                "signature": EDGE,
+            }
+        add(
+            "pattern",
+            {"type": "circular", "seed_instance_ids": seeds, "axis": axis, "count": 3},
+        )
+    for n in range(4):
+        seeds = rng.sample(top, rng.randint(1, 3))
+        others = [end for group, end in ends if group not in seeds]
+        plane: dict[str, Any] = {"kind": "origin_plane", "plane": "yz"}
+        if n % 2:
+            plane = {
+                "kind": "face",
+                "instance_id": rng.choice(others),
+                "signature": FACE,
+            }
+        add(
+            "mirror",
+            {
+                "seed_instance_ids": seeds,
+                "plane": plane,
+                # Only a part has an opposite hand.
+                "opposite_hand_instance_ids": [
+                    each for each in seeds if (each, each) in ends
+                ][:1],
+            },
+        )
+    return assembly, top
+
+
+def _without_times(value: Any) -> Any:
+    if isinstance(value, dict):
+        return {
+            k: _without_times(v)
+            for k, v in value.items()  # pyright: ignore[reportUnknownVariableType]
+            if k != "updated_at"
+        }
+    if isinstance(value, list):
+        return [_without_times(v) for v in value]  # pyright: ignore[reportUnknownVariableType]
+    return value
+
+
+@pytest.mark.parametrize("seed", range(6))
+def test_removing_together_is_removing_one_by_one(
+    client: TestClient, seed: int
+) -> None:
+    rng = random.Random(seed)
+    assembly, top = _tangle(client, rng, f"Tangle {seed}")
+    start = _comparable(_graph(client, assembly))
+    for _ in range(3):
+        gone = rng.sample(top, rng.randint(2, len(top)))
+        together = _batch(client, assembly, "remove", gone)
+        assert together.status_code == 200, together.text
+        _send(
+            client,
+            "POST",
+            f"{assembly}/undo",
+            {"expected_version": _version(client, assembly)},
+        )
+        assert _comparable(_graph(client, assembly)) == start
+        for each in rng.sample(gone, len(gone)):
+            response = client.delete(
+                f"/api/v1/assemblies/{assembly}/instances/{each}",
+                params={"expected_version": _version(client, assembly)},
+                headers=_headers(),
+            )
+            assert response.status_code == 200, response.text
+        apart = _graph(client, assembly)
+        assert _without_times(_comparable(together.json())) == _without_times(
+            _comparable(apart)
+        )
+        for _ in gone:
+            _send(
+                client,
+                "POST",
+                f"{assembly}/undo",
+                {"expected_version": _version(client, assembly)},
+            )
+
+
+def test_the_work_does_not_grow_with_the_count(client: TestClient) -> None:
+    """Removing used to renumber every later row once for each one removed."""
+    foot = _create_part(client, "Foot")
+    assembly = _create_assembly(client, "Many")
+    feet = [_add_instance(client, assembly, foot, f"Foot <{n}>") for n in range(26)]
+    statements: list[str] = []
+
+    def count(*args: Any) -> None:
+        statements.append(args[2])
+
+    def cost(action: str, ids: list[str]) -> int:
+        version = _version(client, assembly)
+        statements.clear()
+        response = _batch(client, assembly, action, ids, expected_version=version)
+        assert response.status_code == 200, response.text
+        return len(statements)
+
+    event.listen(Engine, "before_cursor_execute", count)
+    try:
+        assert cost("ground", feet[:20]) <= cost("ground", feet[20:22]) + 2
+        assert cost("remove", feet[:20]) <= cost("remove", feet[20:22]) + 2
+    finally:
+        event.remove(Engine, "before_cursor_execute", count)
+    assert [i["order_index"] for i in _graph(client, assembly)["instances"]] == [
+        *range(4)
+    ]
+
+
+def test_never_committed_past_the_budget(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    assembly, _, feet = _rig(client)
+    before = _graph(client, assembly)
+    monkeypatch.setattr(expansion, "DOCUMENTS_COMMIT_BUDGET_S", -1.0)
+    for action in ("ground", "remove"):
+        refused = _batch(client, assembly, action, feet)
+        assert refused.status_code == 503, refused.text
+        assert refused.json()["error"]["code"] == "documents_over_budget"
+    monkeypatch.undo()
+    assert _graph(client, assembly) == before

@@ -12,16 +12,13 @@ import uuid
 
 from fastapi import APIRouter
 from loft_wire.assemblies import AssemblyGraphResponse, InstanceBatch
-from py_kit import get_logger
+from py_kit import NotFoundError, get_logger
 from py_kit.db import SessionDep
 
-from documents.assemblies import (
-    ensure_fresh,
-    get_instance,
-    graph_response,
-    remove_instance,
-)
-from documents.assembly_history import ASSEMBLY_HISTORY
+from documents.assemblies import ensure_fresh, graph_response
+from documents.assembly_history import ASSEMBLY_HISTORY, ordered_instances
+from documents.expansion import check_budget
+from documents.instance_removal import remove_instances
 from documents.parts import Principal, get_owned_assembly
 
 _logger = get_logger("documents.instance_batch")
@@ -39,25 +36,29 @@ async def batch_instances(
     """Ground, unground or remove several instances; returns the updated graph.
 
     An id that is not an instance of this assembly is a 404 and nothing is
-    written; a stale ``expected_version`` is 422 ``stale_assembly_version``.
+    written; a stale ``expected_version`` is 422 ``stale_assembly_version``. A
+    write past the request's budget is 503 with nothing written: the gateway
+    has stopped waiting by then, and it must not land after that.
     """
     assembly = await get_owned_assembly(session, owner_id, assembly_id, for_update=True)
     ensure_fresh(assembly, request.expected_version)
-    # An id named twice counts once; the order given is kept.
+    asked = set(request.instance_ids)
     instances = [
-        await get_instance(session, assembly, instance_id)
-        for instance_id in dict.fromkeys(request.instance_ids)
+        row for row in await ordered_instances(session, assembly_id) if row.id in asked
     ]
+    if len(instances) != len(asked):
+        raise NotFoundError("Instance not found.", code="instance_not_found")
     pre_op = await ASSEMBLY_HISTORY.baseline_state(session, assembly)
-    for instance in instances:
-        if request.action == "remove":
-            # The one before it moved this one's place in the list.
-            await session.refresh(instance)
-            await remove_instance(session, owner_id, instance)
-        else:
+    if request.action == "remove":
+        await remove_instances(session, owner_id, assembly_id, asked)
+    else:
+        for instance in instances:
             instance.grounded = request.action == "ground"
     assembly.doc_version += 1
     await ASSEMBLY_HISTORY.record(session, assembly, pre_op)
+    # Read before the commit, so nothing slow is left once it is written.
+    graph = await graph_response(session, assembly)
+    check_budget("Changing these components")
     await session.commit()
     _logger.info(
         "instances_batched",
@@ -66,4 +67,4 @@ async def batch_instances(
         count=len(instances),
         doc_version=assembly.doc_version,
     )
-    return await graph_response(session, assembly)
+    return graph
