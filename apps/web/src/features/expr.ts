@@ -729,14 +729,17 @@ function typedTree(
  * compared with a length, or a length field's whole value, reads in the
  * part's unit. Documents writes the unit into a formula a save enters, so
  * the field echoes what the save will store. Null when nothing changes.
+ * `spellMm` writes mm too, for a formula entered while the part was in mm and
+ * saved after it no longer is.
  */
 export function bareLengths(
   text: string,
   unit: string,
   field: ExprKind,
   kinds: ReadonlyMap<string, ExprKind>,
+  spellMm = false,
 ): BareLengths | null {
-  if (unit === "mm" || UNITS[unit]?.[1] !== "length") return null;
+  if ((unit === "mm" && !spellMm) || UNITS[unit]?.[1] !== "length") return null;
   const fits = (kind: ExprKind | undefined) =>
     kind === field || kind === "unitless";
   const tree = typedTree(text, kinds);

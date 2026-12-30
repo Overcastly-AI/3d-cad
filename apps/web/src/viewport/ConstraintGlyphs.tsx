@@ -58,14 +58,15 @@ import {
   type DimensionValue,
 } from "../sketch/dimensionExpr";
 import { ValueField } from "../components/ValueField";
+import { formulaKinds } from "../features/fieldFormulas";
 import { useLiveReadouts } from "../sketch/liveReadouts";
 import { sketchDimensionScope } from "../sketch/readouts";
 import { useOverDefinedStore, useOverDefinition } from "../sketch/overDefined";
 import { cornerPoint } from "../sketch/corner";
 import { planeToWorld, type PlaneBasis } from "../sketch/plane";
 import { useSketchStore } from "../sketch/store";
-import { useDocumentLengthUnit } from "../units/documentUnit";
-import { lengthInputValue } from "../units/length";
+import { useDocumentLengthUnit, useHeldUnit } from "../units/documentUnit";
+import { formulaReadIn, lengthInputValue } from "../units/length";
 import { OffsetChainLayer } from "./OffsetChainLayer";
 import { PointDimensionInk } from "./PointDimensionInk";
 import { VirtualSharpMarks } from "./VirtualSharpMarks";
@@ -258,7 +259,7 @@ function lengthCell(mm: number, unit: LengthUnit): string {
 
 function DimensionEditor({ basis }: { basis: PlaneBasis }) {
   const target = useSketchStore((state) => state.dimensionEdit);
-  const documentUnit = useDocumentLengthUnit();
+  const partUnit = useDocumentLengthUnit();
   const entities = useSketchStore((state) => state.entities);
   // An angle's editor sits on the bisector of the corner its two lines SHARE,
   // and that corner is read from the sketch's own coincident constraints.
@@ -303,6 +304,7 @@ function DimensionEditor({ basis }: { basis: PlaneBasis }) {
     target === null
       ? null
       : `${target.constraintIndex ?? "new"}:${target.entity}`;
+  const documentUnit = useHeldUnit(partUnit, editKey);
   // A length reads and parses in the part's unit, as every length field does;
   // an angle stays in degrees.
   const lengthUnit: LengthUnit | null =
@@ -364,6 +366,19 @@ function DimensionEditor({ basis }: { basis: PlaneBasis }) {
         : `= ${formatLength(solved.value, lengthUnit)}`
       : null;
 
+  // A formula typed now says the unit its bare numbers were read in: the save
+  // would read them in whatever unit the part has by then.
+  const enteredExpression = (expression: string) =>
+    expression === target.initialExpression ||
+    (documentUnit === "mm" && partUnit === "mm")
+      ? expression
+      : formulaReadIn(
+          expression,
+          formulaKinds(dimensionScope),
+          lengthUnit === null ? "angle" : "length",
+          documentUnit,
+        );
+
   const close = (commit: boolean) => {
     if (!commit) {
       cancelDimension();
@@ -393,7 +408,9 @@ function DimensionEditor({ basis }: { basis: PlaneBasis }) {
           ? parsed.valueMm
           : placeholderValue,
       expression:
-        isDriving && parsed.kind === "expression" ? parsed.expression : null,
+        isDriving && parsed.kind === "expression"
+          ? enteredExpression(parsed.expression)
+          : null,
       name: trimmedName === "" ? null : trimmedName,
       driving: isDriving,
     });
@@ -574,7 +591,7 @@ function CornerEditor({ basis }: { basis: PlaneBasis }) {
   // A fresh corner never inherits the previous one's typed value: the picks are
   // the cell's identity. Uncontrolled, as the dimension cell above (DIM-1).
   const picksKey = corner?.picks.join(",") ?? null;
-  const unit = useDocumentLengthUnit();
+  const unit = useHeldUnit(useDocumentLengthUnit(), picksKey);
   const field = useTypedField(
     picksKey,
     lengthCell(defaultSketchLengthMm(DEFAULT_CORNER_MM, unit), unit),

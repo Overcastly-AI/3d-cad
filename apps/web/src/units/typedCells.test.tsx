@@ -1,0 +1,259 @@
+/**
+ * The cells outside the feature editors that a stored number is typed over:
+ * the sketch's dimensions and offsets, the assembly's mates, joints and moves,
+ * the parameters. (`routes/part/heldUnit.test.tsx` has the feature editors.)
+ */
+import { act, fireEvent, render, screen } from "@testing-library/react";
+import { type ReactNode, useState } from "react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+import { useJointDialogStore } from "../assembly/jointDialogStore";
+import type { JointMate } from "../api/assemblies";
+import { parseJointDraft } from "../assembly/joints";
+import { useMateAuthoringStore } from "../assembly/mateStore";
+import type { Placement } from "../assembly/placement";
+import { JointDialog } from "../components/JointDialog";
+import { MateHud } from "../components/MateHud";
+import { MoveInstancePanel } from "../components/MoveInstancePanel";
+import { useParameterScopeStore } from "../features/fieldFormulas";
+import { commitCell, type DraftRow } from "../features/parameters";
+import type { SketchConstraint } from "../sketch/constraints";
+import { PLANE_BASES } from "../sketch/plane";
+import { useSketchStore } from "../sketch/store";
+import { ConstraintGlyphs } from "../viewport/ConstraintGlyphs";
+import { DocumentUnitProvider } from "./documentUnit";
+
+vi.mock("@react-three/drei", () => ({
+  Html: ({ children }: { children?: ReactNode }) => <div>{children}</div>,
+}));
+vi.mock("../viewport/sketchInk", async (real) => ({
+  ...(await real<object>()),
+  InkSegments: () => null,
+}));
+
+const line = (id: string, x1: number, y1: number, x2: number, y2: number) => ({
+  id,
+  kind: "line" as const,
+  construction: false,
+  start: { x: x1, y: y1 },
+  end: { x: x2, y: y2 },
+});
+
+/** Draw `children` in mm; the returned call turns the document to inches. */
+function inMm(children: ReactNode): () => void {
+  let turn = () => undefined as void;
+  function Document() {
+    const [unit, setUnit] = useState<"mm" | "in">("mm");
+    turn = () => act(() => setUnit("in"));
+    return <DocumentUnitProvider unit={unit}>{children}</DocumentUnitProvider>;
+  }
+  render(<Document />);
+  return () => turn();
+}
+
+const openSketch = (constraints: SketchConstraint[]) =>
+  act(() => {
+    useSketchStore.setState({
+      mode: "draw",
+      entities: [line("a", 0, 0, 40, 0), line("b", 0, 0, 0, 30)],
+      constraints,
+      revision: 7,
+      dimensionEdit: null,
+      offsetDraft: null,
+      corner: null,
+      pointEntry: null,
+    });
+  });
+const sketch = () => useSketchStore.getState();
+const enter = (testId: string) => {
+  const form = screen.getByTestId(testId).closest("form");
+  fireEvent.submit(form as HTMLFormElement);
+};
+const distance = (value_mm: number): SketchConstraint =>
+  ({
+    kind: "distance",
+    entity: "a",
+    value_mm,
+    expression: null,
+    name: null,
+    driving: null,
+  }) as SketchConstraint;
+const offset = (value_mm: number): SketchConstraint =>
+  ({
+    kind: "offset",
+    source: ["a"],
+    entities: ["b"],
+    value_mm,
+    flip: false,
+  }) as SketchConstraint;
+
+const joint = (over: Partial<JointMate> = {}): JointMate =>
+  ({
+    type: "joint",
+    motion: "cylindrical",
+    a: { instance_id: "a", kind: "circle_centre", flip: false },
+    b: { instance_id: "b", kind: "circle_centre", flip: false },
+    offset_mm: 25.4,
+    angle_deg: 30,
+    limits: null,
+    value: { rot_deg: null, lin_mm: null },
+    ...over,
+  }) as unknown as JointMate;
+const Dialog = () => (
+  <JointDialog
+    instanceName={(id) => id}
+    previewing={false}
+    throughEachOther={false}
+    previewProblem={null}
+    onSubmit={() => undefined}
+    onCancel={() => undefined}
+  />
+);
+
+beforeEach(() => openSketch([]));
+afterEach(() => {
+  act(() => {
+    useJointDialogStore.getState().close();
+    useMateAuthoringStore.getState().setTool(null);
+    useParameterScopeStore.setState({ parameters: null });
+  });
+});
+
+describe("the unit changes while a cell is open", () => {
+  it("a sketch dimension keeps the number and its unit", () => {
+    openSketch([distance(25.4)]);
+    const toInches = inMm(<ConstraintGlyphs basis={PLANE_BASES.XY} />);
+    act(() => sketch().editDimension(0));
+    toInches();
+    expect(screen.getByTestId("dimension-input")).toHaveValue("25.4");
+    expect(screen.getByTestId("dimension-editor")).toHaveTextContent("mm");
+    enter("dimension-input");
+    expect(sketch().constraints).toEqual([distance(25.4)]);
+  });
+
+  it("a formula typed in a sketch dimension says the unit it was read in", () => {
+    act(() =>
+      useParameterScopeStore.setState({
+        parameters: [{ name: "wall", unit: "length", value: 3 }] as never,
+      }),
+    );
+    openSketch([distance(25.4)]);
+    const toInches = inMm(<ConstraintGlyphs basis={PLANE_BASES.XY} />);
+    act(() => sketch().editDimension(0));
+    fireEvent.change(screen.getByTestId("dimension-input"), {
+      target: { value: "wall + 5" },
+    });
+    toInches();
+    enter("dimension-input");
+    expect(sketch().constraints[0]).toMatchObject({
+      expression: "wall + 5 mm",
+    });
+  });
+
+  it("an offset does too", () => {
+    openSketch([offset(25.4)]);
+    const toInches = inMm(<ConstraintGlyphs basis={PLANE_BASES.XY} />);
+    act(() =>
+      useSketchStore.setState({ offsetDraft: { target: "a", edit: 0 } }),
+    );
+    toInches();
+    expect(screen.getByTestId("offset-input")).toHaveValue("25.4");
+    enter("offset-input");
+    expect(sketch().constraints).toMatchObject([offset(25.4)]);
+  });
+
+  it("a corner's radius is the one that was typed", () => {
+    const armCorner = vi.fn();
+    act(() =>
+      useSketchStore.setState({
+        armCorner,
+        corner: { op: "fillet", picks: ["a", "b"] },
+      }),
+    );
+    const toInches = inMm(<ConstraintGlyphs basis={PLANE_BASES.XY} />);
+    fireEvent.change(screen.getByTestId("corner-input"), {
+      target: { value: "4" },
+    });
+    toInches();
+    enter("corner-input");
+    expect(armCorner).toHaveBeenCalledWith(4);
+  });
+
+  it("a distance mate is the one that was typed", () => {
+    act(() =>
+      useMateAuthoringStore.setState({
+        tool: "distance",
+        picks: [{}, {}] as never,
+        value: 0,
+      }),
+    );
+    const toInches = inMm(
+      <MateHud submitError={null} submitting={false} onCommit={vi.fn()} />,
+    );
+    const cell = screen.getByTestId("mate-value");
+    fireEvent.change(cell, { target: { value: "2" } });
+    toInches();
+    expect(cell).toHaveValue("2");
+    fireEvent.change(cell, { target: { value: "25" } });
+    expect(useMateAuthoringStore.getState().value).toBe(25);
+  });
+
+  it("a joint keeps every length it was opened with", () => {
+    act(() =>
+      useJointDialogStore.getState().openEdit("m", "Joint", joint(), "mm"),
+    );
+    const toInches = inMm(<Dialog />);
+    toInches();
+    expect(screen.getByTestId("joint-offset")).toHaveValue("25.4");
+    expect(screen.getByTestId("joint-dialog")).toHaveTextContent("mm");
+    const { draft, unit } = useJointDialogStore.getState();
+    expect(parseJointDraft(draft, unit)).toMatchObject({
+      parsed: { offset_mm: 25.4 },
+    });
+  });
+
+  it("a move keeps the coordinates nobody touched", () => {
+    const onPreview = vi.fn();
+    const placement: Placement = {
+      position: { x: 25.4, y: 50.8, z: 3 },
+      orientation: { w: 1, x: 0, y: 0, z: 0 },
+    };
+    const toInches = inMm(
+      <MoveInstancePanel
+        instanceName="Plate"
+        seed={1}
+        placement={placement}
+        mated={false}
+        committing={false}
+        okRef={{ current: null }}
+        onPreview={onPreview}
+        onCommit={vi.fn()}
+        onCancel={vi.fn()}
+      />,
+    );
+    toInches();
+    fireEvent.change(screen.getByTestId("move-x"), { target: { value: "30" } });
+    expect(onPreview).toHaveBeenLastCalledWith({
+      ...placement,
+      position: { ...placement.position, x: 30 },
+    });
+  });
+
+  it("a parameter says the unit it was typed in", () => {
+    const rows = [
+      {
+        id: "1",
+        name: "wall",
+        unit: "length",
+        expression: "3",
+        bareUnit: null,
+      },
+      { id: "2", name: "gap", unit: "length", expression: "4", bareUnit: null },
+    ] as unknown as DraftRow[];
+    const typed = (text: string) =>
+      commitCell(rows, "2", "expression", text, "in", "mm")[1]?.expression;
+    expect(typed("40")).toBe("40 mm");
+    expect(typed("wall + 5")).toBe("wall + 5 mm");
+    expect(typed("wall / 2")).toBe("wall / 2");
+  });
+});

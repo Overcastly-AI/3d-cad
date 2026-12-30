@@ -28,7 +28,6 @@ import {
   parseJointDraft,
   visibleFields,
 } from "../assembly/joints";
-import { useDocumentLengthUnit } from "../units/documentUnit";
 import { EditorCard } from "./EditorCard";
 
 export interface JointDialogProps {
@@ -59,7 +58,7 @@ export function JointDialog({
   onSubmit,
   onCancel,
 }: JointDialogProps) {
-  const unit = useDocumentLengthUnit();
+  const unit = useJointDialogStore((s) => s.unit);
   const target = useJointDialogStore((s) => s.target);
   const draft = useJointDialogStore((s) => s.draft);
   const error = useJointDialogStore((s) => s.error);

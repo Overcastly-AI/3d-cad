@@ -53,7 +53,7 @@ afterEach(() => useJointDialogStore.getState().close());
 
 describe("JointDialog", () => {
   it("names both origins and opens on Rigid with no free axis to limit", () => {
-    useJointDialogStore.getState().openCreate(pick("a"), pick("b"));
+    useJointDialogStore.getState().openCreate(pick("a"), pick("b"), "mm");
     renderDialog();
     expect(screen.getByTestId("joint-origin-A")).toHaveTextContent(
       "Hole center · Plate <1>",
@@ -66,7 +66,7 @@ describe("JointDialog", () => {
   });
 
   it("offers every motion, with the fields the wire lets each one take", () => {
-    useJointDialogStore.getState().openCreate(pick("a"), pick("b"));
+    useJointDialogStore.getState().openCreate(pick("a"), pick("b"), "mm");
     renderDialog();
     for (const motion of ["cylindrical", "planar", "ball"]) {
       const button = screen.getByTestId(`joint-motion-${motion}`);
@@ -91,7 +91,7 @@ describe("JointDialog", () => {
   });
 
   it("reveals the free axis's limits and drive per motion", () => {
-    useJointDialogStore.getState().openCreate(pick("a"), pick("b"));
+    useJointDialogStore.getState().openCreate(pick("a"), pick("b"), "mm");
     renderDialog();
     fireEvent.click(screen.getByTestId("joint-motion-revolute"));
     expect(screen.getByTestId("joint-rotMax")).toBeInTheDocument();
@@ -103,7 +103,7 @@ describe("JointDialog", () => {
   });
 
   it("flips, turns a quarter, and commits on OK / cancels on Cancel", () => {
-    useJointDialogStore.getState().openCreate(pick("a"), pick("b"));
+    useJointDialogStore.getState().openCreate(pick("a"), pick("b"), "mm");
     const { onSubmit, onCancel } = renderDialog();
     fireEvent.click(screen.getByTestId("joint-flip"));
     expect(screen.getByTestId("joint-flip")).toHaveAttribute(
@@ -121,7 +121,7 @@ describe("JointDialog", () => {
   });
 
   it("holds OK while a cell does not parse", () => {
-    useJointDialogStore.getState().openCreate(pick("a"), pick("b"));
+    useJointDialogStore.getState().openCreate(pick("a"), pick("b"), "mm");
     renderDialog();
     fireEvent.change(screen.getByTestId("joint-offset"), {
       target: { value: "twelve" },
@@ -133,7 +133,7 @@ describe("JointDialog", () => {
   });
 
   it("shows the Flip hint only when the preview puts B through A", () => {
-    useJointDialogStore.getState().openCreate(pick("a"), pick("b"));
+    useJointDialogStore.getState().openCreate(pick("a"), pick("b"), "mm");
     renderDialog({ throughEachOther: true });
     expect(screen.getByTestId("joint-flip-hint")).toHaveTextContent("Flip");
   });

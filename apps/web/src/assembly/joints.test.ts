@@ -318,7 +318,7 @@ describe("the dialog draft", () => {
 describe("the dialog store", () => {
   it("opens a new joint on a fresh draft and clears a refusal on edit", () => {
     const store = useJointDialogStore.getState();
-    store.openCreate(pickA, pickB);
+    store.openCreate(pickA, pickB, "mm");
     store.setError("Revolute 1: 200° exceeds max 180°");
     useJointDialogStore
       .getState()

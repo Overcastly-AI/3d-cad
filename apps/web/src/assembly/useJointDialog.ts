@@ -60,13 +60,14 @@ export interface UseJointDialogOptions {
 export function useJointDialog({
   assemblyId,
   docVersion,
-  unit,
+  unit: documentUnit,
   mates,
   evaluateRequest,
   refreshGraph,
 }: UseJointDialogOptions) {
   const target = useJointDialogStore((s) => s.target);
   const draft = useJointDialogStore((s) => s.draft);
+  const unit = useJointDialogStore((s) => s.unit);
   const submitting = useJointDialogStore((s) => s.submitting);
   const tool = useMateAuthoringStore((s) => s.tool);
   const picks = useMateAuthoringStore((s) => s.picks);
@@ -77,12 +78,12 @@ export function useJointDialog({
     if (tool === "joint" && picks.length === 2 && store.target === null) {
       const [a, b] = picks;
       if (a?.kind === "origin" && b?.kind === "origin") {
-        store.openCreate(a.origin, b.origin);
+        store.openCreate(a.origin, b.origin, documentUnit);
       }
     } else if (tool !== "joint" && store.target?.mode === "create") {
       store.close();
     }
-  }, [tool, picks]);
+  }, [tool, picks, documentUnit]);
   // Leaving the workspace drops the dialog.
   useEffect(() => () => useJointDialogStore.getState().close(), []);
 
@@ -221,7 +222,7 @@ export function useJointDialog({
     const store = useJointDialogStore.getState();
     const current = store.target;
     if (current === null || store.submitting) return;
-    const result = parseJointDraft(store.draft, unit);
+    const result = parseJointDraft(store.draft, store.unit);
     if (!result.ok) return;
     const snapshot = previewPlacements;
     store.setSubmitting(true);
@@ -277,7 +278,7 @@ export function useJointDialog({
         );
       }
     })();
-  }, [assemblyId, docVersion, unit, mates, previewPlacements, refreshGraph]);
+  }, [assemblyId, docVersion, mates, previewPlacements, refreshGraph]);
 
   /** Re-open a stored joint (the tree row's double-click). */
   const openEdit = useCallback(
@@ -285,9 +286,11 @@ export function useJointDialog({
       if (!isJoint(row.mate)) return;
       useMateAuthoringStore.getState().setTool(null);
       const label = jointLabels(mates).get(row.id) ?? "Joint";
-      useJointDialogStore.getState().openEdit(row.id, label, row.mate, unit);
+      useJointDialogStore
+        .getState()
+        .openEdit(row.id, label, row.mate, documentUnit);
     },
-    [mates, unit],
+    [mates, documentUnit],
   );
 
   return {

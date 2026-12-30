@@ -37,6 +37,7 @@ import {
   type LengthUnit,
 } from "@loft/design";
 
+import { formulaReadIn } from "../units/length";
 import { mixedNumberAmbiguity } from "./expr";
 
 import type {
@@ -346,6 +347,8 @@ export function commitCell(
   field: ParameterField,
   text: string,
   documentUnit: LengthUnit,
+  /** The unit it was typed in, when the document's changed before the commit. */
+  readIn: LengthUnit = documentUnit,
 ): DraftRow[] {
   return rows.map((row) => {
     if (row.id !== id) return row;
@@ -357,14 +360,19 @@ export function commitCell(
     if (expression === row.expression) return row;
     // A foot or inch mark says length outright (`5' 6"`).
     const inferred =
-      /['"′″]/.test(expression) && isCarpenterLength(expression, documentUnit)
+      /['"′″]/.test(expression) && isCarpenterLength(expression, readIn)
         ? "length"
         : inferKind(expression, kindsByName(rows, id));
+    const unit =
+      inferred === "length" || inferred === "angle" ? inferred : row.unit;
     return {
       ...row,
-      expression,
-      bareUnit: documentUnit,
-      unit: inferred === "length" || inferred === "angle" ? inferred : row.unit,
+      expression:
+        readIn === documentUnit || isCarpenterLength(expression, readIn)
+          ? expression
+          : formulaReadIn(expression, kindsByName(rows, id), unit, readIn),
+      bareUnit: readIn,
+      unit,
     };
   });
 }

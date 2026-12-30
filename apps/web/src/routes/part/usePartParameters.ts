@@ -11,6 +11,7 @@
  * The working table survives the panel closing (the hook lives as long as the
  * page), so a refused edit is still there, as typed, when it is reopened.
  */
+import type { LengthUnit } from "@loft/design";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
@@ -264,8 +265,15 @@ export function usePartParameters({
   );
 
   const commitCell = useCallback(
-    (id: string, field: ParameterField, text: string) => {
-      editRows((rows) => commitCellRows(rows, id, field, text, lengthUnit));
+    (
+      id: string,
+      field: ParameterField,
+      text: string,
+      readIn: LengthUnit = lengthUnit,
+    ) => {
+      editRows((rows) =>
+        commitCellRows(rows, id, field, text, lengthUnit, readIn),
+      );
       void save();
     },
     [editRows, lengthUnit, save],

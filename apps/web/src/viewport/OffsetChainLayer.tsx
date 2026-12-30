@@ -49,7 +49,7 @@ import { planeToWorld, type PlaneBasis } from "../sketch/plane";
 import { isProjected } from "../sketch/project";
 import { useSketchStore } from "../sketch/store";
 import type { SketchEntity } from "../sketch/tools";
-import { useDocumentLengthUnit } from "../units/documentUnit";
+import { useDocumentLengthUnit, useHeldUnit } from "../units/documentUnit";
 import { lengthInputValue } from "../units/length";
 import { InkSegments } from "./sketchInk";
 
@@ -78,7 +78,6 @@ function OffsetPanel({ basis }: { basis: PlaneBasis }) {
   const cancel = useSketchStore((state) => state.cancelOffset);
   const apply = useSketchStore((state) => state.applyOffsetResult);
   const removeConstraint = useSketchStore((state) => state.removeConstraint);
-  const unit = useDocumentLengthUnit();
 
   const editing =
     draft?.edit === undefined ? null : (constraints[draft.edit] ?? null);
@@ -86,6 +85,7 @@ function OffsetPanel({ basis }: { basis: PlaneBasis }) {
   const startMm = existing?.value_mm ?? DEFAULT_OFFSET_MM;
   const key =
     draft === null ? null : `${draft.target}:${String(draft.edit ?? "new")}`;
+  const unit = useHeldUnit(useDocumentLengthUnit(), key);
 
   const [text, setText] = useState("");
   const [flip, setFlip] = useState(false);

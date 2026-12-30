@@ -17,6 +17,9 @@
  */
 import { create } from "zustand";
 
+import type { LengthUnit } from "@loft/design";
+
+import { formulaReadIn } from "../units/length";
 import { FUNCTION_NAMES, type Quantity } from "./expr";
 
 // --- the parameter scope ---------------------------------------------------------
@@ -229,6 +232,47 @@ export function expressionsForParams(
     }
   }
   return Object.keys(out).length > 0 ? out : undefined;
+}
+
+/** What each name a formula may read measures; a sketch's own names win. */
+export function formulaKinds(
+  dimensions: readonly ScopeDimension[] = [],
+): Map<string, "length" | "angle" | "unitless"> {
+  return new Map([
+    ...(useParameterScopeStore.getState().parameters ?? []).map(
+      (p) => [p.name, p.unit] as const,
+    ),
+    ...dimensions.map((d) => [d.name, d.kind ?? "length"] as const),
+  ]);
+}
+
+/**
+ * *formulas* with every one typed in this editor saying the unit it was typed
+ * in, when the part's has changed since. One left as stored keeps its text.
+ */
+export function formulasReadIn(
+  formulas: Readonly<Record<string, string>>,
+  stored: Readonly<Record<string, string>>,
+  readIn: LengthUnit,
+): Record<string, string> {
+  const kinds = formulaKinds();
+  return Object.fromEntries(
+    Object.entries(formulas).map(([pointer, text]) => {
+      // What the server takes the field to measure (`_field_kind`).
+      const field = pointer.slice(pointer.lastIndexOf("/") + 1);
+      const kind = /_mm$|^(?:x|y|z|radius)$/.test(field)
+        ? "length"
+        : field.endsWith("_deg")
+          ? "angle"
+          : "unitless";
+      return [
+        pointer,
+        stored[pointer] === text
+          ? text
+          : formulaReadIn(text, kinds, kind, readIn),
+      ];
+    }),
+  );
 }
 
 // --- a feature's input_error -----------------------------------------------------

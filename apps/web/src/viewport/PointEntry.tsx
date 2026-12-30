@@ -48,7 +48,7 @@ import { resolveDrawEntry } from "../sketch/drawEntry";
 import { planeToWorld, type PlaneBasis, type Point2D } from "../sketch/plane";
 import { opensACoordinate, pointEntryOpening } from "../sketch/pointEntry";
 import { useSketchStore } from "../sketch/store";
-import { useDocumentLengthUnit } from "../units/documentUnit";
+import { useDocumentLengthUnit, useHeldUnit } from "../units/documentUnit";
 import {
   bufferDrawKey,
   bufferedText,
@@ -69,7 +69,7 @@ export function PointEntry({ basis }: { basis: PlaneBasis }) {
   const open = useSketchStore((state) => state.openPointEntry);
   const close = useSketchStore((state) => state.closePointEntry);
   const commit = useSketchStore((state) => state.commitPointEntry);
-  const unit = useDocumentLengthUnit();
+  const unit = useHeldUnit(useDocumentLengthUnit(), entry?.nonce);
   const { dimensions, names } = useDrawNames();
   const invalidate = useThree((state) => state.invalidate);
   /** The attached cells, and the entry (by nonce) they belong to. */

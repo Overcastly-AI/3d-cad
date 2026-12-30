@@ -73,7 +73,12 @@ describe("ParametersPanel", () => {
     fireEvent.focus(cell);
     fireEvent.change(cell, { target: { value: "W - 20" } });
     fireEvent.keyDown(cell, { key: "Enter" });
-    expect(onCommitCell).toHaveBeenCalledWith(H_ID, "expression", "W - 20");
+    expect(onCommitCell).toHaveBeenCalledWith(
+      H_ID,
+      "expression",
+      "W - 20",
+      "mm",
+    );
     fireEvent.blur(cell);
     expect(onCommitCell).toHaveBeenCalledTimes(1);
   });
