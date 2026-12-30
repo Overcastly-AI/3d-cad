@@ -271,7 +271,9 @@ export interface paths {
          * @description Ground, unground or remove several instances; returns the updated graph.
          *
          *     An id that is not an instance of this assembly is a 404 and nothing is
-         *     written; a stale ``expected_version`` is 422 ``stale_assembly_version``.
+         *     written; a stale ``expected_version`` is 422 ``stale_assembly_version``. A
+         *     write past the request's budget is 503 with nothing written: the gateway
+         *     has stopped waiting by then, and it must not land after that.
          */
         post: operations["batch_instances_api_v1_assemblies__assembly_id__instances_batch_post"];
         delete?: never;
