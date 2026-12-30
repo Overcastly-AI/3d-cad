@@ -49,7 +49,14 @@ export function resolveDrawEntry(
   text: string,
   unit: LengthUnit,
   names: ReadonlyMap<string, Quantity>,
-  { signed = false }: { signed?: boolean } = {},
+  {
+    signed = false,
+    enter = (formula) => formula,
+  }: {
+    signed?: boolean;
+    /** The formula as it enters the sketch (`formulaUnits.ts`). */
+    enter?: (formula: string) => string;
+  } = {},
 ): DrawEntry {
   const entry = parseFieldEntry(text, "length", unit);
   if (entry.kind === "empty") return { kind: "empty" };
@@ -61,10 +68,10 @@ export function resolveDrawEntry(
   } else {
     const ambiguous = typedFormulaError(entry.expression, "length", unit);
     if (ambiguous !== null) return { kind: "error", message: ambiguous };
-    const result = resolveFieldFormula(entry.expression, "length", names);
+    expression = enter(entry.expression);
+    const result = resolveFieldFormula(expression, "length", names);
     if (!result.ok) return { kind: "error", message: result.message };
     mm = result.value;
-    expression = entry.expression;
   }
   if (!Number.isFinite(mm)) {
     return { kind: "error", message: "Enter a number." };
@@ -147,13 +154,14 @@ export function resolveDrawCells(
   textOf: (index: number) => string,
   unit: LengthUnit,
   names: ReadonlyMap<string, Quantity>,
+  enter?: (formula: string) => string,
 ): DrawCells {
   const out: DrawCells = { values: {}, expressions: {}, errors: {} };
   fields.forEach((field, index) => {
     const entry =
       field.key === "angle"
         ? resolveAngleEntry(textOf(index), names)
-        : resolveDrawEntry(textOf(index), unit, names);
+        : resolveDrawEntry(textOf(index), unit, names, enter && { enter });
     if (entry.kind === "error") out.errors[field.key] = entry.message;
     if (entry.kind !== "value") return;
     out.values[field.key] = entry.value;

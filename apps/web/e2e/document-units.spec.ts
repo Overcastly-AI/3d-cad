@@ -262,4 +262,26 @@ test.describe("document units — inch entry stores canonical mm", () => {
     await (await showFeature(page, 1)).dblclick();
     await expect(page.getByTestId("extrude-distance")).toHaveValue(/^0\.3937/);
   });
+
+  test("a formula typed in mm is saved in mm after another window turns the part to inches", async ({
+    page,
+  }) => {
+    const { id: partId, token } = await seedSketchedPart(page);
+    await page.goto(`/parts/${partId}`);
+    await expect(page.getByTestId("eval-status")).toHaveText("Solved", {
+      timeout: 30_000,
+    });
+    await page.getByTestId("new-extrude").click();
+    await page.getByTestId("extrude-distance").fill("1 + 5");
+
+    const other = await page.request.patch(`/api/v1/parts/${partId}`, {
+      data: { length_unit: "in", expected_tree_version: 1 },
+      headers: { Authorization: `Bearer ${token}` },
+    });
+    expect(other.status(), await other.text()).toBe(200);
+
+    await page.getByTestId("extrude-distance").press("Enter");
+    await expect(page.getByTestId("extrude-editor")).toHaveCount(0);
+    expect(await persistedDistanceMm(page, partId, token)).toBeCloseTo(6, 9);
+  });
 });

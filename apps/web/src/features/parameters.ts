@@ -147,9 +147,14 @@ export function isBareNumber(text: string): boolean {
 
 /**
  * The expression to SEND for a row: a bare number typed this session in a
- * length row of a non-mm document gets the document unit (`2` → `2 in`).
+ * length row of a non-mm document gets the document unit (`2` → `2 in`). In a
+ * part that is no longer in the unit it was typed in, every bare number does.
  */
-export function wireExpression(row: DraftRow): string {
+export function wireExpression(
+  row: DraftRow,
+  partUnit: LengthUnit | null = row.bareUnit,
+  kinds: ReadonlyMap<string, ParameterUnit> = new Map(),
+): string {
   const text = row.expression.trim();
   // Carpenter notation typed this session (`11-15/32`, `5' 6"`) is sent
   // spelled out with explicit units (`11 in + 15 in/32`): the grammar has no
@@ -167,6 +172,9 @@ export function wireExpression(row: DraftRow): string {
     isBareNumber(text)
   ) {
     return `${text} ${row.bareUnit}`;
+  }
+  if (row.bareUnit !== null && row.bareUnit !== partUnit) {
+    return formulaReadIn(text, kinds, row.unit, row.bareUnit);
   }
   return text;
 }
@@ -346,9 +354,8 @@ export function commitCell(
   id: string,
   field: ParameterField,
   text: string,
-  documentUnit: LengthUnit,
-  /** The unit it was typed in, when the document's changed before the commit. */
-  readIn: LengthUnit = documentUnit,
+  /** The unit it was typed in. */
+  readIn: LengthUnit,
 ): DraftRow[] {
   return rows.map((row) => {
     if (row.id !== id) return row;
@@ -367,10 +374,7 @@ export function commitCell(
       inferred === "length" || inferred === "angle" ? inferred : row.unit;
     return {
       ...row,
-      expression:
-        readIn === documentUnit || isCarpenterLength(expression, readIn)
-          ? expression
-          : formulaReadIn(expression, kindsByName(rows, id), unit, readIn),
+      expression,
       bareUnit: readIn,
       unit,
     };
@@ -429,6 +433,8 @@ export function isIncompleteDraft(
 export function tableToWire(
   rows: readonly DraftRow[],
   base: readonly DraftRow[],
+  /** The part's unit as the save reaches it; absent, the one typed in. */
+  partUnit?: LengthUnit,
 ): { body: PartParameterInput[] } | { error: RowError } {
   const stored = new Set(base.map((row) => row.id));
   const body: PartParameterInput[] = [];
@@ -471,7 +477,7 @@ export function tableToWire(
     body.push({
       id: row.id,
       name: row.name,
-      expression: wireExpression(row),
+      expression: wireExpression(row, partUnit, kindsByName(rows, row.id)),
       unit: row.unit,
       comment: row.comment,
     });

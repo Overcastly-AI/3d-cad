@@ -45,6 +45,7 @@ import {
 import { ValueField } from "../components/ValueField";
 import { useGlobalKeys } from "../lib/modalGate";
 import { resolveDrawEntry } from "../sketch/drawEntry";
+import { enteredFormula } from "../sketch/formulaUnits";
 import { planeToWorld, type PlaneBasis, type Point2D } from "../sketch/plane";
 import { opensACoordinate, pointEntryOpening } from "../sketch/pointEntry";
 import { useSketchStore } from "../sketch/store";
@@ -69,8 +70,14 @@ export function PointEntry({ basis }: { basis: PlaneBasis }) {
   const open = useSketchStore((state) => state.openPointEntry);
   const close = useSketchStore((state) => state.closePointEntry);
   const commit = useSketchStore((state) => state.commitPointEntry);
-  const unit = useHeldUnit(useDocumentLengthUnit(), entry?.nonce);
+  const partUnit = useDocumentLengthUnit();
+  const unit = useHeldUnit(partUnit, entry?.nonce);
   const { dimensions, names } = useDrawNames();
+  const reading = {
+    signed: true,
+    enter: (formula: string) =>
+      enteredFormula(formula, "length", unit, partUnit, dimensions),
+  };
   const invalidate = useThree((state) => state.invalidate);
   /** The attached cells, and the entry (by nonce) they belong to. */
   const cellsRef = useRef<{
@@ -95,8 +102,8 @@ export function PointEntry({ basis }: { basis: PlaneBasis }) {
     anchor: Point2D,
     typed: readonly [string, string],
   ): boolean => {
-    const x = resolveDrawEntry(typed[0], unit, names, { signed: true });
-    const y = resolveDrawEntry(typed[1], unit, names, { signed: true });
+    const x = resolveDrawEntry(typed[0], unit, names, reading);
+    const y = resolveDrawEntry(typed[1], unit, names, reading);
     if (x.kind === "error" || y.kind === "error") {
       const bad = x.kind === "error" ? x : (y as { message: string });
       setInvalid(bad.message);

@@ -61,6 +61,7 @@ import {
   type SweepParams,
   sweepFeatureCreate,
   sweepFeatureUpdate,
+  type LengthUnit,
   updateFeature,
 } from "../../api/parts";
 import { FeatureWriteError } from "../../api/envelope";
@@ -201,35 +202,43 @@ export function useFeatureSubmit({
               session.key,
               session.seed,
             );
-      const formulas =
-        readIn === lengthUnit
-          ? typed
-          : formulasReadIn(typed, session?.seed ?? {}, readIn);
+      const seed = session?.seed ?? {};
+      const formulasIn = (unit: LengthUnit) =>
+        unit === readIn ? typed : formulasReadIn(typed, seed, readIn);
+      const bodyIn = (unit: LengthUnit) =>
+        withFormulas(
+          isCreate ? createEnvelope(0) : updateEnvelope(0),
+          formulasIn(unit),
+        ).feature as FeatureResponse["feature"];
+      const anyTyped = Object.entries(typed).some(
+        ([pointer, text]) => seed[pointer] !== text,
+      );
       // The body on screen is superseded from HERE, not from when the reply
       // lands — see the tree-write block above.
       beginTreeWrite();
       const basis = isCreate ? created.current : base.current;
       void (async () => {
         try {
-          const attempt = async (version: number) =>
+          const attempt = async (
+            version: number,
+            _: unknown,
+            unit: LengthUnit,
+          ) =>
             isCreate && basis.opened === null
               ? createFeature(
                   partId,
-                  withFormulas(createEnvelope(version), formulas),
+                  withFormulas(createEnvelope(version), formulasIn(unit)),
                 )
               : updateFeature(
                   partId,
                   basis.opened?.id ?? (featureId as string),
-                  withFormulas(updateEnvelope(version), formulas),
+                  withFormulas(updateEnvelope(version), formulasIn(unit)),
                 );
           const response = await writeOverFeature(
             partId,
             queryClient,
             basis,
-            withFormulas(
-              isCreate ? createEnvelope(0) : updateEnvelope(0),
-              formulas,
-            ).feature,
+            anyTyped ? bodyIn : bodyIn(readIn),
             attempt,
           );
           // The reply carries the version the write PRODUCED: the staleness
@@ -286,7 +295,6 @@ export function useFeatureSubmit({
     [
       formulaSession,
       readIn,
-      lengthUnit,
       partId,
       queryClient,
       refreshTreeAndBody,
