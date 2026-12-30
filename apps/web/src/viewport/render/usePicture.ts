@@ -211,7 +211,8 @@ export function usePicture(
 
   // The page behind stays in use: an edit, an undo or another window can change
   // the model while its picture is made or looked at.
-  const begun = progress > 0;
+  // Before its first whole pass there is no picture to keep: it starts afresh.
+  const begun = progress >= 1;
   useEffect(() => {
     if (outdated || error !== null) return;
     let differs = 0;

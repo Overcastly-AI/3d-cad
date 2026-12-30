@@ -197,6 +197,8 @@ export async function shaftMidpoint(
   page: Page,
   gaugeId: string,
 ): Promise<Point> {
+  // A longer extrude re-frames the view: a point read during that is stale.
+  await waitForCameraStill(page);
   const { seat } = await projectedSpine(page, gaugeId);
   const apex = await gripCentre(page, gaugeId);
   return { x: (seat.x + apex.x) / 2, y: (seat.y + apex.y) / 2 };
