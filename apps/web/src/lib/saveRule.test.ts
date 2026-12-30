@@ -8,7 +8,7 @@
  */
 import { describe, expect, it } from "vitest";
 
-import { noteOwnVersion, ownVersions } from "../api/ownWrites";
+import { noteOwnVersion } from "../api/ownWrites";
 import { basisOf, ChangedElsewhereError, saveOver } from "./saveOver";
 import { type Basis, judge } from "./saveRule";
 
@@ -94,6 +94,14 @@ class World {
   /** *full*: storage was, so the draft kept no unanswered saves. */
   constructor(readonly full: boolean) {}
 
+  /** The versions A was told it made. The rule may count more as A's own: one it
+   * found stored after a lost reply. */
+  readonly answered = new Set<number>();
+  heard() {
+    this.answered.add(this.version);
+    noteOwnVersion(this.id, this.version);
+  }
+
   store(value: number) {
     this.value = value;
     this.version += 1;
@@ -109,9 +117,8 @@ class World {
 
   /** What the last version that A's other edits did not make was sent for. */
   before(version: number): number {
-    const own = ownVersions(this.id);
     let made = version;
-    while (own.has(made)) made -= 1;
+    while (this.answered.has(made)) made -= 1;
     return made - 1;
   }
 
@@ -175,7 +182,7 @@ class World {
           const stored = this.arrive(version, body);
           if (!stored) return Promise.reject(new StaleVersionError("stale"));
           if (met === "answered") {
-            noteOwnVersion(this.id, this.version);
+            this.heard();
             return Promise.resolve(null);
           }
           offline = met === "stored, cut";
@@ -210,7 +217,7 @@ class World {
     } else if (step.does === "edit something else") {
       // Another form of this window's, answered.
       this.version += 1;
-      noteOwnVersion(this.id, this.version);
+      this.heard();
     } else if (step.does === "undo") {
       // Pressed here, so what it brings back is this user's own doing.
       const before = this.version;
@@ -219,7 +226,7 @@ class World {
       if (this.version !== before) {
         // On what A knew: it knows what comes back, and what the form shows.
         if (seen) this.undone = this.value;
-        noteOwnVersion(this.id, this.version);
+        this.heard();
         // It takes back this very object, which the open form is asked about.
         this.forgotten = true;
       }

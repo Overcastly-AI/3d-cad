@@ -21,10 +21,13 @@ export interface EditOf<D> {
   what: string;
   /** What the edit replaces or removes, in a document. */
   of: (doc: D) => unknown;
+  /** What the user was shown of that, when it is not what the document in this
+   * window says by the time the edit is sent. */
+  was?: (now: D) => unknown;
   /** Whether the edit is already in a document. */
   done: (doc: D) => boolean;
   /** Said instead of {@link changedMeanwhile}. */
-  message?: string;
+  message?: string | ((now: D) => string);
 }
 
 export function changedMeanwhile(what: string): string {
@@ -90,7 +93,11 @@ export function saveEdit<D, R>({
       const doc = await fetch();
       return { version: versionOf(doc), now: doc };
     },
-    changed: (opened, now) => !sameValue(edit.of(opened), edit.of(now)),
+    changed: (opened, now) =>
+      !sameValue(
+        edit.was === undefined ? edit.of(opened) : edit.was(now),
+        edit.of(now),
+      ),
     holds: (_, now) => edit.done(now),
     payload: (now) => {
       made = now ?? made;
@@ -102,7 +109,9 @@ export function saveEdit<D, R>({
       new ChangedElsewhereError(
         edit.what,
         now,
-        edit.message ?? changedMeanwhile(edit.what),
+        (typeof edit.message === "function"
+          ? edit.message(now)
+          : edit.message) ?? changedMeanwhile(edit.what),
       ),
   });
 }

@@ -27,6 +27,8 @@ export interface NoteEditing {
   /** The note Move picked up, and where it is held; null where it was. */
   moving: { id: string; at: Point2D | null } | null;
   onEdit: (id: string) => void;
+  /** It was pressed, as it is now: a drag may follow. */
+  onPress: (id: string) => void;
   /** Drag: put it here. */
   onMove: (id: string, at: Point2D) => void;
   /** Move: hold it, here if a place is given. */
@@ -222,6 +224,7 @@ export function SheetNotes({
                   if (event.button !== 0 || isSecondFinger(event)) return;
                   const from = pointOf(event);
                   if (from === null) return;
+                  editing.onPress(id);
                   press.current = {
                     id,
                     from,

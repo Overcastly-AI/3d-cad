@@ -3,6 +3,7 @@
  * the page by the id each carries; dimensions, whose values can sit on top of
  * one another, by which value is nearest.
  */
+import { printedText } from "./noteText";
 import { drawing } from "@loft/design";
 
 import type {
@@ -60,7 +61,8 @@ export function dimensionUnder(
 
 /**
  * The stored note each printed one is, or null for one the sheet adds itself.
- * A printed note carries no id; it repeats the stored text and place exactly.
+ * A printed note carries no id, but stands exactly where the stored one does. Its
+ * text only tells notes in one place apart, for it is cleaned before it is printed.
  */
 export function noteIds(
   printed: readonly ComposedNote[],
@@ -68,13 +70,17 @@ export function noteIds(
 ): (string | null)[] {
   const left = [...stored];
   return printed.map((note) => {
-    const at = left.findIndex(
-      ({ annotation }) =>
-        annotation.text === note.text &&
-        annotation.position.x_mm === note.x &&
-        annotation.position.y_mm === note.y,
+    const here = left.filter(
+      ({ annotation: { position } }) =>
+        position.x_mm === note.x && position.y_mm === note.y,
     );
-    return at < 0 ? null : (left.splice(at, 1)[0]?.id ?? null);
+    const found =
+      here.find(
+        ({ annotation }) => printedText(annotation.text) === note.text,
+      ) ?? here[0];
+    if (found === undefined) return null;
+    left.splice(left.indexOf(found), 1);
+    return found.id;
   });
 }
 

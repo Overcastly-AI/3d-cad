@@ -2,6 +2,7 @@
  * itself, and over nothing else. */
 import { describe, expect, it, vi } from "vitest";
 
+import { onlyOwnSince } from "../api/ownWrites";
 import {
   basisOf,
   ChangedElsewhereError,
@@ -15,7 +16,8 @@ class StaleTreeVersionError extends Error {
 }
 
 /** A server holding one number, and a form opened at 20. */
-function setup() {
+let documents = 0;
+function setup(doc = `over ${(documents += 1)}`) {
   const server = { version: 1, now: 20 };
   const basis = basisOf<number>(20);
   let lose = 0;
@@ -31,7 +33,7 @@ function setup() {
   });
   const save = (value: number, cached = { version: 1, now: 20 }) =>
     saveOver<number, number, string>({
-      doc: "doc",
+      doc,
       basis,
       cached,
       fetch: async () => ({ ...server }),
@@ -52,6 +54,21 @@ function setup() {
 }
 
 describe("saveOver", () => {
+  it("counts the version of a save found stored as this window's own", async () => {
+    const { save, loseReplies } = setup("lost and found");
+    expect(onlyOwnSince("lost and found", 1, 2)).toBe(false);
+    loseReplies(1);
+    await expect(save(28)).resolves.toBe("landed");
+    expect(onlyOwnSince("lost and found", 1, 2)).toBe(true);
+  });
+
+  it("does not count another window's version that says the same", async () => {
+    const { save, server } = setup("both the same");
+    Object.assign(server, { version: 2, now: 28 });
+    await expect(save(28)).resolves.toBe("landed");
+    expect(onlyOwnSince("both the same", 1, 2)).toBe(false);
+  });
+
   it("takes a save whose reply was lost as saved, once", async () => {
     const { save, send, server, loseReplies, basis } = setup();
     loseReplies(1);

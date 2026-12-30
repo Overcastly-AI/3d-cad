@@ -5,7 +5,7 @@
  * be what the user was shown, or what this window sent itself.
  */
 import { isRefusal } from "../api/envelope";
-import { ownVersions } from "../api/ownWrites";
+import { noteOwnVersion, ownVersions } from "../api/ownWrites";
 import { changedElsewhereMessage } from "./changedElsewhere";
 import {
   type Basis,
@@ -94,6 +94,11 @@ export async function saveOver<T, P, R>({
   const set = (next: Basis<T>) => {
     Object.assign(basis, next);
   };
+  /** The unanswered save is there: the version after it is this window's own, for
+   * every other edit to know too. */
+  const isOurs = () => {
+    if (basis.sentAt !== null) noteOwnVersion(doc, basis.sentAt + 1);
+  };
   const attempt = async (found: StoredAt<T>): Promise<R> => {
     let at: StoredAt<T> = { ...found, own: ownVersions(doc) };
     let added = false;
@@ -103,6 +108,7 @@ export async function saveOver<T, P, R>({
       );
       if (row === "unsure") throw new MaybeAddedError();
       if (row !== "add") {
+        isOurs();
         set({ ...basisOf(row.object), id: row.id });
         at = { ...at, now: row.object };
         added = true;
@@ -116,6 +122,7 @@ export async function saveOver<T, P, R>({
     const verdict = judge(basis, at, changed, (sent, stored, was) =>
       holds(sent as P, stored, was),
     );
+    if (verdict === "ours") isOurs();
     // Already stored as it is to be: nothing is replaced, whoever stored it.
     if (
       now !== null &&

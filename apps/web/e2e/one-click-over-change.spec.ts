@@ -12,6 +12,7 @@ import { expect, type Page, test } from "./fixtures";
 import { api, loseOneReply } from "./otherWindow";
 import { showFeature } from "./partBrowser";
 import { seedCube } from "./partSeed";
+import { quiet } from "./quiet";
 import { createPartViaApi, seedSession, seedStoredSession } from "./support";
 
 const SLOW = { timeout: 30_000 };
@@ -74,7 +75,7 @@ test("the part tree's edits beside another window", async ({ page }) => {
   await expect(error).toHaveCount(0);
   expect(suppress.lost).toBe(1);
   await expect(row).toBeEnabled();
-  await page.waitForLoadState("networkidle");
+  await quiet(page);
   await menu("tree-ctx-suppress");
   await expect
     .poll(async () => (await extrude()).feature.suppressed, SLOW)
@@ -89,7 +90,7 @@ test("the part tree's edits beside another window", async ({ page }) => {
   });
   await (await showFeature(page, 0)).click({ button: "right" });
   await page.getByTestId("tree-ctx-roll-back").click();
-  await page.waitForLoadState("networkidle");
+  await quiet(page);
   const bar = async () => (await get("/features")).rollback_feature_id;
   if ((await bar()) !== tree.features[0].id) {
     throw new Error("their move of the bar was replaced");
@@ -110,7 +111,7 @@ test("the part tree's edits beside another window", async ({ page }) => {
   await confirm.click();
   await expect(error).toContainText(CHANGED, SLOW);
   expect((await extrude()).feature.params.distance_mm).toBe(33);
-  await page.waitForLoadState("networkidle");
+  await quiet(page);
   await menu("tree-ctx-delete");
   await confirm.click();
   await expect(page.getByTestId("feature-row")).toHaveCount(1, SLOW);
@@ -231,7 +232,7 @@ test("a drawing's edits beside another window", async ({ page }) => {
   await page.keyboard.press("Enter");
   await expect(dim(page, "100")).toHaveCount(1, SLOW);
   await expect(page.getByTestId("dimension-ghost")).toHaveCount(0);
-  await page.waitForLoadState("networkidle");
+  await quiet(page);
   const drawingId = new URL(page.url()).pathname.split("/").pop()!;
   const { get, send } = api(page, token, `/drawings/${drawingId}`);
   const dimensions = async () => (await get()).sheets[0].dimensions;
@@ -244,7 +245,7 @@ test("a drawing's edits beside another window", async ({ page }) => {
   };
   const error = page.getByTestId("drawing-action-error");
   const grabbed = async () => {
-    await page.waitForLoadState("networkidle");
+    await quiet(page);
     const box = await page.getByTestId("dimension-grab").first().boundingBox();
     if (box === null) throw new Error("no dimension");
     return { x: box.x + box.width / 2, y: box.y + box.height / 2 };
@@ -280,7 +281,7 @@ test("a drawing's edits beside another window", async ({ page }) => {
   await expect(error).toContainText(CHANGED, SLOW);
   expect((await place()).offset_mm).toBe(31);
   await page.keyboard.press("Escape");
-  await page.waitForLoadState("networkidle");
+  await quiet(page);
 
   // They gave it a tolerance where it had none.
   await theirs({ tolerance: { type: "basic" } });
@@ -308,7 +309,7 @@ test("a drawing's edits beside another window", async ({ page }) => {
   await expect(error).toHaveCount(0);
 
   // A title block cell they typed in while it was open here.
-  await page.waitForLoadState("networkidle");
+  await quiet(page);
   const openCell = async (key: string) => {
     await cell(page, key).first().click({ button: "right" });
     await page.getByTestId("ctx-edit-cell").click();
@@ -318,7 +319,7 @@ test("a drawing's edits beside another window", async ({ page }) => {
   await expect(input).toBeVisible();
   await page.keyboard.press("Escape");
   await expect(cell(page, "author")).toHaveCount(1, SLOW);
-  await page.waitForLoadState("networkidle");
+  await quiet(page);
   await openCell("author");
   await expect(input).toBeFocused();
   const sheet = (await get()).sheets[0].sheet;

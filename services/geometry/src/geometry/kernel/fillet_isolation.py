@@ -77,10 +77,13 @@ from OCP.BRep import BRep_Builder
 from OCP.BRepBuilderAPI import BRepBuilderAPI_Copy
 from OCP.gp import gp_Ax3, gp_Dir, gp_Pln, gp_Pnt
 from OCP.TopoDS import TopoDS, TopoDS_Compound, TopoDS_Iterator, TopoDS_Shape
+from py_kit.logging import get_logger
 
 from geometry.kernel.clock import ClockFailure
 from geometry.kernel.naming import OpHistory
 from geometry.kernel.types import BodyShape
+
+_logger = get_logger("geometry.kernel")
 
 #: CPU seconds one isolated blend may burn before it is killed (``RLIMIT_CPU``
 #: in the forked child: invariant to machine load, like the STEP parse bound).
@@ -143,6 +146,7 @@ def run_isolated(
     cpu_seconds: float = BLEND_CPU_SECONDS,
     wall_seconds: float = BLEND_WALL_SECONDS,
     meter: CpuMeter | None = None,
+    attempt: int | None = None,
 ) -> tuple[BodyShape, list[Edge], list[Solid]]:
     """Blend *edges* of *body* (``op`` is ``"fillet"`` or ``"chamfer"``) in a
     forked child of the warm server.
@@ -151,6 +155,9 @@ def run_isolated(
     was built on (its untouched faces are the result's), *edges'* the edges on
     it, in order. *history*, when given, receives ``(edge', face)`` pairs.
     *meter*, when given, receives the CPU seconds the child reported.
+    *attempt*, when given, runs it at fixed memory addresses, so that the kernel
+    answers the same every time, and each number may answer differently
+    (:mod:`geometry.kernel.steady_memory`).
 
     Raises:
         BlendFailed: the kernel raised (as the in-process call would have).
@@ -164,6 +171,8 @@ def run_isolated(
         "kind": type(body).__name__,
         "cpu": cpu_seconds,
     }
+    if attempt is not None:
+        header["attempt"] = attempt
     blob = write_shapes([body.wrapped, *(edge.wrapped for edge in edges)])
     reply, data = _call(header, blob, wall_seconds)
     if meter is not None and "cpu" in reply:
@@ -416,6 +425,32 @@ def _call(
 _STOP_SECONDS = 5.0
 
 
+#: What an operator reads where the kernel's addresses cannot be fixed.
+_ADDRESSES_WARNING = (
+    "Shells whose walls just meet may build on one rebuild and be refused on the "
+    "next: this system cannot fix the kernel's memory addresses. It needs 64-bit "
+    "Linux with glibc's own malloc, and no arena limit in GLIBC_TUNABLES."
+)
+
+
+class _Addresses:
+    """Whether the last server started can fix them (``None``: none started)."""
+
+    fixed: bool | None = None
+
+
+def _note_addresses(fixed: bool) -> None:
+    if not fixed and _Addresses.fixed is not False:  # once, not per restart
+        _logger.warning("kernel_addresses_not_fixed", detail=_ADDRESSES_WARNING)
+    _Addresses.fixed = fixed
+
+
+def addresses_warning() -> str | None:
+    """The ``/readyz`` warning where :mod:`geometry.kernel.steady_memory` does
+    not work, known once the blend server has started."""
+    return _ADDRESSES_WARNING if _Addresses.fixed is False else None
+
+
 class _Server:
     """The ``_fillet_worker`` server process and its control socket."""
 
@@ -427,6 +462,10 @@ class _Server:
         env = dict(os.environ)
         # The server forks per blend: keep it single-threaded (BLAS pools).
         env.update(OMP_NUM_THREADS="1", OPENBLAS_NUM_THREADS="1", MKL_NUM_THREADS="1")
+        # A cap on malloc's heaps saves a single-threaded process nothing, and
+        # keeps kernel/steady_memory.py from getting one of its own.
+        env.pop("MALLOC_ARENA_MAX", None)
+        env.pop("MALLOC_ARENA_TEST", None)
         try:
             self._process = subprocess.Popen(
                 [
@@ -451,6 +490,7 @@ class _Server:
         if ready is None or ready[0].get("status") != "ready":
             self.close()
             raise BlendCrashed("the blend server did not start")
+        _note_addresses(bool(ready[0].get("steady")))
 
     def alive(self) -> bool:
         return self._control is not None and self._process.poll() is None
