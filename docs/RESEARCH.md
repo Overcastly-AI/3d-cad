@@ -600,6 +600,22 @@ The 22 s target was retired on 2026-10-16.
   goldens and on random edits (`LOFT_TOUCHED_ALL=1`: every golden).
 - **Validity:** cold CPU 17.6 to 15.5 s at 200 features, 139 to 105 s at 500.
 
+### 15d. PERF-LOCAL-STITCH: a tool that opens one flat face is stitched into it
+
+- **The case** (`kernel/stitch.py`): one solid with one shell, a tool a measured
+  distance clear of every face but one flat one and of every edge of that one. The
+  tool meets the face without its far wires. Its walls and the face with one more
+  wire go in, every other face stays as it was, and the volume is carried.
+- **Anything else goes the long way** (§15b), including a tool that goes through.
+  So does a body or a wall the whole-body face merge would change; OCCT is asked.
+- **The carried volume is the check.** It is measured before anything but another
+  stitch works on the body, and before publishing. If it is off, that is a bug: it is
+  logged, and the part is built again without stitching, sharing nothing.
+- **No memory of an earlier build**, so a cold and an edited build stay the same.
+- **Proof.** `tests/test_stitch.py` builds every tree both ways and compares what a
+  person or a reference can see (`LOFT_TOUCHED_ALL=1`: every golden).
+  `LOFT_STITCH=0` turns it off.
+
 ## 16. Shell corners: sharp by default, rounded where stored
 
 **Decision (SHELL-SHARP-DEFAULT).** SolidWorks, Onshape and Fusion 360 shell

@@ -41,6 +41,7 @@ from geometry.kernel.naming import BodyNames, NameHook, carry_names, tool_face_n
 from geometry.kernel.provenance import FaceProvenanceRecorder
 from geometry.kernel.removal import Bounds, shape_bounds
 from geometry.kernel.resolution import ResolutionTally
+from geometry.kernel.stitch import StitchedSolid, carried_volume_holds
 from geometry.kernel.types import BodyShape
 from geometry.sheet_metal import (
     BendProvenance,
@@ -365,6 +366,8 @@ class EvaluationState:
     #: always describes the shape in :attr:`bodies` (the funnels are the only
     #: writers of :attr:`bodies`). Read through :meth:`body_volume`.
     body_volumes: dict[uuid.UUID, float] = field(default_factory=dict[uuid.UUID, float])
+    #: Whether any body went the short way (:mod:`geometry.kernel.stitch`).
+    stitched: bool = False
     #: What each unnamed pick of a feature turned out to be on the body it was
     #: resolved against (:mod:`geometry.features.ref_naming`), by feature id, for
     #: the name backfill. Only while :attr:`picks_are_evidence`: past the first
@@ -618,6 +621,7 @@ class EvaluationState:
         """
         before = self.bodies[body_id]
         consumed = before if worked_on is None else worked_on
+        self._leave_short_path(body_id, shape)
         self.bodies[body_id] = self._admit(shape, consumed)
         self._note_volume(body_id, volume)
         if worked_on is not None:
@@ -629,6 +633,23 @@ class EvaluationState:
                     before, worked_on
                 )
         self._rename(body_id, shape, [body_id], generated, merged, copied)
+
+    def _leave_short_path(self, body_id: uuid.UUID, shape: BodyShape) -> None:
+        """Compare the volume carried for *body_id* with a measurement when *shape*,
+        which was not stitched into it, takes its place (:mod:`..kernel.stitch`)."""
+        if isinstance(shape, StitchedSolid):
+            self.stitched = True
+        else:
+            carried_volume_holds(self.bodies[body_id], self.body_volumes.get(body_id))
+
+    def short_path_holds(self) -> bool:
+        """Whether every body still measures the volume carried for it."""
+        return all(
+            [
+                carried_volume_holds(body, self.body_volumes.get(body_id))
+                for body_id, body in self.bodies.items()
+            ]
+        )
 
     def _rename(
         self,
@@ -689,6 +710,8 @@ class EvaluationState:
         a single solid or a multi-lump Compound (a disjoint boolean, §MB-4). Gated
         by :meth:`_admit` (CM-6).
         """
+        self._leave_short_path(target_id, shape)
+        self._leave_short_path(tool_id, shape)
         self.bodies[target_id] = self._admit(
             shape, self.bodies[target_id], self.bodies[tool_id]
         )

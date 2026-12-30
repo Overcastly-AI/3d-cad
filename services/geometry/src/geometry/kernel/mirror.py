@@ -72,6 +72,7 @@ from geometry.kernel.boolean_guard import ChainVolume, guarded_variadic
 from geometry.kernel.failures import log_kernel_failure
 from geometry.kernel.lumps import assemble_lumps
 from geometry.kernel.removal import removal_reaches_body
+from geometry.kernel.stitch import stitch_cuts
 from geometry.kernel.types import BodyShape
 
 
@@ -280,6 +281,9 @@ def cut_reflected_tools(
         MirrorError: the OCCT cut failed, removed the entire body, or changed the
             body's lump count.
     """
+    if chain is not None and (stitched := stitch_cuts(body, reflected, chain.volume)):
+        cut, chain.volume = stitched
+        return cut
     lump_count = len(body.solids())
     if not removal_reaches_body(body, reflected):
         raise MirrorUnreachableError(

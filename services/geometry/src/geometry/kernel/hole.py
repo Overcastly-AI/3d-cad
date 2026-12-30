@@ -67,6 +67,7 @@ from geometry.kernel.extrude import combine_body_measured
 from geometry.kernel.local_boolean import local_boolean, local_enabled
 from geometry.kernel.naming import OpHistory
 from geometry.kernel.properties import volume_properties
+from geometry.kernel.stitch import carried_volume_holds, stitch
 from geometry.kernel.types import BodyShape
 
 #: A real hole strictly REMOVES material, so a drill that finds no more than
@@ -160,6 +161,11 @@ def _cut_drill(
     *body_volume* is *body*'s volume when known, for the boolean integrity guard
     (:mod:`geometry.kernel.boolean_guard`).
     """
+    stitched = stitch(body, tool, "cut", body_volume)
+    if stitched is not None:
+        pocket = _pocket_of(stitched.change)
+        return MeasuredBody(stitched.body, stitched.volume), pocket[0], pocket[1]
+    carried_volume_holds(body, body_volume)
     local = None
     if isinstance(body, Solid) and local_enabled():
         local = local_boolean(body, tool, "cut")

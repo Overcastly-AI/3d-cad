@@ -93,6 +93,7 @@ from geometry.kernel.lumps import assemble_lumps
 from geometry.kernel.naming import OpHistory
 from geometry.kernel.profile_edges import profile_entities
 from geometry.kernel.removal import removal_reaches_body
+from geometry.kernel.stitch import carried_volume_holds, stitch
 from geometry.kernel.types import BodyShape
 from geometry.sketch.fitted_spline import chord_parameters, unit
 
@@ -731,7 +732,9 @@ def combine_body_measured(
     returned :class:`~geometry.kernel.boolean_guard.MeasuredBody` carries the
     result's, for the next boolean.
 
-    A single-solid body is first tried LOCALLY
+    A tool that opens one flat face clear of everything else is stitched into it
+    (:func:`~geometry.kernel.stitch.stitch`, RESEARCH §15d), and the result's volume
+    is carried. Otherwise a single-solid body is first tried LOCALLY
     (:func:`~geometry.kernel.local_boolean.local_boolean`, PERF-REBUILD-LOCAL):
     only the faces near the tool go through OCCT's General Fuse, and the result
     is merged as build123d's boolean merges. Any case that is not the plain one
@@ -752,6 +755,13 @@ def combine_body_measured(
         assert operation == "add", "cut without a body is handled by the caller"
         return MeasuredBody(tool, shape_volume(tool))
 
+    if local is None and try_local:
+        stitched = stitch(
+            body, tool, "fuse" if operation == "add" else "cut", body_volume
+        )
+        if stitched is not None:
+            return MeasuredBody(stitched.body, stitched.volume)
+        carried_volume_holds(body, body_volume)
     lump_count = len(body.solids())
     if (
         local is None
