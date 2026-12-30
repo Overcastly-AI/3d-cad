@@ -99,6 +99,9 @@ export function usePicture(
   const [seconds, setSeconds] = useState(0);
   const spent = useRef(0);
   const latest = useRef(background);
+  /** This picture has its first whole pass. Not state: the watch below must not
+   * take the last picture's for this one's when it starts over. */
+  const begun = useRef(false);
   /** The view is the one on screen when the picture was asked for, and is used
    * again for another size while the model is still the same. */
   const taken = useRef<{
@@ -118,6 +121,7 @@ export function usePicture(
     const abort = new AbortController();
     const { signal } = abort;
     let own: PathTracer | null = null;
+    begun.current = false;
     spent.current = 0;
     setTracer(null);
     setError(null);
@@ -212,7 +216,6 @@ export function usePicture(
   // The page behind stays in use: an edit, an undo or another window can change
   // the model while its picture is made or looked at.
   // Before its first whole pass there is no picture to keep: it starts afresh.
-  const begun = progress >= 1;
   useEffect(() => {
     if (outdated || error !== null) return;
     let differs = 0;
@@ -231,11 +234,11 @@ export function usePicture(
       // Twice: a new mesh gets its colors a moment after it is drawn.
       if (differs < 2) return;
       taken.current = null;
-      if (begun) setOutdated(true);
+      if (begun.current) setOutdated(true);
       else again();
     }, WATCH_MS);
     return () => clearInterval(timer);
-  }, [outdated, error, begun, again]);
+  }, [outdated, error, size, attempt, again]);
 
   const running = tracer !== null && !stopped && !outdated && error === null;
   useEffect(() => {
@@ -252,6 +255,7 @@ export function usePicture(
         if (now - shown > SHOW_MS || tracer.samples >= wanted) {
           shown = now;
           tracer.show(latest.current);
+          begun.current = tracer.progress >= 1;
           setProgress(tracer.progress);
           setSeconds(spent.current / 1000);
         }
