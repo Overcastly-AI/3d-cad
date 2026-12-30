@@ -410,9 +410,10 @@ def _shell_one_lump(
     definition = ShellDefinition(body, faces_to_remove, thickness_mm, sharp=sharp)
     blends = _concave_edge_count(body, thickness_mm)
     free = _free_face_count(body, faces_to_remove)
-    # Arc meets two or more free faces, and its tubes, in the order of their
-    # addresses. A sharp shell with a concave edge is not Arc's.
-    ordered = free + blends > 1 and not (sharp and blends)
+    # Arc meets two or more free faces in the order of their addresses, and next
+    # to even one tube that order can decide whether it builds. A sharp shell
+    # with a concave edge is not Arc's.
+    ordered = (blends > 0 or free > 1) and not (sharp and blends)
     attempts = _attempts(len(body.faces())) if ordered else 1
     first: _Unbuilt | None = None
     faults: set[FaultKind] = set()

@@ -946,7 +946,7 @@
     "services/geometry/tests/test_shell_budget.py": 13,
     "services/geometry/tests/test_shell_determinism.py": 27,
     "services/geometry/tests/test_shell_heal.py": 4,
-    "services/geometry/tests/test_shell_refusal.py": 40,
+    "services/geometry/tests/test_shell_refusal.py": 42,
     "services/geometry/tests/test_shell_sealed_qa.py": 4,
     "services/geometry/tests/test_shell_sharp.py": 55,
     "services/geometry/tests/test_shell_walls.py": 293,

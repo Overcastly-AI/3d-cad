@@ -9,15 +9,18 @@ and the reason for a refusal is read from the body.
 
 # pyright: reportPrivateUsage=false
 
+import hashlib
 import subprocess
 import sys
 from collections.abc import Callable
 from pathlib import Path
+from typing import Any
 
 import pytest
-from build123d import Box, Cylinder, Face, Pos, Rot, Solid
+from build123d import Axis, Box, Cylinder, Face, Pos, Rot, Solid
 from geometry.kernel import shell
 from geometry.kernel.clock import clock_failures
+from geometry.kernel.fillet_isolation import write_shapes
 from geometry.kernel.shell import ShellError, ShellThicknessError, shell_body
 from geometry.kernel.shell_walls import FaultKind, ShellDefinition
 
@@ -194,6 +197,49 @@ def test_it_is_tried_in_a_fixed_number_of_orders(
     with pytest.raises(ShellThicknessError, match="too thick"):
         shell_body(_lug(), [], 20)
     assert tried == [0]
+
+
+def _open_ended_ell(arm_mm: float) -> tuple[Solid, list[Face]]:
+    """An L profile, its arms 10 mm and *arm_mm* thick, open at both ends: one
+    concave edge, and every other face touches an opening."""
+    body = Pos(20, 5, 12.5) * Box(40, 10, 25)
+    body += Pos(arm_mm / 2, 15, 12.5) * Box(arm_mm, 30, 25)
+    ends = body.solid().faces().sort_by(Axis.Z)
+    return body.solid(), [ends[0], ends[-1]]
+
+
+@pytest.mark.parametrize(
+    ("arm_mm", "attempts"),
+    [(10, [0]), (2 * T, list(range(shell.SHELL_ATTEMPTS)))],
+    ids=["builds", "closes"],
+)
+def test_one_concave_edge_and_no_free_face_still_gets_its_attempts(
+    monkeypatch: pytest.MonkeyPatch, arm_mm: float, attempts: list[int]
+) -> None:
+    body, ends = _open_ended_ell(arm_mm)
+    assert shell._concave_edge_count(body, T) == 1
+    assert shell._free_face_count(body, ends) == 0
+    tried: list[int | None] = []
+    real = shell._arc
+
+    def arc(*args: Any) -> Any:
+        tried.append(args[-1])
+        return real(*args)
+
+    monkeypatch.setattr(shell, "_arc", arc)
+    said: set[str] = set()
+    for _ in range(3):
+        tried.clear()
+        body, ends = _open_ended_ell(arm_mm)
+        try:
+            built = shell_body(body, ends, T)
+            said.add(hashlib.sha256(write_shapes([built.wrapped])).hexdigest())
+        except ShellThicknessError as refused:
+            assert "exactly half" in str(refused)
+            said.add(str(refused))
+        # At fixed addresses (None is the ordinary way), all of them if need be.
+        assert tried == attempts
+    assert len(said) == 1
 
 
 @pytest.mark.parametrize(
