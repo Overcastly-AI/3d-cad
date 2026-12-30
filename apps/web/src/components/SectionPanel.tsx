@@ -24,6 +24,7 @@ import {
 } from "@loft/design";
 import { useEffect, useMemo, useState } from "react";
 
+import { useReadoutUnits } from "../units/documentUnit";
 import type { DatumPlaneName, DatumPlaneOption } from "../sketch/plane";
 import type { SectionSource } from "../viewport/sectionView";
 
@@ -78,6 +79,7 @@ export function SectionPanel({
   onTogglePickFace,
   onClose,
 }: SectionPanelProps) {
+  const { places } = useReadoutUnits();
   const unit = lengthUnitLabel(documentUnit);
   const shown = formatLength(offsetMm, documentUnit, { unitSuffix: false });
   const [draft, setDraft] = useState(shown);
@@ -259,7 +261,9 @@ export function SectionPanel({
           >
             {source.kind === "origin" ? `${source.plane}` : source.label}{" "}
             {offsetMm >= 0 ? "+" : "−"}
-            {formatLength(Math.abs(offsetMm), documentUnit)}
+            {formatLength(Math.abs(offsetMm), documentUnit, {
+              decimalPlaces: places,
+            })}
             {flip ? " · flipped" : ""}
             {sweepMm === null
               ? ""

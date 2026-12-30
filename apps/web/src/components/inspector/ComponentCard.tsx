@@ -30,7 +30,7 @@ import { componentPose } from "../../assembly/sceneInstances";
 import { isCustomRow } from "../../features/customFeature";
 import { materialName } from "../../features/materials";
 import { formatExtents, formatVec3, formatVolume } from "../../lib/format";
-import { useDocumentLengthUnit } from "../../units/documentUnit";
+import { useReadoutUnits } from "../../units/documentUnit";
 import type { VisibilityMode } from "../../viewport/instanceVisibility";
 import { BigNumber, CARD_ACTIONS, CARD_NOTE, PanelHead } from "./pieces";
 import { SHOW_AS } from "./showAs";
@@ -57,7 +57,7 @@ export function ComponentCard({
   };
   onClear: () => void;
 }) {
-  const unit = useDocumentLengthUnit();
+  const { unit, massUnit, places } = useReadoutUnits();
   const library = useQuery({
     queryKey: ["materials"],
     queryFn: () => fetchMaterials(),
@@ -91,10 +91,14 @@ export function ComponentCard({
       {numbers.massG === null ? null : (
         <BigNumber
           label="Mass"
-          unit={massUnitFor(unit, numbers.massG)}
+          unit={massUnitFor(unit, numbers.massG, massUnit)}
           data-testid="selected-mass"
         >
-          {formatMass(numbers.massG, unit, { unitSuffix: false })}
+          {formatMass(numbers.massG, unit, {
+            massUnit,
+            decimalPlaces: places,
+            unitSuffix: false,
+          })}
         </BigNumber>
       )}
       {numbers.without === null ? null : (
@@ -117,7 +121,7 @@ export function ComponentCard({
           unit={lengthUnitLabel(unit)}
           data-testid="selected-size"
         >
-          {formatExtents(numbers.box.min, numbers.box.max, unit)}
+          {formatExtents(numbers.box.min, numbers.box.max, unit, places)}
         </PanelRow>
       )}
       {numbers.volume === null ? null : (
@@ -126,7 +130,7 @@ export function ComponentCard({
           unit={volumeUnitLabel(unit)}
           data-testid="selected-volume"
         >
-          {formatVolume(numbers.volume, unit)}
+          {formatVolume(numbers.volume, unit, places)}
         </PanelRow>
       )}
       <PanelRow
@@ -137,6 +141,7 @@ export function ComponentCard({
         {formatVec3(
           componentPose(instance, evaluation, subPoses).position,
           unit,
+          places,
         )}
       </PanelRow>
       <SegmentedControl<VisibilityMode>

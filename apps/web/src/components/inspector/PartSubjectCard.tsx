@@ -32,7 +32,7 @@ import { usePartBrowserStore } from "../../features/partBrowserStore";
 import { featureLinks, type PartSubject } from "../../features/partSubject";
 import { formatArea } from "../../lib/format";
 import type { Appearances } from "../../routes/part/useAppearances";
-import { useDocumentLengthUnit } from "../../units/documentUnit";
+import { useReadoutUnits } from "../../units/documentUnit";
 import type { VisibilityMode } from "../../viewport/instanceVisibility";
 import { materialLook, storedLook } from "../../viewport/looks/lookTypes";
 import { bodyKey, bodyMode, usePartViewStore } from "../../viewport/partView";
@@ -109,7 +109,7 @@ function BodyCard({
   onSelect,
   onClear,
 }: CardOf<"body">) {
-  const unit = useDocumentLengthUnit();
+  const { unit, massUnit, places } = useReadoutUnits();
   const key = bodyKey(body.baseFeatureId);
   const mode = usePartViewStore((state) =>
     bodyMode(state.view, key, state.sketchOpen),
@@ -133,7 +133,12 @@ function BodyCard({
             data-testid="selected-material"
           />
           <PanelRow label="Mass" data-testid="selected-mass">
-            {row.massG === null ? "—" : formatMass(row.massG, unit)}
+            {row.massG === null
+              ? "—"
+              : formatMass(row.massG, unit, {
+                  massUnit,
+                  decimalPlaces: places,
+                })}
           </PanelRow>
         </>
       )}
@@ -253,7 +258,7 @@ function FaceCard({
   onSketch,
   onHole,
 }: CardOf<"faces">) {
-  const unit = useDocumentLengthUnit();
+  const { unit, places } = useReadoutUnits();
   const one = faces.length === 1 ? faces[0] : undefined;
   const area = faces.reduce(
     (sum, face) => sum + (face.signature?.area_mm2 ?? 0),
@@ -293,7 +298,7 @@ function FaceCard({
         unit={areaUnitLabel(unit)}
         data-testid="selected-area"
       >
-        {formatArea(area, unit)}
+        {formatArea(area, unit, places)}
       </PanelRow>
       <MadeBy feature={maker} onSelect={onSelect} />
       {one === undefined ? null : (

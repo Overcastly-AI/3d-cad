@@ -95,7 +95,9 @@ function isTextEntry(target: EventTarget | null): boolean {
 export function AssembliesPage() {
   const queryClient = useQueryClient();
   // The user's "units for new documents" preference (#58), stamped at creation.
-  const newDocumentUnit = usePreferencesStore((state) => state.newDocumentUnit);
+  const newDocumentUnit = usePreferencesStore(
+    (state) => state.new_document_unit,
+  );
   const assemblies = useQuery({
     queryKey: ["assemblies"],
     queryFn: () => fetchAssemblies(),

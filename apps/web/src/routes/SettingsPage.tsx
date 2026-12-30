@@ -6,6 +6,7 @@ import { SettingsSheet } from "../components/SettingsSheet";
 import { SheetGrid } from "../components/SheetGrid";
 import { TopBar } from "../components/TopBar";
 import { WorkspaceNav } from "../components/WorkspaceNav";
+import { useShortcutSheetStore } from "../shortcuts/sheetStore";
 
 const PAGES = [
   { page: "preferences", to: "/settings", label: "Preferences" },
@@ -57,6 +58,15 @@ export function SettingsPage({
                   {item.label}
                 </Link>
               ))}
+              <button
+                type="button"
+                aria-haspopup="dialog"
+                onClick={() => useShortcutSheetStore.getState().setOpen(true)}
+                className="border-l-2 border-transparent px-3 py-2 text-left font-body text-sm text-gauge outline-none hover:text-mist focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brass"
+                data-testid="settings-nav-shortcuts"
+              >
+                Keyboard shortcuts
+              </button>
             </nav>
             {page === "add-ons" ? <AddonsSheet /> : <SettingsSheet />}
           </div>

@@ -40,6 +40,7 @@ import {
   type HistoryStepError,
 } from "../components/HistoryErrorAlert";
 import { DocumentUnitProvider } from "../units/documentUnit";
+import { useOpeningProjection } from "../viewport/useOpeningProjection";
 import { JointHud } from "../components/JointHud";
 import { MateHud } from "../components/MateHud";
 import { MoveInstancePanel } from "../components/MoveInstancePanel";
@@ -91,7 +92,7 @@ import {
   useReleaseWhenSolved,
 } from "../assembly/useMoveSession";
 import { copyBlocker, useCopyComponent } from "../assembly/useCopyComponent";
-import { useAssemblyUnit } from "../assembly/useAssemblyUnit";
+import { useAssemblySettings } from "../assembly/useAssemblySettings";
 import { useOpenDrawing } from "../assembly/useOpenDrawing";
 import { useFasteners } from "../assembly/useFasteners";
 import { useInterference } from "../assembly/useInterference";
@@ -487,12 +488,8 @@ export function AssemblyPage() {
     setActionError,
   );
 
-  const unit = useAssemblyUnit(
-    assemblyId,
-    lengthUnit,
-    docVersion,
-    refreshGraph,
-  );
+  const settings = useAssemblySettings(assemblyId, graph, refreshGraph);
+  useOpeningProjection(assemblyId);
 
   // Add part: seed the Nth instance APART along +X so a later mate visibly
   // snaps it in; auto-ground the very first instance (the assembly anchor).
@@ -687,7 +684,7 @@ export function AssemblyPage() {
     fasteners.writing ||
     copying ||
     submitting ||
-    unit.busy ||
+    Object.values(settings).some((setting) => setting.busy) ||
     addingPartId !== null ||
     move.committing ||
     jointDialog.submitting ||
@@ -1144,7 +1141,7 @@ export function AssemblyPage() {
   );
 
   return (
-    <DocumentUnitProvider unit={lengthUnit}>
+    <DocumentUnitProvider unit={lengthUnit} document={graph?.assembly}>
       <div className="flex h-full flex-col">
         <AssemblyHeader
           assembly={graph?.assembly}
@@ -1154,7 +1151,7 @@ export function AssemblyPage() {
             tool !== null ? mateToolLabel(tool) : addOpen ? "Add part" : null
           }
           lengthUnit={lengthUnit}
-          unit={unit}
+          settings={settings}
           exporter={gatedExporter}
           exportBlockedReason={exportBlockedReason}
           exportGate={exportGate}

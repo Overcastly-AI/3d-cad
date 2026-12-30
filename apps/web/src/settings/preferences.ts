@@ -1,49 +1,37 @@
 /**
- * APPLICATION PREFERENCES — the settings that belong to YOU rather than to a
- * document, and the seam every surface that honours one reads.
+ * YOUR SETTINGS: what belongs to the person at the keyboard rather than to a
+ * document. They are kept on the account, so they follow you to another
+ * computer; a DOCUMENT setting (`lib/documentSettings.ts`) is saved with the
+ * file, for everyone who opens it.
  *
- * Scope, stated once so no surface has to guess (Fusion's split, and the
- * founder's): a DOCUMENT setting travels with the file and is stored on it (a
- * part's `length_unit` is the shipped example — it lives on the part row and
- * every collaborator sees the same one). An APPLICATION preference is about the
- * person at the keyboard, is stored in this browser, and never touches the
- * document — so it can differ between two engineers opening the same part, which
- * is the entire point for the navigation bindings below.
+ * This store is what every surface reads. `accountSettings.ts` keeps it and
+ * the account the same. A copy in this browser, marked with whose it is, spares
+ * a flash of the defaults at the next start and holds a change until the
+ * account has it.
  *
- * WHAT IS DELIBERATELY NOT HERE. A preference is only real if something reads
- * it. Angular unit, display precision, grid/snap step and a default material
- * have no property behind them in this build (no angular unit vocabulary; no
- * precision plumbing; the snap step is a sketch-store constant being made
- * configurable elsewhere), so they are not rendered. A settings page listing
- * switches that do nothing is the same defect class as a panel titled for a
- * number it does not have — filed in BACKLOG, not faked here.
- *
- * Persistence mirrors `auth/session.ts` exactly (localStorage, injectable for
- * tests, corrupt/partial values falling back to defaults rather than throwing):
- * a preference that survives a reload is the whole point, and a preference file
- * from a future version must never be able to break the app on boot.
+ * A setting is only real if something reads it: one that nothing honors yet
+ * has no row on the settings page.
  */
-import { LENGTH_UNITS, type LengthUnit } from "@loft/design";
+import { LENGTH_UNITS } from "@loft/design";
 import { create } from "zustand";
 import { useShallow } from "zustand/react/shallow";
 
-import type { SessionStorageLike } from "../auth/session";
+import type { UserSettings } from "../api/userSettings";
+import { type SessionStorageLike, useSessionStore } from "../auth/session";
+import { defaultStorage } from "../auth/storage";
 
-export const PREFERENCES_STORAGE_KEY = "loft.preferences.v1";
+export type Preferences = Readonly<UserSettings>;
+
+/** The copy of the account's settings in this browser, with its owner. */
+export const SETTINGS_CACHE_KEY = "loft.settings.v2";
+/** Where they were kept before they moved to the account. */
+export const LEGACY_PREFERENCES_KEY = "loft.preferences.v1";
 
 /**
  * How hard the pointer pushes the camera. Three named steps rather than a raw
- * multiplier: the useful range is small, the difference between 1.0 and 1.15 is
- * not something anyone can aim at, and a named step is honest about the
- * precision on offer (a number field would imply more).
+ * multiplier: the useful range is small, and nobody can aim at 1.15.
  */
-export type NavSensitivity = "slow" | "standard" | "fast";
-
-export const NAV_SENSITIVITIES: readonly NavSensitivity[] = [
-  "slow",
-  "standard",
-  "fast",
-];
+export type NavSensitivity = Preferences["orbit_speed"];
 
 /** The multiplier each step hands the orbit rig. `standard` is three's own default. */
 export const SENSITIVITY_FACTOR: Readonly<Record<NavSensitivity, number>> = {
@@ -56,40 +44,93 @@ export const SENSITIVITY_FACTOR: Readonly<Record<NavSensitivity, number>> = {
  * How the viewport draws bodies: as what they are made of, or plain shaded.
  * `auto` lets the graphics card decide (`viewport/looks/displayStyle.ts`).
  */
-export type DisplayStylePreference = "auto" | "realistic" | "shaded";
-
-export const DISPLAY_STYLES: readonly DisplayStylePreference[] = [
-  "auto",
-  "realistic",
-  "shaded",
-];
-
-export interface Preferences {
-  /**
-   * The `length_unit` stamped on documents you CREATE. Existing documents keep
-   * their own — this is a default, never a conversion.
-   */
-  readonly newDocumentUnit: LengthUnit;
-  /**
-   * Wheel/trackpad zoom runs the other way. CAD muscle memory on this is
-   * violent and it differs by tool, so a fixed binding is a real adoption
-   * blocker — this is the row that exists for that reason.
-   */
-  readonly invertZoom: boolean;
-  readonly orbitSensitivity: NavSensitivity;
-  readonly panSensitivity: NavSensitivity;
-  readonly zoomSensitivity: NavSensitivity;
-  readonly displayStyle: DisplayStylePreference;
-}
+export type DisplayStylePreference = Preferences["display_style"];
 
 export const DEFAULT_PREFERENCES: Preferences = {
-  newDocumentUnit: "mm",
-  invertZoom: false,
-  orbitSensitivity: "standard",
-  panSensitivity: "standard",
-  zoomSensitivity: "standard",
-  displayStyle: "auto",
+  new_document_unit: "mm",
+  invert_zoom: false,
+  orbit_speed: "standard",
+  pan_speed: "standard",
+  zoom_speed: "standard",
+  projection: "perspective",
+  display_style: "auto",
+  group_components: true,
+  show_timeline: true,
 };
+
+const PREFERENCE_KEYS = Object.keys(
+  DEFAULT_PREFERENCES,
+) as (keyof Preferences)[];
+
+const oneOf =
+  (...values: readonly unknown[]) =>
+  (value: unknown) =>
+    values.includes(value);
+const SPEED = oneOf(...Object.keys(SENSITIVITY_FACTOR));
+const SWITCH = oneOf(true, false);
+
+const VALID: Readonly<Record<keyof Preferences, (value: unknown) => boolean>> =
+  {
+    new_document_unit: oneOf(...LENGTH_UNITS),
+    invert_zoom: SWITCH,
+    orbit_speed: SPEED,
+    pan_speed: SPEED,
+    zoom_speed: SPEED,
+    projection: oneOf("perspective", "orthographic"),
+    display_style: oneOf("auto", "realistic", "shaded"),
+    group_components: SWITCH,
+    show_timeline: SWITCH,
+  };
+
+/** What each setting was called in {@link LEGACY_PREFERENCES_KEY}. */
+const LEGACY_NAMES: Partial<Record<keyof Preferences, string>> = {
+  new_document_unit: "newDocumentUnit",
+  invert_zoom: "invertZoom",
+  orbit_speed: "orbitSensitivity",
+  pan_speed: "panSensitivity",
+  zoom_speed: "zoomSensitivity",
+  display_style: "displayStyle",
+};
+
+const objectOf = (value: unknown): Record<string, unknown> =>
+  typeof value === "object" && value !== null
+    ? (value as Record<string, unknown>)
+    : {};
+
+function parseObject(raw: string | null): Record<string, unknown> {
+  try {
+    return objectOf(JSON.parse(raw ?? "null"));
+  } catch {
+    return {};
+  }
+}
+
+/** The settings in `from` that are ones; another build may have written it. */
+function valid(
+  from: Record<string, unknown>,
+  nameOf: (key: keyof Preferences) => string | undefined = (key) => key,
+): Partial<Preferences> {
+  return Object.fromEntries(
+    PREFERENCE_KEYS.flatMap((key) => {
+      const name = nameOf(key);
+      const value = name === undefined ? undefined : from[name];
+      return VALID[key](value) ? [[key, value]] : [];
+    }),
+  );
+}
+
+/** What was chosen in this browser before settings moved to the account. */
+export function parseLegacyPreferences(
+  raw: string | null,
+): Partial<Preferences> {
+  const stored = valid(parseObject(raw), (key) => LEGACY_NAMES[key]);
+  // The whole set was written at the first change, so a default is no choice.
+  return Object.fromEntries(
+    Object.entries(stored).filter(
+      ([key, value]) => value !== DEFAULT_PREFERENCES[key as keyof Preferences],
+    ),
+  );
+}
 
 /**
  * The three numbers the orbit rig actually takes — the ONE place a preference
@@ -108,138 +149,157 @@ export interface NavigationControls {
 }
 
 export function navigationControls(prefs: Preferences): NavigationControls {
-  const zoom = SENSITIVITY_FACTOR[prefs.zoomSensitivity];
+  const zoom = SENSITIVITY_FACTOR[prefs.zoom_speed];
   return {
-    rotateSpeed: SENSITIVITY_FACTOR[prefs.orbitSensitivity],
-    panSpeed: SENSITIVITY_FACTOR[prefs.panSensitivity],
-    zoomSpeed: prefs.invertZoom ? -zoom : zoom,
+    rotateSpeed: SENSITIVITY_FACTOR[prefs.orbit_speed],
+    panSpeed: SENSITIVITY_FACTOR[prefs.pan_speed],
+    zoomSpeed: prefs.invert_zoom ? -zoom : zoom,
   };
 }
 
-export interface PreferencesState extends Preferences {
-  /** Change one preference; the rest are untouched and the set is persisted. */
+/** A change the account does not have yet, and what it was made over: it is
+ * saved only where the account still has that. */
+export interface Unsaved {
+  readonly value: unknown;
+  readonly was: unknown;
+}
+export type UnsavedChanges = Partial<Record<keyof Preferences, Unsaved>>;
+
+interface Known {
+  /** Whose settings these are; null while signed out. */
+  owner: string | null;
+  /** The account's settings, as last heard. */
+  account: Preferences;
+  unsaved: UnsavedChanges;
+}
+
+export interface PreferencesState extends Preferences, Known {
+  /** Why the last change is not on the account. */
+  error: string | null;
+  /** Change one setting. It applies at once and is saved by `accountSettings`. */
   set: <K extends keyof Preferences>(key: K, value: Preferences[K]) => void;
-  /** Back to the shipped defaults — the page's one destructive verb. */
+  /** Back to the shipped defaults. */
   reset: () => void;
+  /** Show the settings of another user, as far as this browser knows them. */
+  open: (owner: string | null) => void;
+  /** What the account has now. A change it does not have yet stays on top. */
+  received: (settings: Preferences, unsaved: UnsavedChanges) => void;
+  failed: (error: string) => void;
 }
 
-function isLengthUnit(value: unknown): value is LengthUnit {
-  return LENGTH_UNITS.some((unit) => unit === value);
+/** The settings without the actions. */
+export function preferencesOf(state: Preferences): Preferences {
+  return Object.fromEntries(
+    PREFERENCE_KEYS.map((key) => [key, state[key]]),
+  ) as unknown as Preferences;
 }
 
-function isSensitivity(value: unknown): value is NavSensitivity {
-  return NAV_SENSITIVITIES.some((step) => step === value);
+const valuesOf = (unsaved: UnsavedChanges): Partial<Preferences> =>
+  Object.fromEntries(
+    Object.entries(unsaved).map(([key, change]) => [key, change.value]),
+  );
+
+function unsavedIn(from: Record<string, unknown>): UnsavedChanges {
+  return Object.fromEntries(
+    PREFERENCE_KEYS.flatMap((key) => {
+      const { value, was } = objectOf(from[key]);
+      return VALID[key](value) && VALID[key](was)
+        ? [[key, { value, was }]]
+        : [];
+    }),
+  );
 }
 
-/**
- * Read whatever is in storage into a COMPLETE preference set: every field is
- * validated on its own and falls back to its default, so a file written by an
- * older (or newer) build contributes what it can and breaks nothing.
- */
-export function parsePreferences(raw: string | null): Preferences {
-  if (raw === null) return DEFAULT_PREFERENCES;
-  let parsed: unknown;
-  try {
-    parsed = JSON.parse(raw);
-  } catch {
-    return DEFAULT_PREFERENCES;
-  }
-  if (typeof parsed !== "object" || parsed === null) return DEFAULT_PREFERENCES;
-  const o = parsed as Record<string, unknown>;
-  return {
-    newDocumentUnit: isLengthUnit(o.newDocumentUnit)
-      ? o.newDocumentUnit
-      : DEFAULT_PREFERENCES.newDocumentUnit,
-    invertZoom:
-      typeof o.invertZoom === "boolean"
-        ? o.invertZoom
-        : DEFAULT_PREFERENCES.invertZoom,
-    orbitSensitivity: isSensitivity(o.orbitSensitivity)
-      ? o.orbitSensitivity
-      : DEFAULT_PREFERENCES.orbitSensitivity,
-    panSensitivity: isSensitivity(o.panSensitivity)
-      ? o.panSensitivity
-      : DEFAULT_PREFERENCES.panSensitivity,
-    zoomSensitivity: isSensitivity(o.zoomSensitivity)
-      ? o.zoomSensitivity
-      : DEFAULT_PREFERENCES.zoomSensitivity,
-    displayStyle:
-      DISPLAY_STYLES.find((style) => style === o.displayStyle) ??
-      DEFAULT_PREFERENCES.displayStyle,
-  };
-}
-
-/** Build a preferences store over *storage* (tests inject a fake). */
-export function createPreferencesStore(storage: SessionStorageLike) {
-  const write = (prefs: Preferences) => {
+/** Build a store over *storage* (tests inject a fake). */
+export function createPreferencesStore(
+  storage: SessionStorageLike,
+  owner: string | null = null,
+) {
+  const read = (key: string): string | null => {
     try {
-      storage.setItem(PREFERENCES_STORAGE_KEY, JSON.stringify(prefs));
+      return storage.getItem(key);
     } catch {
-      // Quota / private mode: the session still honours the change in memory,
-      // exactly as the session store behaves.
+      return null;
     }
   };
-  let initial: Preferences;
-  try {
-    initial = parsePreferences(storage.getItem(PREFERENCES_STORAGE_KEY));
-  } catch {
-    initial = DEFAULT_PREFERENCES;
-  }
-  return create<PreferencesState>()((set, get) => ({
-    ...initial,
-    set: (key, value) => {
-      set({ [key]: value } as Pick<Preferences, typeof key>);
-      // Persist the VALUES only — `preferencesOf` is the one projection that
-      // knows which keys those are, so the actions can never leak into storage.
-      write(preferencesOf(get()));
-    },
-    reset: () => {
-      set({ ...DEFAULT_PREFERENCES });
-      write(DEFAULT_PREFERENCES);
-    },
-  }));
+  const write = ({ owner, account, unsaved }: Known) => {
+    if (owner === null) return;
+    try {
+      storage.setItem(
+        SETTINGS_CACHE_KEY,
+        JSON.stringify({ owner, settings: account, unsaved }),
+      );
+    } catch {
+      // Quota or private mode: the change still applies and is sent.
+    }
+  };
+  const known = (who: string | null) => {
+    const cached = parseObject(read(SETTINGS_CACHE_KEY));
+    const mine = who !== null && cached["owner"] === who;
+    const account: Preferences = {
+      ...DEFAULT_PREFERENCES,
+      ...(mine
+        ? valid(objectOf(cached["settings"]))
+        : parseLegacyPreferences(read(LEGACY_PREFERENCES_KEY))),
+    };
+    const unsaved = mine ? unsavedIn(objectOf(cached["unsaved"])) : {};
+    return {
+      ...account,
+      ...valuesOf(unsaved),
+      account,
+      owner: who,
+      unsaved,
+      error: null,
+    };
+  };
+  return create<PreferencesState>()((set, get) => {
+    const change = (next: Partial<Preferences>) => {
+      const state = get();
+      const unsaved: Record<string, Unsaved> = { ...state.unsaved };
+      for (const [key, value] of Object.entries(next)) {
+        const now = state[key as keyof Preferences];
+        if (value === now) continue;
+        unsaved[key] = { value, was: unsaved[key]?.was ?? now };
+      }
+      set({ ...next, unsaved });
+      write(get());
+    };
+    return {
+      ...known(owner),
+      set: (key, value) => change({ [key]: value }),
+      reset: () => change(DEFAULT_PREFERENCES),
+      open: (who) => {
+        if (who !== get().owner) set(known(who));
+      },
+      received: (settings, unsaved) => {
+        set({
+          ...settings,
+          ...valuesOf(unsaved),
+          account: settings,
+          unsaved,
+          error: null,
+        });
+        write(get());
+      },
+      failed: (error) => set({ error }),
+    };
+  });
 }
 
-/** No-op storage for environments without localStorage (SSR, unit tests). */
-const nullStorage: SessionStorageLike = {
-  getItem: () => null,
-  setItem: () => undefined,
-  removeItem: () => undefined,
-};
-
-function defaultStorage(): SessionStorageLike {
-  try {
-    return globalThis.localStorage ?? nullStorage;
-  } catch {
-    return nullStorage;
-  }
-}
-
-/** THE app preferences store (browser localStorage-backed). */
-export const usePreferencesStore = createPreferencesStore(defaultStorage());
+/** THE settings of the signed-in user. */
+export const usePreferencesStore = createPreferencesStore(
+  defaultStorage(),
+  useSessionStore.getState().user?.id ?? null,
+);
+useSessionStore.subscribe((session) =>
+  usePreferencesStore.getState().open(session.user?.id ?? null),
+);
 
 /**
- * The stored set without the actions.
- *
- * Wrapped in `useShallow` at every call site, and that is not a style choice:
- * this projection allocates a fresh object per render, so a bare
- * `usePreferencesStore(preferencesOf)` re-renders forever (React's store
- * subscription compares by identity). Selecting the whole set is what the
- * settings sheet and the orbit rig both genuinely want, so the seam that makes
- * it safe lives here rather than being re-derived by each caller.
+ * Every setting, re-rendering only when one of them changes. The projection
+ * allocates a new object, so a bare `usePreferencesStore(preferencesOf)` would
+ * render forever.
  */
-export function preferencesOf(state: PreferencesState): Preferences {
-  return {
-    newDocumentUnit: state.newDocumentUnit,
-    invertZoom: state.invertZoom,
-    orbitSensitivity: state.orbitSensitivity,
-    panSensitivity: state.panSensitivity,
-    zoomSensitivity: state.zoomSensitivity,
-    displayStyle: state.displayStyle,
-  };
-}
-
-/** Every preference, re-rendering only when one of them actually changes. */
 export function usePreferences(): Preferences {
   return usePreferencesStore(useShallow(preferencesOf));
 }

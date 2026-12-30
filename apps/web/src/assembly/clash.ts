@@ -17,7 +17,11 @@
  *     is stamped in parentheses — the drafting convention for a reference
  *     dimension — and captioned "at most" instead of "overlap".
  */
-import { type LengthUnit, volumeUnitLabel } from "@loft/design";
+import {
+  type DecimalPlaces,
+  type LengthUnit,
+  volumeUnitLabel,
+} from "@loft/design";
 
 import type { ClashPair } from "../api/assemblies";
 import { formatOverlapVolume } from "../lib/format";
@@ -40,13 +44,14 @@ export interface ClashRow {
 export function clashRows(
   clashes: readonly ClashPair[],
   unit: LengthUnit,
+  places?: DecimalPlaces,
 ): ClashRow[] {
   const measuredFirst = [
     ...clashes.filter((clash) => !clash.unresolved),
     ...clashes.filter((clash) => clash.unresolved),
   ];
   return measuredFirst.map((clash) => {
-    const value = formatOverlapVolume(clash.overlap_volume_mm3, unit);
+    const value = formatOverlapVolume(clash.overlap_volume_mm3, unit, places);
     return {
       key: `${clash.instance_a}-${clash.instance_b}`,
       instanceA: clash.instance_a,

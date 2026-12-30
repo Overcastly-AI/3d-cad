@@ -12,6 +12,7 @@
  */
 import {
   areaUnitLabel,
+  type DecimalPlaces,
   type LengthUnit,
   lengthUnitLabel,
   volumeUnitLabel,
@@ -44,16 +45,17 @@ export interface AssemblyReadout {
 export function assemblyReadout(
   evaluation: EvaluateAssemblyResult | undefined,
   unit: LengthUnit,
+  places?: DecimalPlaces,
 ): AssemblyReadout {
   const props = evaluation?.properties ?? null;
   const bbox = evaluation?.bounding_box ?? null;
   return {
-    volume: props ? formatVolume(props.volume, unit) : EM_DASH,
+    volume: props ? formatVolume(props.volume, unit, places) : EM_DASH,
     volumeUnit: volumeUnitLabel(unit),
-    area: props ? formatArea(props.surface_area, unit) : EM_DASH,
+    area: props ? formatArea(props.surface_area, unit, places) : EM_DASH,
     areaUnit: areaUnitLabel(unit),
-    centroid: props ? formatVec3(props.centroid, unit) : EM_DASH,
-    extents: bbox ? formatExtents(bbox.min, bbox.max, unit) : EM_DASH,
+    centroid: props ? formatVec3(props.centroid, unit, places) : EM_DASH,
+    extents: bbox ? formatExtents(bbox.min, bbox.max, unit, places) : EM_DASH,
     lengthUnit: lengthUnitLabel(unit),
   };
 }

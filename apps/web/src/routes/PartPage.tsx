@@ -5,6 +5,7 @@ import { MeasureReadout } from "../components/MeasureReadout";
 import { AuthoringViewCube } from "../components/AuthoringViewCube";
 import { type FeatureResponse } from "../api/parts";
 import { DocumentUnitProvider } from "../units/documentUnit";
+import { useOpeningProjection } from "../viewport/useOpeningProjection";
 import { ChromeRailProvider } from "../components/ChromeRail";
 import { FeatureDeleteConfirm } from "../components/FeatureDeleteConfirm";
 import { defaultCombineForm } from "../features/boolean";
@@ -431,7 +432,8 @@ export function PartPage() {
     anchorFeatureId: projectAnchorFeatureId,
     inContext: inContext !== null,
   });
-  const treeWrites = useTreeWrites({ partId, queryClient, lengthUnit, tree });
+  const treeWrites = useTreeWrites({ partId, queryClient, part, tree });
+  useOpeningProjection(partId);
   const {
     freshTreeVersion,
     refreshTreeAndBody,
@@ -1082,7 +1084,7 @@ export function PartPage() {
           : activeCommand;
 
   return (
-    <DocumentUnitProvider unit={lengthUnit}>
+    <DocumentUnitProvider unit={lengthUnit} document={part.data}>
       <div className="flex h-full flex-col">
         <PartHeader
           partDocument={partDocument}

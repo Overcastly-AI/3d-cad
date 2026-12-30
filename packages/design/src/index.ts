@@ -1,6 +1,9 @@
 export * from "./tokens";
 export {
   areaUnitLabel,
+  DECIMAL_PLACES,
+  type DecimalPlaces,
+  fixedDecimal,
   formatAngle,
   type FormatAngleOptions,
   formatLength,
@@ -20,6 +23,8 @@ export {
   lengthUnitLabel,
   MASS_G_PER_UNIT,
   type MassUnit,
+  MASS_UNIT_CHOICES,
+  type MassUnitChoice,
   massUnitFor,
   MM_PER_UNIT,
   parseLength,

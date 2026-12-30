@@ -12,31 +12,60 @@
  * Default is `"mm"` so a component rendered outside a provider (a test harness,
  * a legacy surface) behaves exactly as before this slice — canonical mm in, mm
  * out — which keeps the change backward compatible.
+ *
+ * The document's mass unit and decimals come along for READOUTS only
+ * ({@link useReadoutUnits}): text in a field that can be edited always shows
+ * the value it holds.
  */
-import type { LengthUnit } from "@loft/design";
-import { createContext, type ReactNode, useContext } from "react";
+import type { DecimalPlaces, LengthUnit, MassUnitChoice } from "@loft/design";
+import { createContext, type ReactNode, useContext, useMemo } from "react";
 
-const DocumentLengthUnitContext = createContext<LengthUnit>("mm");
+export interface ReadoutUnits {
+  unit: LengthUnit;
+  massUnit: MassUnitChoice;
+  places: DecimalPlaces;
+}
+
+const DocumentUnitsContext = createContext<ReadoutUnits>({
+  unit: "mm",
+  massUnit: "auto",
+  places: "auto",
+});
 
 export interface DocumentUnitProviderProps {
   /** The loaded document's display unit; `undefined`/`null` falls back to mm. */
   unit: LengthUnit | null | undefined;
+  /** The loaded document, for its other display settings. */
+  document?:
+    { mass_unit: MassUnitChoice; decimal_places: DecimalPlaces } | undefined;
   children: ReactNode;
 }
 
 /** Provide the loaded document's length unit to every dimension cell below. */
 export function DocumentUnitProvider({
   unit,
+  document,
   children,
 }: DocumentUnitProviderProps) {
+  const massUnit = document?.mass_unit ?? "auto";
+  const places = document?.decimal_places ?? "auto";
+  const units = useMemo(
+    () => ({ unit: unit ?? "mm", massUnit, places }),
+    [unit, massUnit, places],
+  );
   return (
-    <DocumentLengthUnitContext.Provider value={unit ?? "mm"}>
+    <DocumentUnitsContext.Provider value={units}>
       {children}
-    </DocumentLengthUnitContext.Provider>
+    </DocumentUnitsContext.Provider>
   );
 }
 
 /** The current document's length unit (mm outside a provider). */
 export function useDocumentLengthUnit(): LengthUnit {
-  return useContext(DocumentLengthUnitContext);
+  return useContext(DocumentUnitsContext).unit;
+}
+
+/** How the document shows values: its units and its decimals. */
+export function useReadoutUnits(): ReadoutUnits {
+  return useContext(DocumentUnitsContext);
 }

@@ -28,7 +28,7 @@ import {
   type MeasurePick,
 } from "../measure/geometry";
 import { useMeasureStore } from "../measure/store";
-import { useDocumentLengthUnit } from "../units/documentUnit";
+import { useReadoutUnits } from "../units/documentUnit";
 
 /**
  * The seat: the bottom-centre HUD lane (`layout.hudLaneBottom`), which clears
@@ -85,11 +85,11 @@ function Cell({
 }
 
 export function MeasureReadout() {
-  const unit = useDocumentLengthUnit();
+  const { unit, places } = useReadoutUnits();
   // Measured lengths format in the document unit with the unit stamped
   // lowercase adjacent to the value (`25.4 mm`) — the app-wide convention, so
   // the eyebrow stays a bare caption. The angle is always degrees.
-  const len = (mm: number) => formatLength(mm, unit, { unitSuffix: true });
+  const len = (mm: number) => formatLength(mm, unit, { decimalPlaces: places });
   const active = useMeasureStore((s) => s.active);
   const overlay = useMeasureStore((s) => s.overlay);
   const picks = useMeasureStore((s) => s.picks);
@@ -188,7 +188,7 @@ export function MeasureReadout() {
             className="font-body text-2xs tabular-nums text-mist"
             data-testid="measure-target-a"
           >
-            {describePick(a, overlay, unit)}
+            {describePick(a, overlay, unit, places)}
           </dd>
           <dt className="font-display text-2xs uppercase tracking-[0.18em] text-gauge">
             To
@@ -197,7 +197,7 @@ export function MeasureReadout() {
             className="font-body text-2xs tabular-nums text-mist"
             data-testid="measure-target-b"
           >
-            {describePick(b, overlay, unit)}
+            {describePick(b, overlay, unit, places)}
           </dd>
         </dl>
         <div className="grid grid-flow-col auto-cols-auto divide-x divide-hairline border-t border-hairline">
@@ -244,7 +244,7 @@ export function MeasureReadout() {
         </span>
         {picks.length === 1 ? (
           <span className="mt-0.5 block font-body text-2xs text-gauge">
-            {describePick(picks[0]!, overlay, unit)}
+            {describePick(picks[0]!, overlay, unit, places)}
           </span>
         ) : null}
       </div>

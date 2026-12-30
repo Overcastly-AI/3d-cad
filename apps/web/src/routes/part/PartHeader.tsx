@@ -35,7 +35,7 @@ export function PartHeader({
   partExport,
   versions,
   drawing,
-  treeWrites: { freshTreeVersion, unit },
+  treeWrites: { freshTreeVersion, settings },
 }: {
   partDocument: Pick<
     PartDocument,
@@ -47,7 +47,7 @@ export function PartHeader({
   partExport: PartExportBinding;
   versions: Pick<PartVersions, "openPanel" | "openSave">;
   drawing: ReturnType<typeof useOpenDrawing>;
-  treeWrites: Pick<TreeWrites, "freshTreeVersion" | "unit">;
+  treeWrites: Pick<TreeWrites, "freshTreeVersion" | "settings">;
 }) {
   const navigate = useNavigate();
   const [settingsOpen, setSettingsOpen] = useState(false);
@@ -176,7 +176,7 @@ export function PartHeader({
       {settingsOpen ? (
         <DocumentSettingsDialog
           documentName={name}
-          unit={unit}
+          settings={settings}
           onClose={() => setSettingsOpen(false)}
         />
       ) : null}

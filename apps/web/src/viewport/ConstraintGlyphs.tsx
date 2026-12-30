@@ -64,7 +64,7 @@ import { useOverDefinedStore, useOverDefinition } from "../sketch/overDefined";
 import { cornerPoint } from "../sketch/corner";
 import { planeToWorld, type PlaneBasis } from "../sketch/plane";
 import { useSketchStore } from "../sketch/store";
-import { useDocumentLengthUnit } from "../units/documentUnit";
+import { useDocumentLengthUnit, useReadoutUnits } from "../units/documentUnit";
 import { lengthInputValue } from "../units/length";
 import { OffsetChainLayer } from "./OffsetChainLayer";
 import { PointDimensionInk } from "./PointDimensionInk";
@@ -732,7 +732,7 @@ function SplineHandles({ basis }: { basis: PlaneBasis }) {
 }
 
 export function ConstraintGlyphs({ basis }: { basis: PlaneBasis }) {
-  const documentUnit = useDocumentLengthUnit();
+  const { unit: documentUnit, places } = useReadoutUnits();
   const constraints = useSketchStore((state) => state.constraints);
   const entities = useSketchStore((state) => state.entities);
   const selectedConstraint = useSketchStore(
@@ -757,8 +757,9 @@ export function ConstraintGlyphs({ basis }: { basis: PlaneBasis }) {
         sketch.glyphOffsetMm,
         solvedReadout,
         documentUnit,
+        places,
       ),
-    [constraints, entities, solvedReadout, documentUnit],
+    [constraints, entities, solvedReadout, documentUnit, places],
   );
   const over = useOverDefinition();
   const pointed = useOverDefinedStore((state) => state.pointed);
