@@ -63,3 +63,32 @@ export async function modelSettled(
     await new Promise((next) => setTimeout(next, POLL_MS));
   }
 }
+
+/** Settles as `modelSettled` does, once the model is also *dressed*. A model
+ * that keeps changing is waited for *limit* ms in all, a *retry* included. */
+export async function modelDrawn(
+  signal: AbortSignal,
+  limit: number,
+  {
+    retry,
+    onWait,
+    dressed,
+  }: { retry: boolean; onWait: () => void; dressed: () => Promise<void> },
+): Promise<ModelAnswer> {
+  const until = performance.now() + limit;
+  const left = () => Math.max(until - performance.now(), 0);
+  if (retry) {
+    onWait();
+    await Promise.race([
+      useModelState.getState().retry(),
+      new Promise((next) => setTimeout(next, left())),
+    ]);
+  }
+  for (;;) {
+    const answer = await modelSettled(signal, left(), onWait);
+    if (answer !== "ready") return answer;
+    await dressed();
+    if (signal.aborted) return "stopped";
+    if (useModelState.getState().progress === "ready") return "ready";
+  }
+}

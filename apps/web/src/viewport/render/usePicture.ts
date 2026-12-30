@@ -20,7 +20,7 @@ import {
   pixelsOf,
   SAMPLES,
 } from "./picture";
-import { modelSettled, useModelState } from "./modelState";
+import { modelDrawn, useModelState } from "./modelState";
 import { currentView, type PictureView } from "./pictureSource";
 import { PictureError, type TracedScene, traceScene } from "./tracedScene";
 import { viewMark } from "./viewMark";
@@ -148,26 +148,20 @@ export function usePicture(
     };
     /** The model on screen is the one asked for, and it is drawn. */
     const current = async () => {
-      const wait = () => setStep("model");
-      if (rebuild.current) {
-        rebuild.current = false;
-        wait();
-        await Promise.race([
-          useModelState.getState().retry(),
-          pause(MODEL_WAIT_MS),
-        ]);
-      }
-      for (;;) {
-        const answer = await modelSettled(signal, MODEL_WAIT_MS, wait);
-        if (answer === "failed") {
-          rebuild.current = true;
-          throw new PictureError(NOT_REBUILT);
-        }
-        if (answer === "late") throw new PictureError(STILL_REBUILDING);
-        if (signal.aborted) return;
-        setStep("surfaces");
-        await dressed();
-        if (useModelState.getState().progress === "ready") return;
+      const retry = rebuild.current;
+      rebuild.current = false;
+      const answer = await modelDrawn(signal, MODEL_WAIT_MS, {
+        retry,
+        onWait: () => setStep("model"),
+        dressed: () => {
+          if (!signal.aborted) setStep("surfaces");
+          return dressed();
+        },
+      });
+      if (answer === "late") throw new PictureError(STILL_REBUILDING);
+      if (answer === "failed") {
+        rebuild.current = true;
+        throw new PictureError(NOT_REBUILT);
       }
     };
     const make = async () => {

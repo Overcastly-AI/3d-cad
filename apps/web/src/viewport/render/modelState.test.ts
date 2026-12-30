@@ -1,6 +1,11 @@
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
-import { type ModelProgress, modelSettled, useModelState } from "./modelState";
+import {
+  modelDrawn,
+  type ModelProgress,
+  modelSettled,
+  useModelState,
+} from "./modelState";
 
 const say = (progress: ModelProgress) => useModelState.setState({ progress });
 const ask = (onWait = vi.fn(), signal = new AbortController().signal) => {
@@ -46,4 +51,35 @@ it("says that a rebuild failed, and never waits forever", async () => {
   const late = ask();
   await vi.advanceTimersByTimeAsync(11_000);
   expect(late.answer).toHaveBeenCalledWith("late");
+});
+
+it("has one limit for a model that keeps changing", async () => {
+  const answer = vi.fn();
+  // It changes again each time its looks have come, and settles in between.
+  const dressed = vi.fn(async () => {
+    say("rebuilding");
+    setTimeout(() => say("ready"), 4_000);
+  });
+  void modelDrawn(new AbortController().signal, 10_000, {
+    retry: false,
+    onWait: vi.fn(),
+    dressed,
+  }).then(answer);
+  await vi.advanceTimersByTimeAsync(9_000);
+  expect(answer).not.toHaveBeenCalled();
+  await vi.advanceTimersByTimeAsync(2_000);
+  expect(answer).toHaveBeenCalledWith("late");
+});
+
+it("counts a rebuild it asked for in that limit", async () => {
+  say("rebuilding");
+  const answer = vi.fn();
+  useModelState.setState({ retry: () => new Promise(() => {}) });
+  void modelDrawn(new AbortController().signal, 10_000, {
+    retry: true,
+    onWait: vi.fn(),
+    dressed: () => Promise.resolve(),
+  }).then(answer);
+  await vi.advanceTimersByTimeAsync(11_000);
+  expect(answer).toHaveBeenCalledWith("late");
 });
