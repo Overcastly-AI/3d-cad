@@ -32,6 +32,7 @@ from loft_wire.assemblies import (
     AssemblyUpdate,
     EvaluateAssemblyRequest,
     EvaluateAssemblyResult,
+    InstanceBatch,
     InstanceCopy,
     InstanceCreate,
     InstanceMutationResponse,
@@ -360,6 +361,26 @@ async def copy_instance(
     if upstream.status_code != status.HTTP_201_CREATED:
         raise_upstream_error(upstream, service=_SERVICE)
     return InstanceMutationResponse.model_validate_json(upstream.content)
+
+
+@router.post("/{assembly_id}/instances/batch")
+async def batch_instances(
+    assembly_id: uuid.UUID,
+    request: InstanceBatch,
+    user: CurrentUser,
+    http_request: Request,
+) -> AssemblyGraphResponse:
+    """Ground, unground or remove several instances in one undo step."""
+    upstream = await forward_documents(
+        http_request,
+        user,
+        "POST",
+        f"/api/v1/assemblies/{assembly_id}/instances/batch",
+        request.model_dump_json(),
+    )
+    if upstream.status_code != status.HTTP_200_OK:
+        raise_upstream_error(upstream, service=_SERVICE)
+    return AssemblyGraphResponse.model_validate_json(upstream.content)
 
 
 @router.delete("/{assembly_id}/instances/{instance_id}")
