@@ -210,6 +210,31 @@ export function SettingsSheet() {
         />
       </SettingsGroup>
 
+      <SettingsGroup title="Workspace">
+        <SettingRow
+          note="A part's features in the order they are built, along the bottom. While it is hidden, roll back from a feature's right-click menu in the tree."
+          control={
+            <SegmentedControl
+              label="Timeline"
+              value={prefs.show_timeline ? "shown" : "hidden"}
+              onChange={(value) => set("show_timeline", value === "shown")}
+              options={[
+                {
+                  value: "shown",
+                  label: "Shown",
+                  "data-testid": "settings-timeline-shown",
+                },
+                {
+                  value: "hidden",
+                  label: "Hidden",
+                  "data-testid": "settings-timeline-hidden",
+                },
+              ]}
+            />
+          }
+        />
+      </SettingsGroup>
+
       <div className="flex shrink-0 items-center gap-3 border-b border-hairline px-3 py-3">
         <Button
           onClick={reset}

@@ -73,6 +73,12 @@ describe("SettingsSheet", () => {
     );
   });
 
+  it("hides the timeline", () => {
+    render(<SettingsSheet />);
+    fireEvent.click(screen.getByTestId("settings-timeline-hidden"));
+    expect(usePreferencesStore.getState().show_timeline).toBe(false);
+  });
+
   it("says when a change is not on the account", () => {
     render(<SettingsSheet />);
     expect(screen.queryByTestId("settings-error")).toBeNull();
@@ -88,7 +94,6 @@ describe("SettingsSheet", () => {
     const text = container.textContent ?? "";
     for (const absent of [
       "Angular unit",
-      "timeline",
       "Group identical",
       "Display precision",
       "Grid snap",

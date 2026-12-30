@@ -1421,6 +1421,7 @@ export function PartPage() {
           // exclusion's visible half — runHistoryStep guards it).
           busy={rollbackBusy || historyStep !== null}
           onChipContextMenu={openTreeMenu}
+          onReorder={treeActions.reorderTree}
         />
       </div>
       {/* Right-click menus (UI-REVIEW #10) — one primitive, two surfaces. */}
