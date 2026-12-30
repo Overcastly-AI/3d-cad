@@ -1,5 +1,5 @@
 """The mates of an assembly on the wire: how one names part geometry, and the
-kinds there are (docs/design/assemblies.md §2.1). Split out of
+kinds there are. Split out of
 :mod:`loft_wire.assemblies`, which re-exports all of it.
 """
 
