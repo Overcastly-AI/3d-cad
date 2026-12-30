@@ -24,9 +24,8 @@ import type { OrbitControls as OrbitControlsImpl } from "three-stdlib";
 
 import { useReducedMotion } from "../lib/useReducedMotion";
 import { navigationControls, usePreferences } from "../settings/preferences";
-import { NavCue } from "../components/NavCue";
 import { SelectionFilterBar } from "../components/SelectionFilterBar";
-import { ViewBar } from "../components/ViewBar";
+import { ViewTools } from "../components/ViewTools";
 import { VisibilityStamp } from "../components/VisibilityStamp";
 import { AdaptiveGrid } from "./AdaptiveGrid";
 import { useEdgePickStore } from "../features/edgePickStore";
@@ -68,7 +67,6 @@ import { ProjectionRig } from "./ProjectionRig";
 import { SketchViewBar } from "./SketchViewBar";
 import { startPartBox } from "./boxSelect";
 import { useSelectionFilterKeys } from "./selectionFilter";
-import { ViewCube } from "./ViewCube";
 import { RenderDemand } from "./RenderDemand";
 import {
   hiddenBodyCount,
@@ -1550,10 +1548,8 @@ export function Viewport({
         <SelectionFilterBar />
         {/* The box being dragged, window or crossing. */}
         <SelectionBox />
-        {viewNav ? <ViewCube /> : null}
-        {viewNav ? <ViewBar /> : null}
+        {viewNav ? <ViewTools /> : null}
         {sketchFitShown ? <SketchViewBar onFit={requestSketchFit} /> : null}
-        {viewNav ? <NavCue /> : null}
         {/* The way back from an isolate / a hand-hidden scene (UI-W2). The same
             derived stamp the assembly workspace shows, over bodies. */}
         {viewNav && partSubject !== null ? (

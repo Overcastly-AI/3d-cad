@@ -42,18 +42,22 @@ interface GraphicsState {
   /** Null until a canvas has said what draws it. */
   known: boolean;
   limit: StyleLimit;
+  /** A picture is being made, which is always of the realistic materials. */
+  picture: boolean;
 }
 export const useGraphics = create<GraphicsState>(() => ({
   known: false,
   limit: null,
+  picture: false,
 }));
 
 /** The style in effect. Shaded until the graphics card is known, so a weak one
  * is never asked for a realistic frame first. */
 export function styleInEffect(
   preference: DisplayStylePreference,
-  graphics: GraphicsState,
+  graphics: Pick<GraphicsState, "known" | "limit"> & { picture?: boolean },
 ): DisplayStyle {
+  if (graphics.picture === true) return "realistic";
   if (preference !== "auto") return preference;
   return graphics.known && graphics.limit === null ? "realistic" : "shaded";
 }
@@ -107,7 +111,8 @@ export function DisplayStyleWatch() {
       ?.setAttribute("data-display-style", style);
   }, [gl, style]);
 
-  const watching = auto && style === "realistic";
+  const picture = useGraphics((state) => state.picture);
+  const watching = auto && style === "realistic" && !picture;
   const costs = useRef<number[]>([]);
   const timing = useRef<number | null>(null);
   useEffect(

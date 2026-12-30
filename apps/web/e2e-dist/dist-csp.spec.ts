@@ -1,4 +1,5 @@
 import { expect, test } from "../e2e/fixtures";
+import { clickExport } from "../e2e/header";
 import {
   armCspRecorder,
   openSeededPart,
@@ -161,7 +162,7 @@ test.describe("the production CSP", () => {
     // `URL.createObjectURL` blob and navigates to it. That is the one code path
     // in the app whose CSP exposure cannot be reached by looking at a page.
     const downloadPromise = page.waitForEvent("download");
-    await page.getByTestId("part-export-step").click();
+    await clickExport(page, "step");
     const download = await downloadPromise;
     expect(download.suggestedFilename()).toMatch(/\.step$/i);
 
@@ -183,5 +184,26 @@ test.describe("the production CSP", () => {
         "until checked:\n" +
         consoleReports.join("\n"),
     ).toHaveLength(0);
+  });
+
+  test("Render makes and saves a picture", async ({ page }) => {
+    // Its code loads on demand and compiles large shaders: without a graphics
+    // card the first pass takes a minute or two.
+    test.setTimeout(300_000);
+    await page.setViewportSize({ width: 640, height: 480 });
+    await armCspRecorder(page);
+    await openSeededPart(page, "CSP render");
+    await page.getByTestId("render-open").click();
+    const stage = page.getByTestId("render-stage");
+    await expect
+      .poll(async () => Number(await stage.getAttribute("data-samples")), {
+        timeout: 240_000,
+      })
+      .toBeGreaterThan(0);
+    const saved = page.waitForEvent("download");
+    await page.getByRole("button", { name: "Save as PNG" }).click();
+    expect((await saved).suggestedFilename()).toMatch(/\.png$/i);
+    const violations = await readCspViolations(page);
+    expect(violations, describeViolations(violations)).toHaveLength(0);
   });
 });

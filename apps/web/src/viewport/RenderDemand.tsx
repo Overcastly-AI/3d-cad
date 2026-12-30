@@ -1,4 +1,5 @@
 import { DisplayStyleWatch } from "./looks/displayStyle";
+import { PictureSource } from "./render/pictureSource";
 import { BodyMenuProbe } from "./bodyProbe";
 import { RenderProbe } from "./RenderProbe";
 import { SteadySize } from "./SteadySize";
@@ -13,6 +14,7 @@ export function RenderDemand() {
       <SteadySize />
       <RenderProbe />
       <DisplayStyleWatch />
+      <PictureSource />
       <BodyMenuProbe />
     </>
   );
