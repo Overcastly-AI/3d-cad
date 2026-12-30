@@ -23,6 +23,7 @@ import { useSketchStore } from "../../sketch/store";
 import { useFeatureSubmit } from "./useFeatureSubmit";
 import { usePartParameters } from "./usePartParameters";
 import { useSketchPersistence } from "./useSketchPersistence";
+import { partUnitAt } from "./writeFromFresh";
 
 vi.mock("@tanstack/react-router", async (real) => ({
   ...(await real<object>()),
@@ -99,7 +100,9 @@ function mount<T>(hook: () => T) {
   });
 }
 const writes = () => ({
-  refreshTreeAndBody: vi.fn(async () => undefined),
+  refreshTreeAndBody: vi.fn(async () => {
+    client.setQueryData(["features", "p"], treeNow());
+  }),
   beginTreeWrite: vi.fn(),
   endTreeWrite: vi.fn(),
   noteWrittenTreeVersion: vi.fn(),
@@ -158,6 +161,89 @@ describe("a feature's formula", () => {
     const seed = { "/distance_mm": "W + 5" };
     expect(await extrude("W + 5", toInches, seed)).toEqual(["W + 5"]);
   });
+});
+
+describe("a formula another window has replaced", () => {
+  const params = { distance_mm: 55.8, taper_deg: 5 };
+  const stored = (distance: string) => ({
+    "/distance_mm": distance,
+    "/taper_deg": "1 + 4",
+  });
+
+  /** OK, refused because the other window saved `W + 7 mm`, then OK again. */
+  async function twice(touched: boolean, reread: boolean) {
+    server = { version: 1, unit: "in", features: [] };
+    server.features = [row("extrude", params, stored("W + 5"))];
+    const features = server.features;
+    const setEditor = vi.fn();
+    const setEditorError = vi.fn();
+    const editor = { kind: "extrude", mode: "edit", featureId: "f" } as never;
+    const session = (distance: string) => ({
+      key: "extrude:f",
+      seed: stored(distance),
+      inputError: null,
+    });
+    const still = {
+      setSelectedFeatureId: vi.fn(),
+      setEditorSaving: vi.fn(),
+      setEditorError,
+      setEditor,
+      ...writes(),
+    };
+    let formulaSession = session("W + 5");
+    const { result, rerender } = mount(() =>
+      useFeatureSubmit({
+        partId: "p",
+        lengthUnit: "in",
+        formulaSession,
+        editor,
+        features,
+        ...still,
+      }),
+    );
+    if (touched) setSessionFormula(formulaSession, "/taper_deg", "2 + 4");
+    server.features = [
+      {
+        ...row("extrude", params, stored("W + 7 mm")),
+        updated_at: "later",
+      },
+    ];
+    server.version += 1;
+    act(() => result.current.submitExtrude(params as never));
+    await waitFor(() =>
+      expect(setEditorError).toHaveBeenLastCalledWith(
+        expect.stringMatching(/Press OK again/),
+      ),
+    );
+    await waitFor(() => expect(still.endTreeWrite).toHaveBeenCalled());
+    expect(sent).toEqual([]);
+    if (reread) formulaSession = session("W + 7 mm");
+    rerender();
+    act(() => result.current.submitExtrude(params as never));
+    await waitFor(() => expect(setEditor).toHaveBeenCalledWith(null));
+    return (sent[0] as FeatureResponse["feature"]).expressions;
+  }
+
+  it("means the mm it was stored in, not the part's inches", async () => {
+    expect(await twice(false, false)).toMatchObject({
+      "/distance_mm": "W + 5 mm",
+    });
+  });
+
+  it("does so once the other window's is on hand too", async () => {
+    expect(await twice(true, true)).toMatchObject({
+      "/distance_mm": "W + 5 mm",
+      "/taper_deg": "2 + 4",
+    });
+  });
+});
+
+it("says so when the part's unit cannot be read", async () => {
+  vi.mocked(parts.fetchPart).mockRejectedValue(new TypeError("fetch failed"));
+  const client = new QueryClient();
+  await expect(partUnitAt("p", client, 1)).rejects.toThrow(
+    "Not saved. Loft could not check the part's unit. Try again.",
+  );
 });
 
 /** Save a sketch with a dimension *text*, stored before as *stored*. */
