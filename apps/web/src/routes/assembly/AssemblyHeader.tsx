@@ -13,6 +13,7 @@ import {
   type UnitSetting,
 } from "../../components/header/DocumentSettingsDialog";
 import { ModelExportMenu } from "../../components/header/ExportMenu";
+import { RenderButton } from "../../components/header/RenderButton";
 import { TopBar } from "../../components/TopBar";
 import type { AssemblyExportGate } from "../../features/assemblyExport";
 
@@ -45,21 +46,24 @@ export function AssemblyHeader({
   return (
     <TopBar
       actions={
-        <ModelExportMenu
-          testIdPrefix="assembly-export"
-          exporter={exporter}
-          blockedReason={exportBlockedReason}
-          partial={exportGate.partial}
-          statusLabel={exportGate.statusLabel}
-          notice={
-            exportGate.notice === null
-              ? null
-              : { text: exportGate.notice, tone: "flag" }
-          }
-          confirmReason={exportGate.confirmReason}
-          confirmLabel={exportGate.confirmLabel}
-          state={exportGate.state}
-        />
+        <>
+          <RenderButton />
+          <ModelExportMenu
+            testIdPrefix="assembly-export"
+            exporter={exporter}
+            blockedReason={exportBlockedReason}
+            partial={exportGate.partial}
+            statusLabel={exportGate.statusLabel}
+            notice={
+              exportGate.notice === null
+                ? null
+                : { text: exportGate.notice, tone: "flag" }
+            }
+            confirmReason={exportGate.confirmReason}
+            confirmLabel={exportGate.confirmLabel}
+            state={exportGate.state}
+          />
+        </>
       }
     >
       <Breadcrumb register="assemblies" mode={mode}>

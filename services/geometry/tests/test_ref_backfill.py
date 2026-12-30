@@ -25,6 +25,7 @@ import importlib.util
 import json
 import subprocess
 import sys
+from collections.abc import Iterator
 from dataclasses import dataclass
 from pathlib import Path
 from types import ModuleType
@@ -33,7 +34,8 @@ from typing import Any
 import pytest
 from build123d import Box
 from fastapi.testclient import TestClient
-from geometry.features.evaluate import rebuild_cache_stats
+from geometry.features import tree as tree_module
+from geometry.features.evaluate import evaluate_tree, reset_rebuild_cache
 from geometry.features.ref_backfill import ref_names_report
 from geometry.harness import evaluate_model
 from geometry.kernel import export_step_bytes
@@ -46,6 +48,7 @@ from loft_wire.ref_names import (
     apply_ref_names,
     iter_subshape_ref_paths,
     resolve_pointer,
+    tree_needs_ref_names,
 )
 from loft_wire.signatures import EdgeSubshapeRef
 from py_kit.metrics import REGISTRY
@@ -95,7 +98,7 @@ def strip_names(tree: list[dict[str, Any]]) -> list[dict[str, Any]]:
     return json.loads(json.dumps(tree), object_hook=drop)
 
 
-def _request(
+def make_request(
     builder: Any, tree: list[dict[str, Any]], version: int = 1
 ) -> EvaluateTreeRequest:
     return EvaluateTreeRequest.model_validate(builder._request(tree, version))
@@ -110,7 +113,7 @@ def backfill(
     builder: Any, tree: list[dict[str, Any]]
 ) -> tuple[list[dict[str, Any]], RefNamesReport]:
     """*tree* with the report applied as documents applies it."""
-    request = _request(builder, tree)
+    request = make_request(builder, tree)
     report = ref_names_report(request)
     out = json.loads(json.dumps(tree))
     for item, params in zip(out, _stored_params(request), strict=True):
@@ -120,14 +123,14 @@ def backfill(
     return out, report
 
 
-def _fresh(builder: Any, size: float) -> list[dict[str, Any]]:
+def fresh_tree(builder: Any, size: float) -> list[dict[str, Any]]:
     return builder.authored_tree(size)
 
 
 def _artifact(
     builder: Any, tree: list[dict[str, Any]], version: int
 ) -> tuple[str, Any]:
-    blob, meta = evaluate_model(_request(builder, tree, version))
+    blob, meta = evaluate_model(make_request(builder, tree, version))
     return hashlib.sha256(blob).hexdigest(), meta
 
 
@@ -138,19 +141,19 @@ def part(request: pytest.FixtureRequest) -> Part:
 
 def test_a_stripped_part_backfills_to_exactly_the_fresh_pick_fields(part: Part) -> None:
     builder, authored = part.builder, part.authored
-    fresh = _fresh(builder, authored)
+    fresh = fresh_tree(builder, authored)
     stripped = strip_names(fresh)
     assert stripped != fresh
     filled, report = backfill(builder, stripped)
     assert {o.outcome for o in report.outcomes} == {"named"}
-    assert _stored_params(_request(builder, filled)) == _stored_params(
-        _request(builder, fresh)
+    assert _stored_params(make_request(builder, filled)) == _stored_params(
+        make_request(builder, fresh)
     )
 
 
 def test_the_edit_on_the_backfilled_part_is_the_fresh_pick_rebuild(part: Part) -> None:
     builder, authored, revised = part.builder, part.authored, part.revised
-    fresh = _fresh(builder, authored)
+    fresh = fresh_tree(builder, authored)
     filled, _report = backfill(builder, strip_names(fresh))
     edited = builder.revised(filled, revised)
     rescued = builder.evaluate(edited, 21)
@@ -164,7 +167,7 @@ def test_the_edit_on_the_backfilled_part_is_the_fresh_pick_rebuild(part: Part) -
 
 def test_CONTROL_without_the_backfill_the_edit_fails_or_differs(part: Part) -> None:
     builder, authored, revised = part.builder, part.authored, part.revised
-    fresh = _fresh(builder, authored)
+    fresh = fresh_tree(builder, authored)
     edited = builder.revised(strip_names(fresh), revised)
     collapsed = builder.evaluate(edited, 24)
     failed = any(status != "ok" for _id, status, _c in builder.statuses(collapsed))
@@ -182,7 +185,7 @@ def test_at_unchanged_sizes_the_backfilled_part_builds_byte_identically(
     """Names are metadata at the sizes they were computed at: the exact tier
     answers first, so the body, mesh and mass properties cannot move."""
     builder, authored = part.builder, part.authored
-    stripped = strip_names(_fresh(builder, authored))
+    stripped = strip_names(fresh_tree(builder, authored))
     filled, _report = backfill(builder, stripped)
     before_hash, before = _artifact(builder, stripped, 27)
     after_hash, after = _artifact(builder, filled, 28)
@@ -196,7 +199,9 @@ def test_edited_before_the_backfill_no_moved_pick_is_named(part: Part) -> None:
     moved off its exact signature gets no name (its tier is reported); a
     pick still exact is named, which changes nothing about the failing edit."""
     builder, authored, revised = part.builder, part.authored, part.revised
-    stripped_edited = builder.revised(strip_names(_fresh(builder, authored)), revised)
+    stripped_edited = builder.revised(
+        strip_names(fresh_tree(builder, authored)), revised
+    )
     control = builder.statuses(builder.evaluate(stripped_edited, 29))
     filled, report = backfill(builder, stripped_edited)
     outcomes = [o.outcome for o in report.outcomes]
@@ -210,8 +215,8 @@ def test_edited_before_the_backfill_no_moved_pick_is_named(part: Part) -> None:
 
 def test_the_bracket_report_names_the_tier_of_each_moved_pick() -> None:
     builder = BRACKET
-    edited = builder.revised(strip_names(_fresh(builder, 60.0)), 70.0)
-    report = ref_names_report(_request(builder, edited))
+    edited = builder.revised(strip_names(fresh_tree(builder, 60.0)), 70.0)
+    report = ref_names_report(make_request(builder, edited))
     by_feature = {str(o.feature_id)[-4:]: o.outcome for o in report.outcomes}
     # Flange1's edge moved with the +X side (adjacency would carry it), the
     # -X flange's edge is anchored (still exact, so named), the front edge
@@ -279,31 +284,18 @@ def test_an_imported_body_has_no_names_to_give() -> None:
 
 def test_a_suppressed_or_skipped_feature_reports_not_evaluated() -> None:
     builder = ENCLOSURE
-    tree = strip_names(_fresh(builder, builder.AUTHORED_W))
+    tree = strip_names(fresh_tree(builder, builder.AUTHORED_W))
     tree[2]["feature"]["suppressed"] = True  # the draft
-    report = ref_names_report(_request(builder, tree))
+    report = ref_names_report(make_request(builder, tree))
     by_feature: dict[str, list[str]] = {}
     for o in report.outcomes:
         by_feature.setdefault(str(o.feature_id)[-4:], []).append(o.outcome)
     assert set(by_feature["0c03"]) == {"not_evaluated"}
 
 
-def test_the_pass_is_cold_and_leaves_the_rebuild_cache_alone() -> None:
-    builder = BRACKET
-    request = _request(builder, strip_names(_fresh(builder, 60.0)), 41)
-    before = rebuild_cache_stats()
-    ref_names_report(request)
-    after = rebuild_cache_stats()
-    assert (after.hits, after.stores, after.misses) == (
-        before.hits,
-        before.stores,
-        before.misses,
-    )
-
-
 def test_two_processes_give_the_same_report() -> None:
     builder = BRACKET
-    request = _request(builder, strip_names(_fresh(builder, 60.0)), 42)
+    request = make_request(builder, strip_names(fresh_tree(builder, 60.0)), 42)
     here = ref_names_report(request).model_dump_json()
     script = (
         "import sys\n"
@@ -325,7 +317,9 @@ def test_two_processes_give_the_same_report() -> None:
 
 def test_the_route_answers_the_report() -> None:
     builder = ENCLOSURE
-    request = _request(builder, strip_names(_fresh(builder, builder.AUTHORED_W)), 43)
+    request = make_request(
+        builder, strip_names(fresh_tree(builder, builder.AUTHORED_W)), 43
+    )
     with TestClient(app) as client:
         response = client.post(
             "/api/v1/ref-names",
@@ -370,7 +364,161 @@ def test_the_report_moves_the_outcome_counter() -> None:
         return 0.0 if value is None else value
 
     builder = BRACKET
-    request = _request(builder, strip_names(_fresh(builder, 60.0)), 44)
+    request = make_request(builder, strip_names(fresh_tree(builder, 60.0)), 44)
     before = count("named")
     report = ref_names_report(request)
     assert count("named") - before == len(report.outcomes) == 5
+
+
+# --- the backfill builds nothing that opening the part has built ----------------
+#
+# An old part was built once for the person opening it, once more to find its
+# names, and a third time at their next edit, because the names change the cache
+# keys. So these count the features that are BUILT, and hold the named part that
+# resumes to the bytes of one built from nothing.
+
+_GOLDENS = sorted(_HERE.parent.glob("goldens*/*/model.json"))
+
+
+@pytest.fixture
+def built(monkeypatch: pytest.MonkeyPatch) -> Iterator[list[str]]:
+    """The type of every feature built since the test began, on an empty cache."""
+    seen: list[str] = []
+    dispatch = tree_module._dispatch  # pyright: ignore[reportPrivateUsage, reportPrivateImportUsage]
+
+    def counted(item: Any, state: Any) -> Any:
+        seen.append(item.feature.type)
+        return dispatch(item, state)
+
+    monkeypatch.setattr(tree_module, "_dispatch", counted)
+    reset_rebuild_cache()
+    yield seen
+    reset_rebuild_cache()
+
+
+def _named(request: EvaluateTreeRequest) -> EvaluateTreeRequest:
+    """*request* with its report applied as documents applies it."""
+    report = ref_names_report(request)
+    data = request.model_dump(mode="json")
+    for item in data["features"]:
+        mine = [o for o in report.outcomes if str(o.feature_id) == item["id"]]
+        item["feature"]["params"], _ = apply_ref_names(item["feature"]["params"], mine)
+    return EvaluateTreeRequest.model_validate(data)
+
+
+def _answer(request: EvaluateTreeRequest) -> tuple[str, bytes | None]:
+    evaluation = evaluate_tree(request)
+    return evaluation.result.model_dump_json(), evaluation.glb
+
+
+def test_an_old_part_is_built_once_not_three_times(
+    part: Part, built: list[str]
+) -> None:
+    request = make_request(
+        part.builder, strip_names(fresh_tree(part.builder, part.authored))
+    )
+    reset_rebuild_cache()
+    built.clear()
+    evaluate_tree(request)
+    assert len(built) == len(request.features)
+    named = _named(request)
+    assert named != request
+    evaluate_tree(named)
+    # The lip's sketch repeats its projected picks in its result, so it cannot be
+    # shared, and a part this small has no rung before it to resume from.
+    again = len(request.features) if part.builder is LIP else 0
+    assert len(built) == len(request.features) + again
+
+
+def test_the_report_is_the_same_from_the_cache_and_from_nothing(
+    part: Part, built: list[str]
+) -> None:
+    request = make_request(
+        part.builder, strip_names(fresh_tree(part.builder, part.authored))
+    )
+    reset_rebuild_cache()
+    cold = ref_names_report(request)
+    reset_rebuild_cache()
+    evaluate_tree(request)
+    built.clear()
+    assert ref_names_report(request) == cold
+    assert built == []
+
+
+def test_a_rolled_back_open_leaves_only_the_rest_to_build(built: list[str]) -> None:
+    request = make_request(BRACKET, strip_names(fresh_tree(BRACKET, 60.0)))
+    evaluate_tree(request.model_copy(update={"features": request.features[:-2]}))
+    before = len(built)
+    ref_names_report(request)
+    assert built[before:] == [i.feature.type for i in request.features[-2:]]
+
+
+def test_every_golden_with_an_old_pick_resumes_to_the_same_bytes() -> None:
+    """The named tree, resumed from what the unnamed one left, against the named
+    tree from nothing; then the same with its last feature suppressed, which
+    resumes from the middle."""
+    checked = 0
+    for model in _GOLDENS:
+        data = json.loads(model.read_text(encoding="utf-8"))
+        if "features" not in data:
+            continue
+        data["features"] = strip_names(data["features"])
+        request = EvaluateTreeRequest.model_validate(data)
+        if not tree_needs_ref_names(request.features):
+            continue
+        reset_rebuild_cache()
+        evaluate_tree(request)
+        named = _named(request)
+        edited = named.model_copy(deep=True)
+        edited.features[-1].feature.suppressed = True
+        warm = [_answer(named), _answer(edited)]
+        cold: list[tuple[str, bytes | None]] = []
+        for tree in (named, edited):
+            reset_rebuild_cache()
+            cold.append(_answer(tree))
+        assert warm == cold, model.parent.name
+        checked += 1
+    assert checked >= 20
+
+
+def test_nothing_after_a_failed_feature_is_filed_under_the_names(
+    built: list[str],
+) -> None:
+    """What a failure leaves behind depends on the names of the picks after it."""
+    tree = strip_names(fresh_tree(BRACKET, 60.0))
+    failing = tree[3]["feature"]["params"]["edge"]["selector"]["signature"]
+    for end in ("end_a", "end_b", "midpoint"):
+        failing[end]["x"] += 500.0
+        failing[end]["z"] += 500.0
+    failing["adjacent_faces"] = None
+    request = make_request(BRACKET, tree)
+    opened = evaluate_tree(request).result
+    assert opened.features[3].error is not None
+    named = _named(request)
+    assert named != request
+    before = len(built)
+    resumed = _answer(named)
+    assert len(built) > before
+    reset_rebuild_cache()
+    assert _answer(named) == resumed
+
+
+def test_a_kernel_error_while_noting_a_pick_costs_only_the_note(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    request = make_request(BRACKET, strip_names(fresh_tree(BRACKET, 60.0)))
+
+    def broken(*_args: object) -> None:
+        raise RuntimeError("Standard_Failure")
+
+    monkeypatch.setattr("geometry.features.ref_naming.enumerate_edges", broken)
+    reset_rebuild_cache()
+    evaluation = evaluate_tree(request)
+    assert {r.status for r in evaluation.result.features} == {"ok"}
+    noted = evaluation.ref_outcomes
+    del evaluation
+    # The hole's pick is a face, so it was noted as before.
+    assert [o.kind for found in noted.values() for o in found] == ["face"]
+    outcomes = ref_names_report(request).outcomes
+    assert {o.outcome for o in outcomes if o.kind == "edge"} == {"not_evaluated"}
+    reset_rebuild_cache()

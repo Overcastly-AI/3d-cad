@@ -51,6 +51,12 @@ import {
   Vector3,
 } from "three";
 
+import {
+  CAP_NAME,
+  HATCH_LINE_PX,
+  HATCH_TILE_MM,
+  HATCH_TILE_PX,
+} from "./capHatch";
 import { clipRayToKept, type ScenePlane } from "./sectionView";
 
 /** Draw-order slots: stencil passes, then the cap, then everything else (0). */
@@ -64,7 +70,7 @@ let hatchTexture: CanvasTexture | null = null;
 function capHatch(): CanvasTexture | null {
   if (hatchTexture !== null) return hatchTexture;
   if (typeof document === "undefined") return null;
-  const size = 64;
+  const size = HATCH_TILE_PX;
   const canvas = document.createElement("canvas");
   canvas.width = size;
   canvas.height = size;
@@ -73,7 +79,7 @@ function capHatch(): CanvasTexture | null {
   ctx.fillStyle = section.capFill;
   ctx.fillRect(0, 0, size, size);
   ctx.strokeStyle = section.capHatch;
-  ctx.lineWidth = 2;
+  ctx.lineWidth = HATCH_LINE_PX;
   const pitch = section.hatchPitchPx;
   ctx.beginPath();
   for (let k = -size; k <= size * 2; k += pitch) {
@@ -220,7 +226,7 @@ export function SectionCap({
       new Matrix4().makeBasis(u, v, normal),
     );
     const size = radius * 2.2;
-    return { position: centre, quaternion, size, repeat: size / 20 };
+    return { position: centre, quaternion, size, repeat: size / HATCH_TILE_MM };
   }, [geometry, plane]);
 
   useEffect(() => {
@@ -251,7 +257,7 @@ export function SectionCap({
         raycast={NO_RAYCAST}
       />
       <mesh
-        name="section-cap"
+        name={CAP_NAME}
         position={cap.position}
         quaternion={cap.quaternion}
         material={materials.cap}

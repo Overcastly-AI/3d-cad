@@ -5,15 +5,18 @@
  */
 import { studio } from "@loft/design/looks";
 import {
+  type Camera,
   DataTexture,
   DataUtils,
   EquirectangularReflectionMapping,
+  type Euler,
   HalfFloatType,
   LinearFilter,
   LinearSRGBColorSpace,
   PMREMGenerator,
   RGBAFormat,
   type Texture,
+  Vector3,
   type WebGLRenderer,
 } from "three";
 
@@ -48,7 +51,21 @@ export function studioLight(azimuth: number, elevation: number): number {
   return level;
 }
 
-function panorama(): DataTexture {
+const facing = new Vector3();
+
+/** Turn the studio to stand behind whoever looks through *camera*. */
+export function turnStudio(turn: Euler, camera: Camera): void {
+  camera.getWorldDirection(facing);
+  // Looking straight down, the way up is the way the viewer faces.
+  if (Math.hypot(facing.x, facing.z) < 1e-3) {
+    facing.setFromMatrixColumn(camera.matrixWorld, 1);
+  }
+  // The panorama's middle is +X; the quarter turn puts it behind the viewer.
+  turn.set(0, Math.atan2(-facing.x, -facing.z) - Math.PI / 2, 0);
+}
+
+/** The studio as a picture of everything around the model. */
+export function panorama(): DataTexture {
   const data = new Uint16Array(WIDTH * HEIGHT * 4);
   const one = DataUtils.toHalfFloat(1);
   for (let y = 0; y < HEIGHT; y += 1) {

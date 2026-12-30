@@ -114,12 +114,12 @@ from OCP.BRepCheck import BRepCheck_Analyzer
 from OCP.BRepGProp import BRepGProp
 from OCP.GProp import GProp_GProps
 from OCP.ShapeFix import ShapeFix_Shape
-from OCP.TopAbs import TopAbs_FACE, TopAbs_SHELL, TopAbs_SOLID
-from OCP.TopExp import TopExp, TopExp_Explorer
+from OCP.TopAbs import TopAbs_SHELL, TopAbs_SOLID
+from OCP.TopExp import TopExp_Explorer
 from OCP.TopoDS import TopoDS, TopoDS_Compound, TopoDS_Shape
-from OCP.TopTools import TopTools_IndexedMapOfShape
 
 from geometry.kernel.clean_history import MergedFaces, clean_recording
+from geometry.kernel.touched import Touched
 from geometry.kernel.types import BodyShape
 
 #: Largest volume change a heal may introduce before we refuse its result, in
@@ -454,13 +454,6 @@ def body_is_valid(shape: BodyShape) -> bool:
 INCREMENTAL_CHECK_MAX_FACE_SHARE = 0.5
 
 
-def _face_map(shape: TopoDS_Shape) -> TopTools_IndexedMapOfShape:
-    """Every FACE of *shape*, indexed (OCCT identity: same TShape + location)."""
-    faces = TopTools_IndexedMapOfShape()
-    TopExp.MapShapes_s(shape, TopAbs_FACE, faces)
-    return faces
-
-
 def new_geometry_is_valid(shape: BodyShape, previous: Sequence[BodyShape]) -> bool:
     """:func:`body_is_valid`, made PROPORTIONAL to what the op actually changed.
 
@@ -489,6 +482,12 @@ def new_geometry_is_valid(shape: BodyShape, previous: Sequence[BodyShape]) -> bo
     the whole-body fallback every single time while adding 17 ms per feature of
     ancestor-map building: the "incremental" gate measured **27 % SLOWER** than
     the whole-body one it replaced.
+
+    WHY NOT EVERY WIRE OF THEM (RESEARCH §15c). Most features open on one big
+    face, which is then a changed face with a wire for every pocket before it, and
+    the analyzer compares its wires pair by pair. A wire the op left alone and did
+    not come near (:meth:`~geometry.kernel.touched.Touched.without_far_wires`) was
+    checked when it was new, and has nothing to do with the new ones.
 
     WHAT IS STILL GUARANTEED, and what is not — stated exactly, because this is
     the CM-6/QA-1 guard and softening it silently is the failure mode:
@@ -525,28 +524,24 @@ def new_geometry_is_valid(shape: BodyShape, previous: Sequence[BodyShape]) -> bo
     if not previous:
         return body_is_valid(shape)
 
-    faces = _face_map(shape.wrapped)
-    known = TopTools_IndexedMapOfShape()
-    for body in previous:
-        if body.wrapped is not None:
-            TopExp.MapShapes_s(body.wrapped, TopAbs_FACE, known)
-    changed = [
-        faces.FindKey(index)
-        for index in range(1, faces.Extent() + 1)
-        if not known.Contains(faces.FindKey(index))
-    ]
+    touched = Touched.between(shape, previous)
     # Nothing new to look at (an op that only re-parented existing faces) — fall
     # back rather than declare a body valid on the strength of an empty check.
-    if not changed:
+    if not touched.made:
         return body_is_valid(shape)
 
-    if len(changed) >= INCREMENTAL_CHECK_MAX_FACE_SHARE * faces.Extent():
+    if len(touched.made) >= INCREMENTAL_CHECK_MAX_FACE_SHARE * touched.faces:
         return body_is_valid(shape)
 
+    return faces_are_valid([touched.without_far_wires(face) for face in touched.made])
+
+
+def faces_are_valid(faces: Sequence[TopoDS_Shape]) -> bool:
+    """``BRepCheck_Analyzer``'s verdict on *faces* alone."""
     builder = BRep_Builder()
     compound = TopoDS_Compound()
     builder.MakeCompound(compound)
-    for face in changed:
+    for face in faces:
         builder.Add(compound, face)
     return bool(BRepCheck_Analyzer(compound).IsValid())
 

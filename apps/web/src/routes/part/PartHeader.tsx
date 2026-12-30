@@ -20,6 +20,7 @@ import {
   DocumentUnitButton,
 } from "../../components/header/DocumentSettingsDialog";
 import { PartExportMenu } from "../../components/header/PartExportMenu";
+import { RenderButton } from "../../components/header/RenderButton";
 import { TopBar } from "../../components/TopBar";
 import type { PartExportBinding } from "../../features/partExport";
 import { CHORD_SAVE_VERSION } from "../../shortcuts/registry";
@@ -99,7 +100,14 @@ export function PartHeader({
     }, "The part could not be duplicated. Try again.");
 
   return (
-    <TopBar actions={<PartExportMenu partExport={partExport} lock={lock} />}>
+    <TopBar
+      actions={
+        <>
+          <RenderButton />
+          <PartExportMenu partExport={partExport} lock={lock} />
+        </>
+      }
+    >
       <Breadcrumb register="parts" mode={workspaceMode}>
         <DocumentMenu
           name={name}

@@ -46,6 +46,9 @@ export default defineConfig({
     __BUILD_TIME__: JSON.stringify(build.time),
   },
   plugins: [react()],
+  // It starts a worker from a file beside it, which the dev server's bundling
+  // of dependencies leaves behind.
+  optimizeDeps: { exclude: ["three-mesh-bvh/worker"] },
   server: {
     port: 5173,
     // FAIL rather than drift. Without this, a Vite told to take a different port
