@@ -55,7 +55,7 @@ describe("mateDepthStack", () => {
   });
 
   it("drops hits from a surface that is not a NAMED pick target", () => {
-    // A balloon's Html, an instance body's own select handler: real hits, but
+    // A name tag's Html, an instance body's own select handler: real hits, but
     // nothing a mate can be authored on. A candidate nobody can name is a dead
     // row in a list whose whole job is to be chosen from.
     expect(mateDepthStack([hit(undefined, 3, 10)], anything)).toEqual([]);

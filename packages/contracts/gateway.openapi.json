@@ -13294,6 +13294,45 @@
         "title": "IndentedBomLine",
         "type": "object"
       },
+      "InstanceBatch": {
+        "description": "Do one thing to several instances: one write and one undo step.",
+        "properties": {
+          "action": {
+            "description": "`remove` also takes the mates that name them",
+            "enum": [
+              "ground",
+              "unground",
+              "remove"
+            ],
+            "title": "Action",
+            "type": "string"
+          },
+          "expected_version": {
+            "description": "Optimistic-concurrency guard (design \u00a71.2)",
+            "minimum": 0.0,
+            "title": "Expected Version",
+            "type": "integer"
+          },
+          "instance_ids": {
+            "description": "The instances; one that is not in the assembly refuses all",
+            "items": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "maxItems": 500,
+            "minItems": 1,
+            "title": "Instance Ids",
+            "type": "array"
+          }
+        },
+        "required": [
+          "expected_version",
+          "instance_ids",
+          "action"
+        ],
+        "title": "InstanceBatch",
+        "type": "object"
+      },
       "InstanceCopy": {
         "description": "Copy one instance within its assembly (Fusion's Copy and Paste).\n\nThe copy references the same document as the source, keeps its\norientation, and sits at the source's position plus ``offset`` (assembly\naxes, mm). It is never grounded, and mates and joints are not copied.",
         "properties": {
@@ -27639,6 +27678,65 @@
           }
         ],
         "summary": "Create Instance",
+        "tags": [
+          "assemblies"
+        ]
+      }
+    },
+    "/api/v1/assemblies/{assembly_id}/instances/batch": {
+      "post": {
+        "description": "Ground, unground or remove several instances in one undo step.",
+        "operationId": "batch_instances_api_v1_assemblies__assembly_id__instances_batch_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "assembly_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Assembly Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/InstanceBatch"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AssemblyGraphResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Batch Instances",
         "tags": [
           "assemblies"
         ]

@@ -1,12 +1,13 @@
 /**
  * What an assembly's menus and tree do to one component or joint at a click:
- * ground it, or take it out. One write each, never over what another window did
+ * ground it, rename it or take it out, or all the copies of one part. One write each, never over what another window did
  * to the same thing.
  */
 import { useCallback, useState } from "react";
 
 import {
   type AssemblyGraphResponse,
+  batchInstances,
   deleteInstance,
   deleteMate,
   type InstanceResponse,
@@ -14,11 +15,14 @@ import {
   updateInstance,
 } from "../api/assemblies";
 import {
+  componentRename,
   type GraphEdit,
   groundedEdit,
   instanceRemoval,
   mateRemoval,
   saveGraphEdit,
+  severalGrounded,
+  severalRemoval,
 } from "./saveGraphEdit";
 
 export function useGraphVerbs({
@@ -66,7 +70,7 @@ export function useGraphVerbs({
             expected_version,
             grounded: !grounded,
           }),
-        "The instance could not be updated.",
+        "The component could not be changed.",
       ),
     [assemblyId, run],
   );
@@ -75,7 +79,7 @@ export function useGraphVerbs({
       run(
         instanceRemoval(id),
         (version) => deleteInstance(assemblyId, id, version),
-        "The instance could not be removed.",
+        "The component could not be removed.",
       ),
     [assemblyId, run],
   );
@@ -84,9 +88,43 @@ export function useGraphVerbs({
       run(
         mateRemoval(id),
         (version) => deleteMate(assemblyId, id, version),
-        "The mate could not be removed.",
+        "The joint could not be removed.",
       ),
     [assemblyId, run],
   );
-  return { busy, toggleGrounded, removeInstance, removeMate };
+  /** *was*: the whole name it had when the field opened. */
+  const renameInstance = useCallback(
+    (id: string, was: string, name: string) =>
+      run(
+        componentRename(id, was, name),
+        (expected_version) =>
+          updateInstance(assemblyId, id, { expected_version, name }),
+        "The component could not be renamed.",
+      ),
+    [assemblyId, run],
+  );
+  const batch = useCallback(
+    (ids: readonly string[], action: "ground" | "unground" | "remove") =>
+      run(
+        action === "remove"
+          ? severalRemoval(ids)
+          : severalGrounded(ids, action === "ground"),
+        (expected_version) =>
+          batchInstances(assemblyId, {
+            expected_version,
+            instance_ids: [...ids],
+            action,
+          }),
+        "The components could not be changed.",
+      ),
+    [assemblyId, run],
+  );
+  return {
+    busy,
+    toggleGrounded,
+    removeInstance,
+    removeMate,
+    renameInstance,
+    batch,
+  };
 }

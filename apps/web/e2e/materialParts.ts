@@ -159,6 +159,139 @@ export async function buildBracket(part: PartWriter): Promise<string> {
   return body;
 }
 
+/**
+ * A pillow block, drawn about its middle planes: a base with round corners, an
+ * upright that runs tangent into the boss, a rib each side, filleted roots, a
+ * stepped bore for the bearing and the shaft, a counterbored bolt hole each side.
+ */
+export async function buildPillowBlock(part: PartWriter): Promise<void> {
+  const round = (name: string, edges: object, radius: number) =>
+    part.add(name, {
+      type: "fillet",
+      version: 1,
+      params: { edges, radius_mm: radius },
+    });
+  const of = (...ids: string[]) => ({
+    features: ids.map((id) => ({ kind: "feature", feature_id: id })),
+  });
+  /** The inside corners where some features stand on another. */
+  const roots = (on: string, ...standing: string[]) => ({
+    kind: "between",
+    a: of(...standing),
+    b: of(on),
+    convexity: "concave",
+  });
+  /** A stepped hole: half its section, turned about the line `axis`. */
+  const turn = async (
+    name: string,
+    points: [number, number][],
+    plane: string,
+    axis: string,
+  ) => {
+    const section = await part.add(`${name} sketch`, {
+      type: "sketch",
+      version: 1,
+      params: outlineSketch(points, [], plane),
+    });
+    return part.add(name, {
+      type: "revolve",
+      version: 1,
+      params: {
+        profile: { kind: "feature", feature_id: section },
+        axis: { kind: "sketch_line", entity: axis },
+        angle_deg: 360,
+        operation: "cut",
+      },
+    });
+  };
+  const symmetric = { extent: "symmetric" };
+
+  const base = await part.extrude(
+    "Base",
+    outlineSketch(rect(-75, -28, 75, 28)),
+    12,
+  );
+  await round("Base corners", { kind: "axis_parallel", axis: "Z" }, 12);
+  const upright = await part.extrude(
+    "Upright",
+    outlineSketch(
+      [
+        [44, 6],
+        [44, 12],
+        [27.04, 75.25],
+        [-27.04, 75.25],
+        [-44, 12],
+        [-44, 6],
+      ],
+      [],
+      "XZ",
+    ),
+    18,
+    symmetric,
+  );
+  await part.extrude(
+    "Bearing boss",
+    outlineSketch([], [{ x: 0, y: 68, r: 28 }], "XZ"),
+    44,
+    symmetric,
+  );
+  const ribs = await part.extrude(
+    "Ribs",
+    outlineSketch(
+      [
+        [-23, 6],
+        [23, 6],
+        [23, 12],
+        [17, 50],
+        [-17, 50],
+        [-23, 12],
+      ],
+      [],
+      "YZ",
+    ),
+    10,
+    symmetric,
+  );
+  await round("Base roots", roots(base, upright, ribs), 3);
+  await round("Rib roots", roots(upright, ribs), 2);
+  await turn(
+    "Bearing bore",
+    [
+      [-23, 68],
+      [-23, 89],
+      [-22, 89],
+      [-21, 88],
+      [-8, 88],
+      [-8, 81],
+      [23, 81],
+      [23, 68],
+    ],
+    "YZ",
+    "e8",
+  );
+  const bolt = await turn(
+    "Bolt hole",
+    [
+      [60, -1],
+      [65.5, -1],
+      [65.5, 6],
+      [69, 6],
+      [69, 13],
+      [60, 13],
+    ],
+    "XZ",
+    "e6",
+  );
+  await part.add("Other bolt hole", {
+    type: "mirror",
+    version: 1,
+    params: {
+      plane: { kind: "datum_plane", plane: "YZ" },
+      scope: { kind: "features", ...of(bolt) },
+    },
+  });
+}
+
 async function newPart(
   page: Page,
   token: string,

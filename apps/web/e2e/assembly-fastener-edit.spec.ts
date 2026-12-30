@@ -1,3 +1,4 @@
+import { fromRowMenu } from "./assemblyFlow";
 import {
   billed,
   get,
@@ -95,7 +96,7 @@ test("changes placed stacks in place, one or all like it", async ({ page }) => {
   });
 
   // ——— All like it: the size the hole says ——————————————————————————————
-  await page.getByTestId(`instance-edit-fastener-${first}`).click();
+  await fromRowMenu(page, first, "edit-fastener");
   const dialog = page.getByTestId("fastener-dialog");
   await expect(page.getByTestId("fastener-designation")).toHaveText(
     "2 × ISO 4762 M5 x 30",
@@ -124,7 +125,7 @@ test("changes placed stacks in place, one or all like it", async ({ page }) => {
   expect(resized.patterns).toEqual(before.patterns);
 
   // ——— This one: another type, longer, no washer under the head ——————————
-  await page.getByTestId(`instance-edit-fastener-${first}`).click();
+  await fromRowMenu(page, first, "edit-fastener");
   await page.getByTestId("fastener-kind-hex_bolt").click();
   await page.getByTestId("fastener-head-washer").selectOption("none");
   await previewed(page, 6);

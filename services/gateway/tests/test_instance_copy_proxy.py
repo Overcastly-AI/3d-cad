@@ -125,6 +125,48 @@ def test_unauthenticated_is_401_and_nothing_forwarded(
     assert seen == []
 
 
+def test_batch_forwards_and_returns_the_graph(
+    db_url: str, seen: list[httpx.Request]
+) -> None:
+    graph: dict[str, Any] = {
+        "assembly": {
+            "id": str(ASSEMBLY),
+            "owner_id": str(SOURCE),
+            "name": "Rig",
+            "length_unit": "mm",
+            "doc_version": 4,
+            "created_at": NOW.isoformat(),
+            "updated_at": NOW.isoformat(),
+        },
+        "doc_version": 4,
+        "instances": [],
+        "mates": [],
+        "can_undo": True,
+        "can_redo": False,
+    }
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        seen.append(request)
+        return httpx.Response(200, json=graph)
+
+    path = f"/api/v1/assemblies/{ASSEMBLY}/instances/batch"
+    body = {
+        "expected_version": 3,
+        "instance_ids": [str(SOURCE), str(COPY)],
+        "action": "remove",
+    }
+    with make_client(db_url, handler) as client:
+        assert client.post(path, json=body).status_code == 401
+        user_id, bearer = _register(client)
+        response = client.post(path, json=body, headers=bearer)
+    assert response.status_code == 200, response.text
+    assert response.json()["doc_version"] == 4
+    [upstream] = seen
+    assert (upstream.method, upstream.url.path) == ("POST", path)
+    assert upstream.headers[PRINCIPAL_HEADER] == user_id
+    assert json.loads(upstream.content) == body
+
+
 def test_forwards_principal_path_and_default_offset(
     db_url: str, seen: list[httpx.Request]
 ) -> None:

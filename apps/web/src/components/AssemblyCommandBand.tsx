@@ -256,7 +256,7 @@ export function AssemblyCommandBand(props: AssemblyCommandBandProps) {
       {/* Joint leads, as in Fusion's Assemble panel: one command that brings
           two origins together and names the motion left free. The five
           relation mates stay a keystroke away under More, shortcuts intact. */}
-      <ToolGroup eyebrow="Mate">
+      <ToolGroup eyebrow="Joints">
         <ToolButton
           icon={<JointIcon />}
           label="Joint"

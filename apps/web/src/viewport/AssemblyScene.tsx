@@ -1,14 +1,12 @@
 /**
  * The assembly viewport scene: every instance's SHARED mesh drawn at its
- * SOLVED transform, a floating drafting balloon per instance (the signature
- * device that ties the DOM tree to the WebGL viewport), and — while a mate tool
- * is armed — the per-instance mate-pick overlays. Camera fitting lives in the
+ * SOLVED transform, its name while it is pointed at, and — while a mate tool is
+ * armed — the per-instance mate-pick overlays. Camera fitting lives in the
  * shared Viewport rig: the page passes `assemblyBounds` + a LOADED-instance
  * fit key, so the fit fires when a mesh actually lands (no fetch race) and
  * never on a re-solve of the same set (the snap-together motion plays
  * without the camera jumping).
  */
-import { PinIcon } from "@loft/design";
 import { assembly as assemblyTokens, viewport } from "@loft/design/tokens";
 import { Html } from "@react-three/drei";
 import type { ThreeEvent } from "@react-three/fiber";
@@ -37,6 +35,7 @@ import { usePatternPickStore } from "../assembly/patternStore";
 import { faceLabel, isPickableFace } from "../features/face";
 import { groundShadowTexture } from "./groundShadow";
 import { InstanceMateOverlay } from "./InstanceMateOverlay";
+import { NameLabel } from "./NameLabel";
 import { JointOriginLayer } from "./JointOriginLayer";
 import { type InstanceFaceTints, InstanceMesh } from "./InstanceMesh";
 import type { VisibilityMode } from "./instanceVisibility";
@@ -50,16 +49,15 @@ import type { InstanceGeometry } from "./useInstanceGeometries";
 export interface SceneInstance {
   id: string;
   name: string;
-  /** 1-based balloon / BOM item number. */
-  balloon: number;
+  /** What a click on it selects, when `name` is of a part inside that. */
+  componentName?: string;
   grounded: boolean;
   transform: SceneTransform;
   /** The shared part geometry, or null while it loads / on a bodyless part. */
   geometry: InstanceGeometry | null;
   /**
    * The workspace's per-instance view stop (UI-W2). `hidden` draws NOTHING for
-   * this instance — no body, no contact pool, no balloon, no mate overlay: a
-   * balloon floating over an absent part would point at nothing, and geometry
+   * this instance — no body, no contact pool, no name, no mate overlay: geometry
    * you cannot see must not be pickable. `ghost` draws it translucent.
    */
   visibility: VisibilityMode;
@@ -70,12 +68,7 @@ export interface SceneInstance {
    * component, as Fusion does.
    */
   groupId?: string;
-  /**
-   * A copy placed by a component pattern (ASM-A3): its balloon is kept (it
-   * carries the drawn-pose acknowledgement and the pose stamps) but not shown,
-   * because the copies share their seed's item number and thirty-two of them
-   * would bury the part they label.
-   */
+  /** A copy placed by a component pattern or mirror. */
   patternCopy?: boolean;
   /** The pattern that placed this copy, if one did. */
   patternId?: string;
@@ -104,15 +97,18 @@ export interface AssemblySceneProps {
   onSelectInstance: (instanceId: string) => void;
   /** Part overlays by instance id — present only while a face/axis tool is armed. */
   overlaysByInstance: ReadonlyMap<string, OverlayResult>;
-  /** MEASURED interference — edge-lit + balloon red, and said as "interfering". */
+  /** Lit as well as the selection: what a joint picked in the tree joins, or
+   * all the copies of a part. */
+  alsoLit?: readonly string[];
+  /** MEASURED interference — edge-lit in red. */
   clashingInstanceIds: ReadonlySet<string>;
   /**
    * Pairs the kernel could NOT measure. Same three states as the schedule and
-   * the tree: a dashed gauge balloon and an edge-light, never the alarm.
+   * the tree: an edge-light, never the alarm.
    */
   unverifiedInstanceIds: ReadonlySet<string>;
   /**
-   * Each balloon's acknowledgement of the pose it has DRAWN — its `poseKey`
+   * Each name tag's acknowledgement of the pose it has DRAWN — its `poseKey`
    * after its own root commits, `null` when it unmounts (MATE-OBS-3,
    * `assembly/posePublication`). The page holds its verdict until these agree
    * with the pose it is rendering.
@@ -258,10 +254,10 @@ function useInstancePools(instances: readonly SceneInstance[]): {
 }
 
 /**
- * The balloon's receipt for the pose it just drew (MATE-OBS-3).
+ * The name tag's receipt for the pose it just drew (MATE-OBS-3).
  *
  * Rendered INSIDE the `<Html>` portal, so its layout effect runs in the
- * balloon's own react-dom root, after that root has written the
+ * tag's own react-dom root, after that root has written the
  * `data-solved-*` attributes — and that root is only scheduled once the R3F
  * commit that moved the mesh has run. The acknowledgement is therefore proof
  * that every surface showing this instance's pose has been written.
@@ -278,7 +274,7 @@ function PoseDrawnAck({
   useLayoutEffect(() => {
     onPoseDrawn(instanceId, key);
   }, [instanceId, key, onPoseDrawn]);
-  // Unmount withdraws the receipt: a balloon that is gone shows no pose, so it
+  // Unmount withdraws the receipt: a tag that is gone shows no pose, so it
   // may not hold the verdict back (a hidden instance, a deleted one).
   useLayoutEffect(
     () => () => onPoseDrawn(instanceId, null),
@@ -287,18 +283,20 @@ function PoseDrawnAck({
   return null;
 }
 
-/** A drafting balloon — circled BOM item number, anchor mark when grounded. */
-function Balloon({
+/**
+ * A component's name, over it while it is pointed at. It is always there: it
+ * carries the pose it was drawn at (`PoseDrawnAck`), for the page and for tests.
+ */
+function NameTag({
   instance,
-  selected,
   clashState,
-  onSelect,
+  lit,
   onPoseDrawn,
 }: {
   instance: SceneInstance;
-  selected: boolean;
+  /** Selected, or lit with the row picked in the tree. */
+  lit: boolean;
   clashState: ClashState;
-  onSelect: () => void;
   onPoseDrawn: AssemblySceneProps["onPoseDrawn"];
 }) {
   // Anchor at the top-centre of the instance's transformed bounds.
@@ -320,22 +318,14 @@ function Balloon({
   }, [instance]);
 
   return (
-    <Html position={anchor} center zIndexRange={[25, 5]}>
-      <button
-        type="button"
-        onClick={onSelect}
-        data-testid={`assembly-balloon-${instance.id}`}
+    <Html position={anchor} center zIndexRange={[25, 5]} pointerEvents="none">
+      <NameLabel
+        id={instance.id}
+        name={instance.componentName ?? instance.name}
+        data-testid={`component-tag-${instance.id}`}
         data-group-id={instance.groupId}
         data-component-id={componentId(instance)}
-        // A press that closes the menu does not also select this.
-        data-menu-surface
         data-pattern-copy={instance.patternCopy ? "true" : undefined}
-        tabIndex={instance.patternCopy ? -1 : undefined}
-        style={
-          instance.patternCopy
-            ? { opacity: 0, pointerEvents: "none" }
-            : undefined
-        }
         data-solved-x={instance.transform.position[0].toFixed(4)}
         data-solved-y={instance.transform.position[1].toFixed(4)}
         data-solved-z={instance.transform.position[2].toFixed(4)}
@@ -348,36 +338,8 @@ function Balloon({
         // separately so no consumer can read "flagged" as "interferes".
         data-clashing={clashState === "clash" ? "true" : "false"}
         data-clash-state={clashState}
-        aria-label={`${instance.name}${instance.grounded ? ", grounded" : ""}${
-          clashState === "clash"
-            ? ", interfering"
-            : clashState === "unverified"
-              ? // The schedule's own words, so the screen reader and the panel
-                // agree: the kernel could not measure this pair.
-                ", overlap unverified"
-              : ""
-        }`}
-        className={[
-          "flex h-6 w-6 items-center justify-center rounded-full border font-display text-2xs tabular-nums",
-          "transition-colors duration-fast outline-none focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-brass",
-          selected
-            ? "border-brass bg-brass text-carbide"
-            : clashState === "clash"
-              ? "border-flag bg-anvil text-flag hover:border-flag"
-              : clashState === "unverified"
-                ? // Dashed gauge ring — the schedule's UNVERIFIED stamp, drawn
-                  // round. A broken line is the drafting idiom for "not
-                  // established", and it reads as attention without alarm.
-                  "border-dashed border-gauge bg-anvil text-gauge hover:border-mist hover:text-mist"
-                : instance.grounded
-                  ? "border-brass bg-anvil text-brass"
-                  : "border-etch bg-anvil text-mist hover:border-brass hover:text-brass",
-        ].join(" ")}
-      >
-        {/* Grounded wears the push-pin (Fusion's fixed-component glyph): the
-            part is pinned to the bench, so Move is not offered for it. */}
-        {instance.grounded ? <PinIcon size={12} /> : instance.balloon}
-      </button>
+        data-lit-component={lit ? "true" : undefined}
+      />
       {onPoseDrawn ? (
         <PoseDrawnAck
           instanceId={instance.id}
@@ -391,6 +353,7 @@ function Balloon({
 
 const NONE_SELECTED: ReadonlySet<number> = new Set();
 const NO_COMPONENTS: ReadonlySet<string> = new Set();
+const NOTHING_LIT: readonly string[] = [];
 /** A Concentric side picked by its round face, not by a rim. */
 const isCylinderPick = (pick: Extract<MatePick, { kind: "axis" }>) =>
   pick.signature.subshape_type === "face";
@@ -399,6 +362,7 @@ export function AssemblyScene({
   instances,
   reducedMotion,
   selectedInstanceId,
+  alsoLit = NOTHING_LIT,
   onSelectInstance,
   overlaysByInstance,
   clashingInstanceIds,
@@ -649,6 +613,10 @@ export function AssemblyScene({
     [columnOf, setColumnEntries, setAddressing, commitEntry],
   );
 
+  const isLit = (instance: SceneInstance) =>
+    selectedInstanceId === componentId(instance) ||
+    alsoLit.includes(componentId(instance));
+
   /** Measured clash wins over unverified; both are separate from rest. */
   const clashStateOf = (instanceId: string): ClashState =>
     clashingInstanceIds.has(instanceId)
@@ -716,7 +684,7 @@ export function AssemblyScene({
             key={inst.id}
             geometry={inst.geometry}
             transform={inst.transform}
-            selected={selectedInstanceId === componentId(inst)}
+            selected={isLit(inst)}
             clashing={clashingInstanceIds.has(inst.id)}
             unverified={unverifiedInstanceIds.has(inst.id)}
             ghost={
@@ -727,6 +695,7 @@ export function AssemblyScene({
             looks={inst.looks ?? null}
             reducedMotion={reducedMotion}
             componentId={componentId(inst)}
+            instanceId={inst.id}
             onSelect={
               bodiesPickable
                 ? (event) => {
@@ -832,17 +801,12 @@ export function AssemblyScene({
         : null}
 
       {instances.filter(isDrawn).map((inst) => (
-        <Balloon
+        <NameTag
           key={`b-${inst.id}`}
           instance={inst}
-          selected={selectedInstanceId === componentId(inst)}
           clashState={clashStateOf(inst.id)}
+          lit={isLit(inst)}
           onPoseDrawn={onPoseDrawn}
-          onSelect={() =>
-            tool === "lock"
-              ? pickInstance(componentId(inst))
-              : onSelectInstance(componentId(inst))
-          }
         />
       ))}
     </group>

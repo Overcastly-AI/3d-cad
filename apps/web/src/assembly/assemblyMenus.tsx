@@ -73,6 +73,7 @@ export interface ComponentActions {
   editFastener?: (() => void) | undefined;
   /** Its own document; a library fastener has none to edit. */
   open?: (() => void) | undefined;
+  rename: () => void;
   move: () => void;
   copy: () => void;
   toggleGrounded: () => void;
@@ -187,6 +188,10 @@ export function componentMenu(
     }),
   ];
   const others = [
+    ...row("rename", "Rename", <RenameIcon />, actions.rename, {
+      shortcut: "F2",
+      ...waits,
+    }),
     ...row(
       "joint",
       "Joint",
@@ -251,7 +256,7 @@ export function componentMenu(
 export interface JointMenuInput {
   /** "Revolute 1", or the relation mate's kind. */
   label: string;
-  /** "M2": the name the solve's messages use. */
+  /** "J2" or "M2": the name the solve's messages use. */
   tag: string;
   /** Null for a relation mate, which has nothing to edit. */
   edit: (() => void) | null;
@@ -314,11 +319,236 @@ export function jointMenu(input: JointMenuInput): AssemblyMenu {
   };
 }
 
+export interface CopiesMenuInput {
+  /** The part's name, or "Fasteners". */
+  name: string;
+  count: number;
+  visibility: VisibilityMode;
+  /** They are all there is, so there is nothing to hide around them. */
+  alone: boolean;
+  grounded: "all" | "some" | "none";
+  /** A write is in flight. */
+  busy: boolean;
+  select: () => void;
+  ground: (grounded: boolean) => void;
+  remove: () => void;
+  /** Their part; null for the fasteners, which are of several. */
+  open: { label: string; run: () => void } | null;
+  toggleVisibility: () => void;
+  isolate: () => void;
+  setVisibility: (mode: VisibilityMode) => void;
+}
+
+/** Every copy of one part, or every fastener. What takes one component (Move,
+ * Copy, Joint) is on each of them. */
+export function copiesMenu(input: CopiesMenuInput): AssemblyMenu {
+  const hidden = input.visibility === "hidden";
+  const ghost = input.visibility === "ghost";
+  const waits = blocked(input.busy ? WAITING : null);
+  const ground = (grounded: boolean): ContextMenuItem => ({
+    key: grounded ? "ground" : "unground",
+    label: grounded ? "Ground all" : "Unground all",
+    icon: <FixedIcon />,
+    onSelect: () => input.ground(grounded),
+    "data-testid": `copies-ctx-${grounded ? "ground" : "unground"}`,
+    ...waits,
+  });
+  return {
+    heading: { label: input.name, detail: `${input.count} of them` },
+    sections: filled([
+      {
+        key: "edit",
+        items: [
+          {
+            key: "select",
+            label: "Select all",
+            icon: <CheckIcon />,
+            onSelect: input.select,
+            "data-testid": "copies-ctx-select",
+          },
+          ...(input.open === null
+            ? []
+            : [
+                {
+                  key: "open",
+                  label: input.open.label,
+                  icon: <ExpandIcon />,
+                  onSelect: input.open.run,
+                  "data-testid": "copies-ctx-open",
+                },
+              ]),
+        ],
+      },
+      {
+        key: "place",
+        items: [
+          ...(input.grounded === "all" ? [] : [ground(true)]),
+          ...(input.grounded === "none" ? [] : [ground(false)]),
+        ],
+      },
+      {
+        key: "view",
+        items: [
+          {
+            key: "hide",
+            label: hidden ? "Show all" : "Hide all",
+            icon: hidden ? <EyeIcon /> : <EyeOffIcon />,
+            onSelect: input.toggleVisibility,
+            "data-testid": "copies-ctx-hide",
+          },
+          {
+            key: "isolate",
+            label: "Isolate all",
+            icon: <IsolateIcon />,
+            onSelect: input.isolate,
+            "data-testid": "copies-ctx-isolate",
+            ...blocked(input.alone ? "There is nothing else to hide" : null),
+          },
+          {
+            key: "ghost",
+            label: ghost ? "Solid" : "Ghost",
+            icon: ghost ? <EyeIcon /> : <EyeGhostIcon />,
+            onSelect: () => input.setVisibility(ghost ? "solid" : "ghost"),
+            "data-testid": "copies-ctx-ghost",
+          },
+        ],
+      },
+      {
+        key: "remove",
+        items: [
+          {
+            key: "remove",
+            label: `Delete all ${input.count}`,
+            icon: <CloseIcon />,
+            danger: true,
+            onSelect: input.remove,
+            "data-testid": "copies-ctx-remove",
+            ...waits,
+          },
+        ],
+      },
+    ]),
+  };
+}
+
+/** A component pattern or mirror. */
+export function repeatMenu(input: {
+  label: string;
+  what: "pattern" | "mirror";
+  edit: () => void;
+  remove: () => void;
+  busy: boolean;
+}): AssemblyMenu {
+  const waits = blocked(input.busy ? WAITING : null);
+  return {
+    heading: {
+      label: input.label,
+      icon: input.what === "pattern" ? <PatternIcon /> : <MirrorIcon />,
+    },
+    sections: [
+      {
+        key: "edit",
+        items: [
+          {
+            key: "edit",
+            label: "Edit",
+            icon: <RenameIcon />,
+            onSelect: input.edit,
+            "data-testid": `${input.what}-ctx-edit`,
+            ...waits,
+          },
+        ],
+      },
+      {
+        key: "remove",
+        items: [
+          {
+            key: "remove",
+            label: "Remove",
+            icon: <CloseIcon />,
+            danger: true,
+            onSelect: input.remove,
+            "data-testid": `${input.what}-ctx-remove`,
+            ...waits,
+          },
+        ],
+      },
+    ],
+  };
+}
+
+/** A heading of the tree: what makes another row under it, and its folding. */
+export function foldMenu(input: {
+  name: string;
+  /** The command that adds to it, by its id. */
+  adds: AssemblyCommandId;
+  commands: readonly CommandEntry[];
+  /** Null when nothing is hidden. */
+  showAll: (() => void) | null;
+  /** Null when nothing under it folds. */
+  setAllOpen: ((open: boolean) => void) | null;
+}): AssemblyMenu {
+  const { showAll, setAllOpen } = input;
+  const add = input.commands.find((command) => command.id === input.adds);
+  return {
+    heading: { label: input.name },
+    sections: filled([
+      {
+        key: "add",
+        items:
+          add === undefined
+            ? []
+            : [
+                commandRow(add, {
+                  label: add.label,
+                  icon: MENU_ICONS[input.adds],
+                  testId: `ctx-${input.adds}`,
+                }),
+              ],
+      },
+      {
+        key: "view",
+        items: [
+          ...(showAll === null
+            ? []
+            : [
+                {
+                  key: "show-all",
+                  label: "Show all",
+                  icon: <EyeIcon />,
+                  onSelect: showAll,
+                  "data-testid": "ctx-show-all",
+                },
+              ]),
+          ...(setAllOpen === null
+            ? []
+            : [
+                {
+                  key: "open-all",
+                  label: "Open all",
+                  onSelect: () => setAllOpen(true),
+                  "data-testid": "fold-ctx-open-all",
+                },
+                {
+                  key: "close-all",
+                  label: "Close all",
+                  onSelect: () => setAllOpen(false),
+                  "data-testid": "fold-ctx-close-all",
+                },
+              ]),
+        ],
+      },
+    ]),
+  };
+}
+
 const MENU_ICONS: Partial<Record<AssemblyCommandId, ReactNode>> = {
   "add-part": <AddIcon />,
   fastener: <FastenerIcon />,
   "mate-joint": <JointIcon />,
   interference: <MeasureIcon />,
+  pattern: <PatternIcon />,
+  mirror: <MirrorIcon />,
 };
 
 /**

@@ -371,6 +371,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/assemblies/{assembly_id}/instances/batch": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Batch Instances
+         * @description Ground, unground or remove several instances in one undo step.
+         */
+        post: operations["batch_instances_api_v1_assemblies__assembly_id__instances_batch_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/assemblies/{assembly_id}/instances/{instance_id}": {
         parameters: {
             query?: never;
@@ -10738,6 +10758,28 @@ export interface components {
             total_quantity: number;
         };
         /**
+         * InstanceBatch
+         * @description Do one thing to several instances: one write and one undo step.
+         */
+        InstanceBatch: {
+            /**
+             * Action
+             * @description `remove` also takes the mates that name them
+             * @enum {string}
+             */
+            action: "ground" | "unground" | "remove";
+            /**
+             * Expected Version
+             * @description Optimistic-concurrency guard (design §1.2)
+             */
+            expected_version: number;
+            /**
+             * Instance Ids
+             * @description The instances; one that is not in the assembly refuses all
+             */
+            instance_ids: string[];
+        };
+        /**
          * InstanceCopy
          * @description Copy one instance within its assembly (Fusion's Copy and Paste).
          *
@@ -19141,6 +19183,41 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["InstanceMutationResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    batch_instances_api_v1_assemblies__assembly_id__instances_batch_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                assembly_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["InstanceBatch"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AssemblyGraphResponse"];
                 };
             };
             /** @description Validation Error */

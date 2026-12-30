@@ -310,9 +310,9 @@ test.describe("assembly picks on cylindrical faces", () => {
     expect(gap(seated.originB, seated.originA)).toBeLessThan(1e-6);
     expect(gap(seated.axis, [0, 0, 1])).toBeLessThan(1e-9);
     await expect(page.getByTestId("assembly-dof")).toHaveText(/1$/);
-    const balloon = page.getByTestId(`assembly-balloon-${idScrew}`);
+    const nameTag = page.getByTestId(`component-tag-${idScrew}`);
     // Scene y is kernel z: the head's underside is on the block's top face.
-    await expect(balloon).toHaveAttribute("data-solved-y", /^-35(\.0+)?$/);
+    await expect(nameTag).toHaveAttribute("data-solved-y", /^-35(\.0+)?$/);
     await page.keyboard.press("Escape");
     await page.mouse.move(5, 5);
     await page.screenshot({ path: `${SHOTS}/lead-screw-jointed.png` });
@@ -323,7 +323,7 @@ test.describe("assembly picks on cylindrical faces", () => {
     // The solved pose, not the row's `data-joint-origin-*`: those read the
     // stored pick, which a length edit leaves behind.
     await waitForSolved(page);
-    await expect(balloon).toHaveAttribute("data-solved-y", /^-45(\.0+)?$/);
+    await expect(nameTag).toHaveAttribute("data-solved-y", /^-45(\.0+)?$/);
     await expect(page.getByTestId("assembly-dof")).toHaveText(/1$/);
   });
 
@@ -350,9 +350,9 @@ test.describe("assembly picks on cylindrical faces", () => {
       timeout: 30_000,
     });
     await waitForSolved(page);
-    const balloon = page.getByTestId(`assembly-balloon-${idScrew}`);
+    const nameTag = page.getByTestId(`component-tag-${idScrew}`);
     const at = async (axis: "x" | "z") =>
-      Number(await balloon.getAttribute(`data-solved-${axis}`));
+      Number(await nameTag.getAttribute(`data-solved-${axis}`));
     expect(await at("x")).toBeCloseTo(30, 4);
     expect(await at("z")).toBeCloseTo(-12.5, 4);
     await expect(page.getByTestId("assembly-dof")).toHaveText(/2$/);

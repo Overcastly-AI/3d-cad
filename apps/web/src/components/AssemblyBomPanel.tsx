@@ -1,7 +1,7 @@
 /**
  * The bill of materials — the assembly's parts-list schedule, drawn as the
- * drafting artifact it is: a ruled table with an ITEM number column (the same
- * numbering device the tree/viewport use as balloons), the referenced
+ * drafting artifact it is: a ruled table with an ITEM number column (what
+ * a drawing's balloons point to), the referenced
  * document's name, a kind badge (PART / SUB-ASSEMBLY), and a right-aligned QTY
  * column set in the data face; a ruled TOTAL foot sums the quantities.
  *

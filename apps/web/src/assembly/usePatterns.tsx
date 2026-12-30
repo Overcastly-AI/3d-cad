@@ -33,7 +33,6 @@ import {
   updatePattern,
 } from "../api/patterns";
 import { PatternPanel } from "../components/PatternPanel";
-import { PatternTreeSection } from "../components/PatternTreeSection";
 import { useLastCommandStore } from "../shortcuts/lastCommand";
 import type { AssemblyCommand } from "./assemblyCommands";
 import { withWholeStacks } from "./fastenerStacks";
@@ -104,7 +103,10 @@ export interface Patterns {
   /** Open it on this component, whatever is selected. */
   createFrom: (instanceId: string) => void;
   hud: ReactNode;
-  treeSection: ReactNode;
+  /** Each one as the solve placed it, by id. */
+  states: ReadonlyMap<string, PatternCount>;
+  openEdit: (pattern: PatternResponse) => void;
+  remove: (pattern: PatternResponse) => void;
   /** The copies the open dialog would make. */
   previewed: readonly PreviewedPart[];
   /** The stored pattern whose own copies the preview replaces, or null. */
@@ -355,17 +357,9 @@ export function usePatterns(input: UsePatternsInput): Patterns {
           onCancel={close}
         />
       ),
-    treeSection: (
-      <PatternTreeSection
-        patterns={patterns}
-        instances={instances}
-        states={states}
-        stale={input.stale}
-        busy={input.busy || writing}
-        onEdit={openEdit}
-        onDelete={remove}
-      />
-    ),
+    states,
+    openEdit,
+    remove,
     previewed: preview.copies,
     replacedPatternId: preview.replaces,
     seeThrough,

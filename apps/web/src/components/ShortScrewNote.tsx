@@ -1,6 +1,7 @@
 /** A screw that does not reach through its nut, said where it is listed. */
 import { formatLength, type LengthUnit } from "@loft/design";
 
+import { BROWSER_NOTE } from "./partBrowser/browserNote";
 import { useDocumentLengthUnit } from "../units/documentUnit";
 
 /** To two decimals, or as many as it takes not to read as zero. */
@@ -24,17 +25,15 @@ export function ShortScrewNote({
 }) {
   const unit = useDocumentLengthUnit();
   if (missing === undefined) return null;
-  const edit =
-    where === "tree" ? "Click Edit" : "Click Edit in the component list";
   return (
     <p
       role="note"
       data-testid={testId}
-      className={`font-body text-xs text-flag ${where === "tree" ? "px-2 pb-1.5 pl-8" : "mt-0.5"}`}
+      className={`font-body text-xs ${where === "tree" ? BROWSER_NOTE : "mt-0.5 text-flag"}`}
     >
-      <span aria-hidden>⚠ </span>
+      {where === "tree" ? null : <span aria-hidden>⚠ </span>}
       Too short: it ends {shortBy(missing, unit)} before the nut&apos;s outer
-      face. {edit} and set Length to From the parts.
+      face. Edit the fastener and set Length to From the parts.
     </p>
   );
 }

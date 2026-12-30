@@ -1,6 +1,6 @@
 import { expect, test, type Page } from "./fixtures";
 
-import { pickDispatch, waitForSolved } from "./assemblyFlow";
+import { fromRowMenu, pickDispatch, waitForSolved } from "./assemblyFlow";
 import { installSceneProbe, waitForCameraStill } from "./invariants";
 import { distinctCanvasColors, SCREENSHOT_DIR, seedSession } from "./support";
 
@@ -234,10 +234,7 @@ test.describe("ASM-A3-IN-CONTEXT — Edit in Place", () => {
     // ---- Enter Edit in Place from the plate's component menu --------------
     await page.goto(`/assemblies/${s.assembly}`);
     await waitForSolved(page);
-    await page
-      .locator(`[data-testid="instance-row"][data-instance-id="${s.plateOcc}"]`)
-      .click({ button: "right" });
-    await page.getByTestId("instance-ctx-edit-in-place").click();
+    await fromRowMenu(page, s.plateOcc, "edit-in-place");
     await expect(page).toHaveURL(
       new RegExp(
         `/parts/${s.plate}\\?context=${s.assembly}&occurrence=${s.plateOcc}`,
@@ -379,10 +376,7 @@ test.describe("ASM-A3-IN-CONTEXT — Edit in Place", () => {
     );
 
     // ---- Remove the rail: a typed, visible error; the hole stays ----------
-    await page
-      .locator(`[data-testid="instance-row"][data-instance-id="${s.railOcc}"]`)
-      .click({ button: "right" });
-    await page.getByTestId("instance-ctx-remove").click();
+    await fromRowMenu(page, s.railOcc, "remove");
     await waitForSolved(page);
     const error = page.getByTestId("assembly-in-context-error-e1");
     await expect(error).toBeVisible({ timeout: 60_000 });
@@ -394,10 +388,7 @@ test.describe("ASM-A3-IN-CONTEXT — Edit in Place", () => {
     expect(await storedHoleY(page, token, s.plate)).toBe(45);
 
     // The plate's in-place workspace says so on its sketch.
-    await page
-      .locator(`[data-testid="instance-row"][data-instance-id="${s.plateOcc}"]`)
-      .click({ button: "right" });
-    await page.getByTestId("instance-ctx-edit-in-place").click();
+    await fromRowMenu(page, s.plateOcc, "edit-in-place");
     const own = page.getByTestId("in-context-error-e1");
     await expect(own).toBeVisible({ timeout: 60_000 });
     await expect(own).toHaveAttribute("data-reason", "component_missing");

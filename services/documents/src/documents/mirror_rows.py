@@ -17,6 +17,7 @@ as a pattern is.
 """
 
 import uuid
+from collections.abc import Collection
 
 from loft_wire.component_mirrors import (
     MAX_ASSEMBLY_MIRRORS,
@@ -114,11 +115,11 @@ async def cascade_mirrors_on_instance_delete(
     session: AsyncSession,
     owner_id: uuid.UUID,
     assembly_id: uuid.UUID,
-    instance_id: uuid.UUID,
+    instance_ids: Collection[uuid.UUID],
 ) -> None:
-    """Take *instance_id* out of every mirror of *assembly_id* (see module).
+    """Take *instance_ids* out of every mirror of *assembly_id* (see module).
 
-    Runs before the instance row is deleted, so a nested plane face can still
+    Runs before the instance rows are deleted, so a nested plane face can still
     be traced to the sub-assembly instance it lives in.
     """
     rows = await ordered_mirrors(session, assembly_id)
@@ -133,10 +134,10 @@ async def cascade_mirrors_on_instance_delete(
     for row in rows:
         mirror = parsed[row.id]
         lost_plane = any(
-            (member := members.get(ref)) is not None and member.group_id == instance_id
+            (member := members.get(ref)) is not None and member.group_id in instance_ids
             for ref in mirror_reference_ids(mirror)
         )
-        seeds = [s for s in mirror.seed_instance_ids if s != instance_id]
+        seeds = [s for s in mirror.seed_instance_ids if s not in instance_ids]
         if lost_plane or not seeds:
             await session.delete(row)
             changed = True
@@ -145,7 +146,9 @@ async def cascade_mirrors_on_instance_delete(
                 update={
                     "seed_instance_ids": seeds,
                     "opposite_hand_instance_ids": [
-                        s for s in mirror.opposite_hand_instance_ids if s != instance_id
+                        s
+                        for s in mirror.opposite_hand_instance_ids
+                        if s not in instance_ids
                     ],
                 }
             ).model_dump(mode="json")

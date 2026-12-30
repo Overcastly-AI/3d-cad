@@ -46,6 +46,7 @@ from documents.folders import drawings_router as folder_drawings_router
 from documents.folders import parts_router as folder_parts_router
 from documents.folders import router as folders_router
 from documents.in_context import router as in_context_router
+from documents.instance_batch import router as instance_batch_router
 from documents.instance_copy import router as instance_copy_router
 from documents.loft_file import router as loft_file_router
 from documents.materials import router as materials_router
@@ -126,6 +127,7 @@ def build_app(settings: DocumentsSettings | None = None) -> FastAPI:
     app.include_router(assembly_joints_router)
     app.include_router(assembly_patterns_router)
     app.include_router(assembly_mirrors_router)
+    app.include_router(instance_batch_router)
     app.include_router(instance_copy_router)
     app.include_router(fasteners_router)
     app.include_router(fastener_edit_router)
