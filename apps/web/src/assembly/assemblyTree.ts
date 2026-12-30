@@ -32,7 +32,8 @@ export interface ComponentGroups {
  * The component rows, in order of first use. Copies of one part share a row.
  * Library screws of one size are written into the project more than once, so
  * those are matched by their designation and by what they are made of, which is
- * said where one size comes in several.
+ * said where one size comes in several. With *identical* off (a setting), every
+ * component has its own row.
  */
 export function componentGroups(
   instances: readonly InstanceResponse[],
@@ -41,6 +42,7 @@ export function componentGroups(
     undefined,
   materialOf: (instance: InstanceResponse) => string | undefined = () =>
     undefined,
+  identical = true,
 ): ComponentGroups {
   const groups = new Map<
     string,
@@ -56,9 +58,11 @@ export function componentGroups(
     // A copy can be renamed; the row they share keeps the part's name.
     const name = documentName(instance) ?? partNameOf(instance.name);
     const material = fastener ? materialOf(instance) : undefined;
-    const key = fastener
-      ? `fastener:${name}:${material ?? ""}`
-      : `${instance.ref_document_kind}:${instance.ref_document_id}`;
+    const key = !identical
+      ? `alone:${instance.id}`
+      : fastener
+        ? `fastener:${name}:${material ?? ""}`
+        : `${instance.ref_document_kind}:${instance.ref_document_id}`;
     const group = groups.get(key);
     if (group === undefined) {
       groups.set(key, { name, fastener, material, instances: [instance] });

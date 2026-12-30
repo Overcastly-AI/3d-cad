@@ -57,6 +57,7 @@ import type { JointDialogApi } from "./useJointDialog";
 import type { JointDriveApi } from "./useJointDrive";
 import { useLastSettled } from "./useLastSettled";
 import type { Mirrors } from "./useMirrors";
+import { usePreferencesStore } from "../settings/preferences";
 import type { Patterns } from "./usePatterns";
 
 const NONE: Freedoms = new Map();
@@ -176,6 +177,7 @@ export function AssemblyBrowserRail(props: AssemblyBrowserRailProps) {
       library.data?.find((material) => material.key === key)?.name ?? key,
     [library.data],
   );
+  const identical = usePreferencesStore((state) => state.group_components);
   const groups = useMemo(
     () =>
       componentGroups(
@@ -192,8 +194,9 @@ export function AssemblyBrowserRail(props: AssemblyBrowserRailProps) {
             ? undefined
             : [...keys].map((key) => materialName(key)).join(" and ");
         },
+        identical,
       ),
-    [instances, trees, partNames, partMaterials, materialName],
+    [instances, trees, partNames, partMaterials, materialName, identical],
   );
   const names = useMemo(
     () => new Map(instances.map((instance) => [instance.id, instance.name])),

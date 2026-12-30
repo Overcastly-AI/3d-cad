@@ -233,6 +233,28 @@ export function SettingsSheet() {
             />
           }
         />
+        <SettingRow
+          note="Copies of one part share a row in the assembly's tree, with how many there are. Off, every component has a row of its own."
+          control={
+            <SegmentedControl
+              label="Group identical components"
+              value={prefs.group_components ? "on" : "off"}
+              onChange={(value) => set("group_components", value === "on")}
+              options={[
+                {
+                  value: "on",
+                  label: "On",
+                  "data-testid": "settings-grouping-on",
+                },
+                {
+                  value: "off",
+                  label: "Off",
+                  "data-testid": "settings-grouping-off",
+                },
+              ]}
+            />
+          }
+        />
       </SettingsGroup>
 
       <div className="flex shrink-0 items-center gap-3 border-b border-hairline px-3 py-3">
