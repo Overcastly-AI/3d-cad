@@ -5,7 +5,7 @@
  * The rule is `saveOver`'s; here "the object" is the part of the document the
  * edit replaces, and "ours" is a document in which the edit is already done.
  */
-import { isRefusal, isStale } from "../api/envelope";
+import { isStale } from "../api/envelope";
 import {
   type Basis,
   basisOf,
@@ -181,7 +181,6 @@ export function addNew<D, T, R>({
     send: (version) => send(version, doc),
     landed: ({ now }) => landed({ id: basis.id ?? "", object: now as T }, doc),
     refusal: (now) => new ChangedElsewhereError("This", now),
-    retry: (error) => isStale(error) || !isRefusal(error),
   }).catch((error: unknown) => {
     // Told, so the next press is from a user who has looked.
     if (error instanceof ChangedElsewhereError) last.current = null;

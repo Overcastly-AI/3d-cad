@@ -97,8 +97,8 @@ export interface AssemblySceneProps {
   onSelectInstance: (instanceId: string) => void;
   /** Part overlays by instance id — present only while a face/axis tool is armed. */
   overlaysByInstance: ReadonlyMap<string, OverlayResult>;
-  /** Lit as well as the selection: what a joint picked in the tree joins, or
-   * all the copies of a part. */
+  /** Lit as well as the selection: what a joint picked in the tree joins, all
+   * the copies of a part, or parts inside a sub-assembly. */
   alsoLit?: readonly string[];
   /** MEASURED interference — edge-lit in red. */
   clashingInstanceIds: ReadonlySet<string>;
@@ -325,6 +325,7 @@ function NameTag({
         data-testid={`component-tag-${instance.id}`}
         data-group-id={instance.groupId}
         data-component-id={componentId(instance)}
+        data-occurrence-id={instance.id}
         data-pattern-copy={instance.patternCopy ? "true" : undefined}
         data-solved-x={instance.transform.position[0].toFixed(4)}
         data-solved-y={instance.transform.position[1].toFixed(4)}
@@ -615,7 +616,8 @@ export function AssemblyScene({
 
   const isLit = (instance: SceneInstance) =>
     selectedInstanceId === componentId(instance) ||
-    alsoLit.includes(componentId(instance));
+    alsoLit.includes(componentId(instance)) ||
+    alsoLit.includes(instance.id);
 
   /** Measured clash wins over unverified; both are separate from rest. */
   const clashStateOf = (instanceId: string): ClashState =>

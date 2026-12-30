@@ -178,3 +178,61 @@ export function isolatedInstanceId(
   const shown = instanceIds.filter((id) => !instanceView(state, id).hidden);
   return shown.length === 1 ? (shown[0] ?? null) : null;
 }
+
+// --- INSIDE A SUB-ASSEMBLY -------------------------------------------------
+//
+// A part inside a component has facts of its own, under its occurrence id, and
+// is hidden or see-through when the component is. When all of them come to be
+// alike the component holds the fact, so its own row and eye always agree with
+// what is drawn.
+
+/** How a part inside a component is drawn. */
+export function insideMode(
+  state: VisibilityState,
+  componentId: string,
+  partId: string,
+): VisibilityMode {
+  const whole = instanceView(state, componentId);
+  const own = instanceView(state, partId);
+  return whole.hidden || own.hidden
+    ? "hidden"
+    : whole.ghost || own.ghost
+      ? "ghost"
+      : "solid";
+}
+
+/** Change *ids*, some of the parts inside a component. Shown while the whole
+ * component is hidden, they are all of it that comes back. */
+export function withInsideMode(
+  state: VisibilityState,
+  component: { id: string; parts: readonly string[] },
+  ids: readonly string[],
+  change: VisibilityMode | "show",
+): VisibilityState {
+  if (ids.length === 0) return state;
+  const whole = instanceView(state, component.id);
+  const changed = new Set(ids);
+  const views = component.parts.map((id) => {
+    const own = instanceView(state, id);
+    const now = {
+      hidden: whole.hidden || own.hidden,
+      ghost: whole.ghost || own.ghost,
+    };
+    if (!changed.has(id)) return [id, now] as const;
+    if (change === "hidden") return [id, { ...now, hidden: true }] as const;
+    const ghost = change === "show" ? now.ghost : change === "ghost";
+    return [id, { hidden: false, ghost }] as const;
+  });
+  const hidden = views.every(([, view]) => view.hidden);
+  const ghost = views.every(([, view]) => view.ghost);
+  return {
+    ...state,
+    [component.id]: { hidden, ghost },
+    ...Object.fromEntries(
+      views.map(([id, view]) => [
+        id,
+        { hidden: view.hidden && !hidden, ghost: view.ghost && !ghost },
+      ]),
+    ),
+  };
+}

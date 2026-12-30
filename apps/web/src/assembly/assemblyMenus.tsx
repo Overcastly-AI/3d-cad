@@ -6,11 +6,13 @@
  */
 import {
   AddIcon,
+  AssemblyIcon,
   CheckIcon,
   CloseIcon,
   CutListIcon,
   type ContextMenuHeading,
   type ContextMenuItem,
+  type ContextMenuNote,
   type ContextMenuSection,
   DuplicateIcon,
   ExpandIcon,
@@ -45,9 +47,11 @@ import {
 import { filled, moreViewRows, viewRow } from "../shortcuts/viewRows";
 import type { VisibilityMode } from "../viewport/instanceVisibility";
 import type { Projection } from "../viewport/viewCommands";
+import type { InnerPart } from "./innerParts";
 
 export interface AssemblyMenu {
   heading?: ContextMenuHeading | undefined;
+  note?: ContextMenuNote | undefined;
   sections: ContextMenuSection[];
 }
 
@@ -85,6 +89,8 @@ export interface ComponentActions {
   pattern: () => void;
   mirror: () => void;
   remove: () => void;
+  /** A sub-assembly in the 3D view: the part of it that was pointed at. */
+  selectInside?: { name: string; run: () => void } | undefined;
 }
 
 export interface ComponentMenuState {
@@ -135,7 +141,14 @@ export function componentMenu(
         ];
   const hidden = state.visibility === "hidden";
   const ghost = state.visibility === "ghost";
+  const { selectInside } = actions;
   const edit = [
+    ...row(
+      "select-inside",
+      `Select ${selectInside?.name}`,
+      <CheckIcon />,
+      selectInside?.run,
+    ),
     ...row(
       "edit-fastener",
       "Edit fastener",
@@ -425,6 +438,98 @@ export function copiesMenu(input: CopiesMenuInput): AssemblyMenu {
             "data-testid": "copies-ctx-remove",
             ...waits,
           },
+        ],
+      },
+    ]),
+  };
+}
+
+/** What can be done with a component of a sub-assembly from out here. */
+export interface InnerActions {
+  /** Null for a library fastener, whose part is read-only. */
+  open: (() => void) | null;
+  /** Null for a sub-assembly, and until it is placed. */
+  editInPlace: (() => void) | null;
+  /** Open the assembly it belongs to. */
+  openOwner: () => void;
+  toggleVisibility: () => void;
+  isolate: () => void;
+  setVisibility: (mode: VisibilityMode) => void;
+}
+
+/** A component of a sub-assembly. It is one of another document's, so what
+ * changes that document is said to be there, and one row goes there. */
+export function innerMenu(
+  part: InnerPart,
+  visibility: VisibilityMode,
+  actions: InnerActions,
+): AssemblyMenu {
+  const hidden = visibility === "hidden";
+  const ghost = visibility === "ghost";
+  const row = (
+    key: string,
+    label: string,
+    icon: ReactNode,
+    onSelect: (() => void) | null,
+  ): ContextMenuItem[] =>
+    onSelect === null
+      ? []
+      : [
+          {
+            key,
+            label,
+            icon,
+            onSelect,
+            "data-testid": `inner-ctx-${key}`,
+          },
+        ];
+  return {
+    heading: { label: part.name, detail: `In ${part.owner.name}` },
+    note: {
+      text: `Remove it, ground it or change its joints in ${part.owner.name}.`,
+      tone: "quiet",
+      "data-testid": "inner-ctx-note",
+    },
+    sections: filled([
+      {
+        key: "edit",
+        items: [
+          ...row(
+            "edit-in-place",
+            "Edit in place",
+            <SketchIcon />,
+            actions.editInPlace,
+          ),
+          ...row(
+            "open",
+            part.kind === "sub-assembly" ? "Open assembly" : "Open part",
+            <ExpandIcon />,
+            actions.open,
+          ),
+          ...row(
+            "open-owner",
+            `Open ${part.owner.name}`,
+            <AssemblyIcon />,
+            actions.openOwner,
+          ),
+        ],
+      },
+      {
+        key: "view",
+        items: [
+          ...row(
+            "hide",
+            hidden ? "Show" : "Hide",
+            hidden ? <EyeIcon /> : <EyeOffIcon />,
+            actions.toggleVisibility,
+          ),
+          ...row("isolate", "Isolate", <IsolateIcon />, actions.isolate),
+          ...row(
+            "ghost",
+            ghost ? "Solid" : "Ghost",
+            ghost ? <EyeIcon /> : <EyeGhostIcon />,
+            () => actions.setVisibility(ghost ? "solid" : "ghost"),
+          ),
         ],
       },
     ]),

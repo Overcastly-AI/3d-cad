@@ -708,7 +708,7 @@ without work.
 - ASM-PATTERN-COPY-PICK: a joint picked on a feature pattern's copy breaks when the spacing changes.
 - ASM-SUB-FLEXIBLE: sub-assemblies are rigid only.
 - ASM-SUB-BALLOONS: a two-part sub-assembly shows its balloon twice.
-- ASM-SUB-TREE: a sub-assembly's row cannot be expanded to its parts.
+- ASM-SUB-TREE-COPIES: inside an opened sub-assembly, identical parts are listed one by one, and copies its own patterns made have no row.
 - ASM-SUB-DRIVE: driving a joint whose moving side is a sub-assembly is untested.
 - ASM-SUB-LIMIT-RACE: two concurrent inserts can push a tree past 500 parts; it refuses to evaluate until one is removed.
 - ASM-SUB-PAT-WARNING: a pattern warning inside a sub-assembly does not show in the parent.

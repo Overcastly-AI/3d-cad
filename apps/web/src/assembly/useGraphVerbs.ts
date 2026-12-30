@@ -37,18 +37,22 @@ export function useGraphVerbs({
   onError: (message: string | null) => void;
 }) {
   const [busy, setBusy] = useState(false);
+  /** Resolves to whether it was done: false once the user has been told why
+   * not. */
   const run = useCallback(
     async (
       edit: GraphEdit,
       send: (version: number) => Promise<{ doc_version: number }>,
       failure: string,
     ) => {
-      if (graph === undefined) return;
+      if (graph === undefined) return false;
       setBusy(true);
       onError(null);
+      let done = true;
       try {
         await saveGraphEdit(assemblyId, edit, graph, send);
       } catch (error) {
+        done = false;
         onError(error instanceof Error ? error.message : failure);
       }
       try {
@@ -57,6 +61,7 @@ export function useGraphVerbs({
       } finally {
         setBusy(false);
       }
+      return done;
     },
     [assemblyId, graph, refreshGraph, onError],
   );

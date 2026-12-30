@@ -37,14 +37,21 @@ export type LiveCommands = Pick<
   "commands"
 >;
 
-/** The menu of a row that copies of a part share, as the tree builds it. */
+/** The menu of a picked row the tree builds: one that copies of a part share,
+ * or a part inside a sub-assembly. */
 export type GroupRows = (
   key: string,
   live: LiveCommands,
 ) => AssemblyMenu | null;
 
 type Asked =
-  | { about: "component"; id: string; inTree: boolean }
+  | {
+      about: "component";
+      id: string;
+      inTree: boolean;
+      /** What was pointed at in the 3D view, by occurrence. */
+      occurrenceId?: string;
+    }
   | { about: "joint"; id: string }
   /** Another row of the tree, by what builds its rows. */
   | { about: "row"; rows: (live: LiveCommands) => AssemblyMenu | null }
@@ -61,7 +68,12 @@ export interface AssemblyMenusInput {
   dropPress: () => void;
   /** The open command, or null. */
   command: (Omit<OpenCommandInput, "commands"> & { name: string }) | null;
-  component: (instance: InstanceResponse) => {
+  /** What is drawn, by occurrence, for a row picked inside a sub-assembly. */
+  drawnInside: (key: string | null) => readonly string[];
+  component: (
+    instance: InstanceResponse,
+    occurrenceId?: string,
+  ) => {
     state: Omit<ComponentMenuState, "last">;
     actions: ComponentActions;
   };
@@ -82,7 +94,7 @@ const TEST_IDS: Record<Asked["about"], string> = {
 /** Where a menu opened from the keyboard goes: at the component's name. */
 function atName(id: string): { x: number; y: number } | null {
   const rect = document
-    .querySelector(`[data-component-id="${id}"]`)
+    .querySelector(`[data-occurrence-id="${id}"], [data-component-id="${id}"]`)
     ?.getBoundingClientRect();
   return rect === undefined
     ? null
@@ -108,7 +120,7 @@ function rowsFor(
     case "component": {
       const instance = instances.find((i) => i.id === asked.id);
       if (instance === undefined) return null;
-      const { state, actions } = input.component(instance);
+      const { state, actions } = input.component(instance, asked.occurrenceId);
       return componentMenu(
         instance,
         { ...state, last: asked.inTree ? null : live.last },
@@ -164,6 +176,7 @@ function LiveMenu({
       y={menu.y}
       touch={menu.touch}
       heading={rows.heading}
+      note={rows.note}
       aria-label={
         rows.heading === undefined
           ? "Assembly actions"
@@ -202,26 +215,35 @@ export function useAssemblyMenus(input: AssemblyMenusInput) {
     }
     const browser = useAssemblyBrowserStore.getState();
     const group = pickedCopies(browser);
+    const insideLit = input.drawnInside(browser.picked);
     let rowKey: string | undefined;
     let at: { x: number; y: number } | null = null;
     let asked: Asked = { about: "empty" };
     if (command !== null) {
       asked = { about: "command", name: command.name };
     } else {
-      const id =
-        request.from === "keyboard"
-          ? (selected ?? group[0] ?? null)
-          : (probeRef.current?.(request.x, request.y, selected) ?? null);
-      if (id !== null) {
+      const focused = selected ?? group[0] ?? insideLit[0] ?? null;
+      const hit =
+        request.from !== "keyboard"
+          ? (probeRef.current?.(request.x, request.y, selected) ?? null)
+          : focused === null
+            ? null
+            : { componentId: focused, occurrenceId: focused };
+      if (hit !== null) {
+        const { componentId: id, occurrenceId } = hit;
         const key = browser.picked;
-        if (key !== null && group.includes(id)) {
-          // One of the copies selected together: the menu is for all of them.
+        if (
+          key !== null &&
+          (group.includes(id) || insideLit.includes(occurrenceId))
+        ) {
+          // One of the copies selected together, or the part that is lit
+          // inside a sub-assembly: the menu is for what is selected.
           rowKey = key;
           asked = {
             about: "row",
             rows: (live) => groupRowsRef.current?.(key, live) ?? null,
           };
-        } else asked = { about: "component", id, inTree: false };
+        } else asked = { about: "component", id, inTree: false, occurrenceId };
         if (request.from === "keyboard") at = atName(id);
       }
     }
