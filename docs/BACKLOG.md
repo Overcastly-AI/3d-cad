@@ -620,6 +620,7 @@ without work.
 - FLANGE-MULTI-EDGE: Edge Flange takes one edge and Corner Relief one corner, eight commands for a tray (BENCH-3, 2b).
 - FACE-SKETCH-ORIGIN: a face sketch's origin is the center of the face's area, so it moves with holes and reliefs (BENCH-3, 2b).
 - FLAT-ERROR-CLIPPED: the reason a flat pattern failed is cut off and overlaps the view label on the sheet (BENCH-3, 2b).
+- FLAT-SECOND-BODY: a separate body with a hole, or one on a bend's axis, stops the sheet-metal body's flat pattern; pick the sheet-metal solid once, before the checks in `unfold_sheet_metal`.
 - RELIEF-ANGLE: a corner relief beside a flange that is not at 90° has no flat pattern; it is refused by name.
 - HOLE-DRILL-POINT: Hole has no drill point angle, no "To" extent and no pipe thread, so ladder part 2c uses revolve cuts.
 - Hole: a countersink overhanging a boss rim by 0.05 mm is accepted; the drill can cut material above the plane on a C-shaped body.
