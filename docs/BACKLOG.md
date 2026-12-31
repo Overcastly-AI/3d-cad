@@ -108,6 +108,14 @@ In flight, specified in the tenth pass:
       rake studs a side at Y 19.5, 35.5, ..., 99.5, long points (16k + 0.75) / 4
       summing 85.125; no interference.
 
+### Being found by engineers
+
+- [ ] **FOUND-1**: new README, docs site, repository description, topics and preview picture (writer has it; the founder publishes).
+- [ ] **FOUND-NAME**: "Loft" is a modeling command in every CAD program, so a search never finds us. Shortlist names that are free as a GitHub organization, package and .com or .dev, before any launch. The founder picks.
+- [ ] **FOUND-DEMO**: a public demo that opens on a real part with no sign-up. _Accept:_ first look in under 10 s; limits and cleanup hold with 50 visitors. Needs hosting from the founder.
+- [ ] **FOUND-MCP**: the MCP server moves up: CAD repositories with an "mcp" or "ai-agents" topic hold several of the top places on GitHub.
+- [ ] **FOUND-LAUNCH**: one launch, after the fillet drag fix, the first-session test with 3 to 5 engineers, and the demo.
+
 ## Next
 
 Founder's top three, 2026-12-25, ahead of the rest of this section. They answer
@@ -344,6 +352,8 @@ without work.
 
 ### Interface and picking
 
+- PART-UNDO-SECOND-PRESS: on a part, a second Ctrl+Z pressed while the first is still being saved is dropped; the assembly page now queues it (read in the code, not tested).
+- SOLVING-STUCK-ONCE: once, on an overloaded machine, one part request had no answer for about 29 s and the assembly panel stayed on "Solving..."; not seen again in three repeats.
 - SELECT-GAP: after an undo or another window's edit, a clicked face stays lit,
   and tools start from it, until this window has the new tree.
 - FACE-CENTER-TIE: a circle snapped to a face center is not tied to it: it stays
