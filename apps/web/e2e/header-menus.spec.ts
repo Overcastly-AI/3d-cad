@@ -3,7 +3,6 @@ import {
   clickExport,
   closeOutput,
   outputButton,
-  exportRow,
   openOutput,
   pickDocumentAction,
 } from "./header";
@@ -99,11 +98,11 @@ test.describe("the header at 1280", () => {
   }) => {
     await openCube(page);
     await page.getByTestId("new-fillet").click();
-    await expect(await exportRow(page, "step")).toBeDisabled();
-    await expect(page.getByTestId("part-export-notice")).toHaveText(
+    await page.keyboard.press("Control+e");
+    await expect(page.getByTestId("part-export-held")).toHaveText(
       "Finish Fillet first",
     );
-    await closeOutput(page);
+    await expect(page.getByTestId("output-drawer")).toHaveCount(0);
     await page.getByTestId("in-command-cancel").click();
 
     await page.keyboard.press("/");

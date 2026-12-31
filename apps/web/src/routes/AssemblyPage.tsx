@@ -22,6 +22,7 @@ import { addToGraph, componentRows, mateRows } from "../assembly/saveGraphEdit";
 import { type Basis, holdsSent } from "../lib/saveOver";
 import { useGraphVerbs } from "../assembly/useGraphVerbs";
 import { OutputDock } from "../components/OutputDrawer";
+import { useOutputHold } from "../features/output";
 import { AddInstancePanel } from "../components/AddInstancePanel";
 import { AssemblyCommandBand } from "../components/AssemblyCommandBand";
 import {
@@ -885,6 +886,9 @@ export function AssemblyPage() {
             : command !== null && command.name !== "move"
               ? `Finish the ${command.name} first`
               : null;
+  useOutputHold(
+    historyLockReason ?? (command === null ? null : "Finish the move first"),
+  );
 
   // Undo/redo keyboard grammar: Ctrl/⌘+Z, Ctrl/⌘+Shift+Z, Ctrl+Y — assembly
   // idle only. An armed mate tool owns the session (a mid-pick Ctrl+Z must

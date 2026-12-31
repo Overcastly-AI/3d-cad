@@ -20,7 +20,13 @@ import {
   readLastExports,
   useLastExport,
 } from "../features/lastExport";
-import { closeOutput, openOutput, useOutput } from "../features/output";
+import {
+  closeOutput,
+  openOutput,
+  renderView,
+  useOutput,
+  useOutputHold,
+} from "../features/output";
 import { useRenderOpen } from "../viewport/render/renderOpen";
 import { ModelOutput, type ModelOutputProps, OutputDock } from "./OutputDrawer";
 
@@ -74,7 +80,7 @@ beforeEach(() => {
   localStorage.clear();
   useLastExport.setState({ last: {} });
   useExportRequestStore.setState({ format: null });
-  useOutput.setState({ open: false, focus: null });
+  useOutput.setState({ open: false, focus: null, holds: [], refused: null });
 });
 
 describe("the Output drawer", () => {
@@ -133,6 +139,74 @@ describe("the Output drawer", () => {
     fireEvent.click(screen.getByRole("button", { name: "Close Output" }));
     expect(drawer()).toBeNull();
     expect(button()).toHaveFocus();
+  });
+
+  it("gives way to a tool, and says why it stays closed until it is done", () => {
+    function Tool({ reason }: { reason: string | null }) {
+      useOutputHold(reason);
+      return <OutputDock />;
+    }
+    const page = (reason: string | null) => (
+      <>
+        <ModelOutput
+          testIdPrefix="x-export"
+          exporter={exporterFor("bracket")}
+          render
+        />
+        <Tool reason={reason} />
+      </>
+    );
+    const said = () => screen.queryByTestId("x-export-held");
+    const { rerender } = render(page(null));
+    chord();
+    rerender(page("Finish Hole first"));
+    expect(drawer()).toBeNull();
+    expect(said()).toBeNull();
+    // The keys are the tool's now, not the button's.
+    expect(button()).not.toHaveFocus();
+    expect(chord()).toBe(false);
+    expect(drawer()).toBeNull();
+    expect(said()).toHaveTextContent("Finish Hole first");
+    // Pressed, it leaves the focus with the tool.
+    expect(fireEvent.mouseDown(button())).toBe(false);
+    fireEvent.click(button());
+    act(() => renderView());
+    // From the search, which does not go through the drawer.
+    act(() => useExportRequestStore.getState().ask("step"));
+    expect(downloadBlob).not.toHaveBeenCalled();
+    expect(button()).toHaveAttribute("aria-busy", "false");
+    expect(drawer()).toBeNull();
+    expect(useRenderOpen.getState().open).toBe(false);
+    rerender(page(null));
+    expect(said()).toBeNull();
+    chord();
+    expect(drawer()).toBeInTheDocument();
+  });
+
+  it("says that an export failed once the tool opened since is done", async () => {
+    let fail: (error: Error) => void = () => {};
+    const exporter = () =>
+      new Promise<never>((_, reject) => {
+        fail = reject;
+      });
+    function Tool({ open }: { open: boolean }) {
+      useOutputHold(open ? "Finish Hole first" : null);
+      return <OutputDock />;
+    }
+    const page = (open: boolean) => (
+      <>
+        <ModelOutput testIdPrefix="x-export" exporter={exporter} />
+        <Tool open={open} />
+      </>
+    );
+    const { rerender } = render(page(false));
+    pick("step");
+    rerender(page(true));
+    await act(async () => fail(new Error("down")));
+    expect(drawer()).toBeNull();
+    expect(button()).toHaveTextContent("failed");
+    rerender(page(false));
+    expect(screen.getByRole("alert")).toHaveTextContent("Export failed");
   });
 
   it("writes one file at a time, and one for a double-click", async () => {

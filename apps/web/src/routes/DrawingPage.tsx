@@ -14,7 +14,7 @@ import { DimensionAuthorMenu } from "../components/DimensionAuthorMenu";
 import { DrawingCommandBand } from "../components/DrawingCommandBand";
 import { DrawingSheet } from "../components/DrawingSheet";
 import { OutputDock } from "../components/OutputDrawer";
-import { closeOutput, useOutput } from "../features/output";
+import { useOutput, useOutputHold } from "../features/output";
 import { FloatingPanel } from "../components/FloatingPanel";
 import { HistoryErrorAlert } from "../components/HistoryErrorAlert";
 import { CutListPanel } from "../components/CutListPanel";
@@ -225,10 +225,6 @@ export function DrawingPage() {
   } = management;
   const propertiesOf =
     dimensions.find((dim) => dim.id === editingDimension) ?? null;
-  // Its properties are in the panel the Output drawer stands in for.
-  useEffect(() => {
-    if (editingDimension !== null) closeOutput();
-  }, [editingDimension]);
 
   const dims = useDimensionAuthoring(data, ctx, setEditingDimension);
   const {
@@ -304,6 +300,22 @@ export function DrawingPage() {
     if (otherCommand) onCancelMove();
   }, [otherCommand, onCancelMove]);
 
+  const lockReason =
+    authoring.kind !== "idle"
+      ? "Finish the dimension first"
+      : sectionLineArmed
+        ? "Finish the section first"
+        : sectionOpen && !hasLayout
+          ? "Close the section panel first"
+          : null;
+  useOutputHold(
+    lockReason ??
+      (editingDimension !== null
+        ? "Finish the dimension first"
+        : notes.onSheet.moving !== null
+          ? "Finish the note first"
+          : null),
+  );
   const { history, historyError, dismissHistoryError } = useDrawingHistory(
     data,
     ctx,
@@ -317,14 +329,7 @@ export function DrawingPage() {
         noteBusy ||
         notes.noteSaving ||
         partsListBusy,
-      lockReason:
-        authoring.kind !== "idle"
-          ? "Finish the dimension first"
-          : sectionLineArmed
-            ? "Finish the section first"
-            : sectionOpen && !hasLayout
-              ? "Close the section panel first"
-              : null,
+      lockReason,
       onRestored: useCallback(() => {
         setAuthoring(IDLE);
         setEditingDimension(null);

@@ -21,6 +21,7 @@ import {
 } from "../../components/header/DocumentSettingsDialog";
 import { PartOutput } from "../../components/header/PartOutput";
 import { TopBar } from "../../components/TopBar";
+import { useOutputHold } from "../../features/output";
 import type { PartExportBinding } from "../../features/partExport";
 import { CHORD_SAVE_VERSION } from "../../shortcuts/registry";
 import type { PartDocument } from "./usePartDocument";
@@ -62,6 +63,9 @@ export function PartHeader({
       : activeCommand !== null
         ? `Finish ${activeCommand} first`
         : null;
+  useOutputHold(
+    lock ?? (workspaceMode === "Measure" ? "Finish Measure first" : null),
+  );
   const held = lock === null ? {} : { disabled: true, disabledReason: lock };
 
   const rename = useCallback(

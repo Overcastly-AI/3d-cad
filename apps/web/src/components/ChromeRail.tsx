@@ -214,7 +214,8 @@ export function ChromeRail({ side, children }: ChromeRailProps) {
         rail — sizing and scrolling in the rail's own column instead of inside a
         wrapper that would clamp it a second time.
       */}
-      <div ref={setSeat} className="contents" data-rail-seat={side} />
+      {/* Never hidden with the panels: a command must not run unseen. */}
+      <div ref={setSeat} className="visible contents" data-rail-seat={side} />
       {children}
     </div>
   );

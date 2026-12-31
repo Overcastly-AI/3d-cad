@@ -35,8 +35,11 @@ import {
   closeOutput,
   isOutputChord,
   openOutput,
+  outputHeld,
+  refuseOutput,
   showOutput,
   useOutput,
+  useOutputHeld,
 } from "../features/output";
 import { useGlobalKeys } from "../lib/modalGate";
 import { CHORD_OUTPUT } from "../shortcuts/registry";
@@ -87,6 +90,9 @@ export interface OutputProps extends OutputGate {
   render?: boolean;
 }
 
+/** How long a refusal stays: long enough to read twice. */
+const REFUSAL_MS = 5_000;
+
 const toDock = (dock: HTMLDivElement | null) => useOutput.setState({ dock });
 
 /** The page's place for the drawer: beside the view, which narrows for it. */
@@ -123,6 +129,8 @@ export function Output({
   const open = useOutput((store) => store.open);
   const dock = useOutput((store) => store.dock);
   const focus = useOutput((store) => store.focus);
+  const lock = useOutputHeld();
+  const refused = useOutput((store) => store.refused);
   const last = useLastExport((store) => store.last[family]);
   const button = useRef<HTMLButtonElement>(null);
   const drawer = useRef<HTMLElement>(null);
@@ -162,10 +170,26 @@ export function Output({
 
   // A question or a failure is said in the drawer, wherever the export was
   // asked for: the search and a drawing's keys write without opening it.
+  // With a tool open it is said when the tool is done.
   const asking = question?.format ?? null;
+  const unsaid = useRef(false);
   useEffect(() => {
-    if (asking !== null || failure !== null) showOutput();
+    unsaid.current = asking !== null || failure !== null;
   }, [asking, failure]);
+  useEffect(() => {
+    if (!unsaid.current || lock !== null) return;
+    unsaid.current = false;
+    showOutput();
+  }, [asking, failure, lock]);
+
+  useEffect(() => {
+    if (refused === null) return;
+    const done = setTimeout(
+      () => useOutput.setState({ refused: null }),
+      REFUSAL_MS,
+    );
+    return () => clearTimeout(done);
+  }, [refused]);
 
   const shown = open && dock !== null;
   useEffect(() => {
@@ -186,7 +210,12 @@ export function Output({
   useEffect(() => {
     if (was.current && !open) {
       answer.current?.(false);
-      if (document.activeElement === document.body) button.current?.focus();
+      // A tool that closed it takes the keys itself.
+      if (
+        document.activeElement === document.body &&
+        useOutput.getState().holds.length === 0
+      )
+        button.current?.focus();
     }
     was.current = open;
   }, [open]);
@@ -201,7 +230,7 @@ export function Output({
     <div
       role="group"
       aria-label="Output"
-      className="flex shrink-0"
+      className="relative flex shrink-0"
       data-testid={`${testIdPrefix}-controls`}
       data-export-state={state}
     >
@@ -210,17 +239,25 @@ export function Output({
         type="button"
         aria-expanded={open}
         aria-busy={busy}
+        // Not `disabled`: pressed, it says what has to be finished.
+        aria-disabled={lock !== null || undefined}
         title={
+          lock ??
           note?.text ??
           `${render ? "Export or render" : "Export"} (${formatChord(CHORD_OUTPUT)})`
         }
         data-testid={`${testIdPrefix}-button`}
+        // Held, it leaves the focus with the tool, whose Esc and Enter go on.
+        onMouseDown={(event) => {
+          if (lock !== null) event.preventDefault();
+        }}
         onClick={() => (open ? closeOutput() : openOutput("export"))}
         onKeyDown={onEscape}
         className={cx(
           "inline-flex min-h-target items-center gap-2 rounded-sm border bg-carbide px-3",
           "whitespace-nowrap font-body text-sm transition-colors duration-fast",
           "focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brass",
+          lock !== null && "opacity-50",
           open
             ? "border-brass text-mist"
             : flagged
@@ -243,6 +280,15 @@ export function Output({
           )}
         </span>
       </button>
+      {refused === null ? null : (
+        <p
+          role="alert"
+          data-testid={`${testIdPrefix}-held`}
+          className="absolute right-0 top-full z-menu mt-1 whitespace-nowrap border border-etch bg-anvil px-3 py-2 font-body text-xs text-mist shadow-float"
+        >
+          {refused}
+        </p>
+      )}
       {/* The same facts for a screen reader, spoken as they change. */}
       <span
         aria-live="polite"
@@ -434,15 +480,17 @@ export function ModelOutput({
 }: ModelOutputProps) {
   const { busy, failure, request, armed, confirm, cancel, dismiss } =
     useExportAction(exporter, confirmReason !== null);
-  const blocked = rest.blockedReason !== undefined;
+  const { blockedReason } = rest;
 
   // An export asked for by the search or a right-click runs as a click would.
   const asked = useExportRequestStore((s) => s.format);
   useEffect(() => {
     if (asked === null) return;
     useExportRequestStore.getState().ask(null);
-    if (!blocked && busy === null) request(asked);
-  }, [asked, blocked, busy, request]);
+    if (outputHeld()) return;
+    if (blockedReason !== undefined) refuseOutput(blockedReason);
+    else if (busy === null) request(asked);
+  }, [asked, blockedReason, busy, request]);
 
   return (
     <Output

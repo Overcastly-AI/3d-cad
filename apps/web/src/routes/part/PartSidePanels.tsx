@@ -4,7 +4,7 @@
  */
 import { useEffect, useRef } from "react";
 
-import { closeOutput } from "../../features/output";
+import { closeOutput, useOutputHold } from "../../features/output";
 import { BodyInspector, BodyStatus } from "../../components/BodyInspector";
 import { ChromeRail } from "../../components/ChromeRail";
 import { CutListPanel } from "../../components/CutListPanel";
@@ -81,6 +81,7 @@ export function InspectorRail({
     if (asked > before.current) closeOutput();
     before.current = asked;
   }, [asked]);
+  useOutputHold(appearances.open ? "Close the material picker first" : null);
   const isWhole = subject.is === "body" && bodies.length === 1;
   return (
     <>
