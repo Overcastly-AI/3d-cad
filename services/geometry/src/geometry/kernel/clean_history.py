@@ -45,6 +45,7 @@ from OCP.TopExp import TopExp
 from OCP.TopoDS import TopoDS, TopoDS_Compound, TopoDS_Shape
 from OCP.TopTools import TopTools_IndexedMapOfShape, TopTools_ListOfShape
 
+from geometry.kernel.occt_lists import items_of
 from geometry.kernel.types import BodyShape
 
 #: One merge: the merged face of the cleaned body, and the faces (as they were
@@ -79,7 +80,7 @@ def _unify(
     history = upgrader.History()
     groups: list[tuple[TopoDS_Shape, list[Face]]] = []
     for face, copy in zip(before, copies, strict=True):
-        produced = list(history.Modified(face))
+        produced = items_of(history.Modified(face))
         if len(produced) != 1:
             continue
         (merged,) = produced

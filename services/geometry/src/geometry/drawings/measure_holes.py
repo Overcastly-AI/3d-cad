@@ -84,6 +84,7 @@ from OCP.TopTools import (
 )
 
 from geometry.kernel.faces import base_face_name
+from geometry.kernel.occt_lists import items_of
 from geometry.kernel.types import BodyShape
 
 #: Two bores are the same size / on the same line within this (mm) — the kernel
@@ -307,7 +308,7 @@ class _Body:
         if not self._edge_faces.Contains(edge.wrapped):
             return []
         out: list[int] = []
-        for shape in self._edge_faces.FindFromKey(edge.wrapped):
+        for shape in items_of(self._edge_faces.FindFromKey(edge.wrapped)):
             index = self._order.get(self._index.FindIndex(shape))
             if index is not None and index not in out:
                 out.append(index)

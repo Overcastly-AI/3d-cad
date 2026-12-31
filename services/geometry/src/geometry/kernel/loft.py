@@ -69,6 +69,7 @@ from geometry.kernel.extrude import (
 from geometry.kernel.failures import log_kernel_failure
 from geometry.kernel.healing import clean_shape
 from geometry.kernel.naming import OpHistory
+from geometry.kernel.occt_lists import items_of
 
 #: One built loft section: a closed profile wire, or an apex vertex.
 LoftSection = Wire | Vertex
@@ -201,7 +202,7 @@ def _thru_sections(sections: Sequence[LoftSection], history: OpHistory | None) -
     solid = Solid(TopoDS.Solid_s(builder.Shape()))
     first = next(section for section in sections if isinstance(section, Wire))
     for edge in first.edges():
-        for produced in builder.Generated(edge.wrapped):
+        for produced in items_of(builder.Generated(edge.wrapped)):
             history.generated.append((edge, Face(TopoDS.Face_s(produced))))
     history.start = _cap(builder.FirstShape())
     history.end = _cap(builder.LastShape())

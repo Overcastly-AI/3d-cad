@@ -698,6 +698,34 @@ the history (`services/geometry/benchmarks/reuse_*.py` at 87904d39).
   9. The names of repeated cuts (`BodyNames.copies`).
   10. Tolerances near the tool, raised in place by an earlier feature.
 
+### 15g. PERF-EVERY-STEP: where an early edit's time goes, and OCCT lists
+
+**The 3 s gate for a 200-feature part is missed, and stays as written.** An early
+edit of the tray rebuilds about 190 features. Three seconds is about 14 ms for each,
+and one takes about 40 ms now. No single step is to blame: what remains is many small
+passes over the whole body (checks, booleans, picks, names, copies, mesh), none over
+a quarter of the time. Carrying features over (§15f) was the one large saving, and it
+could not be shown to be right.
+
+- **Loops over OCCT lists.** `for face in map.FindFromKey(edge)` costs 230
+  microseconds before the first item, because the bindings build an iterator type on
+  every call. `First`, `Last` and `RemoveFirst` take about one. These loops were 37%
+  of the gearbox's edit, 3% of the bracket's and 0.4% of the tray's.
+  `kernel/occt_lists.py::items_of` reads a list without one. Two tests in
+  `test_occt_list_loops.py` and a guard in `conftest.py` refuse a new loop.
+- **Benchmark:** `services/geometry/bench/edit_bench.py` takes CPU seconds for
+  opening, an early edit and the pointer's edge list, on the tray (200 features), the
+  gearbox (72) and a motor bracket (30).
+
+| CPU s, before -> after `items_of` | Open | Early edit | Edge list |
+| --- | --- | --- | --- |
+| Tray, 200 features | 8.9 -> 8.9 | 9.7 -> 8.9 (noise 8.5 to 13.7) | 0.67 -> 0.18 |
+| Gearbox, 72 | 2.70 -> 1.93 | 2.59 -> 1.61 | 0.21 -> 0.06 |
+| Bracket, 30 | 0.96 -> 0.97 | 0.97 -> 0.89 | 0.14 -> 0.03 |
+
+Medians of three, both versions taking turns on a busy machine. The mesh ids are the
+same before and after.
+
 ## 16. Shell corners: sharp by default, rounded where stored
 
 **Decision (SHELL-SHARP-DEFAULT).** SolidWorks, Onshape and Fusion 360 shell
