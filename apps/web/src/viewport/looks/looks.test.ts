@@ -75,6 +75,7 @@ describe("what a body is drawn as", () => {
       [{ finish: "rubber", color: "#222222" }] as unknown as Parameters<
         typeof placedLooks
       >[2],
+      [],
     );
     expect([0, 1, 2, 3].map((face) => lookOfFace(placed, face).look)).toEqual([
       "wood_oak",

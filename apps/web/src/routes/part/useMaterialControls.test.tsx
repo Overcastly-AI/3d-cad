@@ -11,9 +11,14 @@ import {
 } from "../../api/materials";
 import { fetchPart, type PartResponse } from "../../api/parts";
 import { withDefaultMaterial } from "../../features/materials";
+import { customKey, updated } from "../../features/ownMaterials";
 import { useMaterialControls } from "./useMaterialControls";
 
 vi.mock("../../api/materials");
+vi.mock("../../api/ownMaterials", () => ({
+  OWN_MATERIALS: ["own-materials"],
+  fetchOwnMaterials: async () => [],
+}));
 vi.mock("../../api/parts");
 
 const OAK = { base_feature_id: "b", material: "white_oak" as const };
@@ -46,7 +51,13 @@ beforeEach(() => {
 afterEach(cleanup);
 
 /** Steel for the whole part, from a window that read the part at version 1. */
-async function chooseSteel(): Promise<boolean> {
+const chooseSteel = () =>
+  choose((now) => withDefaultMaterial(now, "steel_1018"));
+
+async function choose(
+  change: (now: MaterialAssignment) => MaterialAssignment,
+  held: MaterialAssignment = NONE,
+): Promise<boolean> {
   const queryClient = new QueryClient();
   const wrapper = ({ children }: { children: ReactNode }) => (
     <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>
@@ -54,16 +65,14 @@ async function chooseSteel(): Promise<boolean> {
   const params = {
     partId: "part",
     queryClient,
-    part: { data: { tree_version: 1, materials: NONE } },
+    part: { data: { tree_version: 1, materials: held } },
     evaluation: { data: undefined },
     bodies: [],
   } as unknown as Parameters<typeof useMaterialControls>[0];
   const { result } = renderHook(() => useMaterialControls(params), { wrapper });
   let stored = false;
   await act(async () => {
-    stored = await result.current.materialControls.assign((now) =>
-      withDefaultMaterial(now, "steel_1018"),
-    );
+    stored = await result.current.materialControls.assign(change);
   });
   return stored;
 }
@@ -112,4 +121,26 @@ it("counts a save whose reply was lost once", async () => {
   );
   expect(await chooseSteel()).toBe(true);
   expect(updatePartMaterials).toHaveBeenCalledOnce();
+});
+
+it("sends an update of the user's own material as a change", async () => {
+  const plate = {
+    id: "11111111-1111-4111-8111-111111111111",
+    name: "Mill plate",
+    density_text: "2.81",
+    density_unit: "g/cm3" as const,
+    density_kg_m3: 2810,
+    look: "steel_machined",
+    source_text: "",
+  };
+  const held: MaterialAssignment = {
+    default_material: customKey(plate.id),
+    bodies: [],
+    custom: [plate],
+  };
+  server = { tree_version: 1, materials: held };
+  const now = { ...plate, density_text: "2.9", density_kg_m3: 2900 };
+  expect(await choose((one) => updated(one, now), held)).toBe(true);
+  expect(updatePartMaterials).toHaveBeenCalledOnce();
+  expect(server.materials.custom).toEqual([now]);
 });

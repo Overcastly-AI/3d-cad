@@ -12,7 +12,9 @@ import {
   type MaterialAssignment,
   updatePartMaterials,
 } from "../../api/materials";
+import { fetchOwnMaterials, OWN_MATERIALS } from "../../api/ownMaterials";
 import { bodyMaterialRows, sameAssignment } from "../../features/materials";
+import { copyPrints, knownMaterials } from "../../features/ownMaterials";
 import type { PartDocument } from "./usePartDocument";
 import type { FeatureCatalog } from "./useFeatureCatalog";
 import { notSaved } from "../../lib/notSaved";
@@ -23,16 +25,20 @@ export type MaterialChange = (now: MaterialAssignment) => MaterialAssignment;
 
 const NOTHING: MaterialAssignment = { default_material: null, bodies: [] };
 
-/** An assignment by what it sets: the part, or a body. */
-const byBody = (assignment: MaterialAssignment) =>
-  new Map<string, string>([
+/** An assignment by what it sets: the part, or a body. One of the user's own
+ * materials counts with its density, so an update made elsewhere is seen. */
+const byBody = (assignment: MaterialAssignment) => {
+  const prints = copyPrints(assignment);
+  const said = (key: string) => prints.get(key) ?? key;
+  return new Map<string, string>([
     ...(assignment.default_material == null
       ? []
-      : [["part", assignment.default_material] as const]),
+      : [["part", said(assignment.default_material)] as const]),
     ...(assignment.bodies ?? []).map(
-      (row) => [row.base_feature_id, row.material] as const,
+      (row) => [row.base_feature_id, said(row.material)] as const,
     ),
   ]);
+};
 
 type MaterialControlsParams = Pick<
   PartDocument,
@@ -55,6 +61,12 @@ export function useMaterialControls({
     queryKey: ["materials"],
     queryFn: () => fetchMaterials(),
     staleTime: Infinity,
+    retry: false,
+  });
+  // Read again when the window comes back: another may have changed one.
+  const own = useQuery({
+    queryKey: OWN_MATERIALS,
+    queryFn: () => fetchOwnMaterials(),
     retry: false,
   });
   // A stored NULL reads back as the EMPTY assignment (§4), so the panel has ONE
@@ -130,7 +142,12 @@ export function useMaterialControls({
   );
   const materialControls = useMemo(
     () => ({
-      library: materialLibrary.data ?? [],
+      /** Every material the part's bodies can name: the library's, and the
+       * part's own copies. */
+      library: knownMaterials(materialLibrary.data ?? [], assignment),
+      /** The user's own, as they are now. */
+      mine: own.data ?? [],
+      mineError: own.error instanceof Error ? own.error.message : null,
       libraryError:
         materialLibrary.error instanceof Error
           ? materialLibrary.error.message
@@ -144,6 +161,8 @@ export function useMaterialControls({
     [
       materialLibrary.data,
       materialLibrary.error,
+      own.data,
+      own.error,
       assignment,
       materialRows,
       materialBusy,

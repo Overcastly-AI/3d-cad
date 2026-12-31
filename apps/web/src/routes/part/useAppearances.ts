@@ -12,6 +12,7 @@ import { useCallback, useMemo, useRef, useState } from "react";
 
 import { placeAppearances } from "../../api/appearances";
 import type { BodyLumpInfo } from "../../api/materials";
+import type { CustomMaterial } from "../../api/ownMaterials";
 import { fetchEvaluationRequest } from "../../api/measure";
 import type { FeatureTreeResponse } from "../../api/parts";
 import {
@@ -62,6 +63,7 @@ export type AppearanceScope = "bodies" | "faces";
 const NO_FACES: readonly number[] = [];
 const NO_TARGETS: PickTargets = [];
 const NO_BODIES: readonly BodyLumpInfo[] = [];
+const NO_COPIES: readonly CustomMaterial[] = [];
 
 const revisions = new WeakMap<object, number>();
 let lastRevision = 0;
@@ -219,6 +221,7 @@ export function useAppearances({
     glb: body.data,
     appearances,
     evaluatedBodies: evaluatedBodies ?? NO_BODIES,
+    copies: part.data?.materials?.custom ?? NO_COPIES,
     placed: answer === null ? null : (placed.data ?? null),
     whose,
     treeVersion: shownVersion,

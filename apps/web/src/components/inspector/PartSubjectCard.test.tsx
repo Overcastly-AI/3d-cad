@@ -87,6 +87,9 @@ const material: MaterialControls = {
     evaluated: true,
   })),
   error: null,
+  mine: [],
+  busy: false,
+  assign: vi.fn(async () => true),
   onOpenPicker: vi.fn(),
 };
 

@@ -48,6 +48,7 @@ export function plainLooks(
   const look = bodyLook(
     stored.appearances.find((entry) => entry.base_feature_id === id),
     material,
+    stored.materials?.custom,
   );
   return wholeLooks(id, look);
 }
@@ -137,7 +138,12 @@ export function usePartLooks({
           { bodies: true },
         );
         return {
-          looks: placedLooks(placed, appearances, faceAppearances),
+          looks: placedLooks(
+            placed,
+            appearances,
+            faceAppearances,
+            job.stored.materials?.custom ?? [],
+          ),
           meshGlbId: placed.mesh_glb_id,
         };
       },
