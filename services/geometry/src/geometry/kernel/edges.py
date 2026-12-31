@@ -96,6 +96,8 @@ from loft_wire.features import (
 )
 from loft_wire.geometry import Vec3
 from OCP.BRepAdaptor import BRepAdaptor_Curve
+from OCP.GCPnts import GCPnts_AbscissaPoint
+from OCP.GeomAbs import GeomAbs_CurveType
 from OCP.TopAbs import TopAbs_EDGE, TopAbs_FACE
 from OCP.TopExp import TopExp
 from OCP.TopTools import (
@@ -124,12 +126,12 @@ from geometry.kernel.seams import seam_map
 # resolver); edge resolution reuses them rather than minting a parallel taxonomy.
 from geometry.kernel.types import BodyShape
 
-#: OCCT ``GeomType`` → :class:`EdgeSignature` curve family. Anything not a
+#: OCCT curve type → :class:`EdgeSignature` curve family. Anything not a
 #: straight line or a circle is ``other`` (ellipse, spline, …) — still fully
 #: signed by endpoints + midpoint + length.
-_EDGE_CURVE_KIND: dict[GeomType, str] = {
-    GeomType.LINE: "line",
-    GeomType.CIRCLE: "circle",
+_EDGE_CURVE_KIND: dict[GeomAbs_CurveType, Literal["line", "circle"]] = {
+    GeomAbs_CurveType.GeomAbs_Line: "line",
+    GeomAbs_CurveType.GeomAbs_Circle: "circle",
 }
 
 #: Endpoint / midpoint match tolerance (mm) — the face ``_CENTROID_TOL_MM`` twin.
@@ -179,11 +181,6 @@ class EdgeRecord:
     name: str | None = None
 
 
-def _vec(vector: Vector) -> Vec3:
-    """A build123d ``Vector`` (world mm) as a boundary :class:`Vec3`."""
-    return Vec3(x=float(vector.X), y=float(vector.Y), z=float(vector.Z))
-
-
 def canonical_endpoints(edge: Edge) -> tuple[Vector, Vector]:
     """The edge's two endpoints in a canonical, orientation-independent order.
 
@@ -210,7 +207,7 @@ def edge_signature_dto(
     side (:mod:`geometry.kernel.overlay`) and the resolve side
     (:func:`enumerate_edges`), so an edge's overlay signature is byte-for-byte the
     one the resolver matches against — the same-enumeration guarantee. All metrics
-    come from the exact B-rep (build123d ``@`` sampling + ``.length``), never a
+    come from the exact B-rep (its curve + ``.length``), never a
     tessellation.
 
     *adjacent_faces* is the §14 adjacency annotation — the edge's two planar
@@ -220,13 +217,26 @@ def edge_signature_dto(
     (tier 3 resolves the TARGET's stored faces against the body, never a
     candidate's — see :func:`_adjacency_matches`). So the resolve-side
     :func:`enumerate_edges` deliberately stays cheap and passes nothing.
+
+    The points are build123d's ``edge @ t`` and :func:`canonical_endpoints`, by the
+    same OCCT calls: those read the curve and its length again for every point, and
+    a pick reads every edge of the body.
     """
-    end_a, end_b = canonical_endpoints(edge)
+    curve = BRepAdaptor_Curve(edge.wrapped)
+    length, start = GCPnts_AbscissaPoint.Length_s(curve), curve.FirstParameter()
+
+    def at(share: float) -> tuple[float, float, float]:
+        parameter = GCPnts_AbscissaPoint(curve, length * share, start).Parameter()
+        point = curve.Value(parameter)
+        return point.X(), point.Y(), point.Z()
+
+    ends = sorted((at(0.0), at(1.0)))
+    middle = at(0.5)
     return EdgeSignature(
-        curve=_EDGE_CURVE_KIND.get(edge.geom_type, "other"),  # pyright: ignore[reportArgumentType]
-        end_a=_vec(end_a),
-        end_b=_vec(end_b),
-        midpoint=_vec(edge @ 0.5),
+        curve=_EDGE_CURVE_KIND.get(curve.GetType(), "other"),
+        end_a=Vec3(x=ends[0][0], y=ends[0][1], z=ends[0][2]),
+        end_b=Vec3(x=ends[1][0], y=ends[1][1], z=ends[1][2]),
+        midpoint=Vec3(x=middle[0], y=middle[1], z=middle[2]),
         length_mm=float(edge.length),
         adjacent_faces=adjacent_faces,
         topo_name=topo_name,
