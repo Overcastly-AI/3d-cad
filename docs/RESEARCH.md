@@ -679,16 +679,15 @@ the history (`services/geometry/benchmarks/reuse_*.py` at 87904d39).
   - Comparing with a cold build misses a fault both share: for a while no pick could
     be matched by its face's outline in either, and every chain passed.
 - **What it left in the service:** zero is written without a sign in the mesh and in
-  STEP (`kernel/zero_sign.py`), looking for a pick no longer changes the body
-  (`faces.py::_region_of_wire`), and a drill's length is rounded up to a power of two
-  (`hole.py::_drill_axis`).
+  STEP (`kernel/zero_sign.py`), and looking for a pick no longer changes the body
+  (`faces.py::_region_of_wire`). Rounding a drill's length up was taken back: a
+  pattern cuts with the recorded tool, and the longer one reached a shelf above.
 - **Ten inputs a feature has that its parameters do not name.** Each was found by a
   wrong build, or by reading for the next one. Expect an eleventh.
   1. The feature before a pattern or mirror, which it copies; a whole-body one copies
      everything.
   2. The plane under a sketch.
-  3. The size of the body, which sets a drill's length. It is now rounded up to a
-     power of two, so only a body that passes one counts.
+  3. The size of the body, which sets a drill's length.
   4. The whole reach of a tool, not only what it changed.
   5. Whether the body is one shell or hollow.
   6. Whether the body is tidy (sound wires, nothing to merge, no offset faces). With
