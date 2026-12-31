@@ -136,7 +136,8 @@ Then bike gaps, hard-parts blockers and speed.
 - [ ] **FLAT-PATTERN-PARTIAL**: the bracket's flat pattern is refused, first for
       the centered 45° flange (which the message does not name), then for the Ø5
       hole near a bend
-      (`hard-parts-2026-10-01/bracket-flat-pattern-refused.png`). _Accept:_ the
+      (`hard-parts-2026-10-01/bracket-flat-pattern-refused.png`). Holes beside a
+      partial flange now develop; the bracket itself is not retried. _Accept:_ the
       bracket (two 90° flanges, a relieved centered 45° flange, a hem and a
       hole) unfolds with its hole, matching a hand-calculated flat length.
 - [ ] **FLAT-PATTERN-OPEN-CUTS**: a notch in a rim, a cut-off corner or a window
@@ -613,6 +614,13 @@ without work.
 - HOLE-OWNER-NO-MULTIBODY-FIXTURE (HOLE-ACTIVE-BODY, fixed): only `test_hole_owner_body.py` covers the owner path.
 - HOLE-POSITION-EXPR-CLASH: a hole with both a /position/x formula and face_x/y lets face_x/y silently win.
 - HOLE-FACE-NORMAL-CHANGE: a hole keeps its old frame when its face's normal changes.
+- SKETCH-SLOT: the sketcher has no slot tool (BENCH-3, 2a).
+- HOLE-ON-CYLINDER: Hole ignores a click on a round face without a word, so a tapped hole in a boss is a plane, a sketch and a cut (BENCH-3, 2a).
+- POINT-ON-AXIS: Coincident with a point and a sketch axis does nothing and says nothing (BENCH-3, 2a).
+- FLANGE-MULTI-EDGE: Edge Flange takes one edge and Corner Relief one corner, eight commands for a tray (BENCH-3, 2b).
+- FACE-SKETCH-ORIGIN: a face sketch's origin is the center of the face's area, so it moves with holes and reliefs (BENCH-3, 2b).
+- FLAT-ERROR-CLIPPED: the reason a flat pattern failed is cut off and overlaps the view label on the sheet (BENCH-3, 2b).
+- RELIEF-ANGLE: a corner relief beside a flange that is not at 90° has no flat pattern; it is refused by name.
 - HOLE-DRILL-POINT: Hole has no drill point angle, no "To" extent and no pipe thread, so ladder part 2c uses revolve cuts.
 - Hole: a countersink overhanging a boss rim by 0.05 mm is accepted; the drill can cut material above the plane on a C-shaped body.
 - Clicking the hole gauge's "D 10" cell does not focus it, and the next typed value becomes the Diameter.

@@ -7,7 +7,7 @@ and `helical-gear.py` (formulas), both independent of Loft's own numbers.
 
 ## Wrong geometry
 
-Both were silent. Both are fixed on this branch, each with a test that failed
+All were silent. All are fixed on this branch, each with a test that failed
 first.
 
 1. **A second typed rectangle kept the first one's height.** In one sketch,
@@ -19,6 +19,17 @@ first.
    257 829 mm³, reported as built. A loft follows one outline per section, so
    the section is now refused by name, with the way to do it (a second loft
    cut). Repro: `test_section_with_a_hole_is_refused_not_lofted_solid`.
+
+Found on part 2b, all in the flat pattern:
+
+3. **The blank of a tray was a mirror image.** On an XY base it was drawn from
+   below while the bend table said UP, so folding it as labeled gave the
+   opposite hand. Repro: golden `holed-pan-relieved-unfold`.
+4. **A cut that opens the outline was left off the blank**: a slot in a rim, a
+   cut-off corner, a window across a bend. The flat pattern is now refused.
+   Repro: `test_sheet_metal_lost_cuts.py`.
+5. **A hem on a relieved tray that opens downward was labeled the wrong way.**
+   Repro: `test_sheet_metal_blank_labels.py`.
 
 ## Result: level 1 is built 5 of 5, and every edit is exact
 
@@ -109,6 +120,43 @@ Ranked by what it cost here. None gives wrong geometry.
    origin at the face center. The two disagree on the same face.
 10. After a sketch on a face the view stays at Top. Home and Iso can put the
     part's right corner under the property panel.
+
+## Level 2: 2a and 2b pass, 2c and 2d are not run yet
+
+References: `level-2.py`, plain build123d. The specs are in
+[ladder.md](ladder.md).
+
+| Part | Built | Edit | After the edit | STEP against reference | Rebuild | Verdict |
+| --- | --- | --- | --- | --- | --- | --- |
+| 2a Pillow block | 142 202.034 | center height 40 -> 50 | 166 202.034 | 3.6e-6 (3.5e-6 before) | 1.8 s | pass, M6 by a workaround |
+| 2b Tray | 55 380.442 | `H` 25 -> 30 | 60 000.442 | 3e-14 | 3.0 s | pass, after the fixes above |
+
+- **2a.** The base-to-tower fillets and the M6 hole follow the new height. The
+  3.6e-6 comes from the reference's tapped hole meeting the bore; the hole's
+  volume by formula, 245.804 mm³, is Loft's.
+- **2b.** The flat DXF reads 244.7858 x 164.7858, then 254.7858 x 174.7858,
+  with the four holes and the cutout in place. Before this branch it could not
+  be made at all: a tray with corner reliefs and holes was refused.
+- The cutout is centered on the flat of the front flange, Z 3 to the rim.
+  Centered on the outside height it would dip 0.5 mm into the bend, and a cut
+  through a bend is refused.
+
+### Where an engineer would get stuck on level 2
+
+1. The sketcher has no slot tool. Fusion, SolidWorks and Onshape all have one.
+2. Hole takes flat faces only. Clicking the round boss does nothing and says
+   nothing, so the M6 hole was an offset plane, a sketch and a cut, with no
+   thread callout.
+3. Edge Flange and Corner Relief take one edge or corner each, so the tray
+   takes eight commands. Fusion takes all four edges at once and adds the
+   reliefs itself.
+4. A flange's length is measured from the tangent line, so a 25 high tray is
+   typed as `H-3`, and a 200 base is drawn 194.
+5. A coincident constraint between a point and an axis does nothing and says
+   nothing.
+6. The origin of a sketch on a face is the center of its area, so it moves
+   when the face gains a hole or a relief.
+7. The reason a flat pattern failed is cut off on the sheet.
 
 ## Part specs
 
