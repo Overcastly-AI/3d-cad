@@ -1,0 +1,42 @@
+{
+  "description": "A PATTERNED HOLE LEAVES WHAT STANDS OVER IT (RESEARCH §15h). A 60 x 30 x 5 mm plate with a hole at x = 8, then a post at the end and a shelf 10 mm thick, 30 mm above the plate, over the place the copy lands at x = 33. The hole goes through all, and a pattern of it, 25 mm along X, makes the second. The copy once drilled the shelf as well.",
+  "derivation": [
+    "Worked out by hand; only the mesh counts are the kernel's, recorded.",
+    "volume = plate 60*30*5 + post 4*30*40 + shelf 31*30*10 - 2 holes of pi*3^2*5 = 23100 - 90 pi mm^3. The fault took another 90 pi out of the shelf.",
+    "surface_area = the side outline 272 x 30 deep + 2 ends of 770 + for each hole its wall 30 pi less its two mouths 18 pi = 9700 + 24 pi mm^2.",
+    "centroid: plate (30, 15, 2.5), post (58, 15, 25), shelf (40.5, 15, 40), less the holes (8, 15, 2.5) and (33, 15, 2.5), by weight.",
+    "bounding_box: the part's own. topology: 8 sides + 2 ends + 2 walls = 12 faces; 3 x 8 edges + 2 circles for each hole = 28 (seams are not counted); 1 shell."
+  ],
+  "tolerance": 1e-8,
+  "tolerance_rationale": "Measured 2026-12-31: 0.0e+00 mm^3 on the volume, 0.0e+00 mm^2 on the area, 1.8e-15 mm on the centroid. 1e-8 is the other hole goldens' bound.",
+  "properties": {
+    "volume": 22817.25666117692,
+    "surface_area": 9775.398223686156,
+    "centroid": {
+      "x": 40.28765487475178,
+      "y": 15.0,
+      "z": 22.51774388492331
+    },
+    "bounding_box": {
+      "min": {
+        "x": 0.0,
+        "y": 0.0,
+        "z": 0.0
+      },
+      "max": {
+        "x": 60.0,
+        "y": 30.0,
+        "z": 45.0
+      }
+    }
+  },
+  "topology": {
+    "faces": 12,
+    "edges": 28,
+    "shells": 1
+  },
+  "mesh": {
+    "vertices": 1060,
+    "triangles": 1044
+  }
+}

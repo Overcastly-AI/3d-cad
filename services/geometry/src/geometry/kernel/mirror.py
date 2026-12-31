@@ -73,6 +73,7 @@ from geometry.kernel.failures import log_kernel_failure
 from geometry.kernel.lumps import assemble_lumps
 from geometry.kernel.removal import removal_reaches_body
 from geometry.kernel.stitch import stitch_cuts
+from geometry.kernel.tool_ends import ToolEnds, fit_copies
 from geometry.kernel.types import BodyShape
 
 
@@ -162,6 +163,7 @@ def mirror_cut(
     tools: Sequence[Solid],
     plane: Plane,
     *,
+    ends: Sequence[ToolEnds | None] = (),
     images: list[BodyShape] | None = None,
     placed: list[BodyShape] | None = None,
     chain: ChainVolume | None = None,
@@ -211,6 +213,9 @@ def mirror_cut(
     never severs or empties it. A cut that removes the whole body, or splits a
     lump, is a :class:`MirrorError` (never a silently wrong body).
 
+    *ends* are the tools' ends, by which each reflection is fitted to *body*
+    (:mod:`geometry.kernel.tool_ends`).
+
     For naming, *placed* receives the reflected tools the cut path subtracted, or
     *images* the reflected body the fallback fused; never both.
 
@@ -218,7 +223,7 @@ def mirror_cut(
         MirrorError: the OCCT reflection/cut failed, removed the entire body, or
             changed the body's lump count.
     """
-    reflected = reflect_tools(tools, plane)
+    reflected = fit_copies(reflect_tools(tools, plane), ends, body)
     try:
         result = cut_reflected_tools(body, reflected, chain=chain)
     except MirrorUnreachableError:

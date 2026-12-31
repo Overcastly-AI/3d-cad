@@ -754,6 +754,9 @@ without work.
 - LIP-SEAM-UNIFY: a lip flush with a wall keeps a seam face per wall (34 faces where 19 would do).
 - KERNEL-FAR-CUT-ISLANDS: a stored cut with nested loops over 300 in from the origin now keeps its island; say so in the release notes.
 - KERNEL-HOLE-POKE-TOLERANCE: an inner loop poking out by under 1e-4 mm now counts as contained.
+- COPY-POCKET-CLOSED: a pattern or mirror can leave a blind cut closed inside thicker material, and says nothing.
+- COPY-SKIN-EXTRUDE: an extruded cut's copy a hair under its face leaves a skin over it; holes no longer do (`kernel/tool_ends.py`).
+- RELIEF-REACH: a corner relief cuts from the base to the body's box, so it could reach sheet folded back under the base (read, not reproduced).
 - PERF-LOCAL-REMAINING: at 200 features a local hole costs about 114 ms, fillets 226 ms, publish 1.8 s (RESEARCH §15b).
 - PERF-LOCAL-SCOPE: `boolean`, mirror and pattern still use the whole-body boolean.
 - PERF-LOCAL-HOLE-POCKET: a hole's pocket and body can come from different booleans when the guard retries.

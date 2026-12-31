@@ -15,13 +15,15 @@ CUT DIRECTION (the everyday-ergonomics correctness rule): the drill always cuts
 INTO the solid — along ``-face_plane.z_dir`` (opposite the face's OUTWARD
 normal). The placement point is projected onto the face plane, so a pick that
 lands a hair off-plane still drills a clean, perpendicular hole. A THROUGH-ALL
-hole cuts fully through the body: the tool starts well OUTSIDE the face (a
-bounding-box diagonal above it) and spans several diagonals, so it clears the
-body on both sides regardless of where the point sits — no coincident-face
-boolean fragility, and no dependence on the local wall thickness. A BLIND hole
-drills exactly ``depth_mm`` into the material (the tool likewise starts outside
-the face, so only the depth INTO the solid removes material — the removed volume
-is analytically ``pi * r**2 * depth_mm`` for a fully-embedded pocket).
+hole runs two bounding-box diagonals deep, so it leaves the body on the far side
+wherever the point sits. A BLIND hole drills exactly ``depth_mm`` into the
+material (removed: ``pi * r**2 * depth_mm`` for a fully-embedded pocket).
+
+THE TOOL STARTS IN THE FACE'S PLANE, as in Fusion 360 and SolidWorks, and as an
+extruded cut starts in its sketch's. It once started a diagonal above, and cut
+whatever stood there: the other leg of a U, or a shelf over a pattern's copy. Not
+a little above either: that would nick a wall that rises from the face beside the
+hole.
 
 TYPED DEGRADATION (never a 500, never a silently wrong body — the feature layer
 maps these 1:1 onto ``hole_off_body`` / ``hole_too_deep`` / ``boolean_failed``):
@@ -257,10 +259,9 @@ def _drill_axis(
     Returns ``(center, normal, span)``: *center* is *position* projected onto
     *face_plane* (so the axis is perpendicular to the face and clean even if the
     pick lands a hair off-plane), *normal* is the face's OUTWARD unit normal (the
-    tool cuts along ``-normal``, INTO the solid), and *span* is the body's
-    bounding-box diagonal — a pure, deterministic length that always clears the
-    body, so a tool started ``span`` OUTSIDE the face needs no coincident-face
-    boolean at the opening and no ad-hoc epsilon (RESEARCH §9 determinism)."""
+    tool starts at *center* and cuts along ``-normal``, INTO the solid), and *span*
+    is the body's bounding-box diagonal — a pure, deterministic length no way
+    through the body is longer than (RESEARCH §9 determinism)."""
     normal = face_plane.z_dir
     point = Vector(*position)
     center = point - normal * (point - face_plane.origin).dot(normal)
@@ -285,8 +286,8 @@ def label_hole_tool(
     The lateral face (the cylinder or cone) is *lateral*; the planar cap
     deepest along the drill direction (``-face_plane.z_dir``) is *floor*, when
     the hole has one there (a blind bore, a counterbore). Every other cap is
-    left unlabelled, so it claims no surface: the entry caps lie a
-    bounding-box span outside the body, and the cone's bore-sized end is a
+    left unlabelled, so it claims no surface: the entry caps lie in the
+    placement face, and the cone's bore-sized end is a
     face of the result only under a blind bore shallower than the cone, where
     it stays unnamed rather than guessed. A pure function of the tool (its
     explorer order and its own geometry), hence deterministic."""
@@ -315,11 +316,10 @@ def bore_tool(
 
     Factored out (CLAUDE.md DRY rule) so a pattern / mirror of a Hole feature can
     RECONSTRUCT the exact removal solid it must replicate — the same cylinder,
-    from the same projected axis + outward normal + bounding-box span — without
+    from the same projected axis + outward normal — without
     re-running the cut. A pure function of ``(body, face_plane, position,
-    diameter_mm, through_all, depth_mm)``: the tool starts a span OUTSIDE the face
-    and drills inward, so it needs no coincident-face boolean and no ad-hoc epsilon
-    (RESEARCH §9 determinism).
+    diameter_mm, through_all, depth_mm)``: the tool starts in the face's
+    plane and drills inward (module docstring).
 
     Raises:
         HoleInvalidDiameterError: ``diameter_mm`` is not a positive length — a
@@ -332,11 +332,9 @@ def bore_tool(
         )
     radius = diameter_mm / 2.0
     center, normal, span = _drill_axis(body, face_plane, position)
-    start = center + normal * span
-    height = 3.0 * span if through_all else span + (depth_mm or 0.0)
-    into = -normal
+    height = 2.0 * span if through_all else (depth_mm or 0.0)
     return Solid.make_cylinder(
-        radius, height, Plane(origin=start, x_dir=face_plane.x_dir, z_dir=into)
+        radius, height, Plane(origin=center, x_dir=face_plane.x_dir, z_dir=-normal)
     )
 
 
@@ -486,13 +484,11 @@ def counterbore_tool(
             f"The counterbore ({cbore_diameter_mm:g} mm) must be wider than the "
             f"hole ({bore_diameter_mm:g} mm). Increase the counterbore diameter."
         )
-    center, normal, span = _drill_axis(body, face_plane, position)
-    start = center + normal * span
-    into = -normal
+    center, normal, _ = _drill_axis(body, face_plane, position)
     return Solid.make_cylinder(
         radius,
-        span + cbore_depth_mm,
-        Plane(origin=start, x_dir=face_plane.x_dir, z_dir=into),
+        cbore_depth_mm,
+        Plane(origin=center, x_dir=face_plane.x_dir, z_dir=-normal),
     )
 
 
@@ -607,18 +603,12 @@ def countersink_tool(
         )
     slope = math.tan(math.radians(csink_angle_deg / 2.0))
     cone_depth = (radius - bore_radius) / slope
-    center, normal, span = _drill_axis(body, face_plane, position)
-    into = -normal
-    # Extend the wide mouth `span` ABOVE the face along the cone's slope, so the
-    # opening clears a coincident-face boolean while the radius is still exactly
-    # `radius` at the surface and exactly `bore_radius` at `cone_depth` below it.
-    mouth_radius = radius + span * slope
-    origin = center + normal * span
+    center, normal, _ = _drill_axis(body, face_plane, position)
     return Solid.make_cone(
-        mouth_radius,
+        radius,
         bore_radius,
-        span + cone_depth,
-        Plane(origin=origin, x_dir=face_plane.x_dir, z_dir=into),
+        cone_depth,
+        Plane(origin=center, x_dir=face_plane.x_dir, z_dir=-normal),
     )
 
 
@@ -661,9 +651,7 @@ def cut_countersink_measured(
     face surface, tapering at the ``csink_angle_deg`` INCLUDED angle down to the
     bore diameter at the depth the angle implies
     (``h = (R - r) / tan(angle/2)``, ``R`` = countersink radius, ``r`` = bore
-    radius). The cone mouth is extended a bounding-box span ABOVE the surface (so
-    the opening needs no coincident-face boolean while the radius is still exactly
-    ``R`` at the face). *body* is the bore already drilled, so the cone removes
+    radius). *body* is the bore already drilled, so the cone removes
     only the annular difference beyond the bore: for a fully-embedded recess the
     removed material is exactly ``pi * h / 3 * (R**2 + R*r - 2*r**2)`` (the frustum
     ``pi * h/3 * (R**2 + R*r + r**2)`` minus the already-bored ``pi * r**2 * h``).
