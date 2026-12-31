@@ -1,7 +1,7 @@
 import { buildTool, turnOnAddons } from "./addons";
 import { expect, test, type Page } from "./fixtures";
 
-import { createFeature, SQUARE_20 } from "./partSeed";
+import { createFeature, seedCube, SQUARE_20 } from "./partSeed";
 import {
   SCREENSHOT_DIR,
   createPartViaApi,
@@ -558,6 +558,34 @@ test.describe("INSPECT ▾ holds Section view, and says when it is on (1280)", (
     await page.screenshot({
       path: `${SCREENSHOT_DIR}/toolbar-inspect-menu/band-1280-inspect-open.png`,
     });
+  });
+});
+
+test.describe("a finger at 1024", () => {
+  test.use({ hasTouch: true, viewport: { width: 1024, height: 768 } });
+
+  test("Fillet and Hole are one tap, and Shell is two", async ({ page }) => {
+    const { token } = await seedSession(page);
+    const part = await createPartViaApi(page, token, "By finger");
+    await seedCube(page, token, part.id);
+    await page.goto(`/parts/${part.id}`);
+    await expect(page.getByTestId("new-shell")).toBeEnabled({
+      timeout: 60_000,
+    });
+
+    for (const id of ["new-fillet", "new-hole"]) {
+      await page.getByTestId(id).tap();
+      await expect(page.locator("[data-editor-card]")).toBeVisible();
+      await page.getByTestId("in-command-cancel").tap();
+      await expect(page.locator("[data-editor-card]")).toHaveCount(0);
+    }
+    // No room for the rest of Modify: they are in its menu, by name.
+    await expect(page.getByTestId("new-shell")).toBeHidden();
+    await page.getByTestId("modify-more").tap();
+    await page.getByRole("menuitem", { name: /^Shell/ }).tap();
+    await expect(page.getByTestId("shell-editor")).toBeVisible();
+    await page.getByTestId("in-command-cancel").tap();
+    await page.screenshot({ path: `${SCREENSHOT_DIR}/band-1024.png` });
   });
 });
 

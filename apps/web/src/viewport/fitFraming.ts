@@ -357,16 +357,16 @@ export function measureChrome(
     // Stepped aside for the Output drawer: it covers nothing.
     if (getComputedStyle(node).visibility === "hidden") continue;
     const { side } = railSide(node);
-    // For a FIT only: a tool's card is wider than the panel beside it or in its place. A rail
-    // that holds one is charged as the panel, so opening a tool on a part that
-    // was just fitted finds it still fitted and leaves the view alone. (A wider
-    // panel in the rail is charged by its own box.)
+    // For a FIT only: a tool's card is wider than the panel beside it or in its
+    // place. An open rail is charged as wide as that card from the start, so
+    // opening a tool neither moves the view nor covers the model. (A rail whose
+    // panel is shut gives its room back, and a wider panel is charged in full.)
     const width =
-      what === "boxes" ||
-      node.querySelector(":scope > [data-rail-seat] > [data-editor-card]") ===
-        null
-        ? rect.width
-        : Math.min(rect.width, layout.inspectorWidth);
+      what === "fit" &&
+      node.matches('[data-viewport-chrome^="rail-"]') &&
+      rect.width >= layout.inspectorWidth
+        ? Math.max(rect.width, layout.editorCardWidth)
+        : rect.width;
     obstructions.push({
       x: (side === "right" ? rect.right - width : rect.x) - box.x,
       y: rect.y - box.y,

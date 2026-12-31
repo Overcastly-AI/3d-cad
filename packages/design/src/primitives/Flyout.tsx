@@ -102,6 +102,8 @@ export interface FlyoutProps {
   active?: boolean;
   /** One of the group's hidden tools is armed: said only while it is folded. */
   activeFolded?: boolean;
+  /** The same, for the tools a group gives up first. */
+  activeRare?: boolean;
   "data-testid"?: string | undefined;
 }
 
@@ -130,6 +132,7 @@ export function Flyout({
   eyebrow,
   active = false,
   activeFolded = false,
+  activeRare = false,
   variant = "tool",
   triggerLabel,
   "data-testid": testid,
@@ -304,6 +307,7 @@ export function Flyout({
                 open && "bg-carbide",
                 active ? "text-brass" : "text-gauge",
                 activeFolded && "[[data-folded=on]_&]:text-brass",
+                activeRare && "[[data-folded=rare]_&]:text-brass",
               )
             : cx(
                 "min-h-8 gap-0.5 px-1 hover:bg-carbide",

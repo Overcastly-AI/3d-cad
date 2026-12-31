@@ -47,33 +47,47 @@ async function rightDrag(
 }
 
 test.describe("right-button gestures", () => {
-  test("a right-drag pans without opening the context menu", async ({
-    page,
-  }) => {
-    await openEmptyPart(page);
-    const menu = page.getByTestId("viewport-context-menu");
+  // On the bare view, and on the "Empty part" words in the middle of it: they
+  // are text, and the press is the view's.
+  for (const on of ["the view", "the empty part's words"] as const) {
+    test(`a right-drag on ${on} pans without opening the context menu`, async ({
+      page,
+    }) => {
+      await openEmptyPart(page);
+      const menu = page.getByTestId("viewport-context-menu");
+      const words = (await page
+        .getByTestId("empty-viewport-hint")
+        .boundingBox())!;
+      const from = {
+        x: words.x + words.width / 2,
+        y:
+          on === "the view"
+            ? words.y + words.height + 60
+            : words.y + words.height / 2,
+      };
 
-    const before = await sceneCanvas(page).screenshot();
-    await rightDrag(page, { x: 760, y: 420 }, 140, 90);
+      const before = await sceneCanvas(page).screenshot();
+      await rightDrag(page, from, 140, 90);
 
-    // The menu never appeared — and stays away (give the handler a beat).
-    await expect(menu).toHaveCount(0);
-    await page.waitForTimeout(250);
-    await expect(menu).toHaveCount(0);
+      // The menu never appeared — and stays away (give the handler a beat).
+      await expect(menu).toHaveCount(0);
+      await page.waitForTimeout(250);
+      await expect(menu).toHaveCount(0);
 
-    // The gesture actually panned the camera: the scene raster moved. POLLED,
-    // not sampled once — a raster comparison is a numeric assertion and those
-    // do not auto-retry the way a locator assertion does (GATE-1a), so a frame
-    // that lands late on a loaded box must not read as "the pan never
-    // happened".
-    await expect
-      .poll(
-        async () =>
-          Buffer.compare(before, await sceneCanvas(page).screenshot()),
-        { timeout: 10_000 },
-      )
-      .not.toBe(0);
-  });
+      // The gesture actually panned the camera: the scene raster moved. POLLED,
+      // not sampled once — a raster comparison is a numeric assertion and those
+      // do not auto-retry the way a locator assertion does (GATE-1a), so a frame
+      // that lands late on a loaded box must not read as "the pan never
+      // happened".
+      await expect
+        .poll(
+          async () =>
+            Buffer.compare(before, await sceneCanvas(page).screenshot()),
+          { timeout: 10_000 },
+        )
+        .not.toBe(0);
+    });
+  }
 
   test("a right-click still opens the menu, tremor and all", async ({
     page,

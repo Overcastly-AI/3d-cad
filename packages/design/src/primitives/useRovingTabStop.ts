@@ -25,7 +25,7 @@ import {
 } from "react";
 
 const NOT_MEMBERS =
-  '[role="menu"], [role="dialog"], [role="alertdialog"], [data-band-overlay], .sr-only, [data-folded="on"] > :first-child, [hidden]';
+  '[role="menu"], [role="dialog"], [role="alertdialog"], [data-band-overlay], .sr-only, [data-folded="on"] > :first-child, [data-folded="rare"] > :first-child > button:not([data-label-priority]), [hidden]';
 
 function belongs(bar: HTMLElement, button: HTMLElement): boolean {
   const outside = button.closest(NOT_MEMBERS);
