@@ -49,6 +49,10 @@ export const color = {
  */
 const highlightXrayOpacity = 0.22;
 
+/** Taken away, by a cut or a blend. Apart from brass under every common color
+ * deficiency. */
+const CUT_BLUE = "#5FA8F0";
+
 /**
  * WebGL scene palette — consumed by the r3f viewport. Values reference the
  * DOM palette above so the two renderers can never drift.
@@ -123,7 +127,7 @@ export const viewport = {
    * colour. Multiplies the studio matcap, so the round keeps its shading.
    */
   blendPreview: {
-    concave: "#5FA8F0",
+    concave: CUT_BLUE,
     convex: "#F0993A",
     mixed: "#C79BFF",
     other: "#E4BE85",
@@ -270,6 +274,27 @@ export const viewport = {
       /** Void silhouette opacity. */
       edgeOpacity: 0.8,
     },
+  },
+  /**
+   * The part before a step, while the pointer rests on that step in the
+   * timeline (`docs/design/timeline`, A-7): the model as it is now goes dim,
+   * the earlier part stands over it as a pale outline with a faint fill, what
+   * the step added is brass and what it cut is the timeline's cut blue.
+   */
+  stepShape: {
+    // The tints multiply the studio matcap, so they are lighter than what shows.
+    now: { tint: "#A3ACB6", opacity: 0.5 },
+    before: {
+      tint: "#C6CDD4",
+      opacity: 0.45,
+      edge: color.gauge,
+      edgeOpacity: 0.35,
+      outline: color.mist,
+      outlinePx: 2,
+    },
+    added: { tint: "#FFCB7A", edge: color.brassHover },
+    removed: { tint: "#93C6FF", edge: "#A9D0FA" },
+    changeOpacity: 0.85,
   },
   /**
    * DIRECT-MANIPULATION HANDLES (T-23) — the depth gauge you pull to set an

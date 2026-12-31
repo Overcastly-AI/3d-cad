@@ -12,17 +12,31 @@
  * `features/rollback.test.ts`.
  */
 import { act, fireEvent, render, screen } from "@testing-library/react";
-import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
+import {
+  afterEach,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  vi,
+} from "vitest";
 
 import type {
   EvaluateTreeResult,
   FeatureResponse,
   FeatureTreeResponse,
 } from "../api/parts";
+import { fetchStepShape } from "../api/stepShape";
+import { SHAPE_REST_MS } from "../features/shapeBefore";
 import { TimelineStrip } from "./TimelineStrip";
 import { expectGated } from "../test/gated";
 import { usePreferencesStore } from "../settings/preferences";
 import type { FeatureMoves } from "./partBrowser/PartBrowser";
+
+vi.mock("../api/stepShape", () => ({
+  fetchStepShape: vi.fn(() => new Promise(() => undefined)),
+}));
 
 function sketch(id: string, name: string): FeatureResponse {
   return {
@@ -153,6 +167,7 @@ function renderStrip(options: Options = {}) {
     busy: options.busy ?? false,
     previewing: options.previewing ?? false,
     stepKeys: options.stepKeys ?? true,
+    building: false,
     onChipContextMenu,
     onNotMoved: options.onNotMoved ?? vi.fn(),
     ...(options.onReorder === undefined
@@ -624,6 +639,71 @@ describe("TimelineStrip — the card", () => {
     expect(card()).toHaveTextContent("Extrude1");
     act(() => mark(1).blur());
     expect(card()).toBeNull();
+  });
+});
+
+describe("TimelineStrip — asks for the part before a step", () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+    vi.mocked(fetchStepShape).mockClear();
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+    usePreferencesStore.setState({ show_step_shape: true });
+  });
+  const mark = (i: number) => screen.getByTestId(`timeline-chip-${i}`);
+  const rest = () => act(() => vi.advanceTimersByTimeAsync(SHAPE_REST_MS));
+  const asked = () =>
+    vi.mocked(fetchStepShape).mock.calls.map(([, featureId]) => featureId);
+  const hover = (i: number) =>
+    fireEvent.pointerEnter(mark(i), { pointerType: "mouse" });
+
+  it("for the step the pointer rests on", async () => {
+    renderStrip();
+    hover(1);
+    await rest();
+    expect(asked()).toEqual(["f2"]);
+  });
+
+  it("not where Settings says no", async () => {
+    usePreferencesStore.setState({ show_step_shape: false });
+    renderStrip();
+    hover(1);
+    await rest();
+    expect(asked()).toEqual([]);
+  });
+
+  it("not with a command open, nor while the part is built, and then does", async () => {
+    const { rerender } = renderStrip({ stepKeys: false });
+    hover(1);
+    await rest();
+    rerender({ stepKeys: true, building: true });
+    await rest();
+    expect(asked()).toEqual([]);
+    rerender({ stepKeys: true, building: false });
+    await rest();
+    expect(asked()).toEqual(["f2"]);
+  });
+
+  it("for the step a finger holds, until the next touch", async () => {
+    renderStrip();
+    const at = {
+      clientX: 5,
+      clientY: 5,
+      pointerType: "touch",
+      isPrimary: true,
+    };
+    fireEvent.pointerDown(mark(1), at);
+    await act(() => vi.advanceTimersByTimeAsync(450));
+    expect(asked()).toEqual([]);
+    await act(() => vi.advanceTimersByTimeAsync(50));
+    await rest();
+    expect(asked()).toEqual(["f2"]);
+    const signal = vi.mocked(fetchStepShape).mock.calls[0]![3];
+    fireEvent.pointerUp(mark(1), at);
+    expect(signal.aborted).toBe(false);
+    fireEvent.pointerDown(document.body, at);
+    expect(signal.aborted).toBe(true);
   });
 });
 

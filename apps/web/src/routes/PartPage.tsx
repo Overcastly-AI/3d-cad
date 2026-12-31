@@ -910,6 +910,8 @@ export function PartPage() {
     editor,
     sketchProfiles,
   });
+  const treeSettling =
+    treeWrite.pending > 0 || evaluation.isFetching || body.isFetching;
   // The verbs' gates hold still while a write settles, so a shortcut pressed
   // right after a create opens its command (benchmark item 13).
   const verbFlags = useSettlingFlags(
@@ -919,7 +921,7 @@ export function PartPage() {
       canSweep: rebuildNotices.canSweep,
       canLoft: rebuildNotices.canLoft,
     },
-    treeWrite.pending > 0 || evaluation.isFetching || body.isFetching,
+    treeSettling,
   );
   const { hasSolvedSketch, canSweep, canLoft } = verbFlags;
   const hasVerbBody = verbFlags.hasBody;
@@ -1444,6 +1446,7 @@ export function PartPage() {
           previewing={displayTree !== tree.data}
           stepKeys={mode === "off" && editor === null}
           evaluation={evaluation.data}
+          building={treeSettling}
           selectedFeatureId={selectedFeatureId}
           scopedFeatureIds={scopedFeatureIds ?? undefined}
           onSelectFeature={pickFeature}

@@ -40,12 +40,14 @@ export function meshIdOf(glb: ArrayBuffer): string | null {
 export async function fetchBodyMesh(
   meshGlbId: string,
   client: GatewayClient = gatewayClient,
+  signal?: AbortSignal,
 ): Promise<ArrayBuffer> {
   const { data, error, response } = await client.GET(
     "/api/v1/geometry/meshes/{mesh_glb_id}",
     {
       params: { path: { mesh_glb_id: meshGlbId } },
       parseAs: "arrayBuffer",
+      ...(signal === undefined ? {} : { signal }),
     },
   );
   // With parseAs:"arrayBuffer" a 404 envelope arrives as bytes, not JSON —

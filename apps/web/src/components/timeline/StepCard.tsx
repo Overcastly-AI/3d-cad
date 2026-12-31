@@ -1,8 +1,10 @@
-import { cx } from "@loft/design";
+import { cx, volumeUnitLabel } from "@loft/design";
 import { type ReactNode, useLayoutEffect, useRef, useState } from "react";
 
 import type { FeatureRowPlace } from "../../features/partBrowser";
+import { useStepShapeStore } from "../../features/shapeBefore";
 import { type StepKind, stepWords } from "../../features/stepWords";
+import { formatVolume } from "../../lib/format";
 import { useReadoutUnits } from "../../units/documentUnit";
 import type { markState } from "./TimelineMark";
 
@@ -38,6 +40,9 @@ export function StepCard({
   note?: ReactNode;
 }) {
   const { unit, places } = useReadoutUnits();
+  const change = useStepShapeStore(({ shown }) =>
+    shown?.featureId === row.feature.id ? shown.answer : null,
+  );
   const card = useRef<HTMLDivElement>(null);
   const [left, setLeft] = useState(INSET);
   // Again on every render: the way may have scrolled under it.
@@ -81,6 +86,19 @@ export function StepCard({
       >
         {stepWords(row.feature.feature, unit, places)}
       </div>
+      {(["added", "removed"] as const).map((way) => {
+        const mm3 = change?.[`${way}_mm3`] ?? 0;
+        return mm3 > 0 ? (
+          <div
+            key={way}
+            data-testid={`timeline-card-${way}`}
+            className={way === "added" ? "text-brass" : "text-cut"}
+          >
+            {way === "added" ? "Adds" : "Removes"}{" "}
+            {formatVolume(mm3, unit, places)} {volumeUnitLabel(unit)}
+          </div>
+        ) : null;
+      })}
       {wrong !== null ? <div className="text-flag">{wrong}</div> : null}
       {quiet !== null ? <div className="text-gauge">{quiet}</div> : null}
       {scoped ? (

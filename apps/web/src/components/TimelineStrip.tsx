@@ -18,6 +18,7 @@ import {
   Fragment,
   type KeyboardEvent,
   useCallback,
+  useEffect,
   useMemo,
   useRef,
   useState,
@@ -77,8 +78,13 @@ export interface TimelineStripProps {
    * write a stop the user cannot see (FILLET-EDIT-REPICK).
    */
   previewing?: boolean;
-  /** `[` and `]` step the stop: no sketch or command has the keyboard. */
+  /**
+   * No sketch or command is open: `[` and `]` step the stop, and resting on a
+   * step may put the part before it in the view.
+   */
   stepKeys?: boolean;
+  /** The part is being built: nothing is asked of the server for a hover. */
+  building?: boolean;
   /** Right-click a mark: the menu its row in the browser has. */
   onChipContextMenu?: (
     feature: FeatureResponse,
@@ -108,6 +114,7 @@ function Strip({
   busy,
   previewing = false,
   stepKeys = false,
+  building = false,
   onChipContextMenu,
   onReorder,
   onNotMoved,
@@ -233,6 +240,7 @@ function Strip({
       down: move(1),
       sideways: true,
     });
+    if (at.touch === true) setHeldId(id);
     return true;
   };
   const press = useMenuPress(openMenu);
@@ -308,11 +316,32 @@ function Strip({
   const pointedId =
     draggingId !== null || dragging ? null : (hoveredId ?? shownId);
   const pointedAt = rows.findIndex(({ feature }) => feature.id === pointedId);
-  // The view's outline of the part before this step hangs on this one line.
-  useShapeBefore(pointedAt === -1 ? null : pointedId, {
-    steps: count,
-    version: tree?.tree_version ?? null,
-  });
+  // A finger has no hover: the step it holds, until the next touch or key.
+  const [heldId, setHeldId] = useState<string | null>(null);
+  useEffect(() => {
+    if (heldId === null) return;
+    const end = () => setHeldId(null);
+    window.addEventListener("pointerdown", end, true);
+    window.addEventListener("keydown", end, true);
+    return () => {
+      window.removeEventListener("pointerdown", end, true);
+      window.removeEventListener("keydown", end, true);
+    };
+  }, [heldId]);
+  const showsShape = usePreferencesStore((state) => state.show_step_shape);
+  const shapeOf = rows.find(
+    ({ feature }) => feature.id === (heldId ?? pointedId),
+  )?.feature;
+  useShapeBefore(
+    showsShape && stepKeys && !held && !building && tree && shapeOf
+      ? {
+          partId: tree.part_id,
+          featureId: shapeOf.id,
+          version: tree.tree_version,
+          cuts: stepKind(shapeOf.feature, features) === "removes",
+        }
+      : null,
+  );
   const cardAt = dragging && slot !== committed ? slot : pointedAt;
   const cardRow = rows[cardAt];
 
