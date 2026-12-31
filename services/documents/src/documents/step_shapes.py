@@ -15,6 +15,7 @@ from fastapi import APIRouter
 from loft_wire.features import EvaluateTreeRequest
 from loft_wire.step_shapes import StepShapeRequest
 from py_kit.db import SessionDep
+from py_kit.errors import NotFoundError
 
 from documents.expansion import off_loop
 from documents.feature_expressions import evaluation_features
@@ -35,14 +36,18 @@ async def get_step_shape_request(
     bar = _bar_index(part, rows)
     if bar is not None and step.order_index <= bar:
         rows = [row for row in rows if row.order_index <= bar]
+    # The rows were read after the step: it may have been deleted in between.
+    at = next((i for i, row in enumerate(rows) if row.id == step.id), None)
+    if at is None:
+        raise NotFoundError("Feature not found.", code="feature_not_found")
     starts: dict[uuid.UUID, int] = {}
     features = await off_loop(evaluation_features, part, rows, None, starts)
     # A custom feature is its members, so it ends where the next row begins.
-    following = [starts[row.id] for row in rows if row.order_index > step.order_index]
+    following = rows[at + 1 : at + 2]
     return StepShapeRequest(
         tree=EvaluateTreeRequest(
             part_id=part.id, tree_version=part.tree_version, features=features
         ),
         start=starts[step.id],
-        end=following[0] if following else len(features),
+        end=starts[following[0].id] if following else len(features),
     )
