@@ -480,7 +480,8 @@ without work.
 - SKETCH-OVERDEFINED-SLOW: checking an over-defined 60-line chain of equal and parallel lines took 7 to 8 s, and it counts as a quick job.
 - SKETCH-OVERDEFINE-LARGE: at 50 or more entities a conflict is named only within about 48 entities of the one added.
 - SKETCH-OVERDEFINE-SYMMETRIC: Horizontal plus Symmetric that repeats it is not reported as over-defined.
-- SOLVE-STEP-COST: an edit that would turn a very short edge round is solved in up to 1000 steps, about 2.5 s at 24 lines.
+- SOLVE-STEP-COST: a large under-constrained sketch whose edit would turn an edge round can take 5 s (103 lines) where it took 0.6; fully constrained ones stay under 0.4 s.
+- TANGENT-CIRCLE-SIDE: an edit can move a tangent circle to the other side of its line, because nothing checks a circle's side.
 - SKETCH-LARGE-SOLVE: a 600-line fully dimensioned sketch takes about 86 s to rebuild on a busy machine; the gateway gives up at 90 s.
 - OVERDEFINE-CARD-GAPS: the over-defined card is missing on an inch part with `W + 1` typed and after a redo, and stale after opening another sketch.
 - SKETCH-DOF-PER-ENTITY: fully-defined ink is for the whole sketch only; per-entity color needs per-entity freedom from the solver.
