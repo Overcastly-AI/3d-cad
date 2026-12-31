@@ -127,7 +127,7 @@ def test_a_custom_feature_is_one_step(
     """Its 46 members all belong to it, and the feature after it starts behind them."""
     monkeypatch.setattr(custom_features, "PLUGINS", PluginRegistry([DECK_B1]))
     part_id, ids = _part(client, 1)
-    deck = {
+    deck: dict[str, Any] = {
         "plugin_id": "test.deck_b1",
         "plugin_version": "1.0.0",
         "inputs": {},

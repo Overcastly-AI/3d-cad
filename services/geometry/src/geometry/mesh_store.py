@@ -162,6 +162,16 @@ def assert_single_worker_mesh_store(web_concurrency: int) -> None:
 _active_store: MeshStoreBackend = MeshStore(MESH_STORE_CAPACITY)
 
 
+def _new_side_store() -> MeshStore:
+    return MeshStore(1024, max_bytes=96 * 1024 * 1024)
+
+
+#: Meshes nobody models with: the timeline's shapes (:mod:`geometry.step_shapes`).
+#: Apart, so that running the pointer along a strip cannot push out the mesh of an
+#: open part. A shared store has room for both, and is used instead.
+_side_store = _new_side_store()
+
+
 def configure_mesh_store(
     s3_url: str | None,
     s3_bucket: str,
@@ -181,7 +191,8 @@ def configure_mesh_store(
 
     boto3 is imported lazily here so the LRU-only path never pays for it.
     """
-    global _active_store
+    global _active_store, _side_store
+    _side_store = _new_side_store()
     if s3_url:
         from geometry.s3_store import S3MeshStore
 
@@ -211,12 +222,6 @@ def fetch_mesh_glb(mesh_glb_id: str) -> bytes | None:
     """Resolve a ``mesh_glb_id`` to GLB bytes; ``None`` = evicted/unknown."""
     glb = _active_store.get(mesh_glb_id)
     return _side_store.get(mesh_glb_id) if glb is None else glb
-
-
-#: Meshes nobody models with: the timeline's shapes (:mod:`geometry.step_shapes`).
-#: Apart, so that running the pointer along a strip cannot push out the mesh of an
-#: open part. A shared store has room for both, and is used instead.
-_side_store = MeshStore(1024, max_bytes=96 * 1024 * 1024)
 
 
 def store_side_mesh(glb: bytes) -> str:

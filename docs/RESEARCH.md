@@ -1884,7 +1884,7 @@ step past the rollback bar is answered too, and the bar stays.
   warm or picture is running or waiting, and stops when one arrives. The replay runs in
   the service and stops between features, as a warm does. The booleans and the meshing
   hold Python's lock for up to a second and cannot be stopped, so they run in a child
-  of the blend server (§15), at the lowest priority, which is killed.
+  of the blend server, at the lowest priority, which is killed.
 - **It only borrows from the rebuild cache.** It forks rungs and never takes the
   checkpoint of the open part; the rungs it leaves count as guesses. Its own last state
   is kept, so a pointer moving along the strip pays one feature per step.
