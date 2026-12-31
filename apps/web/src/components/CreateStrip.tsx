@@ -29,6 +29,7 @@ import { useCommandActionStore } from "../features/commandActions";
 import { verbHint, verbLabel } from "../features/patternScope";
 import { useCancelKey, useGlobalKeys } from "../lib/modalGate";
 import { KEY_PARAMETERS, partVerbKey } from "../shortcuts/registry";
+import { BandOverlay } from "./BandOverlay";
 import { HistoryGroup } from "./HistoryGroup";
 import type { NextStepProposal, NextStepTool } from "./nextStep";
 
@@ -918,13 +919,6 @@ export function CreateStrip({
               door, so the band can keep saying what the open command is acting
               on while it is open — the same cell, in the same place, before
               and during. */}
-          {/* DISTINCT test hooks from the resting cell below, deliberately:
-              while a command is open the tool groups stay in the DOM (they go
-              `sr-only`, so the a11y tree and the lock survive), which means BOTH
-              cells exist at once. Sharing an id would make `getByTestId` a
-              strict-mode violation for the next spec that reaches for it — and,
-              worse, would let a spec assert the in-command cell and be answered
-              by the hidden one. */}
           {scopeSubject !== null ? (
             <BandStateCell
               eyebrow="Scope"
@@ -1109,44 +1103,6 @@ export function CreateStrip({
             onClick={onNewLoft}
           />
         </ToolGroup>
-
-        {/* THE SCOPE CELL — the proposal's visible channel, and the reason it
-            is a band CELL and not a tool label (REACH-2-FLOW P1-1). At
-            1280x800 the band has measured Create/Modify into the icon tier, so
-            `verbLabel()`'s "Repeat Hole1" — the entire visible payload of the
-            proposal — is shed and only a hover tooltip survives. A hover-only
-            proposal fails the flow mandate's first test ("the next step is
-            visible from the current state"), so the subject moves OUT of the
-            shed-able label tier and into a cell of its own, which no tier
-            touches.
-
-            Seated immediately before MODIFY because that is the group whose
-            verbs it renames — adjacency is what makes it read as their caption
-            rather than as a fifth readout. It is not inside the group's eyebrow
-            for the same reason it is not on the buttons: six of the eight tools
-            here (fillet, chamfer, shell, draft, hole, combine) act on picked
-            faces and edges, not on the tree row, and a heading that claimed
-            otherwise would be a lie for most of the row.
-
-            It renders only when there IS a subject, so the resting band pays
-            nothing for it, and it is retractable — a chip announcing a state
-            with no way out is the dead end mandate rule 4 names.
-
-            It costs 104px, so at 1280 a held scope can take a group's words;
-            the `x` gives them back in one click. */}
-        {scopeSubject !== null ? (
-          <div className="flex items-stretch">
-            <BandStateCell
-              eyebrow="Scope"
-              value={scopeSubject}
-              valueTestId="band-scope-subject"
-              data-testid="band-scope"
-              onClear={onClearScope}
-              clearLabel={`Clear ${scopeSubject} — pattern and mirror go back to the whole body`}
-              clearTestId="band-scope-clear"
-            />
-          </div>
-        ) : null}
 
         <ToolGroup
           eyebrow="Modify"
@@ -1395,6 +1351,25 @@ export function CreateStrip({
           />
         </ToolGroup>
       </div>
+
+      {/* What Pattern and Mirror act on, over the view and never in the row: a
+          feature is picked with every click, and the tools must not move for
+          it. Without their words those two verbs no longer say it, so this is
+          what does; the open command says it in its own cell, above. */}
+      {scopeSubject !== null && !locked ? (
+        <BandOverlay className="left-editor border border-hairline bg-anvil">
+          <BandStateCell
+            eyebrow="Scope"
+            value={scopeSubject}
+            valueTestId="band-scope-subject"
+            data-testid="band-scope"
+            className="min-h-target pr-1"
+            onClear={onClearScope}
+            clearLabel={`Clear ${scopeSubject} — pattern and mirror go back to the whole body`}
+            clearTestId="band-scope-clear"
+          />
+        </BandOverlay>
+      ) : null}
     </div>
   );
 }

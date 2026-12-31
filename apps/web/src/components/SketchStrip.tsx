@@ -1241,7 +1241,7 @@ export function SketchStrip({
             className="pointer-events-none flex w-max items-center gap-2 whitespace-nowrap border border-hairline bg-anvil/90 px-3 py-1 font-data text-xs [&_button]:pointer-events-auto"
           >
             <span className="text-mist" data-testid="sketch-step">
-              Sketch on {describePlane(plane)}
+              On {describePlane(plane)}
             </span>
             <span aria-hidden className="text-etch">
               ·
