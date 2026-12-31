@@ -49,7 +49,11 @@ export function AssemblyHeader({
           notice={
             exportGate.notice === null
               ? null
-              : { text: exportGate.notice, tone: "flag" }
+              : {
+                  text: exportGate.notice,
+                  // Ready, with something named: nothing is wrong.
+                  tone: exportGate.state === "ready" ? "quiet" : "flag",
+                }
           }
           confirmReason={exportGate.confirmReason}
           confirmLabel={exportGate.confirmLabel}

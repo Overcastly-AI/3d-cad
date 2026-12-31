@@ -4,8 +4,10 @@
  */
 
 import { RailDock } from "../../components/ChromeRail";
+import { HudSeat } from "../../components/HudLane";
 import { HistoryErrorAlert } from "../../components/HistoryErrorAlert";
 import { useLoftImportNotice } from "../../features/loftImport";
+import { useSketchStore } from "../../sketch/store";
 import { draftAge } from "../sketchDraft";
 import type { Appearances } from "./useAppearances";
 import type { ActionFlags } from "./useActionFlags";
@@ -211,13 +213,16 @@ export function DraftRestoredNote({
   >;
 }) {
   const { restoredDraft, setRestoredDraft } = sketchPersistence;
+  // Once the sketch is saved or left, there is nothing for it to say.
+  const sketching = useSketchStore((state) => state.mode !== "off");
   return (
     <>
-      {restoredDraft !== null ? (
-        <div
+      {restoredDraft !== null && sketching ? (
+        <HudSeat
+          at="draft"
           role="status"
           data-testid="sketch-draft-restored"
-          className="absolute bottom-hud-lane left-1/2 z-hud flex max-w-[calc(100%-1.5rem)] -translate-x-1/2 items-center gap-3 border border-hairline bg-anvil/90 px-3 py-1.5 shadow-float backdrop-blur-sm"
+          className="flex items-center gap-3 border border-hairline bg-anvil/90 px-3 py-1.5 shadow-float backdrop-blur-sm"
         >
           <span className="shrink-0 font-display text-2xs uppercase tracking-[0.16em] text-brass">
             Draft restored
@@ -239,7 +244,7 @@ export function DraftRestoredNote({
           >
             Dismiss
           </button>
-        </div>
+        </HudSeat>
       ) : null}
     </>
   );

@@ -208,6 +208,7 @@ export function DrawingPage() {
     handleEditCell,
     handleCommitCell,
     editingDimension,
+    savingDimension,
     setEditingDimension,
     handleSaveDimension,
   } = release;
@@ -308,9 +309,10 @@ export function DrawingPage() {
         : sectionOpen && !hasLayout
           ? "Close the section panel first"
           : null;
+  // A PDF asked for right after OK waits its turn behind the save.
   useOutputHold(
     lockReason ??
-      (propertiesOf !== null
+      (propertiesOf !== null && propertiesOf.id !== savingDimension
         ? "Finish the dimension first"
         : notes.onSheet.moving !== null
           ? "Finish the note first"

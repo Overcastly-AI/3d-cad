@@ -27,20 +27,25 @@ import { type LookPreview, useLookPreview } from "../features/lookPreview";
 import {
   assignTo,
   fromMember,
+  groupItems,
   hasGrain,
   keptOwn,
+  listedMaterials,
   LOOK_ITEMS,
   materialItems,
+  materialsInUse,
   materialsUnder,
   type PickKind,
   type PickTargets,
 } from "../features/materialPick";
+import { CONSTRUCTION_ADDON, isAddonOn } from "../features/addons";
 import { useGlobalKeys } from "../lib/modalGate";
 import type { Appearances } from "../routes/part/useAppearances";
 import type {
   MaterialChange,
   MaterialControls as Controls,
 } from "../routes/part/useMaterialControls";
+import { useAddons } from "../settings/useAddons";
 import { usePartLookStore } from "../viewport/looks/lookStore";
 import { drawSwatches } from "../viewport/looks/swatches";
 import { AppearanceColors } from "./AppearanceColors";
@@ -150,6 +155,22 @@ export function MaterialPicker({
       : made.size === 1
         ? ([...made][0] ?? null)
         : null;
+  // One the part had when the panel opened, or since, stays listed: a click on
+  // another must not take away the way back.
+  const { addons } = useAddons();
+  const [had, setHad] = useState<ReadonlySet<MaterialKey>>(new Set());
+  const now = materialsInUse(material.rows, material.assignment);
+  if (now.some((key) => !had.has(key))) setHad(new Set([...had, ...now]));
+  const listed = listedMaterials(
+    material.library,
+    isAddonOn(addons, CONSTRUCTION_ADDON),
+    had,
+  );
+  /** A building product asked for by name while they are not listed. */
+  const behindAddon = (query: string) =>
+    groupItems(materialItems(material.library), query).length === 0
+      ? null
+      : "A building material. Turn on Construction in Settings, Add-ons, to use it.";
   /** A body as the target list above names it. */
   const nameOf = (row: { baseFeatureId: string } | undefined) =>
     bodies.find((body) => body.id === row?.baseFeatureId)?.label;
@@ -346,7 +367,8 @@ export function MaterialPicker({
         <LookGrid
           key="material"
           kind="material"
-          items={materialItems(material.library)}
+          items={materialItems(listed)}
+          missing={behindAddon}
           current={materialNow}
           disabled={ids.length === 0}
           busy={busy}

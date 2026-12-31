@@ -48,13 +48,14 @@ dimension that has none of its own, for example by ISO 2768.
 1. Click **Section view**, then the center of the middle hole.
 2. Move to the right, so that the line is level, and click.
 
-**SECTION A-A** appears below, with its cut faces hatched.
+**SECTION A-A** appears on the sheet, with its cut faces hatched. Drag it where you
+want it.
 
 ## Fill in the title block and export
 
 Click the title block to type in it. The panel at the right also adds notes and
 revisions, and an assembly's parts list is there too.
 
-**Export** saves PDF, DXF or SVG.
+**Output** saves PDF, DXF or SVG.
 
 There are no detail views yet.

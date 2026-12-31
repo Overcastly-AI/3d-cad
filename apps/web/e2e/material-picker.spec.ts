@@ -1,4 +1,5 @@
 import { expect, type Page, test } from "./fixtures";
+import { turnOnAddons } from "./addons";
 import {
   buildBracket,
   outlineSketch,
@@ -163,6 +164,80 @@ test("a material is found by name, tried, put back and applied", async ({
   await expect(oak).toHaveAttribute("aria-pressed", "true");
   await page.getByTestId("picker-search").fill("");
   await expect(page.getByTestId("material-recent-white_oak")).toBeVisible();
+});
+
+test("building products come with the Construction add-on, or stay where used", async ({
+  page,
+}) => {
+  const { token } = await seedSession(page);
+  await prefer(page, "shaded");
+  const { id, part, ids } = await threeBlocks(page, token);
+  await part.dress({
+    materials: {
+      default_material: null,
+      bodies: [{ base_feature_id: ids[1], material: "western_red_cedar" }],
+    },
+  });
+  await openPart(page, id);
+  const option = (key: string) => page.getByTestId(`material-option-${key}`);
+  const search = page.getByTestId("picker-search");
+  const groups = page.getByTestId("picker-grid").getByRole("heading");
+  await page.getByTestId("material-pick").click();
+  await expect(groups).toHaveText([
+    "Aluminum",
+    "Carbon and alloy steel",
+    "Stainless steel",
+    "Tool steel",
+    "Cast iron",
+    "Copper alloys",
+    "Titanium",
+    "Zinc and magnesium",
+    "Plastics",
+    "Rubber",
+    "Wood",
+    "Glass",
+  ]);
+  for (const [typed, key] of [
+    ["6061", "aluminium_6061"],
+    ["Ti64", "titanium_6al_4v"],
+    ["acetal", "acetal"],
+    ["delrin", "acetal"],
+    ["4140", "steel_4140"],
+    ["chromoly", "steel_4130"],
+  ] as const) {
+    await search.fill(typed);
+    await expect(option(key)).toBeVisible();
+    await expect(option("steel_1018")).toHaveCount(0);
+  }
+
+  // Cedar is on a body, so it is here; concrete is not, and says where it is.
+  await search.fill("cedar");
+  await expect(option("western_red_cedar")).toBeVisible();
+  await search.fill("concrete");
+  await expect(option("concrete")).toHaveCount(0);
+  await expect(page.getByTestId("picker-grid")).toContainText(
+    "Turn on Construction",
+  );
+  // Taken off its body, cedar can still be put back.
+  await search.fill("");
+  await page.getByTestId("picker-targets").click();
+  await page.getByTestId(`appearance-target-${ids[1]}`).click();
+  await option("aluminium_7075").click();
+  await expect
+    .poll(async () => (await stored(page, token, id)).materials?.bodies, SETTLE)
+    .toEqual([{ base_feature_id: ids[1], material: "aluminium_7075" }]);
+  // 40 mm cube: 64 cm3 at 2.81 g/cm3.
+  await expect(page.getByTestId("material-body-mass-2")).toContainText(
+    "179.84",
+    SETTLE,
+  );
+  await expect(option("western_red_cedar")).toBeVisible();
+
+  await turnOnAddons(page, token, "construction");
+  await openPart(page, id);
+  await page.getByTestId("material-pick").click();
+  await search.fill("concrete");
+  await expect(option("concrete")).toBeVisible();
 });
 
 test("a save that fails leaves no look behind", async ({ page }) => {
@@ -458,6 +533,7 @@ test.describe("pictures", () => {
 
   test("the picker on a wood frame", async ({ page }) => {
     const { token } = await seedSession(page);
+    await turnOnAddons(page, token, "construction");
     await prefer(page, "realistic");
     await openPart(page, await seedWoodFrame(page, token));
     await openGroup(page, "bodies");

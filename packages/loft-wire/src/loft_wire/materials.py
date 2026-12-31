@@ -21,7 +21,7 @@ mm-per-unit length factors; py-kit never converts for display.
 
 import uuid
 from collections.abc import Mapping
-from typing import Literal
+from typing import Literal, get_args
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
@@ -69,6 +69,58 @@ MaterialKey = Literal[
     "polypropylene",
     "aluminium_3105",
     "steel_fastener",
+    "aluminium_2024",
+    "aluminium_5052",
+    "aluminium_7075",
+    "aluminium_a356",
+    "steel_1045",
+    "steel_a36",
+    "steel_4130",
+    "steel_4140",
+    "stainless_303",
+    "stainless_316",
+    "stainless_17_4",
+    "tool_steel_a2",
+    "tool_steel_d2",
+    "tool_steel_o1",
+    "tool_steel_h13",
+    "iron_gray",
+    "iron_ductile",
+    "bronze_c932",
+    "bronze_c954",
+    "bronze_c510",
+    "copper_c110",
+    "titanium_grade_2",
+    "titanium_6al_4v",
+    "zinc_zamak_3",
+    "magnesium_az31b",
+    "acetal",
+    "polycarbonate",
+    "acrylic",
+    "peek",
+    "ptfe",
+    "hdpe",
+    "uhmw_pe",
+    "petg",
+    "tpu",
+    "rubber_neoprene",
+]
+
+#: The groups a picker lists materials under, in its order.
+MaterialGroup = Literal[
+    "Aluminum",
+    "Carbon and alloy steel",
+    "Stainless steel",
+    "Tool steel",
+    "Cast iron",
+    "Copper alloys",
+    "Titanium",
+    "Zinc and magnesium",
+    "Plastics",
+    "Rubber",
+    "Wood",
+    "Glass",
+    "Building products",
 ]
 
 
@@ -82,6 +134,16 @@ class Material(BaseModel):
 
     key: MaterialKey
     name: str = Field(description="Display name, e.g. 'Aluminum 6061'")
+    group: MaterialGroup = Field(description="The group a picker lists it under")
+    also: list[str] = Field(
+        default_factory=list[str],
+        description="Other names it is searched by, e.g. 'Ti64', 'chromoly'",
+    )
+    construction: bool = Field(
+        default=False,
+        description="A building product: a picker offers it only with the "
+        "Construction add-on on, or where it is in use already",
+    )
     density_kg_m3: float = Field(
         gt=0,
         description="Density (kg/m^3). Handbook NOMINAL value — a production "
@@ -118,42 +180,65 @@ _LIBRARY: tuple[Material, ...] = (
     Material(
         key="steel_1018",
         name="Steel (AISI 1018)",
+        group="Carbon and alloy steel",
+        also=["mild steel", "low-carbon", "cold-rolled", "CRS"],
         density_kg_m3=7870.0,
         source="ASM Metals Reference Book, typical",
     ),
     Material(
         key="stainless_304",
         name="Stainless steel (AISI 304)",
+        group="Stainless steel",
+        also=["18-8", "SS304", "1.4301"],
         density_kg_m3=8000.0,
         source="ASM Metals Reference Book, typical",
     ),
     Material(
         key="aluminium_6061",
         name="Aluminum 6061",
+        group="Aluminum",
+        also=["6061-T6", "AL6061"],
         density_kg_m3=2700.0,
         source="ASM Metals Reference Book, typical",
     ),
     Material(
         key="brass_c360",
         name="Brass (C360)",
+        group="Copper alloys",
+        also=["360 brass", "free-machining brass"],
         density_kg_m3=8500.0,
         source="ASM Metals Reference Book, typical",
     ),
     Material(
-        key="abs", name="ABS", density_kg_m3=1040.0, source="Resin datasheet, typical"
+        key="abs",
+        name="ABS",
+        group="Plastics",
+        also=["acrylonitrile butadiene styrene"],
+        density_kg_m3=1040.0,
+        source="Resin datasheet, typical",
     ),
     Material(
-        key="pla", name="PLA", density_kg_m3=1240.0, source="Resin datasheet, typical"
+        key="pla",
+        name="PLA",
+        group="Plastics",
+        also=["polylactic acid", "filament", "3D print"],
+        density_kg_m3=1240.0,
+        source="Resin datasheet, typical",
     ),
     Material(
         key="nylon_6",
         name="Nylon (PA6)",
+        group="Plastics",
+        also=["polyamide", "PA6", "nylon 6"],
         density_kg_m3=1140.0,
         source="Resin datasheet, typical",
     ),
     Material(
         key="spf_lumber",
         name="Spruce-pine-fir (SPF) lumber",
+        group="Wood",
+        also=["2x4", "stud"],
+        construction=True,
         density_kg_m3=450.0,
         source="AWC NDS 2018 Table 12.3.3A G = 0.42; Wood Handbook ch. 4, "
         "at 12% moisture content",
@@ -161,6 +246,9 @@ _LIBRARY: tuple[Material, ...] = (
     Material(
         key="dfl_lumber",
         name="Douglas fir-larch lumber",
+        group="Wood",
+        also=["doug fir"],
+        construction=True,
         density_kg_m3=532.0,
         source="AWC NDS 2018 Table 12.3.3A G = 0.50; Wood Handbook ch. 4, "
         "at 12% moisture content",
@@ -168,6 +256,9 @@ _LIBRARY: tuple[Material, ...] = (
     Material(
         key="southern_pine_pt",
         name="Southern pine, pressure-treated",
+        group="Wood",
+        also=["PT", "treated lumber", "yellow pine"],
+        construction=True,
         density_kg_m3=582.0,
         source="AWC NDS 2018 Table 12.3.3A G = 0.55; Wood Handbook ch. 4, "
         "at 12% moisture content (kiln-dried after treatment; preservative "
@@ -176,6 +267,8 @@ _LIBRARY: tuple[Material, ...] = (
     Material(
         key="white_oak",
         name="White oak",
+        group="Wood",
+        also=["hardwood"],
         density_kg_m3=759.0,
         source="AWC NDS 2018 Table 12.3.3A G = 0.73; Wood Handbook ch. 4, "
         "at 12% moisture content",
@@ -183,12 +276,18 @@ _LIBRARY: tuple[Material, ...] = (
     Material(
         key="lvl",
         name="LVL (laminated veneer lumber)",
+        group="Wood",
+        also=["microlam"],
+        construction=True,
         density_kg_m3=673.0,
         source=f"Manufacturer design weight, 42 {_PCF} (1.9E-2.0E LVL)",
     ),
     Material(
         key="glulam_dfl",
         name="Glulam (Douglas fir)",
+        group="Wood",
+        also=["glued laminated"],
+        construction=True,
         density_kg_m3=561.0,
         source=f"APA/AWC glulam design weight, 35 {_PCF}",
     ),
@@ -197,24 +296,33 @@ _LIBRARY: tuple[Material, ...] = (
     Material(
         key="osb",
         name="OSB (oriented strand board)",
+        group="Wood",
+        construction=True,
         density_kg_m3=641.0,
         source=f"APA typical panel weight, 40 {_PCF}",
     ),
     Material(
         key="plywood",
         name="Plywood (softwood, structural)",
+        group="Wood",
+        also=["ply"],
         density_kg_m3=577.0,
         source=f"APA typical panel weight, 36 {_PCF}",
     ),
     Material(
         key="steel_a992",
         name="Structural steel (ASTM A992)",
+        group="Carbon and alloy steel",
+        also=["wide flange", "I-beam", "W-shape"],
         density_kg_m3=7850.0,
         source=f"AISC Steel Construction Manual, 490 {_PCF}",
     ),
     Material(
         key="concrete",
         name="Concrete (normal-weight, reinforced)",
+        group="Building products",
+        also=["cement"],
+        construction=True,
         density_kg_m3=2400.0,
         source=f"ASCE 7-16 Table C3.1-2, reinforced stone concrete, 150 {_PCF}",
     ),
@@ -224,12 +332,16 @@ _LIBRARY: tuple[Material, ...] = (
     Material(
         key="pvc",
         name="Rigid PVC (vinyl)",
+        group="Plastics",
+        also=["polyvinyl chloride", "PVC-U"],
         density_kg_m3=1400.0,
         source="Rigid (unplasticized) PVC datasheet, typical (ISO 1183)",
     ),
     Material(
         key="glass",
         name="Glass (soda-lime)",
+        group="Glass",
+        also=["float glass", "window glass"],
         density_kg_m3=2500.0,
         source="ASTM C1036 float glass, typical 2500 kg/m^3",
     ),
@@ -238,12 +350,18 @@ _LIBRARY: tuple[Material, ...] = (
     Material(
         key="steel_a615",
         name="Reinforcing steel (ASTM A615)",
+        group="Building products",
+        also=["rebar"],
+        construction=True,
         density_kg_m3=7850.0,
         source=f"CRSI Manual of Standard Practice, 490 {_PCF}",
     ),
     Material(
         key="steel_f1554",
         name="Anchor-bolt steel (ASTM F1554)",
+        group="Building products",
+        also=["anchor bolt"],
+        construction=True,
         density_kg_m3=7850.0,
         source=f"AISC Steel Construction Manual, 490 {_PCF}",
     ),
@@ -252,6 +370,9 @@ _LIBRARY: tuple[Material, ...] = (
     Material(
         key="gypsum",
         name="Gypsum board",
+        group="Building products",
+        also=["drywall", "sheetrock"],
+        construction=True,
         density_kg_m3=846.0,
         source=f"ASCE 7-16 Table C3.1-1a, gypsum board 0.55 psf per 1/8 in, "
         f"52.8 {_PCF}",
@@ -261,6 +382,9 @@ _LIBRARY: tuple[Material, ...] = (
     Material(
         key="melamine",
         name="Melamine (faced particleboard)",
+        group="Building products",
+        also=["particleboard"],
+        construction=True,
         density_kg_m3=721.0,
         source=f"ANSI A208.1 grade M-2 particleboard, typical 45 {_PCF}",
     ),
@@ -270,6 +394,9 @@ _LIBRARY: tuple[Material, ...] = (
     Material(
         key="xps_foam",
         name="Rigid foam (XPS)",
+        group="Building products",
+        also=["extruded polystyrene", "insulation"],
+        construction=True,
         density_kg_m3=23.2,
         source=f"ASTM C578 Type IV extruded polystyrene, minimum 1.45 {_PCF}",
     ),
@@ -281,6 +408,9 @@ _LIBRARY: tuple[Material, ...] = (
     Material(
         key="fibre_cement",
         name="Fiber cement",
+        group="Building products",
+        also=["siding"],
+        construction=True,
         density_kg_m3=1200.0,
         source=f"James Hardie HardiePlank 8.25 x 5/16, 2.3 lb/ft² of wall at "
         f"7 in exposure: 75 {_PCF}",
@@ -288,6 +418,9 @@ _LIBRARY: tuple[Material, ...] = (
     Material(
         key="western_red_cedar",
         name="Western red cedar",
+        group="Wood",
+        also=["siding"],
+        construction=True,
         density_kg_m3=388.0,
         source="AWC NDS 2018 Table 12.3.3A Western Cedars G = 0.36; Wood "
         "Handbook ch. 4, at 12% moisture content",
@@ -300,18 +433,26 @@ _LIBRARY: tuple[Material, ...] = (
     Material(
         key="asphalt_shingle",
         name="Asphalt shingle",
+        group="Building products",
+        also=["roofing"],
+        construction=True,
         density_kg_m3=1300.0,
         source=f"ASCE 7-16 Table C3.1-2, asphaltum, 81 {_PCF}",
     ),
     Material(
         key="polypropylene",
         name="Polypropylene",
+        group="Plastics",
+        also=["PP"],
         density_kg_m3=905.0,
         source="Polypropylene homopolymer datasheet, typical (ISO 1183)",
     ),
     Material(
         key="aluminium_3105",
         name="Aluminum 3105",
+        group="Aluminum",
+        also=["flashing", "drip edge"],
+        construction=True,
         density_kg_m3=2720.0,
         source="Aluminum Association, Aluminum Standards and Data: 3105, 2.72 g/cm^3",
     ),
@@ -321,16 +462,307 @@ _LIBRARY: tuple[Material, ...] = (
     Material(
         key="steel_fastener",
         name="Fastener steel (ISO 898)",
+        group="Carbon and alloy steel",
+        also=["bolt", "screw", "nut", "grade 8.8"],
         density_kg_m3=7850.0,
         source=f"AISC Steel Construction Manual, 490 {_PCF}; the 7.85 kg/dm^3 "
         "of the published ISO 4762 weight tables",
     ),
+    # What a machine shop cuts, casts, molds and prints (MATERIALS-MECHANICAL).
+    # Each density was read from the source it names, 2026-12-31. A lb/in^3
+    # value is times 27 679.9, to 3 significant figures.
+    Material(
+        key="aluminium_2024",
+        name="Aluminum 2024",
+        group="Aluminum",
+        also=["2024-T3", "2024-T351", "AL2024"],
+        density_kg_m3=2780.0,
+        source="Aluminum Association Teal Sheets, nominal density of 2024, 2.78 g/cm^3",
+    ),
+    Material(
+        key="aluminium_5052",
+        name="Aluminum 5052",
+        group="Aluminum",
+        also=["5052-H32", "sheet", "AL5052"],
+        density_kg_m3=2680.0,
+        source="Aluminum Association Teal Sheets, nominal density of 5052, 2.68 g/cm^3",
+    ),
+    Material(
+        key="aluminium_7075",
+        name="Aluminum 7075",
+        group="Aluminum",
+        also=["7075-T6", "7075-T651", "AL7075"],
+        density_kg_m3=2810.0,
+        source="Aluminum Association Teal Sheets, nominal density of 7075, 2.81 g/cm^3",
+    ),
+    Material(
+        key="aluminium_a356",
+        name="Aluminum A356 (cast)",
+        group="Aluminum",
+        also=["A356-T6", "356", "casting"],
+        density_kg_m3=2680.0,
+        source="MIL-HDBK-5J Table 3.9.5.0(b), A356.0 casting, 0.097 lb/in^3",
+    ),
+    Material(
+        key="steel_1045",
+        name="Steel (AISI 1045)",
+        group="Carbon and alloy steel",
+        also=["medium-carbon", "C45"],
+        density_kg_m3=7870.0,
+        source="AZoM datasheet, AISI 1045, 7.87 g/cm^3",
+    ),
+    Material(
+        key="steel_a36",
+        name="Steel (ASTM A36)",
+        group="Carbon and alloy steel",
+        also=["mild steel", "hot-rolled", "HRS", "plate"],
+        density_kg_m3=7850.0,
+        source="AZoM datasheet, ASTM A36, 7.85 g/cm^3",
+    ),
+    Material(
+        key="steel_4130",
+        name="Steel (AISI 4130)",
+        group="Carbon and alloy steel",
+        also=["chromoly", "chrome-moly", "Cr-Mo"],
+        density_kg_m3=7850.0,
+        source="AZoM datasheet, AISI 4130 (UNS G41300), 7.85 g/cm^3",
+    ),
+    Material(
+        key="steel_4140",
+        name="Steel (AISI 4140)",
+        group="Carbon and alloy steel",
+        also=["chromoly", "chrome-moly", "Cr-Mo", "42CrMo4"],
+        density_kg_m3=7850.0,
+        source="AZoM datasheet, AISI 4140 (UNS G41400), 7.85 g/cm^3",
+    ),
+    Material(
+        key="stainless_303",
+        name="Stainless steel (AISI 303)",
+        group="Stainless steel",
+        also=["free-machining stainless", "SS303", "1.4305"],
+        density_kg_m3=8030.0,
+        source="AZoM datasheet, stainless steel grade 303 (UNS S30300), 8027 kg/m^3",
+    ),
+    Material(
+        key="stainless_316",
+        name="Stainless steel (AISI 316)",
+        group="Stainless steel",
+        also=["316L", "marine grade", "SS316", "1.4401"],
+        density_kg_m3=8000.0,
+        source="PNNL-15870 Rev. 2, Steel, Stainless 316, 8.00 g/cm^3",
+    ),
+    Material(
+        key="stainless_17_4",
+        name="Stainless steel (17-4 PH)",
+        group="Stainless steel",
+        also=["630", "SS630", "H900", "1.4542"],
+        density_kg_m3=7810.0,
+        source="ATI 17-4 technical data sheet, condition H 900, 7.81 g/cm^3",
+    ),
+    Material(
+        key="tool_steel_a2",
+        name="Tool steel A2",
+        group="Tool steel",
+        also=["AISI A2", "air-hardening"],
+        density_kg_m3=7860.0,
+        source="Hudson Tool Steel, A2 technical data, 7861 kg/m^3",
+    ),
+    Material(
+        key="tool_steel_d2",
+        name="Tool steel D2",
+        group="Tool steel",
+        also=["AISI D2", "die steel"],
+        density_kg_m3=7700.0,
+        source="Hudson Tool Steel, D2 technical data, 7695 kg/m^3",
+    ),
+    Material(
+        key="tool_steel_o1",
+        name="Tool steel O1",
+        group="Tool steel",
+        also=["AISI O1", "oil-hardening", "drill rod"],
+        density_kg_m3=7830.0,
+        source="Hudson Tool Steel, O1 technical data, 7833 kg/m^3",
+    ),
+    Material(
+        key="tool_steel_h13",
+        name="Tool steel H13",
+        group="Tool steel",
+        also=["AISI H13", "hot-work"],
+        density_kg_m3=7800.0,
+        source="AZoM datasheet, H13 tool steel, 7.80 g/cm^3",
+    ),
+    Material(
+        key="iron_gray",
+        name="Gray cast iron",
+        group="Cast iron",
+        also=["class 30", "class 40"],
+        density_kg_m3=7150.0,
+        source="PNNL-15870 Rev. 2, Iron, Cast (gray), 7.15 g/cm^3",
+    ),
+    Material(
+        key="iron_ductile",
+        name="Ductile iron",
+        group="Cast iron",
+        also=["nodular iron", "65-45-12", "SG iron"],
+        density_kg_m3=7100.0,
+        source="Ductile Iron Society, Ductile Iron Data, p. 3-59, 7.1 g/cm^3",
+    ),
+    Material(
+        key="bronze_c932",
+        name="Bronze (C932, bearing)",
+        group="Copper alloys",
+        also=["SAE 660", "bushing", "C93200"],
+        density_kg_m3=8910.0,
+        source="Copper Development Association, alloy C93200, specific gravity 8.91",
+    ),
+    Material(
+        key="bronze_c954",
+        name="Aluminum bronze (C954)",
+        group="Copper alloys",
+        also=["C95400"],
+        density_kg_m3=7450.0,
+        source="Copper Development Association, alloy C95400, specific gravity 7.45",
+    ),
+    Material(
+        key="bronze_c510",
+        name="Phosphor bronze (C510)",
+        group="Copper alloys",
+        also=["C51000", "spring"],
+        density_kg_m3=8860.0,
+        source="Copper Development Association, alloy C51000, specific gravity 8.86",
+    ),
+    Material(
+        key="copper_c110",
+        name="Copper (C110)",
+        group="Copper alloys",
+        also=["ETP", "C11000", "electrolytic"],
+        density_kg_m3=8910.0,
+        source="Copper Development Association, alloy C11000, specific gravity 8.91",
+    ),
+    Material(
+        key="titanium_grade_2",
+        name="Titanium (grade 2)",
+        group="Titanium",
+        also=["commercially pure", "CP titanium", "Ti"],
+        density_kg_m3=4510.0,
+        source="MIL-HDBK-5J Table 5.2.1.0(b), commercially pure Ti, 0.163 lb/in^3",
+    ),
+    Material(
+        key="titanium_6al_4v",
+        name="Titanium (Ti-6Al-4V)",
+        group="Titanium",
+        also=["Ti64", "Ti-64", "Ti-6-4", "grade 5"],
+        density_kg_m3=4430.0,
+        source="MIL-HDBK-5J Table 5.4.1.0(b), Ti-6Al-4V, 0.160 lb/in^3",
+    ),
+    Material(
+        key="zinc_zamak_3",
+        name="Zinc (Zamak 3)",
+        group="Zinc and magnesium",
+        also=["ZP3", "die-cast", "ZA"],
+        density_kg_m3=6600.0,
+        source="International Zinc Association, alloy ZP3, specific gravity 6.6",
+    ),
+    Material(
+        key="magnesium_az31b",
+        name="Magnesium AZ31B",
+        group="Zinc and magnesium",
+        also=["Mg"],
+        density_kg_m3=1770.0,
+        source="MIL-HDBK-5J Table 4.2.1.0(b), AZ31B, 0.0639 lb/in^3",
+    ),
+    Material(
+        key="acetal",
+        name="Acetal (Delrin)",
+        group="Plastics",
+        also=["POM", "polyoxymethylene", "Celcon"],
+        density_kg_m3=1425.0,
+        source="NIST STAR database, polyoxymethylene, 1.425 g/cm^3",
+    ),
+    Material(
+        key="polycarbonate",
+        name="Polycarbonate",
+        group="Plastics",
+        also=["PC", "Lexan", "Makrolon"],
+        density_kg_m3=1200.0,
+        source="NIST STAR database, polycarbonate, 1.20 g/cm^3",
+    ),
+    Material(
+        key="acrylic",
+        name="Acrylic",
+        group="Plastics",
+        also=["PMMA", "Plexiglas", "Lucite", "Perspex"],
+        density_kg_m3=1190.0,
+        source="NIST STAR database, polymethyl methacrylate, 1.19 g/cm^3",
+    ),
+    Material(
+        key="peek",
+        name="PEEK",
+        group="Plastics",
+        also=["polyetheretherketone"],
+        density_kg_m3=1300.0,
+        source="Victrex PEEK 450G datasheet, crystalline, 1.30 g/cm^3 (ISO 1183)",
+    ),
+    Material(
+        key="ptfe",
+        name="PTFE (Teflon)",
+        group="Plastics",
+        also=["polytetrafluoroethylene"],
+        density_kg_m3=2200.0,
+        source="NIST STAR database, polytetrafluoroethylene, 2.20 g/cm^3",
+    ),
+    Material(
+        key="hdpe",
+        name="HDPE",
+        group="Plastics",
+        also=["high-density polyethylene", "PE300", "PE"],
+        density_kg_m3=947.0,
+        source="Direct Plastics datasheet, HDPE natural (PE300), 0.947 g/cm^3",
+    ),
+    Material(
+        key="uhmw_pe",
+        name="UHMW polyethylene",
+        group="Plastics",
+        also=["UHMWPE", "PE1000", "Tivar"],
+        density_kg_m3=930.0,
+        source="Direct Plastics datasheet, UHMWPE, 0.930 g/cm^3",
+    ),
+    Material(
+        key="petg",
+        name="PETG",
+        group="Plastics",
+        also=["filament", "3D print", "copolyester"],
+        density_kg_m3=1270.0,
+        source="Prusament PETG technical data sheet, 1.27 g/cm^3 (ISO 1183)",
+    ),
+    Material(
+        key="tpu",
+        name="TPU (flexible)",
+        group="Plastics",
+        also=["thermoplastic polyurethane", "filament", "3D print"],
+        density_kg_m3=1190.0,
+        source="NinjaTek NinjaFlex 85A technical data sheet, 1.19 g/cm^3 (ASTM D792)",
+    ),
+    Material(
+        key="rubber_neoprene",
+        name="Neoprene rubber",
+        group="Rubber",
+        also=["chloroprene", "CR", "gasket", "O-ring"],
+        density_kg_m3=1230.0,
+        source="NIST STAR database, rubber, neoprene, 1.23 g/cm^3",
+    ),
 )
 
-#: The library in display order (metals, polymers, wood, then structural steel
-#: and concrete) — the order a picker
-#: shows. A tuple, so no caller can mutate the shared table.
-MATERIALS: tuple[Material, ...] = _LIBRARY
+_GROUPS: tuple[MaterialGroup, ...] = get_args(MaterialGroup)
+
+#: The library in display order: by group, building products last in each.
+#: A tuple, so no caller can mutate the shared table.
+MATERIALS: tuple[Material, ...] = tuple(
+    sorted(
+        _LIBRARY,
+        key=lambda material: (_GROUPS.index(material.group), material.construction),
+    )
+)
 
 #: Key -> material, for O(1) density lookup. Immutable view of the same objects.
 MATERIALS_BY_KEY: Mapping[MaterialKey, Material] = {m.key: m for m in _LIBRARY}

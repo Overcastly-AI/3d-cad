@@ -33,6 +33,8 @@ export interface EdgeInkProps {
   opacity?: number;
   /** The section view's clip plane: ink on the removed side is not drawn. */
   clip?: Plane | null;
+  /** Later than a see-through surface it lies on, which would wash it out. */
+  renderOrder?: number;
 }
 
 /** The screen-space quads for `edges`: one upload for every body sharing it. */
@@ -49,6 +51,7 @@ export function EdgeInk({
   widthPx,
   opacity = 1,
   clip = null,
+  renderOrder = 0,
 }: EdgeInkProps) {
   const width = useThree((s) => s.size.width);
   const height = useThree((s) => s.size.height);
@@ -95,5 +98,7 @@ export function EdgeInk({
 
   // Not pickable: the pick overlays own the hit-test, and a raycast against
   // thousands of quads per pointer move would be pure cost.
-  return <primitive object={line} raycast={NO_RAYCAST} />;
+  return (
+    <primitive object={line} raycast={NO_RAYCAST} renderOrder={renderOrder} />
+  );
 }

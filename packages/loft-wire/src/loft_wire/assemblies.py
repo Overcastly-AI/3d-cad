@@ -61,6 +61,7 @@ from loft_wire.component_patterns import (
     PatternResponse,
     explicit_copies,
 )
+from loft_wire.design_parts import OwnPart
 from loft_wire.face_appearances import PartAppearances
 from loft_wire.fasteners import FastenerInfo, fastener_field
 from loft_wire.feature_envelope import drop_schema_default as _drop_schema_default
@@ -89,6 +90,7 @@ from loft_wire.joints import JointState
 from loft_wire.materials import MaterialAssignment
 from loft_wire.names import REFUSE_UNSAFE_NAME_CHARS
 from loft_wire.omitted_occurrences import OmittedOccurrences
+from loft_wire.parts import PartResponse
 from loft_wire.signatures import CylindricalFaceSignature, WritesReferences
 from loft_wire.units import (
     DECIMAL_PLACES_DESCRIPTION,
@@ -511,10 +513,24 @@ class AssemblyResponse(SizeDisplayChoice):
         return decimal_places_of(value)
 
 
+class AssemblyListItem(AssemblyResponse):
+    """One row of the list: the assembly, and what it holds."""
+
+    component_count: int = Field(
+        ge=0,
+        description="The components placed in it. A sub-assembly is one; the "
+        "copies a pattern or mirror makes are not counted.",
+    )
+    linked_count: int = Field(
+        ge=0,
+        description="Those that are documents of their own, not the design's parts",
+    )
+
+
 class AssemblyListResponse(BaseModel):
     """The caller's assemblies, oldest first (wrapper leaves room for paging)."""
 
-    assemblies: list[AssemblyResponse]
+    assemblies: list[AssemblyListItem]
 
 
 class AssemblyGraphResponse(BaseModel):
@@ -542,6 +558,14 @@ class AssemblyGraphResponse(BaseModel):
         json_schema_extra=_drop_schema_default,
         description="The assembly's component mirrors, in order "
         "(ASM-MIRROR-COMPONENT). Omitted while empty.",
+    )
+    own_parts: list[OwnPart] = Field(
+        default_factory=list[OwnPart],
+        exclude_if=_is_empty,
+        json_schema_extra=_drop_schema_default,
+        description="The placed parts that belong to this design, by name: they "
+        "are deleted and copied with it. Every other component is linked. "
+        "Omitted while empty.",
     )
     can_undo: bool = Field(
         description="True when an earlier history snapshot exists to restore "
@@ -580,6 +604,12 @@ class InstanceMutationResponse(BaseModel):
 
     instance: InstanceResponse
     doc_version: int
+
+
+class ComponentMutationResponse(InstanceMutationResponse):
+    """A new component: its place in the design, and the part made for it."""
+
+    part: PartResponse
 
 
 class MateMutationResponse(BaseModel):

@@ -546,6 +546,7 @@ export function DatumEditor({
                   kind="length"
                   pointer="/offset_mm"
                   data-testid="datum-offset"
+                  gauge="datum-offset"
                   autoFocus
                   value={form.offsetInput}
                   error={offsetError(form.offsetInput, unit)}
@@ -585,6 +586,7 @@ export function DatumEditor({
                   kind="length"
                   pointer="/offset_mm"
                   data-testid="datum-offset"
+                  gauge="datum-offset"
                   value={form.offsetInput}
                   error={offsetError(form.offsetInput, unit)}
                   onValueChange={(value) =>
@@ -702,6 +704,7 @@ export function DatumEditor({
                   kind="length"
                   pointer="/offset_mm"
                   data-testid="datum-offset"
+                  gauge="datum-offset"
                   value={form.offsetInput}
                   error={offsetError(form.offsetInput, unit)}
                   onValueChange={(value) =>

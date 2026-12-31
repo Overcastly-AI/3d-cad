@@ -53,18 +53,24 @@ const LIBRARY: Material[] = [
   {
     key: "aluminium_6061",
     name: "Aluminum 6061",
+    group: "Aluminum",
+    construction: false,
     density_kg_m3: 2700,
     source: "ASM Metals Reference Book, typical",
   },
   {
     key: "steel_1018",
     name: "Steel (AISI 1018)",
+    group: "Carbon and alloy steel",
+    construction: false,
     density_kg_m3: 7870,
     source: "ASM Metals Reference Book, typical",
   },
   {
     key: "spf_lumber",
     name: "Spruce-pine-fir (SPF) lumber",
+    group: "Wood",
+    construction: true,
     density_kg_m3: 450,
     source:
       "AWC NDS 2018 Table 12.3.3A G = 0.42; Wood Handbook ch. 4, at 12% moisture content",

@@ -215,6 +215,23 @@ UI-RIGHT-PANEL (5), UI-SELECT-FACE (6).
       across a centerline for revolve profiles, and an infinite construction
       line. _Accept:_ a shaft's half-profile is dimensioned by its diameters.
 
+- [ ] **MATERIALS-MECHANICAL** (next free slot): the list has about ten materials a
+      machine shop uses and some twenty for buildings; nobody can add their own.
+      1. Add the common ones, each with a density and its source: aluminum 2024,
+      5052, 7075, cast A356; steel 4130, 4140, 1045, A36, tool steel; stainless 303,
+      316, 17-4; gray and ductile iron; bronze, copper; titanium Ti-6Al-4V; zinc,
+      magnesium; Delrin, polycarbonate, PEEK, PTFE, UHMW, PETG, TPU, acrylic, rubber.
+      2. Building products are listed only with Construction on (ADDONS-MATERIALS).
+      3. Your own material: name, density, look; saved to the account, copied into
+      the document that uses it. _Accept:_ a 7075 bracket's mass matches by hand; a
+      part with a custom material opens right in another account and from `.loft`.
+- [ ] **MATERIALS-TARGET** (after it): with the picker open, a click on a body in the
+      view makes it the target, and a swatch can be dragged onto a body or face.
+- [ ] **DRAWING-RELEASED-COPY** (before 1.0): a sheet is redrawn from the part
+      each time, so revision A changes when the part or its material does. Issuing
+      a revision should keep that sheet and its files as issued, as a shop and an
+      inspector rely on. Check first what a part version already keeps. _Accept:_
+      issue A, change the part, open A: the same PDF, byte for byte.
 - [ ] **ONE-FILE** (founder: "assemblies from a single open file", as Fusion): a
       design holds several parts, each drawn in place beside the others, saved,
       versioned, copied and exported as one file; parts from elsewhere can still
@@ -363,6 +380,7 @@ without work.
 
 ### Interface and picking
 
+- MIN-CORNER-MINUS-ZERO: the part panel's Min corner can read "-0, -50, -0".
 - QUEUED-OK-ESCAPE: Escape after an OK that is still waiting for an earlier save does not cancel it; the edit is saved.
 - QUEUED-OK-TAB-CLOSE: closing the tab while an OK waits loses that edit without a warning (no `beforeunload`).
 - UNDO-NOTICE-WORDS: after the first of two waiting undos ran and the second was dropped, the notice says nothing was undone.
@@ -379,12 +397,8 @@ without work.
   when the face is resized. Fusion projects the center point.
 - SELECT-EDGES: edges picked in a saved command still seed the next one after an
   undo, if the body has them, though nothing lights them.
-- Material picker: a swatch cannot be dragged onto a body or face; pick the target, then click.
-- Material picker: clicking a body in the viewport does not change the target while the picker is open.
 - DECIMALS-TREE: values in the assembly tree's mate rows and in command panels' notes keep their own precision, not the document's decimals.
 - SETTINGS-ANGLES: decimal places apply to lengths, areas, volumes and masses; angles keep their own.
-- ADDONS-MATERIALS: the material picker always lists building products; they should follow the Construction switch.
-- MATERIAL-PICKER-GROUPS: the material dropdown is one flat list; Fusion and SolidWorks group by category.
 - ROLLBACK-MOVE-MARKER: while rolled back, moving the marker's feature down also builds the row it passed.
 - ROLLBACK-MOVE-FOLD: while rolled back, a sketch moved past the marker can fold under its feature and cannot be moved back alone (undo works).
 - ROLLBACK-MOVE-UNDO: while rolled back, undoing a move sends the marker to the end.
@@ -771,6 +785,11 @@ without work.
 
 ### Assemblies
 
+- ONE-FILE: an own part whose component was deleted is kept until its design is, even once no undo step needs it. Nobody sees it; clear these with design versions (slice 5), which also need such rows.
+- ONE-FILE: renaming an own part that two or more components show leaves their names as they are.
+- ONE-FILE: two own parts of one design may share a name, so the bill of materials can show two equal lines.
+- ONE-FILE: with a component that has no solid yet in the design, the right panel's Combined properties still says "Without the part that did not build".
+- ONE-FILE: the header of an own part says "Parts" and leads to the Parts list, which does not have it; it should name the design.
 - ASM-CONE-FACE-ORIGIN: a conical face offers no axis; its rims do.
 - ASM-PATTERN-CYL-AXIS: a component pattern's axis still needs an edge.
 - ASM-PATTERN-COPY-PICK: a joint picked on a feature pattern's copy breaks when the spacing changes.

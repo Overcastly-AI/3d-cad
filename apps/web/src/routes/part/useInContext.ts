@@ -26,6 +26,10 @@ import { fetchBodyMesh } from "../../api/mesh";
 import type { OverlayResult } from "../../api/measure";
 import { fetchOverlaysSettled } from "../../assembly/pickOverlays";
 import {
+  type PartColours,
+  usePartColours,
+} from "../../assembly/usePartColours";
+import {
   type ContextComponent,
   contextOf,
   type InContextStatus,
@@ -44,6 +48,8 @@ export interface InContextSession {
   /** The other components, posed in this part's frame. */
   components: ContextComponent[];
   geometryOf: (component: ContextComponent) => InstanceGeometry | null;
+  /** Each component's own colors, by part id. */
+  colours: ReadonlyMap<string, PartColours>;
   /** Pick overlays by part id, fetched while Project is armed. */
   overlays: ReadonlyMap<string, OverlayResult>;
   /** Every link of THIS part the evaluation reported on. */
@@ -122,6 +128,29 @@ export function useInContext({
   );
   const components = useMemo(() => scene?.components ?? [], [scene]);
 
+  const nested = useMemo(
+    () =>
+      new Map(
+        components.map((c) => [
+          c.occurrenceId,
+          {
+            id: c.occurrenceId,
+            groupId: c.occurrenceId,
+            name: c.name,
+            partDocumentId: c.partId,
+            features: c.features,
+          },
+        ]),
+      ),
+    [components],
+  );
+  const colours = usePartColours({
+    assemblyId: assemblyId ?? "",
+    colours: undefined,
+    trees: undefined,
+    nested,
+  });
+
   const meshIds = useMemo(
     () =>
       [
@@ -194,6 +223,7 @@ export function useInContext({
     assemblyName: graph.data?.assembly.name ?? null,
     components,
     geometryOf: (c) => (c.meshId ? (byMeshId.get(c.meshId) ?? null) : null),
+    colours,
     overlays: overlays.data ?? new Map(),
     statuses: (evaluation?.in_context ?? []).filter(
       (status) => status.part_id === partId,

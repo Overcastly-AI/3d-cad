@@ -120,9 +120,10 @@ export interface paths {
         post?: never;
         /**
          * Delete Assembly
-         * @description Delete an owned assembly (204; 409 when instanced as a sub-assembly).
+         * @description Delete an owned assembly and the parts that belong to it, for good (204).
          *
-         *     The refusal NAMES the referencing documents in ``details.dependents``
+         *     409 while another assembly or a drawing shows it or one of those parts. The
+         *     refusal NAMES the referencing documents in ``details.dependents``
          *     (:data:`~gateway.parts.DEPENDENCY_CONFLICT_RESPONSE`).
          */
         delete: operations["delete_assembly_api_v1_assemblies__assembly_id__delete"];
@@ -154,6 +155,27 @@ export interface paths {
         get: operations["get_assembly_bom_api_v1_assemblies__assembly_id__bom_get"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/assemblies/{assembly_id}/components": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Create Component
+         * @description New component: an empty part that belongs to this design, placed at its
+         *     origin (201). One undo step; the part is in no list and goes with the design.
+         */
+        post: operations["create_component_api_v1_assemblies__assembly_id__components_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -214,10 +236,10 @@ export interface paths {
         put?: never;
         /**
          * Duplicate Assembly
-         * @description Copy an assembly's instances and mates — NOT the parts they name (201).
+         * @description Copy an assembly with the parts that belong to it (201).
          *
-         *     Both assemblies reference the same parts afterwards, because an instance IS
-         *     a reference: edit one of those parts and the change shows up in both. See
+         *     Linked parts are not copied: both assemblies show the same ones afterwards,
+         *     and a change to one of those shows up in both. See
          *     :mod:`documents.duplicate` for the full statement of what a copy carries.
          *     The copy's name is the server's to assign and the created assembly is
          *     returned.
@@ -2128,7 +2150,8 @@ export interface paths {
          *
          *     409 while an assembly still instances it or a drawing still projects it,
          *     with the referencing documents NAMED in ``details.dependents`` — see
-         *     :data:`DEPENDENCY_CONFLICT_RESPONSE`.
+         *     :data:`DEPENDENCY_CONFLICT_RESPONSE`. A design's own part is the same 409
+         *     (``part_in_design``), naming the design it is deleted in.
          */
         delete: operations["delete_part_api_v1_parts__part_id__delete"];
         options?: never;
@@ -3425,6 +3448,11 @@ export interface components {
              */
             mirrors?: components["schemas"]["MirrorResponse"][];
             /**
+             * Own Parts
+             * @description The placed parts that belong to this design, by name: they are deleted and copied with it. Every other component is linked. Omitted while empty.
+             */
+            own_parts?: components["schemas"]["OwnPart"][];
+            /**
              * Patterns
              * @description The assembly's component patterns, in order (ASM-A3). Omitted while empty, so an assembly without patterns reads as before.
              */
@@ -3455,12 +3483,100 @@ export interface components {
             part_ids: string[];
         };
         /**
+         * AssemblyListItem
+         * @description One row of the list: the assembly, and what it holds.
+         */
+        AssemblyListItem: {
+            /**
+             * Component Count
+             * @description The components placed in it. A sub-assembly is one; the copies a pattern or mirror makes are not counted.
+             */
+            component_count: number;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /**
+             * Decimal Places
+             * @description How many decimals values are shown with; 'auto' is as many as the unit needs. Display metadata only: values keep their full precision.
+             * @default auto
+             */
+            decimal_places: number | "auto";
+            /**
+             * Doc Version
+             * @description Monotonic optimistic-concurrency counter (design §1.2)
+             */
+            doc_version: number;
+            /**
+             * Folder Id
+             * @description The folder this document is filed in, or null when it is UNFILED (at the root of its drawer). Null is a real state, not a missing value — see loft_wire.folders. Changed only by the document's `/move` route, which is not a document edit: it moves neither the concurrency counter nor `updated_at`.
+             */
+            folder_id?: string | null;
+            /**
+             * Fraction Denominator
+             * @description The finest fraction shown, as in the nearest 1/16.
+             * @default 16
+             * @enum {integer}
+             */
+            fraction_denominator: 2 | 4 | 8 | 16 | 32 | 64 | 128;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Length Unit
+             * @description Document display unit (docs/design/units.md §1); DISPLAY metadata only — storage stays canonical mm.
+             * @enum {string}
+             */
+            length_unit: "mm" | "cm" | "m" | "in" | "ft";
+            /**
+             * Linked Count
+             * @description Those that are documents of their own, not the design's parts
+             */
+            linked_count: number;
+            /**
+             * Mass Unit
+             * @description The unit masses are shown in; 'auto' follows the length unit. Display metadata only: masses stay grams.
+             * @default auto
+             * @enum {string}
+             */
+            mass_unit: "auto" | "g" | "kg" | "oz" | "lb";
+            /** Name */
+            name: string;
+            /**
+             * Owner Id
+             * Format: uuid
+             * @description Owning user id (gateway-verified)
+             */
+            owner_id: string;
+            /**
+             * Significant Digits
+             * @description How many digits 'significant' shows.
+             * @default 4
+             */
+            significant_digits: number;
+            /**
+             * Size Display
+             * @description How sizes are written: with 'decimals' (`decimal_places`), as 'fractions' of an inch, in feet and inches ('feet_fractions'), or to a number of 'significant' digits. A metric document shows decimals in place of fractions. Display metadata only: values keep their full precision.
+             * @default decimals
+             * @enum {string}
+             */
+            size_display: "decimals" | "fractions" | "feet_fractions" | "significant";
+            /**
+             * Updated At
+             * Format: date-time
+             */
+            updated_at: string;
+        };
+        /**
          * AssemblyListResponse
          * @description The caller's assemblies, oldest first (wrapper leaves room for paging).
          */
         AssemblyListResponse: {
             /** Assemblies */
-            assemblies: components["schemas"]["AssemblyResponse"][];
+            assemblies: components["schemas"]["AssemblyListItem"][];
         };
         /**
          * AssemblyResponse
@@ -3970,7 +4086,7 @@ export interface components {
              * Material
              * @description The material RESOLVED for this body (its own override, else the document default); null = none assigned, so no mass.
              */
-            material?: ("steel_1018" | "stainless_304" | "aluminium_6061" | "brass_c360" | "abs" | "pla" | "nylon_6" | "spf_lumber" | "dfl_lumber" | "southern_pine_pt" | "white_oak" | "lvl" | "glulam_dfl" | "osb" | "plywood" | "steel_a992" | "concrete" | "pvc" | "glass" | "steel_a615" | "steel_f1554" | "gypsum" | "melamine" | "xps_foam" | "fibre_cement" | "western_red_cedar" | "asphalt_shingle" | "polypropylene" | "aluminium_3105" | "steel_fastener") | null;
+            material?: ("steel_1018" | "stainless_304" | "aluminium_6061" | "brass_c360" | "abs" | "pla" | "nylon_6" | "spf_lumber" | "dfl_lumber" | "southern_pine_pt" | "white_oak" | "lvl" | "glulam_dfl" | "osb" | "plywood" | "steel_a992" | "concrete" | "pvc" | "glass" | "steel_a615" | "steel_f1554" | "gypsum" | "melamine" | "xps_foam" | "fibre_cement" | "western_red_cedar" | "asphalt_shingle" | "polypropylene" | "aluminium_3105" | "steel_fastener" | "aluminium_2024" | "aluminium_5052" | "aluminium_7075" | "aluminium_a356" | "steel_1045" | "steel_a36" | "steel_4130" | "steel_4140" | "stainless_303" | "stainless_316" | "stainless_17_4" | "tool_steel_a2" | "tool_steel_d2" | "tool_steel_o1" | "tool_steel_h13" | "iron_gray" | "iron_ductile" | "bronze_c932" | "bronze_c954" | "bronze_c510" | "copper_c110" | "titanium_grade_2" | "titanium_6al_4v" | "zinc_zamak_3" | "magnesium_az31b" | "acetal" | "polycarbonate" | "acrylic" | "peek" | "ptfe" | "hdpe" | "uhmw_pe" | "petg" | "tpu" | "rubber_neoprene") | null;
         };
         /**
          * BodyMaterialAssignment
@@ -3995,7 +4111,7 @@ export interface components {
              * @description Material for THIS body only
              * @enum {string}
              */
-            material: "steel_1018" | "stainless_304" | "aluminium_6061" | "brass_c360" | "abs" | "pla" | "nylon_6" | "spf_lumber" | "dfl_lumber" | "southern_pine_pt" | "white_oak" | "lvl" | "glulam_dfl" | "osb" | "plywood" | "steel_a992" | "concrete" | "pvc" | "glass" | "steel_a615" | "steel_f1554" | "gypsum" | "melamine" | "xps_foam" | "fibre_cement" | "western_red_cedar" | "asphalt_shingle" | "polypropylene" | "aluminium_3105" | "steel_fastener";
+            material: "steel_1018" | "stainless_304" | "aluminium_6061" | "brass_c360" | "abs" | "pla" | "nylon_6" | "spf_lumber" | "dfl_lumber" | "southern_pine_pt" | "white_oak" | "lvl" | "glulam_dfl" | "osb" | "plywood" | "steel_a992" | "concrete" | "pvc" | "glass" | "steel_a615" | "steel_f1554" | "gypsum" | "melamine" | "xps_foam" | "fibre_cement" | "western_red_cedar" | "asphalt_shingle" | "polypropylene" | "aluminium_3105" | "steel_fastener" | "aluminium_2024" | "aluminium_5052" | "aluminium_7075" | "aluminium_a356" | "steel_1045" | "steel_a36" | "steel_4130" | "steel_4140" | "stainless_303" | "stainless_316" | "stainless_17_4" | "tool_steel_a2" | "tool_steel_d2" | "tool_steel_o1" | "tool_steel_h13" | "iron_gray" | "iron_ductile" | "bronze_c932" | "bronze_c954" | "bronze_c510" | "copper_c110" | "titanium_grade_2" | "titanium_6al_4v" | "zinc_zamak_3" | "magnesium_az31b" | "acetal" | "polycarbonate" | "acrylic" | "peek" | "ptfe" | "hdpe" | "uhmw_pe" | "petg" | "tpu" | "rubber_neoprene";
         };
         /**
          * BodyName
@@ -4599,6 +4715,23 @@ export interface components {
             kind: "collinear";
         };
         /**
+         * ComponentCreate
+         * @description ``POST /assemblies/{id}/components``: a new, empty part of the design's
+         *     own, placed at its origin. It takes the design's units.
+         */
+        ComponentCreate: {
+            /**
+             * Expected Version
+             * @description Optimistic-concurrency guard (design §1.2)
+             */
+            expected_version: number;
+            /**
+             * Name
+             * @description What to call the part. Absent: the next free 'Part 1', 'Part 2' of the design.
+             */
+            name?: string | null;
+        };
+        /**
          * ComponentMirror
          * @description Reflect ``seed_instance_ids`` about ``plane`` (see the module docstring).
          *
@@ -4621,6 +4754,16 @@ export interface components {
              * @description The instances to mirror (instances of this assembly: parts or rigid sub-assemblies), in order
              */
             seed_instance_ids: string[];
+        };
+        /**
+         * ComponentMutationResponse
+         * @description A new component: its place in the design, and the part made for it.
+         */
+        ComponentMutationResponse: {
+            /** Doc Version */
+            doc_version: number;
+            instance: components["schemas"]["InstanceResponse"];
+            part: components["schemas"]["PartResponse"];
         };
         /**
          * ComposedArrow
@@ -5850,7 +5993,7 @@ export interface components {
              * Material
              * @description Library material, or null.
              */
-            material: ("steel_1018" | "stainless_304" | "aluminium_6061" | "brass_c360" | "abs" | "pla" | "nylon_6" | "spf_lumber" | "dfl_lumber" | "southern_pine_pt" | "white_oak" | "lvl" | "glulam_dfl" | "osb" | "plywood" | "steel_a992" | "concrete" | "pvc" | "glass" | "steel_a615" | "steel_f1554" | "gypsum" | "melamine" | "xps_foam" | "fibre_cement" | "western_red_cedar" | "asphalt_shingle" | "polypropylene" | "aluminium_3105" | "steel_fastener") | null;
+            material: ("steel_1018" | "stainless_304" | "aluminium_6061" | "brass_c360" | "abs" | "pla" | "nylon_6" | "spf_lumber" | "dfl_lumber" | "southern_pine_pt" | "white_oak" | "lvl" | "glulam_dfl" | "osb" | "plywood" | "steel_a992" | "concrete" | "pvc" | "glass" | "steel_a615" | "steel_f1554" | "gypsum" | "melamine" | "xps_foam" | "fibre_cement" | "western_red_cedar" | "asphalt_shingle" | "polypropylene" | "aluminium_3105" | "steel_fastener" | "aluminium_2024" | "aluminium_5052" | "aluminium_7075" | "aluminium_a356" | "steel_1045" | "steel_a36" | "steel_4130" | "steel_4140" | "stainless_303" | "stainless_316" | "stainless_17_4" | "tool_steel_a2" | "tool_steel_d2" | "tool_steel_o1" | "tool_steel_h13" | "iron_gray" | "iron_ductile" | "bronze_c932" | "bronze_c954" | "bronze_c510" | "copper_c110" | "titanium_grade_2" | "titanium_6al_4v" | "zinc_zamak_3" | "magnesium_az31b" | "acetal" | "polycarbonate" | "acrylic" | "peek" | "ptfe" | "hdpe" | "uhmw_pe" | "petg" | "tpu" | "rubber_neoprene") | null;
             /**
              * Member
              * @description Member role title (e.g. 'Joist'); null when the body is not a plugin member.
@@ -12118,15 +12261,32 @@ export interface components {
          */
         Material: {
             /**
+             * Also
+             * @description Other names it is searched by, e.g. 'Ti64', 'chromoly'
+             */
+            also?: string[];
+            /**
+             * Construction
+             * @description A building product: a picker offers it only with the Construction add-on on, or where it is in use already
+             * @default false
+             */
+            construction: boolean;
+            /**
              * Density Kg M3
              * @description Density (kg/m^3). Handbook NOMINAL value — a production part uses its supplier's certificate, not this table.
              */
             density_kg_m3: number;
             /**
+             * Group
+             * @description The group a picker lists it under
+             * @enum {string}
+             */
+            group: "Aluminum" | "Carbon and alloy steel" | "Stainless steel" | "Tool steel" | "Cast iron" | "Copper alloys" | "Titanium" | "Zinc and magnesium" | "Plastics" | "Rubber" | "Wood" | "Glass" | "Building products";
+            /**
              * Key
              * @enum {string}
              */
-            key: "steel_1018" | "stainless_304" | "aluminium_6061" | "brass_c360" | "abs" | "pla" | "nylon_6" | "spf_lumber" | "dfl_lumber" | "southern_pine_pt" | "white_oak" | "lvl" | "glulam_dfl" | "osb" | "plywood" | "steel_a992" | "concrete" | "pvc" | "glass" | "steel_a615" | "steel_f1554" | "gypsum" | "melamine" | "xps_foam" | "fibre_cement" | "western_red_cedar" | "asphalt_shingle" | "polypropylene" | "aluminium_3105" | "steel_fastener";
+            key: "steel_1018" | "stainless_304" | "aluminium_6061" | "brass_c360" | "abs" | "pla" | "nylon_6" | "spf_lumber" | "dfl_lumber" | "southern_pine_pt" | "white_oak" | "lvl" | "glulam_dfl" | "osb" | "plywood" | "steel_a992" | "concrete" | "pvc" | "glass" | "steel_a615" | "steel_f1554" | "gypsum" | "melamine" | "xps_foam" | "fibre_cement" | "western_red_cedar" | "asphalt_shingle" | "polypropylene" | "aluminium_3105" | "steel_fastener" | "aluminium_2024" | "aluminium_5052" | "aluminium_7075" | "aluminium_a356" | "steel_1045" | "steel_a36" | "steel_4130" | "steel_4140" | "stainless_303" | "stainless_316" | "stainless_17_4" | "tool_steel_a2" | "tool_steel_d2" | "tool_steel_o1" | "tool_steel_h13" | "iron_gray" | "iron_ductile" | "bronze_c932" | "bronze_c954" | "bronze_c510" | "copper_c110" | "titanium_grade_2" | "titanium_6al_4v" | "zinc_zamak_3" | "magnesium_az31b" | "acetal" | "polycarbonate" | "acrylic" | "peek" | "ptfe" | "hdpe" | "uhmw_pe" | "petg" | "tpu" | "rubber_neoprene";
             /**
              * Name
              * @description Display name, e.g. 'Aluminum 6061'
@@ -12161,7 +12321,7 @@ export interface components {
              * Default Material
              * @description Material for every body without an override; null means the document has no material, so its mass is UNKNOWN (not zero).
              */
-            default_material?: ("steel_1018" | "stainless_304" | "aluminium_6061" | "brass_c360" | "abs" | "pla" | "nylon_6" | "spf_lumber" | "dfl_lumber" | "southern_pine_pt" | "white_oak" | "lvl" | "glulam_dfl" | "osb" | "plywood" | "steel_a992" | "concrete" | "pvc" | "glass" | "steel_a615" | "steel_f1554" | "gypsum" | "melamine" | "xps_foam" | "fibre_cement" | "western_red_cedar" | "asphalt_shingle" | "polypropylene" | "aluminium_3105" | "steel_fastener") | null;
+            default_material?: ("steel_1018" | "stainless_304" | "aluminium_6061" | "brass_c360" | "abs" | "pla" | "nylon_6" | "spf_lumber" | "dfl_lumber" | "southern_pine_pt" | "white_oak" | "lvl" | "glulam_dfl" | "osb" | "plywood" | "steel_a992" | "concrete" | "pvc" | "glass" | "steel_a615" | "steel_f1554" | "gypsum" | "melamine" | "xps_foam" | "fibre_cement" | "western_red_cedar" | "asphalt_shingle" | "polypropylene" | "aluminium_3105" | "steel_fastener" | "aluminium_2024" | "aluminium_5052" | "aluminium_7075" | "aluminium_a356" | "steel_1045" | "steel_a36" | "steel_4130" | "steel_4140" | "stainless_303" | "stainless_316" | "stainless_17_4" | "tool_steel_a2" | "tool_steel_d2" | "tool_steel_o1" | "tool_steel_h13" | "iron_gray" | "iron_ductile" | "bronze_c932" | "bronze_c954" | "bronze_c510" | "copper_c110" | "titanium_grade_2" | "titanium_6al_4v" | "zinc_zamak_3" | "magnesium_az31b" | "acetal" | "polycarbonate" | "acrylic" | "peek" | "ptfe" | "hdpe" | "uhmw_pe" | "petg" | "tpu" | "rubber_neoprene") | null;
         };
         /**
          * MaterialInput
@@ -12169,7 +12329,7 @@ export interface components {
          */
         MaterialInput: {
             /** Default */
-            default?: ("steel_1018" | "stainless_304" | "aluminium_6061" | "brass_c360" | "abs" | "pla" | "nylon_6" | "spf_lumber" | "dfl_lumber" | "southern_pine_pt" | "white_oak" | "lvl" | "glulam_dfl" | "osb" | "plywood" | "steel_a992" | "concrete" | "pvc" | "glass" | "steel_a615" | "steel_f1554" | "gypsum" | "melamine" | "xps_foam" | "fibre_cement" | "western_red_cedar" | "asphalt_shingle" | "polypropylene" | "aluminium_3105" | "steel_fastener") | null;
+            default?: ("steel_1018" | "stainless_304" | "aluminium_6061" | "brass_c360" | "abs" | "pla" | "nylon_6" | "spf_lumber" | "dfl_lumber" | "southern_pine_pt" | "white_oak" | "lvl" | "glulam_dfl" | "osb" | "plywood" | "steel_a992" | "concrete" | "pvc" | "glass" | "steel_a615" | "steel_f1554" | "gypsum" | "melamine" | "xps_foam" | "fibre_cement" | "western_red_cedar" | "asphalt_shingle" | "polypropylene" | "aluminium_3105" | "steel_fastener" | "aluminium_2024" | "aluminium_5052" | "aluminium_7075" | "aluminium_a356" | "steel_1045" | "steel_a36" | "steel_4130" | "steel_4140" | "stainless_303" | "stainless_316" | "stainless_17_4" | "tool_steel_a2" | "tool_steel_d2" | "tool_steel_o1" | "tool_steel_h13" | "iron_gray" | "iron_ductile" | "bronze_c932" | "bronze_c954" | "bronze_c510" | "copper_c110" | "titanium_grade_2" | "titanium_6al_4v" | "zinc_zamak_3" | "magnesium_az31b" | "acetal" | "polycarbonate" | "acrylic" | "peek" | "ptfe" | "hdpe" | "uhmw_pe" | "petg" | "tpu" | "rubber_neoprene") | null;
             /**
              * Description
              * @description Help text under the field.
@@ -12411,7 +12571,7 @@ export interface components {
              * Material
              * @description Library material of the member.
              */
-            material?: ("steel_1018" | "stainless_304" | "aluminium_6061" | "brass_c360" | "abs" | "pla" | "nylon_6" | "spf_lumber" | "dfl_lumber" | "southern_pine_pt" | "white_oak" | "lvl" | "glulam_dfl" | "osb" | "plywood" | "steel_a992" | "concrete" | "pvc" | "glass" | "steel_a615" | "steel_f1554" | "gypsum" | "melamine" | "xps_foam" | "fibre_cement" | "western_red_cedar" | "asphalt_shingle" | "polypropylene" | "aluminium_3105" | "steel_fastener") | null;
+            material?: ("steel_1018" | "stainless_304" | "aluminium_6061" | "brass_c360" | "abs" | "pla" | "nylon_6" | "spf_lumber" | "dfl_lumber" | "southern_pine_pt" | "white_oak" | "lvl" | "glulam_dfl" | "osb" | "plywood" | "steel_a992" | "concrete" | "pvc" | "glass" | "steel_a615" | "steel_f1554" | "gypsum" | "melamine" | "xps_foam" | "fibre_cement" | "western_red_cedar" | "asphalt_shingle" | "polypropylene" | "aluminium_3105" | "steel_fastener" | "aluminium_2024" | "aluminium_5052" | "aluminium_7075" | "aluminium_a356" | "steel_1045" | "steel_a36" | "steel_4130" | "steel_4140" | "stainless_303" | "stainless_316" | "stainless_17_4" | "tool_steel_a2" | "tool_steel_d2" | "tool_steel_o1" | "tool_steel_h13" | "iron_gray" | "iron_ductile" | "bronze_c932" | "bronze_c954" | "bronze_c510" | "copper_c110" | "titanium_grade_2" | "titanium_6al_4v" | "zinc_zamak_3" | "magnesium_az31b" | "acetal" | "polycarbonate" | "acrylic" | "peek" | "ptfe" | "hdpe" | "uhmw_pe" | "petg" | "tpu" | "rubber_neoprene") | null;
             /**
              * Nominal Size
              * @description Nominal size as sold, e.g. '2x8x12'.
@@ -13225,6 +13385,19 @@ export interface components {
             vertices: components["schemas"]["Vec3"][];
         };
         /**
+         * OwnPart
+         * @description A part the design owns and shows.
+         */
+        OwnPart: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Name */
+            name: string;
+        };
+        /**
          * ParallelConstraint
          * @description Two lines have equal direction.
          *
@@ -13452,6 +13625,11 @@ export interface components {
              * @default auto
              */
             decimal_places: number | "auto";
+            /**
+             * Design Id
+             * @description The assembly this part belongs to, or null for a part of its own. A design's part is in no list and no folder, and is copied and deleted with it.
+             */
+            design_id?: string | null;
             /**
              * Eval Scope
              * @description How much of the tree the live verdict covers: 'whole' (the entire tree ran) or 'rolled_back' (the travel stop held features out, so `eval_state` describes a PREFIX — an 'ok' here is NOT a claim that the part builds). Null when there is no live verdict to qualify ('never'/'stale') or when the record predates scope tracking; null must not be read as 'whole'. Orthogonal to `eval_state` because the two combine: a rolled-back tree can also fail (see PartEvalScope).
@@ -14684,7 +14862,7 @@ export interface components {
              * @description Library material, e.g. 'spf_lumber'.
              * @enum {string}
              */
-            material: "steel_1018" | "stainless_304" | "aluminium_6061" | "brass_c360" | "abs" | "pla" | "nylon_6" | "spf_lumber" | "dfl_lumber" | "southern_pine_pt" | "white_oak" | "lvl" | "glulam_dfl" | "osb" | "plywood" | "steel_a992" | "concrete" | "pvc" | "glass" | "steel_a615" | "steel_f1554" | "gypsum" | "melamine" | "xps_foam" | "fibre_cement" | "western_red_cedar" | "asphalt_shingle" | "polypropylene" | "aluminium_3105" | "steel_fastener";
+            material: "steel_1018" | "stainless_304" | "aluminium_6061" | "brass_c360" | "abs" | "pla" | "nylon_6" | "spf_lumber" | "dfl_lumber" | "southern_pine_pt" | "white_oak" | "lvl" | "glulam_dfl" | "osb" | "plywood" | "steel_a992" | "concrete" | "pvc" | "glass" | "steel_a615" | "steel_f1554" | "gypsum" | "melamine" | "xps_foam" | "fibre_cement" | "western_red_cedar" | "asphalt_shingle" | "polypropylene" | "aluminium_3105" | "steel_fastener" | "aluminium_2024" | "aluminium_5052" | "aluminium_7075" | "aluminium_a356" | "steel_1045" | "steel_a36" | "steel_4130" | "steel_4140" | "stainless_303" | "stainless_316" | "stainless_17_4" | "tool_steel_a2" | "tool_steel_d2" | "tool_steel_o1" | "tool_steel_h13" | "iron_gray" | "iron_ductile" | "bronze_c932" | "bronze_c954" | "bronze_c510" | "copper_c110" | "titanium_grade_2" | "titanium_6al_4v" | "zinc_zamak_3" | "magnesium_az31b" | "acetal" | "polycarbonate" | "acrylic" | "peek" | "ptfe" | "hdpe" | "uhmw_pe" | "petg" | "tpu" | "rubber_neoprene";
             /**
              * Price Cents
              * @description Price in the book's currency's minor unit (cents), as an integer: 398 is $3.98.
@@ -15163,7 +15341,7 @@ export interface components {
              * Material
              * @description What the body is made of; null when nothing says
              */
-            material: ("steel_1018" | "stainless_304" | "aluminium_6061" | "brass_c360" | "abs" | "pla" | "nylon_6" | "spf_lumber" | "dfl_lumber" | "southern_pine_pt" | "white_oak" | "lvl" | "glulam_dfl" | "osb" | "plywood" | "steel_a992" | "concrete" | "pvc" | "glass" | "steel_a615" | "steel_f1554" | "gypsum" | "melamine" | "xps_foam" | "fibre_cement" | "western_red_cedar" | "asphalt_shingle" | "polypropylene" | "aluminium_3105" | "steel_fastener") | null;
+            material: ("steel_1018" | "stainless_304" | "aluminium_6061" | "brass_c360" | "abs" | "pla" | "nylon_6" | "spf_lumber" | "dfl_lumber" | "southern_pine_pt" | "white_oak" | "lvl" | "glulam_dfl" | "osb" | "plywood" | "steel_a992" | "concrete" | "pvc" | "glass" | "steel_a615" | "steel_f1554" | "gypsum" | "melamine" | "xps_foam" | "fibre_cement" | "western_red_cedar" | "asphalt_shingle" | "polypropylene" | "aluminium_3105" | "steel_fastener" | "aluminium_2024" | "aluminium_5052" | "aluminium_7075" | "aluminium_a356" | "steel_1045" | "steel_a36" | "steel_4130" | "steel_4140" | "stainless_303" | "stainless_316" | "stainless_17_4" | "tool_steel_a2" | "tool_steel_d2" | "tool_steel_o1" | "tool_steel_h13" | "iron_gray" | "iron_ductile" | "bronze_c932" | "bronze_c954" | "bronze_c510" | "copper_c110" | "titanium_grade_2" | "titanium_6al_4v" | "zinc_zamak_3" | "magnesium_az31b" | "acetal" | "polycarbonate" | "acrylic" | "peek" | "ptfe" | "hdpe" | "uhmw_pe" | "petg" | "tpu" | "rubber_neoprene") | null;
         };
         /**
          * ResolvedFaceAppearance
@@ -19228,6 +19406,41 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["AssemblyBomResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    create_component_api_v1_assemblies__assembly_id__components_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                assembly_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ComponentCreate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ComponentMutationResponse"];
                 };
             };
             /** @description Validation Error */

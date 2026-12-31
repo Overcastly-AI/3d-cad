@@ -12,8 +12,9 @@
  * own frame for geometry to follow.
  */
 import { assembly, viewport } from "@loft/design/tokens";
-import { useCallback, useState } from "react";
-import { DoubleSide } from "three";
+import { useThree } from "@react-three/fiber";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { Color, MeshMatcapMaterial } from "three";
 
 import { placementToScene } from "../assembly/placement";
 import {
@@ -24,9 +25,38 @@ import {
 import type { ContextEdge } from "../sketch/projectActions";
 import { useSketchStore } from "../sketch/store";
 import type { InContextSession } from "../routes/part/useInContext";
+import { occurrenceTints } from "../assembly/usePartColours";
+import { EDGE_CLEARANCE } from "./edgeClearance";
 import { EdgeInk } from "./EdgeInk";
+import { colouredSurface } from "./faceColours";
+import { faceCount } from "./glbGeometry";
 import { InstanceMateOverlay } from "./InstanceMateOverlay";
 import { NO_RAYCAST } from "./pickRaycast";
+import { studioMatcap } from "./studioMatcap";
+
+/** Over every faded surface, and under all that is drawn on top on purpose. */
+const INK_ORDER = 0.5;
+const WHITE = new Color("#ffffff");
+
+const fadedFaces = new WeakMap<
+  ReadonlyMap<number, string>,
+  ReadonlyMap<number, string>
+>();
+
+/** The same for a part colored by face: one map, so one mesh, per part. */
+function fadedTints(tints: ReadonlyMap<number, string>) {
+  let made = fadedFaces.get(tints);
+  if (made === undefined) {
+    made = new Map([...tints].map(([face, tint]) => [face, faded(tint)]));
+    fadedFaces.set(tints, made);
+  }
+  return made;
+}
+
+/** A component's own color, washed toward white (`assembly.context`). */
+export function faded(tint: string): string {
+  return `#${new Color(tint).lerp(WHITE, assembly.context.wash).getHexString()}`;
+}
 
 function ContextComponentGhost({
   session,
@@ -41,7 +71,37 @@ function ContextComponentGhost({
   hovered: number | null;
   onHover: (index: number | null) => void;
 }) {
+  const invalidate = useThree((state) => state.invalidate);
   const geometry = session.geometryOf(component);
+  const colours = session.colours.get(component.partId);
+  const { meshId, oppositeHand } = component;
+  const surface = useMemo(() => {
+    const own = occurrenceTints(colours, meshId, oppositeHand);
+    if (geometry === null || own === null) return geometry?.surface ?? null;
+    if (faceCount(geometry.surface) !== own.count) return geometry.surface;
+    return colouredSurface(geometry.surface, fadedTints(own.tints));
+  }, [colours, geometry, meshId, oppositeHand]);
+  // The part's own studio material: the scene has no lamps, so a lit material
+  // drew these nearly black.
+  const material = useMemo(
+    () =>
+      new MeshMatcapMaterial({
+        matcap: studioMatcap(),
+        transparent: true,
+        opacity: assembly.context.surfaceOpacity,
+        depthWrite: false,
+        ...EDGE_CLEARANCE,
+      }),
+    [],
+  );
+  useEffect(() => () => material.dispose(), [material]);
+  const inFaces = surface !== geometry?.surface;
+  useEffect(() => {
+    material.color.set(faded(colours?.tint ?? assembly.restTint));
+    material.vertexColors = inFaces;
+    material.needsUpdate = true;
+    invalidate();
+  }, [material, colours, inFaces, invalidate]);
   const transform = placementToScene(component.placement);
   const overlay = session.overlays.get(component.partId) ?? null;
   const onPickAxis = useCallback(
@@ -61,7 +121,7 @@ function ContextComponentGhost({
     },
     [overlay, component, session.assemblyId, session.hostOccurrenceId],
   );
-  if (geometry === null) return null;
+  if (geometry === null || surface === null) return null;
   return (
     <>
       <group
@@ -69,20 +129,13 @@ function ContextComponentGhost({
         quaternion={transform.quaternion}
         userData={{ inContextComponent: component.occurrenceId }}
       >
-        <mesh geometry={geometry.surface} raycast={NO_RAYCAST}>
-          <meshStandardMaterial
-            color={assembly.instanceSurface}
-            transparent
-            opacity={assembly.ghost.surfaceOpacity}
-            depthWrite={false}
-            side={DoubleSide}
-          />
-        </mesh>
+        <mesh geometry={surface} material={material} raycast={NO_RAYCAST} />
         <EdgeInk
           geometry={geometry.edges}
           color={assembly.instanceEdge}
           widthPx={viewport.modelEdgeWidthPx}
-          opacity={assembly.ghost.edgeOpacity}
+          opacity={assembly.context.edgeOpacity}
+          renderOrder={INK_ORDER}
         />
       </group>
       {projecting && overlay !== null ? (

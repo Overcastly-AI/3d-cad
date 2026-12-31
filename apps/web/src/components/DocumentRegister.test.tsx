@@ -10,6 +10,7 @@
  * drives, which a jsdom render checks cheaply.
  */
 import {
+  act,
   fireEvent,
   render,
   screen,
@@ -446,6 +447,23 @@ describe("DocumentRegister — the name is the column that identifies (REGISTER-
     expect(screen.queryByRole("menu")).toBeNull();
     fireEvent.click(screen.getByTestId("part-delete-confirm"));
     await waitFor(() => expect(onDelete).toHaveBeenCalledWith(long));
+  });
+
+  it("says what a document holds, and what goes with it before it is deleted", async () => {
+    let read: (takes: string | null) => void = () => {};
+    const deleteTakes = vi.fn(
+      () => new Promise<string | null>((resolve) => (read = resolve)),
+    );
+    renderRegister([long], { holds: () => "2 components", deleteTakes });
+    expect(screen.getByTestId("part-holds")).toHaveTextContent("2 components");
+    expect(deleteTakes).not.toHaveBeenCalled();
+    fireEvent.click(rowVerb("part-delete"));
+    expect(screen.getByTestId("part-delete-confirm")).toBeDisabled();
+    await act(async () => read("Its part Leaf goes with it."));
+    expect(screen.getByTestId("part-row")).toHaveTextContent(
+      "rev C? Its part Leaf goes with it. This cannot be undone.",
+    );
+    expect(screen.getByTestId("part-delete-confirm")).toBeEnabled();
   });
 });
 

@@ -347,6 +347,7 @@ export function RevolveEditor({
               kind="angle"
               pointer="/angle_deg"
               data-testid="revolve-angle"
+              gauge="revolve-angle"
               autoFocus
               value={form.angleInput}
               error={angleMsg}

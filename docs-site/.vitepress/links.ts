@@ -15,6 +15,8 @@ const PAGES: Record<string, string> = {
   "docs/QUICKSTART.md": "/install",
   "docs/QUICKSTART.md#your-first-part": "/first-part",
   "docs/TRY-LOFT.md": "/first-part",
+  "docs/OPERATIONS.md": "/server",
+  "docs/FILE-FORMAT.md": "/file-format",
   "packages/loft-script/README.md": "/python",
 };
 

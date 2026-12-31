@@ -325,6 +325,12 @@ class PartResponse(SizeDisplayChoice):
     name: str
     owner_id: uuid.UUID = Field(description="Owning user id (gateway-verified)")
     folder_id: uuid.UUID | None = Field(default=None, description=FOLDER_ID_DESCRIPTION)
+    design_id: uuid.UUID | None = Field(
+        default=None,
+        description="The assembly this part belongs to, or null for a part of its "
+        "own. A design's part is in no list and no folder, and is copied and "
+        "deleted with it.",
+    )
     length_unit: LengthUnit = Field(
         description="Document display unit (docs/design/units.md §1); DISPLAY "
         "metadata only — storage stays canonical mm."

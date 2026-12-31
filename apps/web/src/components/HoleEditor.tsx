@@ -1062,6 +1062,7 @@ export function HoleEditor({
             kind="length"
             pointer="/diameter_mm"
             data-testid="hole-diameter"
+            gauge="hole-diameter-gauge"
             autoFocus
             value={form.diameterInput}
             error={diameterMsg ?? threadBoreMsg}
@@ -1089,6 +1090,7 @@ export function HoleEditor({
               kind="length"
               pointer="/depth/depth_mm"
               data-testid="hole-blind-depth"
+              gauge="hole-depth-gauge"
               value={form.depthInput}
               error={depthMsg}
               onValueChange={(value) =>

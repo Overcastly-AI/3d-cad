@@ -202,7 +202,8 @@ async def delete_part(
 
     409 while an assembly still instances it or a drawing still projects it,
     with the referencing documents NAMED in ``details.dependents`` — see
-    :data:`DEPENDENCY_CONFLICT_RESPONSE`.
+    :data:`DEPENDENCY_CONFLICT_RESPONSE`. A design's own part is the same 409
+    (``part_in_design``), naming the design it is deleted in.
     """
     upstream = await forward_documents(
         http_request, user, "DELETE", f"/api/v1/parts/{part_id}"

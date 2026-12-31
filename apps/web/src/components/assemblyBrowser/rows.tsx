@@ -15,6 +15,7 @@ import {
   FolderIcon,
   HazardIcon,
   JointIcon,
+  LinkIcon,
   MirrorIcon,
   MoveIcon,
   PatternIcon,
@@ -23,6 +24,7 @@ import {
 } from "@loft/design";
 import { memo, type ReactNode } from "react";
 
+import type { Unmade } from "../../assembly/partFailures";
 import type { Mate } from "../../api/assemblies";
 import type { VisibilityMode } from "../../viewport/instanceVisibility";
 import { BrowserRow, type BrowserRowProps } from "../partBrowser/BrowserRow";
@@ -57,8 +59,18 @@ const NAMED = new Set<ComponentKind>([
   "mirror",
 ]);
 
+/** The word every one of them has, or null where one has none. */
+export function sameWord(words: readonly (Unmade | undefined)[]) {
+  const [first = null] = words;
+  return words.every((word) => word === first) ? first : null;
+}
+
 /** What is true of one component, or of every copy behind one row. */
 export interface ComponentFacts {
+  /** Its document is one of its own, not part of this assembly. */
+  linked: boolean;
+  /** Its part has no solid yet, and nothing about it is wrong. */
+  unmade: Unmade | null;
   /** All of them; "some" when a shared row stands for a mixture. */
   grounded: "all" | "some" | "none";
   /** Under-constrained: it can still move, on a joint it was given or freely. */
@@ -91,6 +103,8 @@ export const ComponentRow = memo(function ComponentRow({
   holdsSelected = false,
   renaming = false,
   inside = false,
+  linked,
+  unmade,
   grounded,
   loose,
   moves,
@@ -123,6 +137,8 @@ export const ComponentRow = memo(function ComponentRow({
   const said = [
     counted ? `${copies} of them` : "",
     NAMED.has(kind) ? "" : kind,
+    unmade?.toLowerCase() ?? "",
+    linked ? "linked" : "",
     some(grounded, "grounded"),
     some(loose, "under-constrained"),
     failed ? "failed" : "",
@@ -156,6 +172,7 @@ export const ComponentRow = memo(function ComponentRow({
       end={
         <>
           {someHidden > 0 ? <Word>{someHidden} hidden</Word> : null}
+          {unmade === null ? null : <Word>{unmade}</Word>}
           {outOfDate === null ? null : (
             <Word>{outOfDate === "updating" ? "Updating" : "Out of date"}</Word>
           )}
@@ -186,6 +203,13 @@ export const ComponentRow = memo(function ComponentRow({
               testId={shared ? undefined : `instance-loose-${id}`}
             />
           )}
+          {linked ? (
+            <Mark
+              icon={LinkIcon}
+              title="Linked: it has a file of its own"
+              testId={shared ? undefined : `instance-linked-${id}`}
+            />
+          ) : null}
           {grounded === "none" ? null : (
             <Mark
               icon={PinIcon}

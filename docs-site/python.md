@@ -69,6 +69,8 @@ It prints the volumes in mm³ and saves three STEP files:
 ```
 
 - Lengths are in millimeters.
+- Two parts cannot have the same name. To run the script again, delete the first part
+  or change the name.
 - Where a size goes, you can write a number, or a formula as text:
   `"width / 2"`.
 - The ending of the file name sets the format: `.step`, `.stl`, `.3mf` or `.glb`.
