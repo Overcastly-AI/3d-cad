@@ -90,10 +90,10 @@ test.describe("Export is reachable", () => {
     await expect(page.getByTestId("body-inspector")).toBeVisible({
       timeout: 30_000,
     });
-    // Home, the register, the name, the unit, Output. It was 53 presses
+    // Home, the register, the name, Output. It was 53 presses
     // from the right panel, then 11 from the end of the ribbon.
     await page.getByTestId("home-link").focus();
-    for (let i = 0; i < 4; i += 1) await page.keyboard.press("Tab");
+    for (let i = 0; i < 3; i += 1) await page.keyboard.press("Tab");
     await expect(outputButton(page)).toBeFocused();
   });
 
