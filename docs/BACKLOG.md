@@ -421,6 +421,7 @@ without work.
 - BROWSER-NESTED-MOVE: a sketch under its feature cannot be moved alone in the build order.
 - PICK-BOX-ORBIT (founder decision): while edges are being picked, a left-drag from empty canvas draws a box instead of orbiting.
 - PICK-FILTER-BODIES: the selection filter never offers Bodies or a key for Vertices (V is body visibility).
+- BOX-SELECT-ORBIT: with an edge pick armed, a drag in empty space boxes instead of orbiting and nothing says so; the first drag after opening Fillet still orbits (BENCH-3).
 - PICK-TOOLS-SCOPE: Select Other and box select work for edge picks only, not faces, hole points or measure.
 - SELECT-OTHER-UNIT: Select Other names edge lengths in mm whatever the document unit.
 - Measure panel deltas still read mm in an inch document (as SKETCH-DRO-UNITS).
@@ -479,6 +480,7 @@ without work.
 - SKETCH-OVERDEFINED-SLOW: checking an over-defined 60-line chain of equal and parallel lines took 7 to 8 s, and it counts as a quick job.
 - SKETCH-OVERDEFINE-LARGE: at 50 or more entities a conflict is named only within about 48 entities of the one added.
 - SKETCH-OVERDEFINE-SYMMETRIC: Horizontal plus Symmetric that repeats it is not reported as over-defined.
+- SOLVE-STEP-COST: an edit that would turn a very short edge round is solved in up to 1000 steps, about 2.5 s at 24 lines.
 - SKETCH-LARGE-SOLVE: a 600-line fully dimensioned sketch takes about 86 s to rebuild on a busy machine; the gateway gives up at 90 s.
 - OVERDEFINE-CARD-GAPS: the over-defined card is missing on an inch part with `W + 1` typed and after a redo, and stale after opening another sketch.
 - SKETCH-DOF-PER-ENTITY: fully-defined ink is for the whole sketch only; per-entity color needs per-entity freedom from the solver.
@@ -498,7 +500,11 @@ without work.
 - QA-SKETCH-ON-FACE-DATUM: sketching on a face adds a Plane1 datum with its origin at the face center, not the part origin.
 - QA-SKETCH-LABEL-OVERLAP: dimension labels overlap at a small hole near a corner.
 - LINE-ENTRY-TAB: a Tab left in a circle's box refuses the next circle at the same center; "W" Tab "/2" is refused without saying why.
-- DRAW-BOX-LINE-LETTERS: mid-line, letters are still tool shortcuts and digits open X / Y.
+- DRAW-BOX-LINE-LETTERS: mid-line, a lower-case parameter name still runs tool shortcuts; a capital starts a formula.
+- TYPED-POINT-FREE: a typed X / Y start point leaves no dimension, so the profile stays at DOF 2; Fusion dimensions it (BENCH-3).
+- CLOSING-LINE-REDUNDANT: the H/V inferred on a line that closes a dimensioned chain makes the sketch over-constrained (BENCH-3).
+- TYPED-LENGTH-NO-HV: a typed length from an off-grid point gets no H/V, so the line is about 1° off unless 90 is typed (BENCH-3).
+- DEV-FIRST-KEY: on the dev server only, the first key of a typed line can be dropped (StrictMode mounts the cell twice); production builds are fine.
 - DRAW-BOX-PREVIEW: a size typed mid-drag is not previewed, and a click while typing drops the text.
 - DRAW-BOX-MODIFY-FIELDS: the offset, fillet and chamfer boxes in the sketcher take numbers only, not formulas.
 - DRAWBOX-W-ONLY: typing only W before the pointer moves silently places nothing.
@@ -633,6 +639,9 @@ without work.
 - SWEEP-LOFT-DEFAULTS: Sweep and Loft open on the part's first two sketches, even ones another feature already used (BENCH-3).
 - REVOLVE-AXIS-DEFAULT: the default axis moves from Z to X once heights are dimensioned to the X axis (BENCH-3).
 - LOFT-RING-SECTIONS (decided as SolidWorks does): a section with a hole is refused, with a second loft cut as the way; it used to build a solid.
+- REVOLVE-AXIS-STALE-LENGTH: the axis list names lines by their drawn length, not the solved one ("Vertical · 26" for a 24 mm line) (BENCH-3).
+- HOLE-UPRIGHT-Y: on the front of an upright Hole's Y runs down (`Y→-Z`), so an engineer types the height with a minus (BENCH-3).
+- KEY-H-SHELL: `H` opens Shell; in Fusion it is Hole (BENCH-3).
 - HOLE-FACE-ORIGIN: Hole measures a face from the part origin, a sketch on it from the face center (BENCH-3).
 - HOLE-EXTRA-FORMULA: extra Hole points take clicked positions only, and do not follow a formula-driven first point (HOLE-EXTRA-EXPRESSION).
 - HOLE-POINT-NAMES: hole face names still count (`hole:<n>`), so a fillet or mate follows the renumbered neighbor after a point is removed.

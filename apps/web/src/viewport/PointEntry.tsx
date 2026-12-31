@@ -53,6 +53,7 @@ import { useHeldUnit, useReadoutUnits } from "../units/documentUnit";
 import {
   bufferDrawKey,
   bufferedText,
+  startsAName,
   type DrawKeyBuffer,
 } from "./drawDimensionKeys";
 import {
@@ -129,8 +130,12 @@ export function PointEntry({ basis }: { basis: PlaneBasis }) {
       if (live === null) {
         // Which keys open one: `opensACoordinate`.
         const opening = pointEntryOpening(state);
-        if (opening === null || !opensACoordinate(event.key)) return;
+        if (opening === null) return;
+        const named = startsAName(event);
+        if (!named && !opensACoordinate(event.key)) return;
         event.preventDefault();
+        // The page's own keys would take the letter as a tool shortcut too.
+        event.stopPropagation();
         // The typing takes the keyboard: a toolbar button left focused by a
         // click would otherwise claim the Enter that places this point.
         const active = document.activeElement;
@@ -142,7 +147,7 @@ export function PointEntry({ basis }: { basis: PlaneBasis }) {
         const outcome = bufferDrawKey(null, event.key, {
           draftId: pointDraftId(nonce),
           fieldCount: 2,
-          signed: true,
+          formula: named ? "always" : "started",
         });
         buffered.current = outcome.kind === "buffered" ? outcome.buffer : null;
         setInvalid(null);
@@ -157,7 +162,7 @@ export function PointEntry({ basis }: { basis: PlaneBasis }) {
         draftId: pointDraftId(live.nonce),
         fieldCount: 2,
         shiftKey: event.shiftKey,
-        signed: true,
+        formula: startsAName(event) ? "always" : "started",
       });
       if (outcome.kind === "ignored") return;
       event.preventDefault();
