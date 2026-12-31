@@ -152,7 +152,9 @@ async def _add_import_part(
 async def _owner_part_names(session: AsyncSession, owner_id: uuid.UUID) -> set[str]:
     """The owner's existing part names — seeds the collision-free name generator."""
     result = await session.execute(
-        select(db.Part.name).where(db.Part.owner_id == owner_id)
+        select(db.Part.name).where(
+            db.Part.owner_id == owner_id, db.Part.design_id.is_(None)
+        )
     )
     return set(result.scalars())
 

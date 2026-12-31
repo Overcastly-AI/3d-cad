@@ -1301,6 +1301,7 @@ export function PartPage() {
                     <LoftImportNotice partId={partId} />
                     <InContextBanner
                       session={inContext}
+                      designId={part.data?.design_id ?? null}
                       features={tree.data?.features ?? []}
                     />
                     {/* The regeneration notices take the SAME seat the feature

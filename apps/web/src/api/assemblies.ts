@@ -29,6 +29,8 @@ import {
 import { DocumentHasDependentsError, parseDependents } from "./parts";
 
 export type AssemblyResponse = components["schemas"]["AssemblyResponse"];
+/** A row of the list: the assembly and how many components it holds. */
+export type AssemblyListItem = components["schemas"]["AssemblyListItem"];
 /** Document display unit — the single source is the generated contract. */
 export type LengthUnit = AssemblyResponse["length_unit"];
 export type AssemblyGraphResponse =
@@ -38,6 +40,8 @@ export type InstanceCreate = components["schemas"]["InstanceCreate"];
 export type InstanceBatch = components["schemas"]["InstanceBatch"];
 export type InstanceUpdate = components["schemas"]["InstanceUpdate"];
 export type InstanceCopy = components["schemas"]["InstanceCopy"];
+export type ComponentMutationResponse =
+  components["schemas"]["ComponentMutationResponse"];
 export type InstanceMutationResponse =
   components["schemas"]["InstanceMutationResponse"];
 export type MateResponse = components["schemas"]["MateResponse"];
@@ -110,7 +114,7 @@ export class StaleAssemblyVersionError extends Error {
 /** The caller's assemblies, oldest first (register order). */
 export async function fetchAssemblies(
   client: GatewayClient = gatewayClient,
-): Promise<AssemblyResponse[]> {
+): Promise<AssemblyListItem[]> {
   const { data, error } = await client.GET("/api/v1/assemblies");
   if (error !== undefined) {
     throw new Error(
@@ -322,6 +326,25 @@ export async function fetchAssemblyEvaluationRequest(
       envelopeMessage(error, "The sub-assembly could not be loaded."),
     );
   }
+  return data;
+}
+
+/** Make a part that belongs to the assembly and place it at the origin (201).
+ * The server names it, "Part 1" and on. */
+export async function createComponent(
+  assemblyId: string,
+  expectedVersion: number,
+  client: GatewayClient = gatewayClient,
+): Promise<ComponentMutationResponse> {
+  const { data, error } = await client.POST(
+    "/api/v1/assemblies/{assembly_id}/components",
+    {
+      params: { path: { assembly_id: assemblyId } },
+      body: { expected_version: expectedVersion },
+    },
+  );
+  if (error !== undefined)
+    throw graphWriteError(error, "The component could not be made.");
   return data;
 }
 

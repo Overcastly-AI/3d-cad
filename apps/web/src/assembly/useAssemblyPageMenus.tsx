@@ -41,6 +41,8 @@ export interface AssemblyPageMenusInput extends Pick<
   assemblyId: string;
   /** The open command (`useOneCommand`). */
   command: AssemblyCommand | null;
+  /** The parts that belong to this assembly. */
+  own: ReadonlySet<string>;
   /** The component being moved, or null. */
   moving: InstanceResponse | null;
   /** A write or a history step is in flight. */
@@ -71,7 +73,7 @@ export interface AssemblyPageMenusInput extends Pick<
   toggleGrounded: (instance: InstanceResponse) => unknown;
   remove: (instance: InstanceResponse) => unknown;
   removeMate: (mate: MateResponse) => unknown;
-  /** Add part is open; an interference check is running (for Repeat). */
+  /** Link a part is open; an interference check is running (for Repeat). */
   adding: boolean;
   checking: boolean;
 }
@@ -79,7 +81,7 @@ export interface AssemblyPageMenusInput extends Pick<
 const COMMAND_LABELS: Readonly<Record<string, string>> = {
   mate: "Joint",
   move: "Move",
-  add: "Add part",
+  add: "Link a part",
   pattern: "Pattern",
   mirror: "Mirror",
   fastener: "Fastener",
@@ -201,6 +203,7 @@ export function useAssemblyPageMenus(page: AssemblyPageMenusInput) {
         alone: instances.length < 2,
         anyHidden: view.hiddenCount > 0,
         busy: writing,
+        own: page.own.has(instance.ref_document_id),
       },
       actions: {
         // A library fastener's own part is read-only.

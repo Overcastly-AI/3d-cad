@@ -113,6 +113,7 @@ export {
   type SegmentedControlProps,
   type SegmentOption,
 } from "./primitives/SegmentedControl";
+export * from "./primitives/componentIcons";
 export * from "./primitives/icons";
 export {
   VerbGlyph,

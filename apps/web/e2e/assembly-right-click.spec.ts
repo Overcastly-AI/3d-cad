@@ -249,7 +249,7 @@ test("the tree row has the same menu, by the key and by a held finger", async ({
   await expect(menu).toHaveCount(0);
   await hold(page, await middleOf(await componentRow(page, idA)), 800);
   await expect(heading).toContainText("Hole plate <1>");
-  await expect(heading).toContainText("Grounded");
+  await expect(heading).toContainText("Linked, grounded");
   await expect(selected(page, idA)).toHaveCount(0);
   await expect(page.getByTestId("instance-ctx-move")).toContainText(
     "Unground it to move it",
@@ -263,7 +263,7 @@ test("empty space adds and checks, and Parts list unfolds its panel", async ({
   await page.getByTestId("panel-collapse-inspector").click();
   await rightClick(page, EMPTY);
   const { rows, menu } = viewport(page);
-  await expect(rows.first()).toHaveAccessibleName("Add part");
+  await expect(rows.first()).toHaveAccessibleName("New component");
   await shoot(page, "assembly-empty-space");
   await page.getByTestId("ctx-parts-list").click();
   await expect(menu).toHaveCount(0);
@@ -274,11 +274,11 @@ test("empty space adds and checks, and Parts list unfolds its panel", async ({
   await expect(page.getByTestId("add-instance-panel")).toBeVisible();
   // A command is open: the menu is about it.
   await rightClick(page, EMPTY);
-  await expect(viewport(page).heading).toHaveText("Add part");
+  await expect(viewport(page).heading).toHaveText("Link a part");
   await page.getByTestId("ctx-command-cancel").click();
   await expect(page.getByTestId("add-instance-panel")).toHaveCount(0);
   await rightClick(page, EMPTY);
-  await expect(rows.first()).toHaveAccessibleName("Repeat Add part");
+  await expect(rows.first()).toHaveAccessibleName("Repeat Link a part");
 });
 
 test("a joint's row: Edit, Drive and Remove are that joint's", async ({

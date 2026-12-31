@@ -53,6 +53,7 @@ from documents.parts import (
     get_owned_assembly,
     get_owned_drawing,
     get_owned_part,
+    reject_if_in_design,
 )
 
 _logger = get_logger("documents.folders")
@@ -453,9 +454,11 @@ async def move_part(
 
     Returns the part AS STORED, so the register renders where the server put it
     rather than where the click assumed it went. 409 when the destination
-    already holds a part of that name (names are unique per folder).
+    already holds a part of that name (names are unique per folder), and for a
+    design's own part, which is wherever its design is (``part_in_design``).
     """
     part = await get_owned_part(session, owner_id, part_id)
+    await reject_if_in_design(session, part)
     await _move_document(session, owner_id, part, request.folder_id, kind="part")
     return PartResponse.model_validate(part)
 

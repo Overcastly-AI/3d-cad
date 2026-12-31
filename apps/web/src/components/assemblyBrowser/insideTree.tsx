@@ -136,6 +136,8 @@ export function insideTree({
           >
             <ComponentRow
               {...rowState(row.key)}
+              linked={false}
+              empty={false}
               grounded="none"
               loose="none"
               moves={null}

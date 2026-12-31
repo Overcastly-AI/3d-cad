@@ -107,6 +107,16 @@ GET_ASSEMBLIES_ASSEMBLY_ID_BOM: Final = Operation(
     required_query=(),
 )
 
+POST_ASSEMBLIES_ASSEMBLY_ID_COMPONENTS: Final = Operation(
+    operation_id="create_component_api_v1_assemblies__assembly_id__components_post",
+    method="POST",
+    path="/api/v1/assemblies/{assembly_id}/components",
+    request_model="ComponentCreate",
+    response_model="ComponentMutationResponse",
+    path_params=("assembly_id",),
+    required_query=(),
+)
+
 GET_ASSEMBLIES_ASSEMBLY_ID_CUT_LIST: Final = Operation(
     operation_id="get_assembly_cut_list_api_v1_assemblies__assembly_id__cut_list_get",
     method="GET",
@@ -1421,6 +1431,7 @@ OPERATIONS: Final[Mapping[str, Operation]] = MappingProxyType(
         "delete_assembly_api_v1_assemblies__assembly_id__delete": DELETE_ASSEMBLIES_ASSEMBLY_ID,
         "update_assembly_api_v1_assemblies__assembly_id__patch": PATCH_ASSEMBLIES_ASSEMBLY_ID,
         "get_assembly_bom_api_v1_assemblies__assembly_id__bom_get": GET_ASSEMBLIES_ASSEMBLY_ID_BOM,
+        "create_component_api_v1_assemblies__assembly_id__components_post": POST_ASSEMBLIES_ASSEMBLY_ID_COMPONENTS,
         "get_assembly_cut_list_api_v1_assemblies__assembly_id__cut_list_get": GET_ASSEMBLIES_ASSEMBLY_ID_CUT_LIST,
         "get_assembly_cut_list_csv_api_v1_assemblies__assembly_id__cut_list_csv_get": GET_ASSEMBLIES_ASSEMBLY_ID_CUT_LIST_CSV,
         "duplicate_assembly_api_v1_assemblies__assembly_id__duplicate_post": POST_ASSEMBLIES_ASSEMBLY_ID_DUPLICATE,

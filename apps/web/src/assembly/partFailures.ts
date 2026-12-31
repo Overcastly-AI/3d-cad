@@ -14,6 +14,7 @@
  * the component rows and the BOM all speak from. Pure: rows + the request in,
  * entries out.
  */
+import type { FeatureTreeResponse } from "../api/parts";
 import type {
   EvaluatedInstance,
   InstancePlacementResult,
@@ -68,6 +69,17 @@ interface Draft {
   message: string;
   componentIds: string[];
   occurrences: number;
+}
+
+/** The assembly's own parts with nothing drawn in them yet, as New component
+ * makes them: they have no body, and nothing about them is wrong. */
+export function undrawnParts(
+  own: ReadonlySet<string>,
+  trees: ReadonlyMap<string, Pick<FeatureTreeResponse, "features">> | undefined,
+): ReadonlySet<string> {
+  return new Set(
+    [...own].filter((id) => trees?.get(id)?.features.length === 0),
+  );
 }
 
 /**

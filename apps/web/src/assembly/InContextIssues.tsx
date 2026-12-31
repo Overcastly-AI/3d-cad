@@ -9,6 +9,7 @@
  *   reference to a removed or replaced component is an error here, never a
  *   silent re-attachment; the part keeps its last geometry.
  */
+import { useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import { useCallback } from "react";
 
@@ -23,14 +24,19 @@ export function useEditInPlace(
   assemblyId: string,
 ): (partId: string, occurrenceId: string) => void {
   const navigate = useNavigate();
+  const queryClient = useQueryClient();
   return useCallback(
-    (partId, occurrenceId) =>
+    (partId, occurrenceId) => {
+      // Read for the last visit, before what has been added or moved since.
+      for (const read of ["in-context-graph", "in-context-eval"])
+        queryClient.removeQueries({ queryKey: [read, assemblyId] });
       void navigate({
         to: "/parts/$partId",
         params: { partId },
         search: { context: assemblyId, occurrence: occurrenceId },
-      }),
-    [navigate, assemblyId],
+      });
+    },
+    [navigate, queryClient, assemblyId],
   );
 }
 
@@ -51,7 +57,7 @@ export function InContextIssues({
     <div
       role={errors.length > 0 ? "alert" : undefined}
       data-testid="assembly-in-context"
-      className="pointer-events-none absolute bottom-3 left-1/2 z-10 flex max-w-[36rem] -translate-x-1/2 flex-col gap-1"
+      className="pointer-events-none absolute bottom-hud-lane left-1/2 z-hud flex max-w-[36rem] -translate-x-1/2 flex-col gap-1"
     >
       {errors.map((status) => (
         <p
