@@ -1,0 +1,460 @@
+{
+  "assembly_id": "00000000-0000-0000-0000-00000000b3a0",
+  "version": 1,
+  "mates": [],
+  "instances": [
+    {
+      "instance_id": "00000000-0000-0000-0000-00000000b3b1",
+      "part_key": "00000000-0000-0000-0000-00000000b3b0@2",
+      "name": "Bracket <1>",
+      "features": [
+        {
+          "id": "00000000-0000-0000-0000-00000ed17001",
+          "feature": {
+            "type": "sketch",
+            "version": 1,
+            "params": {
+              "plane": {
+                "kind": "datum_plane",
+                "plane": "XY"
+              },
+              "entities": [
+                {
+                  "id": "e0",
+                  "kind": "line",
+                  "construction": false,
+                  "start": {
+                    "x": 0,
+                    "y": 0
+                  },
+                  "end": {
+                    "x": 80,
+                    "y": 0
+                  }
+                },
+                {
+                  "id": "e1",
+                  "kind": "line",
+                  "construction": false,
+                  "start": {
+                    "x": 80,
+                    "y": 0
+                  },
+                  "end": {
+                    "x": 80,
+                    "y": 60
+                  }
+                },
+                {
+                  "id": "e2",
+                  "kind": "line",
+                  "construction": false,
+                  "start": {
+                    "x": 80,
+                    "y": 60
+                  },
+                  "end": {
+                    "x": 0,
+                    "y": 60
+                  }
+                },
+                {
+                  "id": "e3",
+                  "kind": "line",
+                  "construction": false,
+                  "start": {
+                    "x": 0,
+                    "y": 60
+                  },
+                  "end": {
+                    "x": 0,
+                    "y": 0
+                  }
+                }
+              ],
+              "constraints": []
+            }
+          }
+        },
+        {
+          "id": "00000000-0000-0000-0000-00000ed17002",
+          "feature": {
+            "type": "extrude",
+            "version": 1,
+            "params": {
+              "profile": {
+                "kind": "feature",
+                "feature_id": "00000000-0000-0000-0000-00000ed17001"
+              },
+              "distance_mm": 8,
+              "operation": "add",
+              "direction": "normal"
+            }
+          }
+        },
+        {
+          "id": "00000000-0000-0000-0000-00000ed17003",
+          "feature": {
+            "type": "sketch",
+            "version": 1,
+            "params": {
+              "plane": {
+                "kind": "datum_plane",
+                "plane": "YZ"
+              },
+              "entities": [
+                {
+                  "id": "e0",
+                  "kind": "line",
+                  "construction": false,
+                  "start": {
+                    "x": 0,
+                    "y": 0
+                  },
+                  "end": {
+                    "x": 60,
+                    "y": 0
+                  }
+                },
+                {
+                  "id": "e1",
+                  "kind": "line",
+                  "construction": false,
+                  "start": {
+                    "x": 60,
+                    "y": 0
+                  },
+                  "end": {
+                    "x": 60,
+                    "y": 60
+                  }
+                },
+                {
+                  "id": "e2",
+                  "kind": "line",
+                  "construction": false,
+                  "start": {
+                    "x": 60,
+                    "y": 60
+                  },
+                  "end": {
+                    "x": 0,
+                    "y": 60
+                  }
+                },
+                {
+                  "id": "e3",
+                  "kind": "line",
+                  "construction": false,
+                  "start": {
+                    "x": 0,
+                    "y": 60
+                  },
+                  "end": {
+                    "x": 0,
+                    "y": 0
+                  }
+                },
+                {
+                  "id": "h0",
+                  "kind": "circle",
+                  "construction": false,
+                  "center": {
+                    "x": 18,
+                    "y": 46
+                  },
+                  "radius": 3.0
+                },
+                {
+                  "id": "h1",
+                  "kind": "circle",
+                  "construction": false,
+                  "center": {
+                    "x": 42,
+                    "y": 46
+                  },
+                  "radius": 3.0
+                }
+              ],
+              "constraints": []
+            }
+          }
+        },
+        {
+          "id": "00000000-0000-0000-0000-00000ed17004",
+          "feature": {
+            "type": "extrude",
+            "version": 1,
+            "params": {
+              "profile": {
+                "kind": "feature",
+                "feature_id": "00000000-0000-0000-0000-00000ed17003"
+              },
+              "distance_mm": 12,
+              "operation": "add",
+              "direction": "normal"
+            }
+          }
+        }
+      ],
+      "grounded": true
+    },
+    {
+      "instance_id": "00000000-0000-0000-0000-00000000b3c1",
+      "part_key": "00000000-0000-0000-0000-00000000b3c0@1",
+      "name": "Plate <1>",
+      "features": [
+        {
+          "id": "00000000-0000-0000-0000-00000ed1700b",
+          "feature": {
+            "type": "sketch",
+            "version": 1,
+            "params": {
+              "plane": {
+                "kind": "datum_plane",
+                "plane": "XY"
+              },
+              "entities": [
+                {
+                  "id": "e0",
+                  "kind": "line",
+                  "construction": false,
+                  "start": {
+                    "x": -20,
+                    "y": -20
+                  },
+                  "end": {
+                    "x": 20,
+                    "y": -20
+                  }
+                },
+                {
+                  "id": "e1",
+                  "kind": "line",
+                  "construction": false,
+                  "start": {
+                    "x": 20,
+                    "y": -20
+                  },
+                  "end": {
+                    "x": 20,
+                    "y": 20
+                  }
+                },
+                {
+                  "id": "e2",
+                  "kind": "line",
+                  "construction": false,
+                  "start": {
+                    "x": 20,
+                    "y": 20
+                  },
+                  "end": {
+                    "x": -20,
+                    "y": 20
+                  }
+                },
+                {
+                  "id": "e3",
+                  "kind": "line",
+                  "construction": false,
+                  "start": {
+                    "x": -20,
+                    "y": 20
+                  },
+                  "end": {
+                    "x": -20,
+                    "y": -20
+                  }
+                },
+                {
+                  "id": "p0",
+                  "kind": "circle",
+                  "construction": false,
+                  "center": {
+                    "x": -10,
+                    "y": 10
+                  },
+                  "radius": 2.5,
+                  "projection": {
+                    "in_context": {
+                      "assembly_id": "00000000-0000-0000-0000-00000000b3a0",
+                      "host_occurrence_id": "00000000-0000-0000-0000-00000000b3c1",
+                      "occurrence_id": "00000000-0000-0000-0000-00000000b3b1",
+                      "part_id": "00000000-0000-0000-0000-00000000b3b0",
+                      "edge": {
+                        "subshape_type": "edge",
+                        "curve": "circle",
+                        "end_a": {
+                          "x": 8.0,
+                          "y": 22.5,
+                          "z": 44.0
+                        },
+                        "end_b": {
+                          "x": 8.0,
+                          "y": 22.5,
+                          "z": 44.0
+                        },
+                        "midpoint": {
+                          "x": 8.0,
+                          "y": 17.5,
+                          "z": 44.0
+                        },
+                        "length_mm": 15.707963267948966,
+                        "adjacent_faces": null,
+                        "topo_name": "[\"00000000-0000-0000-0000-00000ed17004:end\",\"00000000-0000-0000-0000-00000ed17004:side:h0\"]",
+                        "end_a_topo_name": null
+                      },
+                      "resolved": {
+                        "kind": "circle",
+                        "center": {
+                          "x": -10.0,
+                          "y": 10.0,
+                          "z": 0.0
+                        },
+                        "normal": {
+                          "x": 0.0,
+                          "y": 0.0,
+                          "z": 1.0
+                        },
+                        "radius": 2.5
+                      }
+                    }
+                  }
+                },
+                {
+                  "id": "p1",
+                  "kind": "circle",
+                  "construction": false,
+                  "center": {
+                    "x": 10,
+                    "y": 10
+                  },
+                  "radius": 2.5,
+                  "projection": {
+                    "in_context": {
+                      "assembly_id": "00000000-0000-0000-0000-00000000b3a0",
+                      "host_occurrence_id": "00000000-0000-0000-0000-00000000b3c1",
+                      "occurrence_id": "00000000-0000-0000-0000-00000000b3b1",
+                      "part_id": "00000000-0000-0000-0000-00000000b3b0",
+                      "edge": {
+                        "subshape_type": "edge",
+                        "curve": "circle",
+                        "end_a": {
+                          "x": 8.0,
+                          "y": 42.5,
+                          "z": 44.0
+                        },
+                        "end_b": {
+                          "x": 8.0,
+                          "y": 42.5,
+                          "z": 44.0
+                        },
+                        "midpoint": {
+                          "x": 8.0,
+                          "y": 37.5,
+                          "z": 44.0
+                        },
+                        "length_mm": 15.707963267948966,
+                        "adjacent_faces": null,
+                        "topo_name": "[\"00000000-0000-0000-0000-00000ed17004:end\",\"00000000-0000-0000-0000-00000ed17004:side:h1\"]",
+                        "end_a_topo_name": null
+                      },
+                      "resolved": {
+                        "kind": "circle",
+                        "center": {
+                          "x": 10.0,
+                          "y": 10.0,
+                          "z": 0.0
+                        },
+                        "normal": {
+                          "x": 0.0,
+                          "y": 0.0,
+                          "z": 1.0
+                        },
+                        "radius": 2.5
+                      }
+                    }
+                  }
+                }
+              ],
+              "constraints": []
+            }
+          }
+        },
+        {
+          "id": "00000000-0000-0000-0000-00000ed1700c",
+          "feature": {
+            "type": "extrude",
+            "version": 1,
+            "params": {
+              "profile": {
+                "kind": "feature",
+                "feature_id": "00000000-0000-0000-0000-00000ed1700b"
+              },
+              "distance_mm": 6,
+              "operation": "add",
+              "direction": "normal"
+            }
+          }
+        }
+      ],
+      "placement": {
+        "position": {
+          "x": 8.0,
+          "y": 30.0,
+          "z": 34.0
+        },
+        "orientation": {
+          "x": 0.5,
+          "y": 0.5,
+          "z": 0.5,
+          "w": 0.5
+        }
+      },
+      "hold": {
+        "face": {
+          "kind": "face",
+          "instance_id": "00000000-0000-0000-0000-00000000b3b1",
+          "signature": {
+            "subshape_type": "face",
+            "surface": "plane",
+            "normal": {
+              "x": 1.0,
+              "y": 0.0,
+              "z": 0.0
+            },
+            "centroid": {
+              "x": 8.0,
+              "y": 30.0,
+              "z": 33.872530513873926
+            },
+            "area_mm2": 3080.730091830127,
+            "outer_area_mm2": 3120.0,
+            "outer_centroid": {
+              "x": 8.0,
+              "y": 30.0,
+              "z": 34.0
+            },
+            "outer_perimeter_mm": 224.0,
+            "topo_name": "00000000-0000-0000-0000-00000ed17004:end"
+          }
+        },
+        "host_part_id": "00000000-0000-0000-0000-00000000b3b0",
+        "place": {
+          "position": {
+            "x": 8.0,
+            "y": 30.0,
+            "z": 34.0
+          },
+          "orientation": {
+            "x": 0.5,
+            "y": 0.5,
+            "z": 0.5,
+            "w": 0.5
+          }
+        }
+      }
+    }
+  ]
+}
