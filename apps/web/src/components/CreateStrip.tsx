@@ -23,7 +23,13 @@ import {
 } from "@loft/design";
 import type { FlyoutItem, ToolProposal, VerbGlyphProps } from "@loft/design";
 import type { ReactNode } from "react";
-import { useCallback, useEffect, useRef, useState } from "react";
+import {
+  type MouseEvent,
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+} from "react";
 
 import { useCommandActionStore } from "../features/commandActions";
 import { verbHint, verbLabel } from "../features/patternScope";
@@ -531,6 +537,30 @@ export function CreateStrip({
   // An open command scopes the whole band: every tool locks with one honest
   // reason, so no click can discard the open command's picks (Track C P1).
   const locked = activeCommand != null && activeCommand !== "";
+
+  // A command opened by key gives the keyboard back to the tool it came from
+  // (to its menu's button, for a row of a menu) when it ends. Not one opened
+  // with the mouse: that hand is on the view, and Enter must not start it again.
+  const pressed = useRef<HTMLElement | null>(null);
+  const openedFrom = useRef<HTMLElement | null>(null);
+  const rememberTool = (event: MouseEvent<HTMLDivElement>) => {
+    if (event.detail !== 0) return;
+    const button = (event.target as Element).closest("button");
+    const menu = button?.closest('[role="menu"]');
+    const tool = menu == null ? button : menu.previousElementSibling;
+    pressed.current = tool instanceof HTMLElement ? tool : null;
+    // Only for the command this very press opens.
+    window.setTimeout(() => (pressed.current = null));
+  };
+  useEffect(() => {
+    if (locked) {
+      openedFrom.current = pressed.current;
+      return;
+    }
+    const tool = openedFrom.current;
+    openedFrom.current = null;
+    if (tool !== null && document.activeElement === document.body) tool.focus();
+  }, [locked]);
   const lockReason = locked ? `Finish ${activeCommand} first` : undefined;
   /** The tooltip's second line: the lock reason wins, else the gate reason. */
   const captionFor = (ready: boolean, reason: string): string | undefined =>
@@ -880,7 +910,7 @@ export function CreateStrip({
       aria-label="Create"
       data-testid="create-strip"
       data-command={activeCommand ?? undefined}
-      className="flex grow items-stretch"
+      className="flex min-w-0 grow items-stretch"
     >
       {/* The native file picker — kept in the DOM (hidden, non-tabbable) and
           triggered by the Import button, so a `.step`/`.stp` choice streams
@@ -909,11 +939,16 @@ export function CreateStrip({
       {locked ? (
         <div
           data-testid="in-command"
-          className="flex grow items-stretch"
+          data-band-yields
+          className="flex min-w-0 grow items-stretch"
           role="group"
           aria-label={`In command: ${activeCommand}`}
         >
-          <BandStateCell value={activeCommand} valueTestId="in-command-name" />
+          <BandStateCell
+            value={activeCommand}
+            valueTestId="in-command-name"
+            className="shrink-0"
+          />
           {/* The scope survives the command (REACH-2-FLOW P1-2/P1-3): the tree
               selection that named the subject is no longer thrown away at the
               door, so the band can keep saying what the open command is acting
@@ -927,16 +962,12 @@ export function CreateStrip({
               data-testid="in-command-scope"
             />
           ) : null}
-          <div className="ml-auto flex items-stretch divide-x divide-hairline border-l border-hairline">
+          {/* Never moved or covered: a long name above is cut instead, and OK is as
+              wide as its longer caption. */}
+          <div className="ml-auto flex shrink-0 items-stretch divide-x divide-hairline border-l border-hairline">
             <BandActionCell
               label="Cancel"
-              // FB-13, and P1-3's other half: a key that might discard your work
-              // makes people hesitate. Cancel now KEEPS the selection that armed
-              // the command, so say so — the caption is the only place a user
-              // learns that backing out is free.
-              caption={
-                scopeSubject === null ? "Esc" : `Esc — keeps ${scopeSubject}`
-              }
+              caption="Esc"
               data-testid="in-command-cancel"
               onClick={onCommandCancel}
             />
@@ -945,6 +976,7 @@ export function CreateStrip({
               caption={okReady ? "Enter" : "Finish the form"}
               accent
               disabled={!okReady}
+              className="min-w-[8.75rem]"
               data-testid="in-command-ok"
               onClick={onCommandOk}
             />
@@ -953,6 +985,7 @@ export function CreateStrip({
       ) : null}
 
       <div
+        onClickCapture={rememberTool}
         data-testid="tool-groups"
         className={
           locked ? "sr-only" : "flex items-stretch divide-x divide-hairline"
@@ -1357,7 +1390,7 @@ export function CreateStrip({
           it. Without their words those two verbs no longer say it, so this is
           what does; the open command says it in its own cell, above. */}
       {scopeSubject !== null && !locked ? (
-        <BandOverlay className="left-editor border border-hairline bg-anvil">
+        <BandOverlay className="left-editor max-w-xs border border-hairline bg-anvil">
           <BandStateCell
             eyebrow="Scope"
             value={scopeSubject}

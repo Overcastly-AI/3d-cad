@@ -560,3 +560,124 @@ test.describe("INSPECT ▾ holds Section view, and says when it is on (1280)", (
     });
   });
 });
+
+test.describe("an open command at 1024", () => {
+  test.use({ viewport: { width: 1024, height: 768 } });
+
+  /** 80 characters, the longest a sensible name gets. */
+  const LONG =
+    "Mounting boss for the left gearbox housing, bearing side ".padEnd(80, "x");
+
+  test("long names are cut, and Cancel and OK stay where they are", async ({
+    page,
+  }) => {
+    const { token } = await seedSession(page);
+    const part = await createPartViaApi(page, token, LONG);
+    await createFeature(page, token, part.id, {
+      name: "Sketch1",
+      feature: { type: "sketch", version: 1, params: SQUARE_20 },
+      expected_tree_version: 0,
+    });
+    await page.goto(`/parts/${part.id}`);
+    await expect(page.getByTestId("new-extrude")).toBeEnabled();
+    // The groups are folded at this width; the keys are not.
+    await page.keyboard.press("e");
+    await page.getByTestId("extrude-distance").press("Enter");
+    await expect(page.getByTestId("body-inspector")).toBeAttached({
+      timeout: 30_000,
+    });
+
+    const cells = async () => {
+      const out: number[] = [];
+      for (const id of ["in-command-cancel", "in-command-ok"]) {
+        const cell = page.getByTestId(id);
+        // On top at its own middle: nothing lies over it.
+        await cell.click({ trial: true, force: false });
+        const box = (await cell.boundingBox())!;
+        out.push(box.x, box.width);
+      }
+      const search = await page
+        .getByTestId("command-search-button")
+        .boundingBox();
+      expect(out[2]! + out[3]!).toBeLessThanOrEqual(search!.x + 0.5);
+      return out;
+    };
+    // Nothing picked: the reference.
+    await page.keyboard.press("Escape");
+    const clear = page.getByTestId("band-scope-clear");
+    if (await clear.isVisible()) await clear.click();
+    await page.keyboard.press("e");
+    await expect(page.getByTestId("extrude-editor")).toBeVisible();
+    const bare = await cells();
+    await page.getByTestId("in-command-cancel").click();
+
+    // The same feature under its long name, picked.
+    const tree = await page.request.get(`/api/v1/parts/${part.id}/features`, {
+      headers: { Authorization: `Bearer ${token}` },
+    });
+    const { features, tree_version } = (await tree.json()) as {
+      features: { id: string }[];
+      tree_version: number;
+    };
+    const renamed = await page.request.patch(
+      `/api/v1/parts/${part.id}/features/${features[1]!.id}`,
+      {
+        data: { name: LONG, expected_tree_version: tree_version },
+        headers: { Authorization: `Bearer ${token}` },
+      },
+    );
+    expect(renamed.ok(), await renamed.text()).toBe(true);
+    await page.reload();
+    await expect(page.getByTestId("new-pattern")).toBeEnabled({
+      timeout: 30_000,
+    });
+    await page.getByTestId("feature-select-1").click();
+    await expect(page.getByTestId("band-scope-subject")).toHaveText(LONG);
+    await page.getByTestId("modify-more").click();
+    await page.getByRole("menuitem", { name: /Pattern|Repeat/ }).click();
+    const scope = page.getByTestId("in-command-scope-subject");
+    await expect(scope).toHaveAttribute("title", LONG);
+    expect(await cells()).toEqual(bare);
+
+    // Pattern's own "Repeats" cuts the name too, and keeps both choices.
+    const card = (await page.locator("[data-editor-card]").boundingBox())!;
+    for (const id of ["pattern-scope-features", "pattern-scope-body"]) {
+      const box = (await page.getByTestId(id).boundingBox())!;
+      expect(box.width).toBeGreaterThan(40);
+      expect(box.x + box.width).toBeLessThanOrEqual(card.x + card.width);
+    }
+    await expect(page.getByTestId("pattern-scope-features")).toHaveAttribute(
+      "title",
+      new RegExp(LONG.trim()),
+    );
+  });
+
+  test("Escape gives the keyboard back to the tool, or to its menu", async ({
+    page,
+  }) => {
+    const { token } = await seedSession(page);
+    const part = await createPartViaApi(page, token, "Keys");
+    await createFeature(page, token, part.id, {
+      name: "Sketch1",
+      feature: { type: "sketch", version: 1, params: SQUARE_20 },
+      expected_tree_version: 0,
+    });
+    await page.goto(`/parts/${part.id}`);
+    await expect(page.getByTestId("new-extrude")).toBeEnabled();
+    const more = page.getByTestId("create-more");
+    await more.focus();
+    await page.keyboard.press("Enter");
+    await page.getByTestId("new-pipe").focus();
+    await page.keyboard.press("Enter");
+    await expect(page.getByTestId("pipe-editor")).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(page.getByTestId("pipe-editor")).toHaveCount(0);
+    await expect(more).toBeFocused();
+
+    await page.getByTestId("new-extrude").press("Enter");
+    await expect(page.getByTestId("extrude-editor")).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(page.getByTestId("extrude-editor")).toHaveCount(0);
+    await expect(page.getByTestId("new-extrude")).toBeFocused();
+  });
+});
