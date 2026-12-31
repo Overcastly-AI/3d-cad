@@ -258,16 +258,8 @@ export function PanelRow({
 }: PanelRowProps) {
   return (
     <div
-      // ONE 24px BAND per cell — the same target height the header's tool row
-      // holds (`target.dense`, WCAG 2.2 SC 2.5.8), so a modeller reading the
-      // inspector is reading the toolbar's rhythm. `py-1` + a 13px value made
-      // this 27.5px, which is the pitch of a settings dialog, not an instrument.
-      //
-      // `items-center` rather than `items-baseline`: inside a min-height band a
-      // baseline pins the text to the TOP and leaves the slack below, which is
-      // what makes a nominally-dense row still photograph as loose. The
-      // label/value size difference is 1px, so nothing reads as misaligned.
-      className="flex min-h-target-dense items-center gap-2 px-3 py-0.5"
+      // 20 and not the 24 of a target: a value is read, never pressed.
+      className="flex min-h-5 items-center gap-2 px-3"
       // Density hook: `e2e/panel-density.spec.ts` measures the PITCH of this
       // row family against the header's tool row. Most cells are read-only
       // readouts that carry no testid because nothing drives them, so the

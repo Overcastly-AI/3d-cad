@@ -32,6 +32,7 @@ import {
   Checkbox,
   cx,
   Disclosure,
+  FieldRow,
   formatLength,
   Panel,
   PanelActionCell,
@@ -1049,12 +1050,13 @@ export function HoleEditor({
       }
     >
       <Panel aria-label="Hole" data-testid="hole-editor" className="border-t-0">
-        <div className="flex flex-col gap-2 px-3 pb-3 pt-2">
+        <div className="flex flex-col pb-2 pt-1">
           {/* Diameter — THE parametric handle. When the hole is tapped this IS
               the tap drill, so an untappable bore reports here, on the field
               that has to change. */}
           <ValueField
             label="Diameter"
+            layout="inline"
             emphasis="primary"
             unit={unit}
             kind="length"
@@ -1070,15 +1072,19 @@ export function HoleEditor({
           />
 
           {/* Depth — through-all, or a blind pocket. */}
-          <SegmentedControl
-            label="Depth"
-            value={form.depthMode}
-            options={DEPTH_OPTIONS}
-            onChange={(depthMode) => setForm((f) => ({ ...f, depthMode }))}
-          />
+          <FieldRow label="Depth">
+            <SegmentedControl
+              label="Depth"
+              hideLabel
+              value={form.depthMode}
+              options={DEPTH_OPTIONS}
+              onChange={(depthMode) => setForm((f) => ({ ...f, depthMode }))}
+            />
+          </FieldRow>
           {form.depthMode === "blind" ? (
             <ValueField
               label="Blind depth"
+              layout="inline"
               unit={unit}
               kind="length"
               pointer="/depth/depth_mm"
@@ -1100,17 +1106,20 @@ export function HoleEditor({
           {/* Type — a plain bore, or a coaxial recess at the face (a
               counterbore cylinder for a cap screw, a countersink cone for a
               flat head). Simple is the default; the recess fields reveal. */}
-          <SegmentedControl
-            label="Type"
-            value={form.typeKind}
-            options={TYPE_OPTIONS}
-            onChange={(typeKind) => setForm((f) => ({ ...f, typeKind }))}
-          />
+          <FieldRow label="Type">
+            <SegmentedControl
+              label="Type"
+              hideLabel
+              value={form.typeKind}
+              options={TYPE_OPTIONS}
+              onChange={(typeKind) => setForm((f) => ({ ...f, typeKind }))}
+            />
+          </FieldRow>
           {form.typeKind === "counterbore" ? (
-            <div className="flex gap-2">
+            <>
               <ValueField
-                className="flex-1"
                 label="C'bore Ø"
+                layout="inline"
                 unit={unit}
                 kind="length"
                 pointer="/type/cbore_diameter_mm"
@@ -1126,8 +1135,8 @@ export function HoleEditor({
                 onFocus={(e) => e.currentTarget.select()}
               />
               <ValueField
-                className="flex-1"
                 label="C'bore depth"
+                layout="inline"
                 unit={unit}
                 kind="length"
                 pointer="/type/cbore_depth_mm"
@@ -1139,12 +1148,13 @@ export function HoleEditor({
                 }
                 onFocus={(e) => e.currentTarget.select()}
               />
-            </div>
+            </>
           ) : null}
           {form.typeKind === "countersink" ? (
-            <div className="flex flex-col gap-2">
+            <>
               <ValueField
                 label="C'sink Ø"
+                layout="inline"
                 unit={unit}
                 kind="length"
                 pointer="/type/csink_diameter_mm"
@@ -1159,10 +1169,11 @@ export function HoleEditor({
                 }
                 onFocus={(e) => e.currentTarget.select()}
               />
-              <div className="flex items-end gap-2">
+              <div className="flex items-start pr-3">
                 <ValueField
-                  className="flex-1"
+                  className="min-w-0 grow"
                   label="C'sink angle"
+                  layout="inline"
                   unit="°"
                   kind="angle"
                   pointer="/type/csink_angle_deg"
@@ -1181,7 +1192,7 @@ export function HoleEditor({
                 <div
                   role="group"
                   aria-label="Standard countersink angles"
-                  className="flex shrink-0 items-center gap-1 pb-1"
+                  className="flex shrink-0 items-center gap-1 pt-1.5"
                 >
                   {CSINK_STANDARD_ANGLES.map((angle) => (
                     <PresetChip
@@ -1200,7 +1211,7 @@ export function HoleEditor({
                   ))}
                 </div>
               </div>
-            </div>
+            </>
           ) : null}
 
           {/* Thread — disclosed, because the everyday hole is a clearance hole
@@ -1212,41 +1223,42 @@ export function HoleEditor({
               EXACTLY that and no more — it used to promise "carries the callout
               to drawings", and no drawing note, BOM column, PDF/DXF or STEP path
               reads the thread field at all (UI-REVIEW 2026-07-30 P1). */}
-          <Disclosure
-            label="Thread"
-            data-testid="hole-thread-toggle"
-            summary={
-              threadFault !== null
-                ? `Can't cut ${designation}`
-                : form.tapped
-                  ? designation
-                  : "None"
-            }
-            summaryTone={threadFault !== null ? "flag" : "quiet"}
-            open={threadOpen}
-            onOpenChange={setThreadOpen}
-          >
-            <div className="flex flex-col gap-2 pt-1">
-              <Checkbox
-                label="Tapped"
-                data-testid="hole-tapped"
-                description="Drills the tap drill and records the designation on the feature — the tree shows it. No helix is modeled, and the drawing note is not built yet."
-                checked={form.tapped}
-                onChange={(tapped) =>
-                  setForm((f) => applyTapped(f, tapped, unit))
-                }
-              />
-              {form.tapped ? (
-                <>
-                  {/* THE callout — a drafting thread note, stamped: a leader
+          <div className="px-3 pt-1">
+            <Disclosure
+              label="Thread"
+              data-testid="hole-thread-toggle"
+              summary={
+                threadFault !== null
+                  ? `Can't cut ${designation}`
+                  : form.tapped
+                    ? designation
+                    : "None"
+              }
+              summaryTone={threadFault !== null ? "flag" : "quiet"}
+              open={threadOpen}
+              onOpenChange={setThreadOpen}
+            >
+              <div className="flex flex-col gap-2 pt-1">
+                <Checkbox
+                  label="Tapped"
+                  data-testid="hole-tapped"
+                  description="Cuts the tap drill only: no helix, no note on drawings yet."
+                  checked={form.tapped}
+                  onChange={(tapped) =>
+                    setForm((f) => applyTapped(f, tapped, unit))
+                  }
+                />
+                {form.tapped ? (
+                  <>
+                    {/* THE callout — a drafting thread note, stamped: a leader
                       tick into the designation, then the note rule running out.
                       The only place a tapped hole is visible at all (its solid
                       is byte-identical to a plain bore). */}
-                  <div className="flex flex-col gap-0.5">
-                    <span className="font-body text-xs text-gauge">
-                      Thread callout
-                    </span>
-                    <div className="flex items-center gap-2">
+                    <div
+                      role="group"
+                      aria-label="Thread callout"
+                      className="flex items-center gap-2"
+                    >
                       <span
                         aria-hidden
                         data-testid="hole-thread-tick"
@@ -1263,59 +1275,56 @@ export function HoleEditor({
                         className="h-px grow bg-brass/40"
                         data-testid="hole-thread-rule"
                       />
+                      {/* The derived bore, one click away. Brass when the
+                          Diameter above already IS the tap drill, so an
+                          override reads back, and the chip restores it. */}
+                      <span className="font-body text-xs text-gauge">
+                        Tap drill
+                      </span>
+                      <PresetChip
+                        testId="hole-thread-tap-drill"
+                        label={`Ø${formatLength(threadTapDrillMm(form), unit)}`}
+                        ariaLabel={`Set the diameter to the ${designation} tap drill`}
+                        active={boreIsTapDrill(form, unit)}
+                        onClick={() => setForm((f) => applyTapDrill(f, unit))}
+                      />
                     </div>
-                  </div>
 
-                  <div className="flex gap-2">
-                    <SelectField
-                      className="flex-1"
-                      label="Size"
-                      data-testid="hole-thread-size"
-                      aria-label="Nominal thread size"
-                      value={String(form.threadNominalMm)}
-                      options={sizeOptions}
-                      error={threadSizeMsg}
-                      onChange={(e) =>
-                        setForm((f) =>
-                          applyThreadNominal(f, Number(e.target.value), unit),
-                        )
-                      }
-                    />
-                    <SelectField
-                      className="flex-1"
-                      label="Pitch"
-                      data-testid="hole-thread-pitch"
-                      aria-label="Thread pitch (millimeters)"
-                      value={String(form.threadPitchMm)}
-                      options={pitchOptions}
-                      error={threadPitchMsg}
-                      onChange={(e) =>
-                        setForm((f) =>
-                          applyThreadPitch(f, Number(e.target.value), unit),
-                        )
-                      }
-                    />
-                  </div>
-
-                  {/* The derived bore, one click away. Brass when the Diameter
-                      above already IS the tap drill, so an override reads back —
-                      and the chip restores it. */}
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="font-body text-xs text-gauge">
-                      Tap drill
-                    </span>
-                    <PresetChip
-                      testId="hole-thread-tap-drill"
-                      label={`Ø${formatLength(threadTapDrillMm(form), unit)}`}
-                      ariaLabel={`Set the diameter to the ${designation} tap drill`}
-                      active={boreIsTapDrill(form, unit)}
-                      onClick={() => setForm((f) => applyTapDrill(f, unit))}
-                    />
-                  </div>
-                </>
-              ) : null}
-            </div>
-          </Disclosure>
+                    <div className="flex gap-2">
+                      <SelectField
+                        className="flex-1"
+                        label="Size"
+                        data-testid="hole-thread-size"
+                        aria-label="Nominal thread size"
+                        value={String(form.threadNominalMm)}
+                        options={sizeOptions}
+                        error={threadSizeMsg}
+                        onChange={(e) =>
+                          setForm((f) =>
+                            applyThreadNominal(f, Number(e.target.value), unit),
+                          )
+                        }
+                      />
+                      <SelectField
+                        className="flex-1"
+                        label="Pitch"
+                        data-testid="hole-thread-pitch"
+                        aria-label="Thread pitch (millimeters)"
+                        value={String(form.threadPitchMm)}
+                        options={pitchOptions}
+                        error={threadPitchMsg}
+                        onChange={(e) =>
+                          setForm((f) =>
+                            applyThreadPitch(f, Number(e.target.value), unit),
+                          )
+                        }
+                      />
+                    </div>
+                  </>
+                ) : null}
+              </div>
+            </Disclosure>
+          </div>
         </div>
       </Panel>
     </EditorCard>

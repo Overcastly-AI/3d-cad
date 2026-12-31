@@ -246,7 +246,7 @@ export function MaterialPicker({
       data-testid="appearance-panel"
       className={cx(
         "absolute z-panel flex w-inspector max-w-[calc(100%-1.5rem)] flex-col border border-hairline bg-anvil shadow-float",
-        seat === null && "left-3 top-3",
+        seat === null && "left-2 top-2",
       )}
       style={{
         ...(seat ?? {}),
