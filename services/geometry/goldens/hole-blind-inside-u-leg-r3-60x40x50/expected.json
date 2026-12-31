@@ -1,0 +1,42 @@
+{
+  "description": "A HOLE STARTS AT ITS FACE (RESEARCH §15h). A U of 60 x 40 x 50 mm: a floor and two legs, each 10 mm thick, 40 mm apart. A blind hole of 6 mm, 5 deep, goes into the inside of the left leg. The drill once started a body diagonal in front of the face and went through the right leg on its way; every feature said ok.",
+  "derivation": [
+    "Worked out by hand; only the mesh counts are the kernel's, recorded.",
+    "volume = 60*40*50 - 40*40*40 - pi*3^2*5 = 56000 - 45 pi mm^3. The fault took another 90 pi out of the other leg.",
+    "surface_area = the U's outline 300 x 40 deep + 2 ends of 1400 + the hole's wall 2 pi*3*5 (its floor replaces its mouth) = 14800 + 30 pi mm^2.",
+    "centroid: the box (30, 20, 25) of 120000, less the gap (30, 20, 30) of 64000, less the hole (7.5, 20, 30) of 45 pi, by weight.",
+    "bounding_box: the U's own. topology: 8 sides + 2 ends + the hole's wall and floor = 12 faces; 3 x 8 edges + the hole's 2 circles = 26 (its seam is not counted); 1 shell. The fault gave 13 faces."
+  ],
+  "tolerance": 1e-8,
+  "tolerance_rationale": "Measured 2026-12-31: 1.5e-11 mm^3 on the volume, 1.8e-12 mm^2 on the area, 1.1e-14 mm on the centroid. 1e-8 is the other hole goldens' bound.",
+  "properties": {
+    "volume": 55858.62833058846,
+    "surface_area": 14894.247779607695,
+    "centroid": {
+      "x": 30.056944874172967,
+      "y": 20.0,
+      "z": 19.258597678965256
+    },
+    "bounding_box": {
+      "min": {
+        "x": 0.0,
+        "y": 0.0,
+        "z": 0.0
+      },
+      "max": {
+        "x": 60.0,
+        "y": 40.0,
+        "z": 50.0
+      }
+    }
+  },
+  "topology": {
+    "faces": 12,
+    "edges": 26,
+    "shells": 1
+  },
+  "mesh": {
+    "vertices": 554,
+    "triangles": 532
+  }
+}

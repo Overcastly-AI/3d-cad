@@ -85,6 +85,7 @@ from geometry.kernel.pattern import (
     pattern_cut,
     pattern_union,
 )
+from geometry.kernel.tool_ends import fit_copies, fitted
 from geometry.kernel.types import BodyShape
 
 
@@ -457,7 +458,9 @@ def _body_pattern_seed(
     if contribution.op == "cut" and tools is not None and cut_feature is not None:
         source = state.feature_tools.get(cut_feature)
         names = source.groups[0].names if source and source.groups else []
-        return RecordedToolGroup("cut", list(tools), names, origin=(cut_feature, 0))
+        return RecordedToolGroup(
+            "cut", list(tools), names, origin=(cut_feature, 0), ends=state.last_cut_ends
+        )
     return RecordedToolGroup("fuse", [body], origin=(pattern_id, -1))
 
 
@@ -560,7 +563,7 @@ def _evaluate_pattern_features(
             )
         for group in _unseen_groups(record.groups, seen):
             seeds.append(group)
-            placed = placement.apply(list(group.tools))
+            placed = fit_copies(placement.apply(list(group.tools)), group.ends, body)
             if not placed:
                 continue  # count == 1 — the documented no-op, not a refusal
             try:
@@ -602,6 +605,7 @@ def _evaluate_pattern_features(
                     placed,
                     [_names(h) for h in names],
                     described=[_names(h) for h in known],
+                    ends=group.ends,
                 )
             )
 
@@ -719,6 +723,9 @@ def _evaluate_pattern(
         check_pattern_count(geometry.count)
         if _total_count(geometry) > 1:
             placement = _placement(geometry, axis)
+            if tools is not None:
+                ends = state.last_cut_ends
+                placement = fitted(placement, tools, ends, active)
         patterned = _apply_pattern(
             active, geometry, tools, copies, chain, placement, placed_tools
         )
@@ -754,6 +761,8 @@ def _evaluate_pattern(
     )
     if item.id in state.tool_scope_ids:
         contribution = _pattern_contribution(active, geometry, tools, placement)
+        if contribution.op == "cut":
+            contribution = replace(contribution, ends=state.last_cut_ends)
         seed = _body_pattern_seed(state, active, contribution, tools, item.id)
         groups = _describe_pattern(item.id, state, seed, contribution, names)
         state.set_active_body(patterned, generated, copied=copied, volume=chain.volume)
@@ -906,7 +915,9 @@ def _evaluate_mirror_features(
         for group in _unseen_groups(record.groups, seen):
             seeds.append(group)
             try:
-                reflected = reflect_tools(group.tools, plane)
+                reflected = fit_copies(
+                    reflect_tools(group.tools, plane), group.ends, body
+                )
                 if group.op == "cut":
                     body = cut_reflected_tools(body, reflected, chain=chain)
                 else:
@@ -944,6 +955,7 @@ def _evaluate_mirror_features(
                     reflected,
                     [_names(h) for h in names],
                     described=[_names(h) for h in known],
+                    ends=group.ends,
                 )
             )
 
@@ -1043,7 +1055,13 @@ def _evaluate_mirror(
             whole: list[BodyShape] = []
             placed: list[BodyShape] = []
             mirrored = mirror_cut(
-                active, tools, plane, images=whole, placed=placed, chain=chain
+                active,
+                tools,
+                plane,
+                ends=state.last_cut_ends,
+                images=whole,
+                placed=placed,
+                chain=chain,
             )
             # The names references resolve by are left alone: the copies are
             # only described (BodyNames.copies).
