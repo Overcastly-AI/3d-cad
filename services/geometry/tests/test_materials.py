@@ -32,6 +32,7 @@ from loft_wire.assemblies import (
     EvaluatedInstance,
     Placement,
 )
+from loft_wire.custom_materials import CustomMaterial, custom_key, density_of
 from loft_wire.features import EvaluatedFeatureInput, EvaluateTreeRequest
 from loft_wire.geometry import Vec3
 from loft_wire.lumber import MM_PER_INCH, lumber_profile
@@ -410,6 +411,37 @@ class TestEvaluateTreeThreadsMaterials:
         assert result.properties.mass_g is None
         assert result.bodies[0].mass_g == pytest.approx(STEEL_MASS_G, abs=TOL)
         assert result.bodies[1].mass_g is None
+
+    def test_an_updated_material_of_the_users_own_weighs_its_new_density(self) -> None:
+        """Same features, same material name, another density: the answer kept
+        from the first evaluation must not be given again."""
+
+        def own(text: str) -> MaterialAssignment:
+            copy = CustomMaterial(
+                id=uuid.UUID(int=44),
+                name="Bar stock",
+                density_text=text,
+                density_unit="lb/in3",
+                density_kg_m3=density_of(text, "lb/in3"),
+                look="aluminum_machined",
+            )
+            return MaterialAssignment(
+                default_material=custom_key(copy.id), custom=[copy]
+            )
+
+        # Two 20 mm cubes are 16 cm3 = 0.976380 in3; 1 lb is 453.59237 g.
+        for text, grams in (("0.101", 44.7307260), ("0.2", 88.5757), ("0.101", None)):
+            evaluation = evaluate_tree(_tree(own(text)))
+            material, mass = _part_mass(evaluation, own(text))
+            assert material == "Bar stock"
+            assert mass is not None
+            by_hand = 16 / 2.54**3 * float(text) * 453.59237
+            assert mass == pytest.approx(by_hand, rel=1e-9)
+            if grams is not None:
+                assert mass == pytest.approx(grams, rel=1e-4)
+            assert {body.material for body in evaluation.result.bodies} == {
+                custom_key(uuid.UUID(int=44))
+            }
 
     def test_an_unassigned_body_leaves_the_drawing_material_unsaid(self) -> None:
         """ "Steel" over a part that is half something else would be ordered so."""

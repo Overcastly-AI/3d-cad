@@ -2033,6 +2033,10 @@
                 "type": "string"
               },
               {
+                "pattern": "^custom:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+                "type": "string"
+              },
+              {
                 "type": "null"
               }
             ],
@@ -2057,76 +2061,84 @@
             "type": "string"
           },
           "material": {
-            "description": "Material for THIS body only",
-            "enum": [
-              "steel_1018",
-              "stainless_304",
-              "aluminium_6061",
-              "brass_c360",
-              "abs",
-              "pla",
-              "nylon_6",
-              "spf_lumber",
-              "dfl_lumber",
-              "southern_pine_pt",
-              "white_oak",
-              "lvl",
-              "glulam_dfl",
-              "osb",
-              "plywood",
-              "steel_a992",
-              "concrete",
-              "pvc",
-              "glass",
-              "steel_a615",
-              "steel_f1554",
-              "gypsum",
-              "melamine",
-              "xps_foam",
-              "fibre_cement",
-              "western_red_cedar",
-              "asphalt_shingle",
-              "polypropylene",
-              "aluminium_3105",
-              "steel_fastener",
-              "aluminium_2024",
-              "aluminium_5052",
-              "aluminium_7075",
-              "aluminium_a356",
-              "steel_1045",
-              "steel_a36",
-              "steel_4130",
-              "steel_4140",
-              "stainless_303",
-              "stainless_316",
-              "stainless_17_4",
-              "tool_steel_a2",
-              "tool_steel_d2",
-              "tool_steel_o1",
-              "tool_steel_h13",
-              "iron_gray",
-              "iron_ductile",
-              "bronze_c932",
-              "bronze_c954",
-              "bronze_c510",
-              "copper_c110",
-              "titanium_grade_2",
-              "titanium_6al_4v",
-              "zinc_zamak_3",
-              "magnesium_az31b",
-              "acetal",
-              "polycarbonate",
-              "acrylic",
-              "peek",
-              "ptfe",
-              "hdpe",
-              "uhmw_pe",
-              "petg",
-              "tpu",
-              "rubber_neoprene"
+            "anyOf": [
+              {
+                "enum": [
+                  "steel_1018",
+                  "stainless_304",
+                  "aluminium_6061",
+                  "brass_c360",
+                  "abs",
+                  "pla",
+                  "nylon_6",
+                  "spf_lumber",
+                  "dfl_lumber",
+                  "southern_pine_pt",
+                  "white_oak",
+                  "lvl",
+                  "glulam_dfl",
+                  "osb",
+                  "plywood",
+                  "steel_a992",
+                  "concrete",
+                  "pvc",
+                  "glass",
+                  "steel_a615",
+                  "steel_f1554",
+                  "gypsum",
+                  "melamine",
+                  "xps_foam",
+                  "fibre_cement",
+                  "western_red_cedar",
+                  "asphalt_shingle",
+                  "polypropylene",
+                  "aluminium_3105",
+                  "steel_fastener",
+                  "aluminium_2024",
+                  "aluminium_5052",
+                  "aluminium_7075",
+                  "aluminium_a356",
+                  "steel_1045",
+                  "steel_a36",
+                  "steel_4130",
+                  "steel_4140",
+                  "stainless_303",
+                  "stainless_316",
+                  "stainless_17_4",
+                  "tool_steel_a2",
+                  "tool_steel_d2",
+                  "tool_steel_o1",
+                  "tool_steel_h13",
+                  "iron_gray",
+                  "iron_ductile",
+                  "bronze_c932",
+                  "bronze_c954",
+                  "bronze_c510",
+                  "copper_c110",
+                  "titanium_grade_2",
+                  "titanium_6al_4v",
+                  "zinc_zamak_3",
+                  "magnesium_az31b",
+                  "acetal",
+                  "polycarbonate",
+                  "acrylic",
+                  "peek",
+                  "ptfe",
+                  "hdpe",
+                  "uhmw_pe",
+                  "petg",
+                  "tpu",
+                  "rubber_neoprene"
+                ],
+                "type": "string"
+              },
+              {
+                "pattern": "^custom:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+                "type": "string"
+              }
             ],
-            "title": "Material",
-            "type": "string"
+            "description": "Material for THIS body only: a library key, or 'custom:<id>' for one in the assignment's `custom`",
+            "title": "Material"
           }
         },
         "required": [
@@ -4963,6 +4975,69 @@
         "title": "CustomFeature",
         "type": "object"
       },
+      "CustomMaterial": {
+        "description": "The copy a document holds.",
+        "properties": {
+          "density_kg_m3": {
+            "description": "The typed density in kg/m^3",
+            "exclusiveMinimum": 0.0,
+            "maximum": 25000.0,
+            "title": "Density Kg M3",
+            "type": "number"
+          },
+          "density_text": {
+            "description": "The density as typed, a plain number: '0.101'",
+            "maxLength": 20,
+            "pattern": "^([0-9]+(\\.[0-9]*)?|\\.[0-9]+)$",
+            "title": "Density Text",
+            "type": "string"
+          },
+          "density_unit": {
+            "description": "The unit it was typed in",
+            "enum": [
+              "kg/m3",
+              "g/cm3",
+              "lb/in3"
+            ],
+            "title": "Density Unit",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "look": {
+            "description": "The look it is drawn with, by its key",
+            "pattern": "^[a-z][a-z0-9_]{0,63}$",
+            "title": "Look",
+            "type": "string"
+          },
+          "name": {
+            "maxLength": 80,
+            "minLength": 1,
+            "title": "Name",
+            "type": "string"
+          },
+          "source_text": {
+            "default": "",
+            "description": "Where the density is from, in the person's words",
+            "maxLength": 200,
+            "title": "Source Text",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "density_text",
+          "density_unit",
+          "look",
+          "id",
+          "density_kg_m3"
+        ],
+        "title": "CustomMaterial",
+        "type": "object"
+      },
       "CustomParamsV1": {
         "description": "A custom feature: the plugin it is pinned to, its inputs, and the last\nexpansion. Documents expands it on every write and evaluation; geometry\nonly receives base features (RESEARCH \u00a723). A server without the plugin\n(or the pinned version) rebuilds the stored expansion, read-only.",
         "properties": {
@@ -5271,11 +5346,27 @@
                 "type": "string"
               },
               {
+                "pattern": "^custom:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+                "type": "string"
+              },
+              {
                 "type": "null"
               }
             ],
-            "description": "Library material, or null.",
+            "description": "The material, or null.",
             "title": "Material"
+          },
+          "material_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The name of a material of the user's own ('custom:...'); absent for a library one, which the library names.",
+            "title": "Material Name"
           },
           "member": {
             "anyOf": [
@@ -16157,6 +16248,15 @@
             "title": "Bodies",
             "type": "array"
           },
+          "custom": {
+            "description": "A whole copy of every material of the user's own that is named above; left out while there is none. An edit of the original does not change it.",
+            "items": {
+              "$ref": "#/components/schemas/CustomMaterial"
+            },
+            "maxItems": 200,
+            "title": "Custom",
+            "type": "array"
+          },
           "default_material": {
             "anyOf": [
               {
@@ -16227,6 +16327,10 @@
                   "tpu",
                   "rubber_neoprene"
                 ],
+                "type": "string"
+              },
+              {
+                "pattern": "^custom:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
                 "type": "string"
               },
               {
@@ -21667,6 +21771,10 @@
                   "tpu",
                   "rubber_neoprene"
                 ],
+                "type": "string"
+              },
+              {
+                "pattern": "^custom:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
                 "type": "string"
               },
               {
@@ -27263,6 +27371,216 @@
           "expected_tree_version"
         ],
         "title": "UndoRedoRequest",
+        "type": "object"
+      },
+      "UserMaterial": {
+        "description": "One of the caller's own materials.",
+        "properties": {
+          "density_kg_m3": {
+            "description": "The typed density in kg/m^3",
+            "exclusiveMinimum": 0.0,
+            "maximum": 25000.0,
+            "title": "Density Kg M3",
+            "type": "number"
+          },
+          "density_text": {
+            "description": "The density as typed, a plain number: '0.101'",
+            "maxLength": 20,
+            "pattern": "^([0-9]+(\\.[0-9]*)?|\\.[0-9]+)$",
+            "title": "Density Text",
+            "type": "string"
+          },
+          "density_unit": {
+            "description": "The unit it was typed in",
+            "enum": [
+              "kg/m3",
+              "g/cm3",
+              "lb/in3"
+            ],
+            "title": "Density Unit",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "look": {
+            "description": "The look it is drawn with, by its key",
+            "pattern": "^[a-z][a-z0-9_]{0,63}$",
+            "title": "Look",
+            "type": "string"
+          },
+          "name": {
+            "maxLength": 80,
+            "minLength": 1,
+            "title": "Name",
+            "type": "string"
+          },
+          "source_text": {
+            "default": "",
+            "description": "Where the density is from, in the person's words",
+            "maxLength": 200,
+            "title": "Source Text",
+            "type": "string"
+          },
+          "updated_at": {
+            "format": "date-time",
+            "title": "Updated At",
+            "type": "string"
+          },
+          "version": {
+            "description": "Goes up by one with every edit",
+            "minimum": 1.0,
+            "title": "Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "name",
+          "density_text",
+          "density_unit",
+          "look",
+          "id",
+          "density_kg_m3",
+          "version",
+          "updated_at"
+        ],
+        "title": "UserMaterial",
+        "type": "object"
+      },
+      "UserMaterialCreate": {
+        "properties": {
+          "density_text": {
+            "description": "The density as typed, a plain number: '0.101'",
+            "maxLength": 20,
+            "pattern": "^([0-9]+(\\.[0-9]*)?|\\.[0-9]+)$",
+            "title": "Density Text",
+            "type": "string"
+          },
+          "density_unit": {
+            "description": "The unit it was typed in",
+            "enum": [
+              "kg/m3",
+              "g/cm3",
+              "lb/in3"
+            ],
+            "title": "Density Unit",
+            "type": "string"
+          },
+          "id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Keep the id of a material a document already holds, so the two stay the same one ('Save to my materials'); left out, a new id",
+            "title": "Id"
+          },
+          "look": {
+            "description": "The look it is drawn with, by its key",
+            "pattern": "^[a-z][a-z0-9_]{0,63}$",
+            "title": "Look",
+            "type": "string"
+          },
+          "name": {
+            "maxLength": 80,
+            "minLength": 1,
+            "title": "Name",
+            "type": "string"
+          },
+          "source_text": {
+            "default": "",
+            "description": "Where the density is from, in the person's words",
+            "maxLength": 200,
+            "title": "Source Text",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "density_text",
+          "density_unit",
+          "look"
+        ],
+        "title": "UserMaterialCreate",
+        "type": "object"
+      },
+      "UserMaterialList": {
+        "properties": {
+          "materials": {
+            "description": "By name",
+            "items": {
+              "$ref": "#/components/schemas/UserMaterial"
+            },
+            "title": "Materials",
+            "type": "array"
+          }
+        },
+        "required": [
+          "materials"
+        ],
+        "title": "UserMaterialList",
+        "type": "object"
+      },
+      "UserMaterialUpdate": {
+        "description": "Every field, replacing what is stored.",
+        "properties": {
+          "density_text": {
+            "description": "The density as typed, a plain number: '0.101'",
+            "maxLength": 20,
+            "pattern": "^([0-9]+(\\.[0-9]*)?|\\.[0-9]+)$",
+            "title": "Density Text",
+            "type": "string"
+          },
+          "density_unit": {
+            "description": "The unit it was typed in",
+            "enum": [
+              "kg/m3",
+              "g/cm3",
+              "lb/in3"
+            ],
+            "title": "Density Unit",
+            "type": "string"
+          },
+          "expected_version": {
+            "description": "The version the edit began from; 409 when it is older",
+            "minimum": 1.0,
+            "title": "Expected Version",
+            "type": "integer"
+          },
+          "look": {
+            "description": "The look it is drawn with, by its key",
+            "pattern": "^[a-z][a-z0-9_]{0,63}$",
+            "title": "Look",
+            "type": "string"
+          },
+          "name": {
+            "maxLength": 80,
+            "minLength": 1,
+            "title": "Name",
+            "type": "string"
+          },
+          "source_text": {
+            "default": "",
+            "description": "Where the density is from, in the person's words",
+            "maxLength": 200,
+            "title": "Source Text",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "density_text",
+          "density_unit",
+          "look",
+          "expected_version"
+        ],
+        "title": "UserMaterialUpdate",
         "type": "object"
       },
       "UserResponse": {
@@ -34042,6 +34360,177 @@
           }
         ],
         "summary": "List Materials",
+        "tags": [
+          "materials"
+        ]
+      }
+    },
+    "/api/v1/materials/mine": {
+      "get": {
+        "description": "Your own materials, by name.",
+        "operationId": "list_user_materials_api_v1_materials_mine_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UserMaterialList"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "List User Materials",
+        "tags": [
+          "materials"
+        ]
+      },
+      "post": {
+        "description": "Make a material of your own: a name, a density as you type it, a look.",
+        "operationId": "create_user_material_api_v1_materials_mine_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UserMaterialCreate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UserMaterial"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Create User Material",
+        "tags": [
+          "materials"
+        ]
+      }
+    },
+    "/api/v1/materials/mine/{material_id}": {
+      "delete": {
+        "description": "Delete a material from your own. Parts made of it keep theirs.",
+        "operationId": "delete_user_material_api_v1_materials_mine__material_id__delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "material_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Material Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Delete User Material",
+        "tags": [
+          "materials"
+        ]
+      },
+      "put": {
+        "description": "Change a material. Parts made of it keep the copy they have.",
+        "operationId": "update_user_material_api_v1_materials_mine__material_id__put",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "material_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Material Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UserMaterialUpdate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UserMaterial"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Update User Material",
         "tags": [
           "materials"
         ]

@@ -58,6 +58,7 @@ from documents.price_book import router as price_book_router
 from documents.ref_backfill import router as ref_backfill_router
 from documents.ref_backfill import sweep_router as ref_backfill_sweep_router
 from documents.step_import import router as step_import_router
+from documents.user_materials import router as user_materials_router
 from documents.user_settings import router as user_settings_router
 from documents.versions import router as versions_router
 
@@ -123,6 +124,7 @@ def build_app(settings: DocumentsSettings | None = None) -> FastAPI:
     # First-party plugin manifests (RESEARCH §23): the Build toolbar's tools.
     app.include_router(plugins_router)
     app.include_router(addons_router)
+    app.include_router(user_materials_router)
     app.include_router(user_settings_router)
     app.include_router(cut_list_router)
     app.include_router(body_names_router)

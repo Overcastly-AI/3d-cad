@@ -20,6 +20,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from documents import db
 from documents.db_document_settings import DOCUMENT_SETTINGS
+from documents.features import check_readable
 from documents.id_remap import (
     Elsewhere,
     entry_ids,
@@ -27,6 +28,7 @@ from documents.id_remap import (
     naming_ids_of_copy,
     portable_overrides,
     remap_ids,
+    remap_materials,
 )
 
 
@@ -100,13 +102,14 @@ async def write_tree(
     # (`bodies[].base_feature_id`), so they must follow the new ids or the copy
     # silently falls back to the default material (and the wrong mass).
     stored = portable_overrides(source, entries)
-    copy.materials = remap_ids(stored.materials, mapping)
+    copy.materials = remap_materials(stored.materials, mapping)
     # Body renames are keyed the same way (BODY-NAMES), and so are appearances.
     copy.body_names = remap_ids(stored.body_names, mapping)
     copy.appearances = remap_ids(stored.appearances, mapping)
     copy.face_appearances = remap_face_appearances(
         stored.face_appearances, dict(mapping)
     )
+    check_readable(copy)
     session.add(copy)
     await session.flush()  # the part row must exist before its features
     session.add_all(

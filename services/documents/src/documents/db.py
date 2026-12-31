@@ -1494,5 +1494,6 @@ class PriceBookEntryRow(Base):
 
 
 from documents.db_addons import UserAddon as UserAddon  # noqa: E402, I001
+from documents.db_user_materials import UserMaterialRow as UserMaterialRow  # noqa: E402
 from documents.db_user_settings import UserSettingsRow as UserSettingsRow  # noqa: E402
 from documents.db_drawing_history import DrawingSnapshot as DrawingSnapshot  # noqa: E402

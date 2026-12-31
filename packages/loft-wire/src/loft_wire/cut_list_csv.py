@@ -14,12 +14,12 @@ from loft_wire.cut_list import (
     SYSTEM_LABELS,
     CutListLine,
     CutListResponse,
+    line_material_name,
     splice_label,
 )
 from loft_wire.foundation import volume_yd3
 from loft_wire.incomplete import pieces_missing_line
 from loft_wire.lumber import MM_PER_INCH
-from loft_wire.materials import MATERIALS_BY_KEY
 from loft_wire.names import is_unsafe_name_char
 from loft_wire.price_book import Currency, PriceUnit
 from loft_wire.roofing import ROOFING_ITEMS_BY_KEY
@@ -205,7 +205,7 @@ def cut_list_csv(cut_list: CutListResponse) -> str:
             if line.order_yd3 is not None
             else ("" if line.stock_quantity is None else line.stock_quantity)
         )
-        material = "" if line.material is None else MATERIALS_BY_KEY[line.material].name
+        material = line_material_name(line)
         writer.writerow(
             [
                 item,

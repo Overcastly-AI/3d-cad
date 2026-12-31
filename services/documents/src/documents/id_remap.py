@@ -26,6 +26,7 @@ from documents.earlier import stored_members
 _TEXT_KEYS = frozenset(
     {
         "text",
+        "source_text",
         "prefix",
         "suffix",
         "expression",
@@ -142,6 +143,28 @@ def remap_ids(
                 item, mapping, keep_digests=keep_digests, elsewhere=elsewhere
             )
     return out
+
+
+def remap_materials(
+    stored: Mapping[str, Any] | None, mapping: Mapping[str, str]
+) -> dict[str, Any] | None:
+    """A part's materials for a copy of it. Only the ids of its BODIES follow: a
+    material's own id is nobody's in the tree, even when a feature has the same."""
+    if stored is None:
+        return None
+    bodies = cast(list[dict[str, Any]], stored.get("bodies") or [])
+    return {
+        **stored,
+        "bodies": [
+            {
+                **body,
+                "base_feature_id": mapping.get(
+                    str(body["base_feature_id"]), body["base_feature_id"]
+                ),
+            }
+            for body in bodies
+        ],
+    }
 
 
 def remap_member_name(name: str, mapping: Mapping[str, str]) -> str:

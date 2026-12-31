@@ -470,6 +470,7 @@ without work.
 
 ### Appearance
 
+- FOLDER-DELETE-RACE: deleting a folder while a part is made in it or saved out to it can answer 500 (nothing is lost), or say the name is taken.
 - APPEARANCE-FACE-COPIES: a body copied by a mirror or pattern starts uncolored; Fusion's take the seed's colors.
 - APPEARANCE-JOINED-WALL: a face joined from two features takes the older one's name, so its color can follow the older feature.
 - APPEARANCE-UNNAMED-FACES: the color of a face with no name is kept but not shown once its feature moves.

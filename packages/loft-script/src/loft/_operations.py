@@ -1037,6 +1037,46 @@ GET_MATERIALS: Final = Operation(
     required_query=(),
 )
 
+GET_MATERIALS_MINE: Final = Operation(
+    operation_id="list_user_materials_api_v1_materials_mine_get",
+    method="GET",
+    path="/api/v1/materials/mine",
+    request_model=None,
+    response_model="UserMaterialList",
+    path_params=(),
+    required_query=(),
+)
+
+POST_MATERIALS_MINE: Final = Operation(
+    operation_id="create_user_material_api_v1_materials_mine_post",
+    method="POST",
+    path="/api/v1/materials/mine",
+    request_model="UserMaterialCreate",
+    response_model="UserMaterial",
+    path_params=(),
+    required_query=(),
+)
+
+PUT_MATERIALS_MINE_MATERIAL_ID: Final = Operation(
+    operation_id="update_user_material_api_v1_materials_mine__material_id__put",
+    method="PUT",
+    path="/api/v1/materials/mine/{material_id}",
+    request_model="UserMaterialUpdate",
+    response_model="UserMaterial",
+    path_params=("material_id",),
+    required_query=(),
+)
+
+DELETE_MATERIALS_MINE_MATERIAL_ID: Final = Operation(
+    operation_id="delete_user_material_api_v1_materials_mine__material_id__delete",
+    method="DELETE",
+    path="/api/v1/materials/mine/{material_id}",
+    request_model=None,
+    response_model=None,
+    path_params=("material_id",),
+    required_query=(),
+)
+
 GET_PARTS: Final = Operation(
     operation_id="list_parts_api_v1_parts_get",
     method="GET",
@@ -1544,6 +1584,10 @@ OPERATIONS: Final[Mapping[str, Operation]] = MappingProxyType(
         "tessellate_api_v1_geometry_tessellate_post": POST_GEOMETRY_TESSELLATE,
         "tessellate_meta_api_v1_geometry_tessellate_meta_post": POST_GEOMETRY_TESSELLATE_META,
         "list_materials_api_v1_materials_get": GET_MATERIALS,
+        "list_user_materials_api_v1_materials_mine_get": GET_MATERIALS_MINE,
+        "create_user_material_api_v1_materials_mine_post": POST_MATERIALS_MINE,
+        "update_user_material_api_v1_materials_mine__material_id__put": PUT_MATERIALS_MINE_MATERIAL_ID,
+        "delete_user_material_api_v1_materials_mine__material_id__delete": DELETE_MATERIALS_MINE_MATERIAL_ID,
         "list_parts_api_v1_parts_get": GET_PARTS,
         "create_part_api_v1_parts_post": POST_PARTS,
         "import_part_loft_api_v1_parts_import_post": POST_PARTS_IMPORT,

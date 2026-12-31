@@ -32,7 +32,7 @@ def test_0045_up_down_and_up_again(
     def run(statement: str, **values: Any) -> list[tuple[object, ...]]:
         return asyncio.run(_run(pg_url, statement, **values))
 
-    alembic_runner(pg_url, "0043", downgrade=True)
+    alembic_runner(pg_url, "0044", downgrade=True)
     run(
         "INSERT INTO assemblies (id, owner_id, name) "
         f"VALUES ('{DESIGN}', '{OWNER}', 'Hinge')"
@@ -56,7 +56,7 @@ def test_0045_up_down_and_up_again(
         f"SELECT id::text FROM parts WHERE copied_from ->> 'design' = '{DESIGN}'"
     ) == [(COPY,)]
 
-    alembic_runner(pg_url, "0043", downgrade=True)
+    alembic_runner(pg_url, "0044", downgrade=True)
     assert run(everything) == before
 
     alembic_runner(pg_url, "head")

@@ -8,7 +8,7 @@ Downgrade drops the column. No part, joint or drawing is lost, but a sketch or a
 drawing that names a face of such a copy by the original's ids no longer finds it.
 
 Revision ID: 0045
-Revises: 0043
+Revises: 0044
 """
 
 from collections.abc import Sequence
@@ -18,7 +18,7 @@ from alembic import op
 from sqlalchemy.dialects import postgresql
 
 revision: str = "0045"
-down_revision: str | None = "0043"
+down_revision: str | None = "0044"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 
