@@ -66,13 +66,18 @@ from contextvars import ContextVar
 from dataclasses import dataclass
 from functools import cached_property
 
-from build123d import CenterOf, Face, GeomType, Plane, Vector, Wire
+from build123d import CenterOf, Face, Plane, Vector, Wire
 from loft_wire.features import PlanarFaceSignature, SubshapeResolutionTier
 from loft_wire.geometry import Vec3
-from OCP.BRep import BRep_Builder
+from OCP.BRep import BRep_Builder, BRep_Tool
+from OCP.BRepAdaptor import BRepAdaptor_Surface
 from OCP.BRepBuilderAPI import BRepBuilderAPI_Copy
-from OCP.BRepGProp import BRepGProp
+from OCP.BRepGProp import BRepGProp, BRepGProp_Face
+from OCP.Geom import Geom_Plane
+from OCP.GeomAbs import GeomAbs_Plane
+from OCP.gp import gp_Pnt, gp_Vec
 from OCP.GProp import GProp_GProps
+from OCP.TopLoc import TopLoc_Location
 from OCP.TopoDS import TopoDS
 
 from geometry.kernel.resolution import ResolutionTally
@@ -183,15 +188,43 @@ def planar_face_signature(face: Face) -> tuple[Vector, Vector, float] | None:
     underneath), never a tessellation — the same optimal-geometry posture as
     :mod:`geometry.kernel.properties`.
     """
-    if face.geom_type != GeomType.PLANE:
+    plane = _plane_of(face)
+    return None if plane is None else _measured(face, plane)
+
+
+@dataclass(frozen=True)
+class _Plane:
+    """A planar face's outward normal, and a point of its plane. Both ``None`` when
+    the surface is planar without being a plain ``Geom_Plane`` (a trimmed one)."""
+
+    normal: Vector | None
+    point: tuple[float, float, float] | None
+
+
+def _plane_of(face: Face) -> _Plane | None:
+    """The plane of *face*, or ``None`` if it is not planar; nothing is integrated.
+
+    The normal is ``face.normal_at(centroid)``, bit for bit: that projects the
+    centroid to get ``(u, v)``, and a plane's normal does not depend on them."""
+    surface = BRepAdaptor_Surface(face.wrapped, False)
+    if surface.GetType() != GeomAbs_Plane:
         return None
+    if type(BRep_Tool.Surface_s(face.wrapped, TopLoc_Location())) is not Geom_Plane:
+        return _Plane(None, None)
+    at, normal = gp_Pnt(), gp_Vec()
+    BRepGProp_Face(face.wrapped).Normal(0.0, 0.0, at, normal)
+    return _Plane(Vector(normal).normalized(), (at.X(), at.Y(), at.Z()))
+
+
+def _measured(face: Face, plane: _Plane) -> tuple[Vector, Vector, float]:
+    """:func:`planar_face_signature` of a face whose *plane* is read already."""
     # ONE surface integration for both: ``face.center(CenterOf.MASS)`` and
     # ``face.area`` each run this same ``SurfaceProperties_s`` call and read one
     # half of it, so a face used to be integrated twice (RESEARCH §15).
     props = GProp_GProps()
     BRepGProp.SurfaceProperties_s(face.wrapped, props)
     centroid = Vector(props.CentreOfMass())
-    normal = face.normal_at(centroid)
+    normal = face.normal_at(centroid) if plane.normal is None else plane.normal
     return normal, centroid, float(props.Mass())
 
 
@@ -368,32 +401,76 @@ def planar_faces(
     return [_record(planar) for planar in _planar_cores(body, names)]
 
 
-#: One planar face before its record is built: ``(index, face, (normal,
-#: centroid, area), name)``, everything but the outer-boundary invariants.
-_PlanarCore = tuple[int, Face, tuple[Vector, Vector, float], str | None]
+#: How far (mm) a face may lie from the stored plane before tiers 1 and 2 are ruled
+#: out unmeasured. A hundred times what they allow, for rounding.
+_OFF_PLANE_MM = 1e-4
+
+#: Stands for a face tiers 1 and 2 were ruled out for: it points nowhere.
+_ELSEWHERE = PlanarFaceSignature(
+    normal=Vec3(x=0, y=0, z=0), centroid=Vec3(x=0, y=0, z=0), area_mm2=1
+)
+
+
+@dataclass
+class _PlanarCore:
+    """One planar face before its record is built. What takes an integration is
+    measured when first read."""
+
+    index: int
+    face: Face
+    name: str | None
+    plane: _Plane
+
+    @cached_property
+    def measured(self) -> tuple[Vector, Vector, float]:
+        return _measured(self.face, self.plane)
+
+    @cached_property
+    def signature(self) -> PlanarFaceSignature:
+        """Without the outer-boundary invariants."""
+        return _signature_dto(*self.measured, None)
+
+    def may_match(self, target: PlanarFaceSignature) -> bool:
+        """False only when :func:`planar_signatures_match` and
+        :func:`coplanar_signatures_match` would both refuse this face: it points
+        another way, or lies in another plane. The one measures to the stored
+        centroid along the face's normal, the other compares the offsets, each along
+        its own normal: far from the origin those differ."""
+        normal, point = self.plane.normal, self.plane.point
+        if normal is None or point is None:
+            return True
+        n, c = (normal.X, normal.Y, normal.Z), target.centroid
+        t = target.normal
+        if 1.0 - (n[0] * t.x + n[1] * t.y + n[2] * t.z) > _NORMAL_MAX_ANGLE_TOL:
+            return False
+        offset = n[0] * point[0] + n[1] * point[1] + n[2] * point[2]
+        to_centroid = offset - (n[0] * c.x + n[1] * c.y + n[2] * c.z)
+        to_plane = offset - _plane_offset(target)
+        return not min(abs(to_centroid), abs(to_plane)) > _OFF_PLANE_MM
 
 
 def _planar_cores(
     body: BodyShape, names: Sequence[str | None] | None
 ) -> list[_PlanarCore]:
-    """:func:`planar_faces`' enumeration, stopping short of the outer-boundary
-    invariants (a wire walk and, for a face with holes, a region per face)."""
+    """:func:`planar_faces`' enumeration, before anything is integrated or any
+    outer boundary (a wire walk and, for a face with holes, a region) is read."""
     faces = body.faces()
     if names is not None and len(names) != len(faces):
         names = None
     cores: list[_PlanarCore] = []
     for index, face in enumerate(faces):
-        sig = planar_face_signature(face)
-        if sig is not None:
-            cores.append((index, face, sig, None if names is None else names[index]))
+        plane = _plane_of(face)
+        if plane is not None:
+            name = None if names is None else names[index]
+            cores.append(_PlanarCore(index, face, name, plane))
     return cores
 
 
 def _record(planar: _PlanarCore) -> PlanarFaceRecord:
     """The :class:`PlanarFaceRecord` of one :func:`_planar_cores` entry."""
-    index, face, (normal, centroid, area), name = planar
+    face, (normal, centroid, area) = planar.face, planar.measured
     return PlanarFaceRecord(
-        index=index,
+        index=planar.index,
         signature=_signature_dto(
             normal,
             centroid,
@@ -401,21 +478,20 @@ def _record(planar: _PlanarCore) -> PlanarFaceRecord:
             outer_boundary_invariants(face, area=area, centroid=centroid),
         ),
         face=face,
-        name=name,
+        name=planar.name,
     )
 
 
 class PlanarCandidates:
-    """The planar faces of one body, each completed into its record on demand
-    (:func:`_match_planar_faces` says why)."""
+    """The planar faces of one body, each measured and completed into its record
+    on demand (:func:`_match_planar_faces` says why)."""
 
     def __init__(self, body: BodyShape, names: Sequence[str | None] | None) -> None:
         self.body = body
         self.given = names
         self._cores = _planar_cores(body, names)
         self._built: dict[int, PlanarFaceRecord] = {}
-        self._signatures = [_signature_dto(*core[2], None) for core in self._cores]
-        self._names = [core[3] for core in self._cores]
+        self._names = [core.name for core in self._cores]
         self._last: (
             tuple[
                 PlanarFaceSignature,
@@ -433,8 +509,16 @@ class PlanarCandidates:
         """The faces the strict tier alone matches, whatever they are named."""
         return [
             self.record(p)
-            for p, signature in enumerate(self._signatures)
+            for p, signature in enumerate(self._in_plane(target))
             if planar_signatures_match(signature, target)
+        ]
+
+    def _in_plane(self, target: PlanarFaceSignature) -> list[PlanarFaceSignature]:
+        """Every face's signature for tiers 1 and 2: only the faces in the stored
+        plane are measured, and the others are :data:`_ELSEWHERE`."""
+        return [
+            core.signature if core.may_match(target) else _ELSEWHERE
+            for core in self._cores
         ]
 
     def named(self, name: str) -> PlanarFaceRecord | None:
@@ -449,10 +533,14 @@ class PlanarCandidates:
         kept: a pick that is noted is then resolved by its feature."""
         if self._last is not None and self._last[0] == target:
             return self._last[1]
+        signatures = self._in_plane(target)
+        if not any(coplanar_signatures_match(s, target) for s in signatures):
+            # Tier 2 finds nothing, so tiers 3 and 4 may be asked: every face.
+            signatures = [core.signature for core in self._cores]
         positions, tier = _tiered(
-            self._signatures,
+            signatures,
             self._names,
-            [core[0] for core in self._cores],
+            [core.index for core in self._cores],
             self.record,
             target,
         )
@@ -482,10 +570,12 @@ def _match_planar_faces(
 
     Tiers 1-3 read a face's normal, centroid and area and nothing else, and on
     a rebuild one of them answers (the strict tier when the face is unchanged,
-    the coplanar one once a pocket has changed its area). So they run on the
-    faces without their outer invariants (:func:`_tiered`), and a face is
-    completed into its record only when tier 4 reads it or it is returned: the
-    records returned are exactly :func:`planar_faces`' records of those faces.
+    the coplanar one once a pocket has changed its area). Those two
+    measure only the faces in the stored plane; when none lies in it, every face is
+    measured. The tiers never see the outer invariants (:func:`_tiered`).
+    A face is completed into its record only when tier 4 reads it or it is
+    returned: the records returned are exactly :func:`planar_faces`' records of
+    those faces.
     What this saves is a wire list and, for a face with holes, a region, per
     planar face of the body on every resolve (PERF-REBUILD-200, RESEARCH §15).
     """
