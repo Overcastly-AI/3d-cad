@@ -4,7 +4,8 @@ The names of a joined face rest on this (`geometry.kernel.naming`), so it must b
 right where samples miss (a sliver) and where faces only touch.
 """
 # pyright: reportUnknownMemberType=false, reportUnknownVariableType=false
-# pyright: reportUnknownArgumentType=false
+# pyright: reportUnknownArgumentType=false, reportMissingTypeStubs=false
+# pyright: reportAttributeAccessIssue=false
 
 from __future__ import annotations
 
