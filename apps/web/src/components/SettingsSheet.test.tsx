@@ -14,7 +14,9 @@ import {
   DEFAULT_PREFERENCES,
   usePreferencesStore,
 } from "../settings/preferences";
+import { newDocumentSettings } from "../settings/newDocument";
 import { SettingsSheet } from "./SettingsSheet";
+import { UnitsSheet } from "./UnitsSheet";
 
 describe("SettingsSheet", () => {
   beforeEach(() => {
@@ -22,11 +24,27 @@ describe("SettingsSheet", () => {
   });
 
   it("stores the unit that new documents will be created in", () => {
-    render(<SettingsSheet />);
+    render(<UnitsSheet />);
     fireEvent.change(screen.getByTestId("settings-new-document-unit"), {
       target: { value: "in" },
     });
     expect(usePreferencesStore.getState().new_document_unit).toBe("in");
+  });
+
+  it("stores how new documents show sizes, and stamps it on one", () => {
+    render(<UnitsSheet />);
+    const pick = (testId: string, value: string) =>
+      fireEvent.change(screen.getByTestId(testId), { target: { value } });
+    pick("settings-new-document-unit", "in");
+    pick("settings-new-document-size-display-select", "fractions");
+    pick("settings-new-document-fraction-select", "32");
+    expect(newDocumentSettings(usePreferencesStore.getState())).toEqual({
+      length_unit: "in",
+      size_display: "fractions",
+      decimal_places: "auto",
+      fraction_denominator: 32,
+      significant_digits: 4,
+    });
   });
 
   it("flips the scroll direction — the row CAD muscle memory needs", () => {
@@ -64,6 +82,21 @@ describe("SettingsSheet", () => {
       DEFAULT_PREFERENCES.orbit_speed,
     );
     expect(screen.getByTestId("settings-reset")).toBeDisabled();
+  });
+
+  it("restores one page and leaves the other as it is", () => {
+    usePreferencesStore.getState().set("orbit_speed", "fast");
+    usePreferencesStore.getState().set("new_document_unit", "in");
+    const { unmount } = render(<UnitsSheet />);
+    fireEvent.click(screen.getByTestId("settings-reset"));
+    expect(usePreferencesStore.getState().new_document_unit).toBe("mm");
+    expect(usePreferencesStore.getState().orbit_speed).toBe("fast");
+    unmount();
+    usePreferencesStore.getState().set("new_document_unit", "in");
+    render(<SettingsSheet />);
+    fireEvent.click(screen.getByTestId("settings-reset"));
+    expect(usePreferencesStore.getState().orbit_speed).toBe("standard");
+    expect(usePreferencesStore.getState().new_document_unit).toBe("in");
   });
 
   it("says whose settings these are and where they live", () => {

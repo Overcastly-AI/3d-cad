@@ -11,7 +11,11 @@
  * A setting is only real if something reads it: one that nothing honors yet
  * has no row on the settings page.
  */
-import { LENGTH_UNITS } from "@loft/design";
+import {
+  FRACTION_DENOMINATORS,
+  LENGTH_UNITS,
+  SIGNIFICANT_DIGITS,
+} from "@loft/design";
 import { create } from "zustand";
 import { useShallow } from "zustand/react/shallow";
 
@@ -50,6 +54,10 @@ export type DisplayStylePreference = Preferences["display_style"];
 
 export const DEFAULT_PREFERENCES: Preferences = {
   new_document_unit: "mm",
+  new_document_size_display: "decimals",
+  new_document_decimal_places: "auto",
+  new_document_fraction_denominator: 16,
+  new_document_significant_digits: 4,
   invert_zoom: false,
   orbit_speed: "standard",
   pan_speed: "standard",
@@ -60,7 +68,7 @@ export const DEFAULT_PREFERENCES: Preferences = {
   show_timeline: true,
 };
 
-const PREFERENCE_KEYS = Object.keys(
+export const PREFERENCE_KEYS = Object.keys(
   DEFAULT_PREFERENCES,
 ) as (keyof Preferences)[];
 
@@ -74,6 +82,15 @@ const SWITCH = oneOf(true, false);
 const VALID: Readonly<Record<keyof Preferences, (value: unknown) => boolean>> =
   {
     new_document_unit: oneOf(...LENGTH_UNITS),
+    new_document_size_display: oneOf(
+      "decimals",
+      "fractions",
+      "feet_fractions",
+      "significant",
+    ),
+    new_document_decimal_places: oneOf("auto", 0, 1, 2, 3, 4, 5, 6, 7, 8),
+    new_document_fraction_denominator: oneOf(...FRACTION_DENOMINATORS),
+    new_document_significant_digits: oneOf(...SIGNIFICANT_DIGITS),
     invert_zoom: SWITCH,
     orbit_speed: SPEED,
     pan_speed: SPEED,
@@ -180,8 +197,8 @@ export interface PreferencesState extends Preferences, Known {
   error: string | null;
   /** Change one setting. It applies at once and is saved by `accountSettings`. */
   set: <K extends keyof Preferences>(key: K, value: Preferences[K]) => void;
-  /** Back to the shipped defaults. */
-  reset: () => void;
+  /** Back to the shipped defaults: these, or all of them. */
+  reset: (keys?: readonly (keyof Preferences)[]) => void;
   /** Show the settings of another user, as far as this browser knows them. */
   open: (owner: string | null) => void;
   /** What the account has now. A change it does not have yet stays on top. */
@@ -270,7 +287,12 @@ export function createPreferencesStore(
     return {
       ...known(owner),
       set: (key, value) => change({ [key]: value }),
-      reset: () => change(DEFAULT_PREFERENCES),
+      reset: (keys = PREFERENCE_KEYS) =>
+        change(
+          Object.fromEntries(
+            keys.map((key) => [key, DEFAULT_PREFERENCES[key]]),
+          ) as Partial<Preferences>,
+        ),
       open: (who) => {
         if (who !== get().owner) set(known(who));
       },

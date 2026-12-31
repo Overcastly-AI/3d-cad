@@ -2,27 +2,19 @@
  * YOUR SETTINGS: kept on the account, in every document you open. A document's
  * own settings are saved with it and are set where it is open
  * (`header/DocumentSettingsDialog.tsx`).
- *
- * A ruled row per setting, the control on the left and what it changes beside
- * it. Every row is wired to something that reads it; a setting nothing honors
- * yet has none.
  */
-import {
-  Button,
-  LENGTH_UNITS,
-  Notice,
-  SegmentedControl,
-  SelectField,
-} from "@loft/design";
-import type { ReactNode } from "react";
+import { SegmentedControl } from "@loft/design";
 
 import {
-  DEFAULT_PREFERENCES,
   type NavSensitivity,
-  type Preferences,
+  PREFERENCE_KEYS,
   usePreferences,
   usePreferencesStore,
 } from "../settings/preferences";
+import { PreferencesFrame, SettingRow, SettingsGroup } from "./SettingsParts";
+import { UNIT_KEYS } from "./UnitsSheet";
+
+const KEYS = PREFERENCE_KEYS.filter((key) => !UNIT_KEYS.includes(key));
 
 /** The three named steps, once — every sensitivity row offers the same set. */
 const SENSITIVITY_OPTIONS: readonly {
@@ -44,62 +36,8 @@ function sensitivityOptions(id: string) {
 export function SettingsSheet() {
   const prefs = usePreferences();
   const set = usePreferencesStore((state) => state.set);
-  const reset = usePreferencesStore((state) => state.reset);
-  const error = usePreferencesStore((state) => state.error);
-  const changed = (
-    Object.keys(DEFAULT_PREFERENCES) as (keyof Preferences)[]
-  ).some((key) => prefs[key] !== DEFAULT_PREFERENCES[key]);
-
   return (
-    <section
-      className="flex min-h-0 min-w-0 grow flex-col self-stretch border border-hairline bg-anvil text-mist"
-      data-testid="settings-sheet"
-    >
-      <header className="flex shrink-0 items-baseline gap-3 border-b border-hairline px-3 py-3">
-        <h2 className="font-display text-2xs uppercase tracking-[0.2em] text-gauge">
-          Preferences
-        </h2>
-        <span className="grow" />
-        {/* Whose settings these are, and where they live. */}
-        <span
-          className="font-display text-2xs uppercase tracking-[0.14em] text-gauge"
-          data-testid="settings-scope"
-        >
-          Yours, in every document · saved to your account
-        </span>
-      </header>
-      {error === null ? null : (
-        <Notice role="alert" label="Not saved" data-testid="settings-error">
-          {error}
-        </Notice>
-      )}
-
-      <SettingsGroup title="New documents">
-        <SettingRow
-          note="New parts and assemblies are made in this unit. Documents you already have keep their own."
-          control={
-            <SelectField
-              label="Length unit"
-              // Full control-column width, like every other row: the sheet's
-              // controls share one left edge AND one right edge, so the eye
-              // reads a column of instruments rather than ragged form cells.
-              value={prefs.new_document_unit}
-              data-testid="settings-new-document-unit"
-              options={LENGTH_UNITS.map((unit) => ({
-                value: unit,
-                label: unit,
-              }))}
-              onChange={(event) => {
-                const next = LENGTH_UNITS.find(
-                  (unit) => unit === event.currentTarget.value,
-                );
-                if (next !== undefined) set("new_document_unit", next);
-              }}
-            />
-          }
-        />
-      </SettingsGroup>
-
+    <PreferencesFrame title="Preferences" keys={KEYS}>
       <SettingsGroup title="Viewport navigation">
         <SettingRow
           note="Which way the wheel or trackpad zooms. Invert it if your hands expect the other direction — every CAD tool picks a side, and this one is yours."
@@ -256,81 +194,6 @@ export function SettingsSheet() {
           }
         />
       </SettingsGroup>
-
-      <div className="flex shrink-0 items-center gap-3 border-b border-hairline px-3 py-3">
-        <Button
-          onClick={reset}
-          disabled={!changed}
-          data-testid="settings-reset"
-          title={
-            changed
-              ? undefined
-              : "Everything on this sheet is already at its default."
-          }
-        >
-          Restore defaults
-        </Button>
-        <span className="font-body text-xs text-gauge">
-          {changed
-            ? "Puts every preference on this sheet back to how it shipped."
-            : "Every preference is as it shipped."}
-        </span>
-      </div>
-
-      <RuledRemainder />
-    </section>
-  );
-}
-
-/** A titled block of settings — the sheet's one structural division. */
-function SettingsGroup({
-  title,
-  children,
-}: {
-  title: string;
-  children: ReactNode;
-}) {
-  return (
-    <div className="shrink-0 border-b border-hairline">
-      <h3 className="border-b border-hairline bg-carbide px-3 py-1.5 font-display text-2xs uppercase tracking-[0.16em] text-gauge">
-        {title}
-      </h3>
-      {children}
-    </div>
-  );
-}
-
-/**
- * One ruled line of the sheet: the control (a labeled title-block cell) and,
- * beside it, what changing it does. The note is the row's reason for existing —
- * a preference nobody can predict the effect of is a switch in the dark.
- */
-function SettingRow({ control, note }: { control: ReactNode; note: string }) {
-  return (
-    <div className="flex flex-col gap-2 border-b border-hairline/60 px-3 py-3 last:border-b-0 sm:flex-row sm:items-start sm:gap-5">
-      <div className="w-full shrink-0 sm:w-[17rem]">{control}</div>
-      <p className="max-w-prose font-body text-xs text-gauge sm:pt-5">{note}</p>
-    </div>
-  );
-}
-
-/**
- * The sheet's unfilled lines, ruled at the row rhythm and running to the bottom
- * of the frame — the register's device, for the same reason: a sheet that stops
- * halfway down reads as a card on a web page. Ground, not a control.
- */
-function RuledRemainder() {
-  return (
-    <div
-      className="relative grow overflow-hidden"
-      aria-hidden="true"
-      data-testid="settings-ruled-remainder"
-    >
-      <div className="absolute inset-x-0 top-0">
-        {Array.from({ length: 16 }, (_, index) => (
-          <div key={index} className="h-10 border-b border-hairline/40" />
-        ))}
-      </div>
-    </div>
+    </PreferencesFrame>
   );
 }

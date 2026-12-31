@@ -9,6 +9,7 @@ const VALUE_CHARACTER = /^[0-9.]$/;
 /**
  * Claim `event` for the gauge whose grip is `grip`, or leave it untouched.
  * True means the key is the gauge's and has been prevented and stopped.
+ * Once a cell is open its keys are `useGaugeCell`'s `keyWhileOpening`.
  */
 export function claimGaugeDigit(
   event: KeyboardEvent,

@@ -440,6 +440,9 @@ jobs:
           python3 scripts/check-spelling.py
       - name: Typecheck
         run: pnpm -r --if-present run typecheck
+      # About 10 s. A dead link, or an include whose document moved, fails it.
+      - name: Documentation site builds
+        run: pnpm --filter @loft/docs-site build
       - name: Unit tests
         run: pnpm -r --if-present run test
 

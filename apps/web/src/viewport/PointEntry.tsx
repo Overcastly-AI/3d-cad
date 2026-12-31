@@ -49,10 +49,11 @@ import { enteredFormula } from "../sketch/formulaUnits";
 import { planeToWorld, type PlaneBasis, type Point2D } from "../sketch/plane";
 import { opensACoordinate, pointEntryOpening } from "../sketch/pointEntry";
 import { useSketchStore } from "../sketch/store";
-import { useDocumentLengthUnit, useHeldUnit } from "../units/documentUnit";
+import { useHeldUnit, useReadoutUnits } from "../units/documentUnit";
 import {
   bufferDrawKey,
   bufferedText,
+  startsAName,
   type DrawKeyBuffer,
 } from "./drawDimensionKeys";
 import {
@@ -70,7 +71,7 @@ export function PointEntry({ basis }: { basis: PlaneBasis }) {
   const open = useSketchStore((state) => state.openPointEntry);
   const close = useSketchStore((state) => state.closePointEntry);
   const commit = useSketchStore((state) => state.commitPointEntry);
-  const partUnit = useDocumentLengthUnit();
+  const { unit: partUnit, places } = useReadoutUnits();
   const unit = useHeldUnit(partUnit, entry?.nonce);
   const { dimensions, names } = useDrawNames();
   const reading = {
@@ -129,8 +130,12 @@ export function PointEntry({ basis }: { basis: PlaneBasis }) {
       if (live === null) {
         // Which keys open one: `opensACoordinate`.
         const opening = pointEntryOpening(state);
-        if (opening === null || !opensACoordinate(event.key)) return;
+        if (opening === null) return;
+        const named = startsAName(event);
+        if (!named && !opensACoordinate(event.key)) return;
         event.preventDefault();
+        // The page's own keys would take the letter as a tool shortcut too.
+        event.stopPropagation();
         // The typing takes the keyboard: a toolbar button left focused by a
         // click would otherwise claim the Enter that places this point.
         const active = document.activeElement;
@@ -142,7 +147,7 @@ export function PointEntry({ basis }: { basis: PlaneBasis }) {
         const outcome = bufferDrawKey(null, event.key, {
           draftId: pointDraftId(nonce),
           fieldCount: 2,
-          signed: true,
+          formula: named ? "always" : "started",
         });
         buffered.current = outcome.kind === "buffered" ? outcome.buffer : null;
         setInvalid(null);
@@ -157,7 +162,7 @@ export function PointEntry({ basis }: { basis: PlaneBasis }) {
         draftId: pointDraftId(live.nonce),
         fieldCount: 2,
         shiftKey: event.shiftKey,
-        signed: true,
+        formula: startsAName(event) ? "always" : "started",
       });
       if (outcome.kind === "ignored") return;
       event.preventDefault();
@@ -287,7 +292,7 @@ export function PointEntry({ basis }: { basis: PlaneBasis }) {
                 }}
                 dimensions={dimensions}
                 error={invalid}
-                placeholder={sizeText(entry.anchor[axis], unit)}
+                placeholder={sizeText(entry.anchor[axis], unit, places)}
                 aria-label={`${label} in ${lengthUnitLabel(unit)}`}
                 data-testid={`point-entry-${axis}`}
                 inputRef={(node: HTMLInputElement | null) =>

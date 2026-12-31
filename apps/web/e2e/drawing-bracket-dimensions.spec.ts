@@ -2,7 +2,7 @@ import { readFile } from "node:fs/promises";
 
 import { expect, test, type Page } from "./fixtures";
 
-import { clickExport } from "./header";
+import { clickExport, closeOutput } from "./header";
 import { seedSession } from "./support";
 
 /**
@@ -378,6 +378,7 @@ test("every size of the bracket is dimensioned by mouse, undone, redone and foll
   const download = page.waitForEvent("download");
   await clickExport(page, "svg");
   const print = await readFile(await (await download).path(), "utf-8");
+  await closeOutput(page);
   for (const text of ["100", "4X Ø9 THRU", "Ø30", "Ø14", "25"]) {
     expect(print).toContain(`>${text}<`);
   }

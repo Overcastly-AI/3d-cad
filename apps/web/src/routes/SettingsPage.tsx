@@ -5,11 +5,13 @@ import { AddonsSheet } from "../components/AddonsSheet";
 import { SettingsSheet } from "../components/SettingsSheet";
 import { SheetGrid } from "../components/SheetGrid";
 import { TopBar } from "../components/TopBar";
+import { UnitsSheet } from "../components/UnitsSheet";
 import { WorkspaceNav } from "../components/WorkspaceNav";
 import { useShortcutSheetStore } from "../shortcuts/sheetStore";
 
 const PAGES = [
   { page: "preferences", to: "/settings", label: "Preferences" },
+  { page: "units", to: "/settings/units", label: "Units" },
   { page: "add-ons", to: "/settings/add-ons", label: "Add-ons" },
 ] as const;
 
@@ -70,7 +72,13 @@ export function SettingsPage({
                   Keyboard shortcuts
                 </button>
               </nav>
-              {page === "add-ons" ? <AddonsSheet /> : <SettingsSheet />}
+              {page === "add-ons" ? (
+                <AddonsSheet />
+              ) : page === "units" ? (
+                <UnitsSheet />
+              ) : (
+                <SettingsSheet />
+              )}
             </div>
           </div>
         </div>

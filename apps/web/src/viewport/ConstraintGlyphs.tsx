@@ -18,7 +18,9 @@
  * them — which is also why the constraint annotations stayed visible in the
  * founder's report while the ink they annotate did not.
  */
+import { exactLengths } from "../lib/format";
 import {
+  readoutUnit,
   formatLength,
   type LengthUnit,
   lengthUnitLabel,
@@ -72,7 +74,7 @@ import {
   useHeldUnit,
   useReadoutUnits,
 } from "../units/documentUnit";
-import { lengthInputValue } from "../units/length";
+import { carpenterHint, lengthInputValue } from "../units/length";
 import { OffsetChainLayer } from "./OffsetChainLayer";
 import { PointDimensionInk } from "./PointDimensionInk";
 import { VirtualSharpMarks } from "./VirtualSharpMarks";
@@ -210,7 +212,7 @@ function glyphAria(glyph: ConstraintGlyph, unit = "mm"): string {
       const noun = glyph.kind === "radius" ? "Radius" : "Distance";
       const ref = glyph.driven ? " reference" : "";
       const from = glyph.expression ? ` from ${glyph.expression}` : "";
-      return `${noun}${ref} ${bare} ${unit}${from} — edit`;
+      return `${noun}${ref} ${`${bare} ${unit}`.trim()}${from} — edit`;
     }
     case "parallel":
       return "Parallel constraint";
@@ -240,7 +242,7 @@ function glyphAria(glyph: ConstraintGlyph, unit = "mm"): string {
       return `Angle${glyph.driven ? " reference" : ""} ${glyph.label.replace(/[()\u00b0]/g, "")} degrees — edit`;
     case "diameter": {
       const bare = glyph.label.replace(/[()\u2300]/g, "");
-      return `Diameter${glyph.driven ? " reference" : ""} ${bare} ${unit} — edit`;
+      return `Diameter${glyph.driven ? " reference" : ""} ${`${bare} ${unit}`.trim()} — edit`;
     }
   }
 }
@@ -671,6 +673,7 @@ function CornerEditor({ basis }: { basis: PlaneBasis }) {
             unit={lengthUnitLabel(unit)}
             ref={field.ref}
             defaultValue={field.defaultValue}
+            hint={carpenterHint(field.text, unit)}
             error={valid ? null : "Enter a value above 0."}
             onChange={field.onChange}
             onKeyDown={onKeyDown}
@@ -812,6 +815,15 @@ export function ConstraintGlyphs({ basis }: { basis: PlaneBasis }) {
       ),
     [constraints, entities, solvedReadout, documentUnit, places],
   );
+  /** What a dimension's rounded label is exactly. */
+  const exactOf = (index: number): string | undefined => {
+    const constraint = constraints[index];
+    if (constraint === undefined || !("value_mm" in constraint)) {
+      return undefined;
+    }
+    const mm = solvedReadout?.get(index)?.value ?? constraint.value_mm;
+    return exactLengths([mm], documentUnit, places);
+  };
   const over = useOverDefinition();
   const pointed = useOverDefinedStore((state) => state.pointed);
   const flagged = useMemo(
@@ -851,12 +863,13 @@ export function ConstraintGlyphs({ basis }: { basis: PlaneBasis }) {
                 selectedConstraint === glyph.index || pointed === glyph.index
               }
               data-testid={`glyph-${glyph.index}`}
+              title={exactOf(glyph.index)}
               data-glyph-index={glyph.index}
               data-kind={glyph.kind}
               data-driven={glyph.driven || undefined}
               data-expression={glyph.expression ?? undefined}
               data-flagged={flagged.has(glyph.index) || undefined}
-              aria-label={glyphAria(glyph, lengthUnitLabel(documentUnit))}
+              aria-label={glyphAria(glyph, readoutUnit(documentUnit, places))}
               onClick={() =>
                 glyph.editable
                   ? editDimension(glyph.index)

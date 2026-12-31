@@ -21,6 +21,8 @@ import type { FeatureTreeResponse } from "../api/parts";
 import { addToGraph, componentRows, mateRows } from "../assembly/saveGraphEdit";
 import { type Basis, holdsSent } from "../lib/saveOver";
 import { useGraphVerbs } from "../assembly/useGraphVerbs";
+import { OutputDock } from "../components/OutputDrawer";
+import { useOutputHold } from "../features/output";
 import { AddInstancePanel } from "../components/AddInstancePanel";
 import { AssemblyCommandBand } from "../components/AssemblyCommandBand";
 import {
@@ -189,6 +191,11 @@ export function AssemblyPage() {
   );
   const [inspectorView, setInspectorView] = useState<InspectorView>("solve");
   const [inspectorAsked, setInspectorAsked] = useState(0);
+  /** Show one of its views, unfolded, and in front of the Output drawer. */
+  const askInspector = useCallback((view: InspectorView) => {
+    setInspectorView(view);
+    setInspectorAsked((times) => times + 1);
+  }, []);
 
   const partDocIds = useMemo(
     () => (graph ? uniquePartDocumentIds(graph) : []),
@@ -275,7 +282,7 @@ export function AssemblyPage() {
   const partLooks = usePartLooks(colourInputs);
 
   // Export the WHOLE solved assembly as one STEP/STL file. Bound to the shared
-  // Export menu (the same one the part page uses). Disabled until a
+  // Output drawer (the same one the part page uses). Disabled until a
   // request exists and at least one instance produced a body.
   //
   // The assembly's NAME rides the export request (audit N4): it becomes the
@@ -374,7 +381,7 @@ export function AssemblyPage() {
   } = useInterference(
     jointDialog.shown?.request ?? evaluateRequest,
     `${docVersion}|${jointDialog.shown?.key ?? ""}`,
-    setInspectorView,
+    askInspector,
   );
 
   // The instances the last check flagged, split by how much the kernel actually
@@ -879,6 +886,9 @@ export function AssemblyPage() {
             : command !== null && command.name !== "move"
               ? `Finish the ${command.name} first`
               : null;
+  useOutputHold(
+    historyLockReason ?? (command === null ? null : "Finish the move first"),
+  );
 
   // Undo/redo keyboard grammar: Ctrl/⌘+Z, Ctrl/⌘+Shift+Z, Ctrl+Y — assembly
   // idle only. An armed mate tool owns the session (a mid-pick Ctrl+Z must
@@ -942,10 +952,7 @@ export function AssemblyPage() {
     toggleGrounded,
     remove: handleDeleteInstance,
     removeMate,
-    partsList: () => {
-      setInspectorView("bom");
-      setInspectorAsked((times) => times + 1);
-    },
+    partsList: () => askInspector("bom"),
     adding: addOpen,
     checking: clashBusy,
   });
@@ -1076,7 +1083,6 @@ export function AssemblyPage() {
           mode={
             tool !== null ? mateToolLabel(tool) : addOpen ? "Add part" : null
           }
-          lengthUnit={lengthUnit}
           settings={settings}
           exporter={gatedExporter}
           exportBlockedReason={exportBlockedReason}
@@ -1173,258 +1179,261 @@ export function AssemblyPage() {
           built on exactly that, which is why no assembly spec can read through
           a superseded solve by accident any more.
         */}
-        <main
-          className="relative min-h-0 grow"
-          data-testid="assembly-workspace"
-          data-eval-stale={solve.stale ? "true" : "false"}
-          data-doc-version={docVersion}
-          onPointerDownCapture={menus.notePress}
-        >
-          <Viewport
-            worldBounds={sceneBounds}
-            fitKey={sceneFitKey}
-            groundShadow={false}
-            onContextMenu={menus.openViewMenu}
-            hud={
-              <>
-                <MateHud
-                  submitError={submitError}
-                  submitting={submitting}
-                  onCommit={commitMate}
-                />
-                <JointHud
-                  dialog={jointDialog}
-                  drive={drive}
-                  driveTarget={driveTarget}
-                  instances={instances}
-                  mates={mates}
-                  nested={nested}
-                />
-                {movingInstance !== null && movingBase !== null ? (
-                  <MoveInstancePanel
-                    instanceName={movingInstance.name}
-                    seed={move.session?.seed ?? 0}
-                    placement={moveOverride(movingInstance.id) ?? movingBase}
-                    mated={movingMated}
-                    committing={move.committing}
-                    okRef={moveOk}
-                    onPreview={(placement) => move.preview(placement, false)}
-                    onCommit={() => move.commit(movingBase, true)}
-                    onCancel={cancelMove}
-                  />
-                ) : null}
-                {patterns.hud}
-                {mirrors.hud}
-                {fasteners.hud}
-                {addOpen ? (
-                  <AddInstancePanel
-                    addingPartId={addingPartId}
-                    error={addError}
-                    onAdd={handleAddPart}
-                    assemblyId={assemblyId}
-                    onAddAssembly={(sub) => handleAddPart(sub, "assembly")}
-                    onClose={() => setAddOpen(false)}
-                  />
-                ) : null}
-                {/* The way back from an isolate / a hand-hidden scene. Renders
-                    only while something IS hidden — no decorative chrome. */}
-                <InContextIssues
-                  evaluation={evaluation}
-                  instances={instances}
-                />
-                <PickGeometryStatus
-                  active={overlayActive}
-                  overlays={pickOverlays}
-                />
-                <VisibilityStamp
-                  isolatedName={isolatedName}
-                  hiddenCount={hiddenCount}
-                  onShowAll={showAll}
-                />
-                <ElsewhereNotice
-                  row={pickedRow}
-                  openOwner={(row) => menus.inside(row).actions.openOwner()}
-                />
-                <HistoryErrorAlert
-                  error={historyError}
-                  onDismiss={dismissHistoryError}
-                />
-                {actionError ? (
-                  <div
-                    role="alert"
-                    data-testid="assembly-action-error"
-                    className="absolute bottom-3 left-3 max-w-sm border border-flag bg-anvil px-3 py-2"
-                  >
-                    <span className="block font-display text-2xs uppercase tracking-[0.18em] text-flag">
-                      Action failed
-                    </span>
-                    <span className="mt-1 block font-body text-xs text-mist">
-                      {actionError}
-                    </span>
-                    <button
-                      type="button"
-                      onClick={() => setActionError(null)}
-                      className="mt-2 font-display text-2xs uppercase tracking-[0.14em] text-brass focus-visible:outline focus-visible:outline-2 focus-visible:outline-brass"
-                    >
-                      Dismiss
-                    </button>
-                  </div>
-                ) : null}
-                {instances.length === 0 ? (
-                  <div
-                    data-testid="assembly-hint"
-                    // Inline pointer-events beats the HUD's `[&>*]:pointer-events-auto`
-                    // so this centred hint never intercepts a click on the add
-                    // panel beneath it.
-                    style={{ pointerEvents: "none" }}
-                    className="absolute inset-0 flex items-center justify-center"
-                  >
-                    <p className="max-w-xs text-center font-body text-sm text-gauge">
-                      Add a part to begin. Ground the first one, then join the
-                      rest to it.
-                    </p>
-                  </div>
-                ) : null}
-              </>
-            }
+        <div className="flex min-h-0 grow">
+          <main
+            className="relative min-w-0 grow"
+            data-testid="assembly-workspace"
+            data-eval-stale={solve.stale ? "true" : "false"}
+            data-doc-version={docVersion}
+            onPointerDownCapture={menus.notePress}
           >
-            <AssemblyMenuProbe probeRef={menus.probeRef} />
-            <ComponentHover />
-            <AssemblyScene
-              instances={drawnInstances}
-              reducedMotion={reducedMotion}
-              selectedInstanceId={menus.menuInstanceId ?? selectedInstanceId}
-              // An open command lights what it is about itself.
-              {...(command === null ? { alsoLit: litInView } : {})}
-              onSelectInstance={selectInstance}
-              overlaysByInstance={overlaysByInstance}
-              clashingInstanceIds={clashIds.measured}
-              unverifiedInstanceIds={clashIds.unverifiedOnly}
-              onPoseDrawn={onPoseDrawn}
-              bodiesPickable={
-                movingId === null && !fastening && !patternPicking
-              }
-              seeThrough={patterns.seeThrough}
-              {...(command === null || command.name === "move"
-                ? { onBodyPress: handles.onBodyPress }
-                : {})}
-            />
-            <PlacementPreviewLayer
-              parts={fasteners.previewed ?? patterns.previewed}
-            />
-            <JointDragLayer
-              target={driveTarget}
-              showHandle={drive.armed !== null}
-              pressRef={handles.pressRef}
-              cancelRef={handles.cancelRef}
-              onPreview={drive.preview}
-              onRelease={handles.onRelease}
-            />
-            {movingTransform !== null && movingBase !== null ? (
-              <MoveTriad
-                transform={movingTransform}
-                enabled={!move.committing}
-                onDrag={(placement) => move.preview(placement, true)}
-                onDragEnd={() => move.commit(movingBase, false)}
-              />
-            ) : null}
-          </Viewport>
-          <AssemblyBrowserRail
-            assemblyId={assemblyId}
-            graph={graph}
-            graphError={graphQuery.error}
-            nested={nested}
-            inner={inner}
-            innerMissing={innerMissing}
-            clashingInside={clashIds}
-            solve={solve}
-            partTrees={partTrees}
-            partNames={partNames}
-            partMaterials={partMaterials}
-            subStamp={subs.stamp}
-            clashing={treeClashIds.measured}
-            unverified={treeClashIds.unverifiedOnly}
-            failedByComponent={brokenByComponent}
-            subFaults={subFaults}
-            shortScrews={short.byInstance}
-            view={{ visibility, hiddenCount, ...viewVerbs }}
-            selectedInstanceId={selectedInstanceId}
-            onSelect={setSelectedInstanceId}
-            menus={menus}
-            commandOpen={command !== null}
-            busy={busy || historyStep !== null}
-            jointDialog={jointDialog}
-            drive={drive}
-            patterns={patterns}
-            mirrors={mirrors}
-            onRemoveMate={removeMate}
-            onRename={renameInstance}
-            onBatch={batch}
-          />
-          <FloatingPanel
-            {...inspectorPanelProps(inspectorView)}
-            asked={inspectorAsked}
-          >
-            <AssemblyInspectorPanel
-              view={inspectorView}
-              onViewChange={setInspectorView}
-              evaluation={evaluation}
-              solve={solve}
-              bom={bomQuery.data}
-              bomLoading={bomQuery.isLoading}
-              bomError={bomQuery.error}
-              instances={instances}
-              mates={mates}
-              onDeleteMate={removeMate}
-              subFaults={subFaults}
-              name={graph?.assembly.name ?? "Assembly"}
-              selected={
-                copies.length > 0 ? (
-                  <CopiesCard
-                    ids={copies}
+            <Viewport
+              worldBounds={sceneBounds}
+              fitKey={sceneFitKey}
+              groundShadow={false}
+              onContextMenu={menus.openViewMenu}
+              hud={
+                <>
+                  <MateHud
+                    submitError={submitError}
+                    submitting={submitting}
+                    onCommit={commitMate}
+                  />
+                  <JointHud
+                    dialog={jointDialog}
+                    drive={drive}
+                    driveTarget={driveTarget}
                     instances={instances}
-                    evaluation={evaluation}
-                    visibility={visibility}
-                    onVisibility={viewVerbs.setModeOfSeveral}
-                    onClear={() => pick(null)}
+                    mates={mates}
+                    nested={nested}
                   />
-                ) : pickedRow !== null ? (
-                  <InnerCard
+                  {movingInstance !== null && movingBase !== null ? (
+                    <MoveInstancePanel
+                      instanceName={movingInstance.name}
+                      seed={move.session?.seed ?? 0}
+                      placement={moveOverride(movingInstance.id) ?? movingBase}
+                      mated={movingMated}
+                      committing={move.committing}
+                      okRef={moveOk}
+                      onPreview={(placement) => move.preview(placement, false)}
+                      onCommit={() => move.commit(movingBase, true)}
+                      onCancel={cancelMove}
+                    />
+                  ) : null}
+                  {patterns.hud}
+                  {mirrors.hud}
+                  {fasteners.hud}
+                  {addOpen ? (
+                    <AddInstancePanel
+                      addingPartId={addingPartId}
+                      error={addError}
+                      onAdd={handleAddPart}
+                      assemblyId={assemblyId}
+                      onAddAssembly={(sub) => handleAddPart(sub, "assembly")}
+                      onClose={() => setAddOpen(false)}
+                    />
+                  ) : null}
+                  {/* The way back from an isolate / a hand-hidden scene. Renders
+                    only while something IS hidden — no decorative chrome. */}
+                  <InContextIssues
+                    evaluation={evaluation}
+                    instances={instances}
+                  />
+                  <PickGeometryStatus
+                    active={overlayActive}
+                    overlays={pickOverlays}
+                  />
+                  <VisibilityStamp
+                    isolatedName={isolatedName}
+                    hiddenCount={hiddenCount}
+                    onShowAll={showAll}
+                  />
+                  <ElsewhereNotice
                     row={pickedRow}
-                    inner={inner}
-                    view={menus.inside(pickedRow)}
-                    onClear={() => pick(null)}
+                    openOwner={(row) => menus.inside(row).actions.openOwner()}
                   />
-                ) : selectedInstance === null ? null : (
-                  <ComponentCard
-                    instance={selectedInstance}
-                    evaluation={evaluation}
-                    subPoses={subPoses}
-                    materials={partMaterials?.get(
-                      selectedInstance.ref_document_id,
-                    )}
-                    tree={partTrees?.get(selectedInstance.ref_document_id)}
-                    verbs={menus.component(selectedInstance)}
-                    onClear={() => setSelectedInstanceId(null)}
+                  <HistoryErrorAlert
+                    error={historyError}
+                    onDismiss={dismissHistoryError}
                   />
-                )
+                  {actionError ? (
+                    <div
+                      role="alert"
+                      data-testid="assembly-action-error"
+                      className="absolute bottom-3 left-3 max-w-sm border border-flag bg-anvil px-3 py-2"
+                    >
+                      <span className="block font-display text-2xs uppercase tracking-[0.18em] text-flag">
+                        Action failed
+                      </span>
+                      <span className="mt-1 block font-body text-xs text-mist">
+                        {actionError}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => setActionError(null)}
+                        className="mt-2 font-display text-2xs uppercase tracking-[0.14em] text-brass focus-visible:outline focus-visible:outline-2 focus-visible:outline-brass"
+                      >
+                        Dismiss
+                      </button>
+                    </div>
+                  ) : null}
+                  {instances.length === 0 ? (
+                    <div
+                      data-testid="assembly-hint"
+                      // Inline pointer-events beats the HUD's `[&>*]:pointer-events-auto`
+                      // so this centred hint never intercepts a click on the add
+                      // panel beneath it.
+                      style={{ pointerEvents: "none" }}
+                      className="absolute inset-0 flex items-center justify-center"
+                    >
+                      <p className="max-w-xs text-center font-body text-sm text-gauge">
+                        Add a part to begin. Ground the first one, then join the
+                        rest to it.
+                      </p>
+                    </div>
+                  ) : null}
+                </>
               }
-              busy={busy || historyStep !== null}
-              clashResult={clashResult}
-              clashBusy={clashBusy}
-              clashError={clashError}
-              nested={nested}
-              failedDocumentIds={failedDocumentIds(failed)}
-              shortDocumentIds={short.byDocument}
+            >
+              <AssemblyMenuProbe probeRef={menus.probeRef} />
+              <ComponentHover />
+              <AssemblyScene
+                instances={drawnInstances}
+                reducedMotion={reducedMotion}
+                selectedInstanceId={menus.menuInstanceId ?? selectedInstanceId}
+                // An open command lights what it is about itself.
+                {...(command === null ? { alsoLit: litInView } : {})}
+                onSelectInstance={selectInstance}
+                overlaysByInstance={overlaysByInstance}
+                clashingInstanceIds={clashIds.measured}
+                unverifiedInstanceIds={clashIds.unverifiedOnly}
+                onPoseDrawn={onPoseDrawn}
+                bodiesPickable={
+                  movingId === null && !fastening && !patternPicking
+                }
+                seeThrough={patterns.seeThrough}
+                {...(command === null || command.name === "move"
+                  ? { onBodyPress: handles.onBodyPress }
+                  : {})}
+              />
+              <PlacementPreviewLayer
+                parts={fasteners.previewed ?? patterns.previewed}
+              />
+              <JointDragLayer
+                target={driveTarget}
+                showHandle={drive.armed !== null}
+                pressRef={handles.pressRef}
+                cancelRef={handles.cancelRef}
+                onPreview={drive.preview}
+                onRelease={handles.onRelease}
+              />
+              {movingTransform !== null && movingBase !== null ? (
+                <MoveTriad
+                  transform={movingTransform}
+                  enabled={!move.committing}
+                  onDrag={(placement) => move.preview(placement, true)}
+                  onDragEnd={() => move.commit(movingBase, false)}
+                />
+              ) : null}
+            </Viewport>
+            <AssemblyBrowserRail
               assemblyId={assemblyId}
-              cutListRevision={
-                graph === undefined
-                  ? undefined
-                  : `${docVersion}|${partStamp}|${subs.stamp}`
-              }
+              graph={graph}
+              graphError={graphQuery.error}
+              nested={nested}
+              inner={inner}
+              innerMissing={innerMissing}
+              clashingInside={clashIds}
+              solve={solve}
+              partTrees={partTrees}
+              partNames={partNames}
+              partMaterials={partMaterials}
+              subStamp={subs.stamp}
+              clashing={treeClashIds.measured}
+              unverified={treeClashIds.unverifiedOnly}
+              failedByComponent={brokenByComponent}
+              subFaults={subFaults}
+              shortScrews={short.byInstance}
+              view={{ visibility, hiddenCount, ...viewVerbs }}
+              selectedInstanceId={selectedInstanceId}
+              onSelect={setSelectedInstanceId}
+              menus={menus}
+              commandOpen={command !== null}
+              busy={busy || historyStep !== null}
+              jointDialog={jointDialog}
+              drive={drive}
+              patterns={patterns}
+              mirrors={mirrors}
+              onRemoveMate={removeMate}
+              onRename={renameInstance}
+              onBatch={batch}
             />
-          </FloatingPanel>
-        </main>
+            <FloatingPanel
+              {...inspectorPanelProps(inspectorView)}
+              asked={inspectorAsked}
+            >
+              <AssemblyInspectorPanel
+                view={inspectorView}
+                onViewChange={setInspectorView}
+                evaluation={evaluation}
+                solve={solve}
+                bom={bomQuery.data}
+                bomLoading={bomQuery.isLoading}
+                bomError={bomQuery.error}
+                instances={instances}
+                mates={mates}
+                onDeleteMate={removeMate}
+                subFaults={subFaults}
+                name={graph?.assembly.name ?? "Assembly"}
+                selected={
+                  copies.length > 0 ? (
+                    <CopiesCard
+                      ids={copies}
+                      instances={instances}
+                      evaluation={evaluation}
+                      visibility={visibility}
+                      onVisibility={viewVerbs.setModeOfSeveral}
+                      onClear={() => pick(null)}
+                    />
+                  ) : pickedRow !== null ? (
+                    <InnerCard
+                      row={pickedRow}
+                      inner={inner}
+                      view={menus.inside(pickedRow)}
+                      onClear={() => pick(null)}
+                    />
+                  ) : selectedInstance === null ? null : (
+                    <ComponentCard
+                      instance={selectedInstance}
+                      evaluation={evaluation}
+                      subPoses={subPoses}
+                      materials={partMaterials?.get(
+                        selectedInstance.ref_document_id,
+                      )}
+                      tree={partTrees?.get(selectedInstance.ref_document_id)}
+                      verbs={menus.component(selectedInstance)}
+                      onClear={() => setSelectedInstanceId(null)}
+                    />
+                  )
+                }
+                busy={busy || historyStep !== null}
+                clashResult={clashResult}
+                clashBusy={clashBusy}
+                clashError={clashError}
+                nested={nested}
+                failedDocumentIds={failedDocumentIds(failed)}
+                shortDocumentIds={short.byDocument}
+                assemblyId={assemblyId}
+                cutListRevision={
+                  graph === undefined
+                    ? undefined
+                    : `${docVersion}|${partStamp}|${subs.stamp}`
+                }
+              />
+            </FloatingPanel>
+          </main>
+          <OutputDock />
+        </div>
       </div>
       {menus.menu}
     </DocumentUnitProvider>

@@ -113,7 +113,6 @@ function Layers({
     PickSessions,
     | "reliefBendHighlights"
     | "edgeFlangeSpan"
-    | "edgeFlangeSpanLabel"
     | "shellGaugeAnchor"
     | "datumGaugeAnchor"
     | "datumAngleBasis"
@@ -182,7 +181,6 @@ function Layers({
   const {
     reliefBendHighlights,
     edgeFlangeSpan,
-    edgeFlangeSpanLabel,
     shellGaugeAnchor,
     datumGaugeAnchor,
     datumAngleBasis,
@@ -335,7 +333,7 @@ function Layers({
       {mode === "off" &&
       editor?.kind === "edgeFlange" &&
       edgeFlangeSpan !== null ? (
-        <FlangeSpanOverlay span={edgeFlangeSpan} label={edgeFlangeSpanLabel} />
+        <FlangeSpanOverlay span={edgeFlangeSpan} />
       ) : null}
       {mode === "off" && shellPicking ? (
         <ShellFaceOverlay

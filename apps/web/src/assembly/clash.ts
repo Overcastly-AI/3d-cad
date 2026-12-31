@@ -18,7 +18,7 @@
  *     dimension — and captioned "at most" instead of "overlap".
  */
 import {
-  type DecimalPlaces,
+  type NumberFormat,
   type LengthUnit,
   volumeUnitLabel,
 } from "@loft/design";
@@ -44,7 +44,7 @@ export interface ClashRow {
 export function clashRows(
   clashes: readonly ClashPair[],
   unit: LengthUnit,
-  places?: DecimalPlaces,
+  places?: NumberFormat,
 ): ClashRow[] {
   const measuredFirst = [
     ...clashes.filter((clash) => !clash.unresolved),

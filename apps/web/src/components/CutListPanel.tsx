@@ -51,7 +51,10 @@
  * space's vents and access door are Each, their size in the member
  * ("Vent 16 x 8").
  */
+import { useReadoutUnits } from "../units/documentUnit";
 import {
+  type NumberFormat,
+  isFractions,
   Button,
   CloseIcon,
   ExpandIcon,
@@ -81,7 +84,12 @@ import { downloadBlob } from "../api/exportPart";
 import { geometryRetry, geometryRetryDelay } from "../api/geometryBusy";
 import { fetchMaterials } from "../api/materials";
 import { PRICE_UNIT_LABEL } from "../api/priceBook";
-import { formatArea, formatCount, formatLength } from "../lib/format";
+import {
+  exactLengths,
+  formatArea,
+  formatCount,
+  formatLength,
+} from "../lib/format";
 import { useModalLayer } from "../lib/modalGate";
 import { formatMoney } from "../lib/money";
 import { containFocus } from "./dialogKeys";
@@ -351,12 +359,13 @@ function sheetsTitle(
   sheet: string,
   unit: LengthUnit,
   unitLabel: string,
+  places: NumberFormat,
 ): string {
   const sheets = `${formatCount(line.stock_quantity ?? 0)} sheets of ${sheet}, cut from the panels`;
   const offcut = line.offcut_area_mm2 ?? null;
   return offcut === null
     ? sheets
-    : `${sheets}; ${formatArea(offcut, unit)} ${unitLabel}² offcut`;
+    : `${sheets}; ${formatArea(offcut, unit, places)} ${unitLabel}² offcut`;
 }
 
 /** How the line's unit price was reached, for its tooltip. */
@@ -540,6 +549,9 @@ export function CutListPanel({
   const data = cutList.data;
   const unit = data?.length_unit ?? "mm";
   const unitLabel = lengthUnitLabel(unit);
+  const { places } = useReadoutUnits();
+  /** After a length in words; a fraction carries its marks. */
+  const after = isFractions(places) ? "" : ` ${unitLabel}`;
   const materialName = (key: string) =>
     materials.data?.find((m) => m.key === key)?.name ?? key;
 
@@ -674,8 +686,8 @@ export function CutListPanel({
               const unclassified = line.classification === "unclassified";
               const caption = unclassified
                 ? `Unclassified · ${line.section_mm
-                    .map((v) => formatLength(v, unit))
-                    .join(" × ")} ${unitLabel}`
+                    .map((v) => formatLength(v, unit, places))
+                    .join(" × ")}${after}`
                 : describe(line, materialName);
               const seed = seedFor(line);
               const name = line.member ?? line.profile ?? "Body";
@@ -744,10 +756,12 @@ export function CutListPanel({
                           ? `Longest of ${formatCount(line.quantity)} cuts: ${(
                               line.cuts_mm ?? []
                             )
-                              .map((c) => formatLength(c, unit))
-                              .join(", ")} ${unitLabel}`
+                              .map((c) => formatLength(c, unit, places))
+                              .join(", ")}${after}`
                           : area === null
-                            ? undefined
+                            ? bolt
+                              ? undefined
+                              : exactLengths([line.length_mm], unit, places)
                             : "Net area, openings cut out"
                     }
                   >
@@ -761,21 +775,28 @@ export function CutListPanel({
                     ) : bolt ? (
                       "—"
                     ) : area === null ? (
-                      formatLength(line.length_mm, unit)
+                      formatLength(line.length_mm, unit, places)
                     ) : (
                       <span
                         data-testid="cut-list-area"
                         className="whitespace-nowrap"
                       >
-                        {formatArea(area, unit)} {unitLabel}²
+                        {formatArea(area, unit, places)} {unitLabel}²
                       </span>
                     )}
                   </td>
                   <td
                     data-testid="cut-list-total-length"
                     className={`${CELL} text-gauge ${RUN_COLUMN}`}
+                    title={
+                      noRun
+                        ? undefined
+                        : exactLengths([line.total_length_mm], unit, places)
+                    }
                   >
-                    {noRun ? null : formatLength(line.total_length_mm, unit)}
+                    {noRun
+                      ? null
+                      : formatLength(line.total_length_mm, unit, places)}
                   </td>
                   <td
                     data-testid="cut-list-stock"
@@ -790,12 +811,12 @@ export function CutListPanel({
                         : isRoofing(line)
                           ? roofingTitle(
                               line,
-                              `${formatArea(area ?? 0, unit)} ${unitLabel}²`,
+                              `${formatArea(area ?? 0, unit, places)} ${unitLabel}²`,
                             )
                           : isNested(line) && line.waste_mm != null
-                            ? `${formatCount(line.quantity)} cuts nested on ${line.stock_length_ft} ft sticks, a 1/8 in kerf each; ${formatLength(line.waste_mm, unit)} ${unitLabel} offcut in all`
+                            ? `${formatCount(line.quantity)} cuts nested on ${line.stock_length_ft} ft sticks, a 1/8 in kerf each; ${formatLength(line.waste_mm, unit, places)}${after} offcut in all`
                             : line.siding !== null && line.siding !== undefined
-                              ? `${formatArea(area ?? 0, unit)} ${unitLabel}² net + ${line.waste_percent ?? 0}% waste, rounded up to whole ${
+                              ? `${formatArea(area ?? 0, unit, places)} ${unitLabel}² net + ${line.waste_percent ?? 0}% waste, rounded up to whole ${
                                   line.stock_length_ft === null ||
                                   line.stock_length_ft === undefined
                                     ? "squares"
@@ -804,11 +825,17 @@ export function CutListPanel({
                               : line.item === "rebar"
                                 ? "20 ft sticks, lapped 24 in at each joint"
                                 : sheet !== null
-                                  ? sheetsTitle(line, sheet, unit, unitLabel)
+                                  ? sheetsTitle(
+                                      line,
+                                      sheet,
+                                      unit,
+                                      unitLabel,
+                                      places,
+                                    )
                                   : line.waste_mm === null
                                     ? // Why a joist past 24 ft has no stock (NO-SPLICE-SPANS).
                                       (line.stock_note ?? undefined)
-                                    : `${formatLength(line.waste_mm, unit)} ${unitLabel} offcut each`
+                                    : `${formatLength(line.waste_mm, unit, places)}${after} offcut each`
                     }
                   >
                     {stockLabel(line)}

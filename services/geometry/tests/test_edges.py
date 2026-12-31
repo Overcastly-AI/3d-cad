@@ -24,7 +24,7 @@ line-exact in OCCT, so deviation from analytic is round-off only.
 from typing import Any
 
 import pytest
-from build123d import GeomType, Location, Solid
+from build123d import Box, Cone, Edge, GeomType, Location, Solid, Torus
 from geometry.kernel import (
     EdgeRecord,
     SubshapeAmbiguousError,
@@ -38,6 +38,7 @@ from geometry.kernel import (
     selection_overlay,
 )
 from geometry.kernel.edges import (
+    canonical_endpoints,
     edge_signatures_match,
 )
 from geometry.kernel.faces import match_face_records, planar_faces
@@ -733,3 +734,27 @@ def test_select_edges_picks_up_tier_3_for_fillet_and_chamfer() -> None:
     edges = select_edges(_upright_box(150.0), _picked(stored))
     assert len(edges) == 1
     assert _mid(edges[0]) == pytest.approx((150.0, 0.0, 20.0), abs=TOL)
+
+
+def test_a_signature_has_the_bits_of_build123ds_own_sampling() -> None:
+    """The signature reads the curve once, by the same OCCT calls, whichever way
+    the edge runs. Stored picks were signed by the slower sampling."""
+    free = [
+        Edge.make_ellipse(3, 1),
+        Edge.make_spline([(0, 0, 0), (2, 1, 0.3), (4, -1, 2)]),
+        Edge.make_circle(2, start_angle=20, end_angle=250),
+    ]
+    solids = (Box(1, 2, 3), Cone(3, 1, 4), Torus(5, 1))
+    kinds = {GeomType.LINE: "line", GeomType.CIRCLE: "circle"}
+    for forward in [*free, *(edge for solid in solids for edge in solid.edges())]:
+        for edge in (forward, Edge(forward.wrapped.Reversed())):  # pyright: ignore[reportUnknownArgumentType]
+            signature = edge_signature_dto(edge)
+            end_a, end_b = canonical_endpoints(edge)
+            for point, sampled in (
+                (signature.end_a, end_a),
+                (signature.end_b, end_b),
+                (signature.midpoint, edge @ 0.5),
+            ):
+                assert (point.x, point.y, point.z) == tuple(sampled)
+            assert signature.length_mm == edge.length
+            assert signature.curve == kinds.get(edge.geom_type, "other")

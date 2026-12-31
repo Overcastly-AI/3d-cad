@@ -7,6 +7,7 @@
  * stamp shows while the joint sits on a limit. The value is typed in the joint
  * dialog ("Edit joint"); Done or Esc puts the handle away.
  */
+import { exactLengths } from "../lib/format";
 import { formatLength, Panel, PanelActionCell, Stamp } from "@loft/design";
 
 import { formatDegrees } from "../assembly/joints";
@@ -118,6 +119,11 @@ export function JointDriveCard({
         <p
           className="px-3 font-data text-lg tabular-nums text-brass"
           data-testid="joint-drive-value"
+          title={
+            target.lin === null
+              ? undefined
+              : exactLengths([live("slide", target.lin)], unit, places)
+          }
           aria-live="polite"
         >
           {readings.map((r) => r.text).join(" · ")}

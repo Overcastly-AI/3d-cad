@@ -9,9 +9,8 @@ export const EXPORT_ANYWAY_LABEL = `Export anyway — ${PARTIAL_POSE_CLAUSE}`;
  * THE ONE EXPLICIT CONFIRM before writing a file that misplaces parts
  * (QA 2026-10-10): the assembly's mates did not all solve, so the file would
  * hold components at their last solved or initial positions — or a part
- * failed to build, so the file would leave it out. Shared by the
- * Inspector's strip (in flow, under the cells) and the command band (hung
- * under the group), so both ask the same question in the same words.
+ * failed to build, so the file would leave it out. It
+ * stands in the Output drawer, for a part, an assembly and a drawing.
  *
  * Not a modal, like `FeatureDeleteConfirm`: the user should be able to look at
  * the tree's "unresolved" rows while deciding. Focus lands on the confirm so

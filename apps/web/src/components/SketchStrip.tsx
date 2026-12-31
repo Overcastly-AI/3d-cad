@@ -28,6 +28,7 @@
  * catalogue is where "what exists" lives, and it was lying by omission.
  * Quiet chrome; the viewport keeps the pixels.
  */
+import { carpenterHint } from "../units/length";
 import {
   AngleIcon,
   CheckIcon,
@@ -436,6 +437,7 @@ function OffsetPlanePanel({
             // offset.") and the datum editor labels the same field with.
             label="Offset"
             unit={unit}
+            hint={carpenterHint(form.offsetInput, unit)}
             data-testid="offset-plane-offset"
             autoFocus
             value={form.offsetInput}

@@ -13,7 +13,8 @@ import type {
 import { DimensionAuthorMenu } from "../components/DimensionAuthorMenu";
 import { DrawingCommandBand } from "../components/DrawingCommandBand";
 import { DrawingSheet } from "../components/DrawingSheet";
-import { ExportConfirm } from "../components/ExportConfirm";
+import { OutputDock } from "../components/OutputDrawer";
+import { useOutput, useOutputHold } from "../features/output";
 import { FloatingPanel } from "../components/FloatingPanel";
 import { HistoryErrorAlert } from "../components/HistoryErrorAlert";
 import { CutListPanel } from "../components/CutListPanel";
@@ -189,13 +190,9 @@ export function DrawingPage() {
   );
 
   const exportTools = useDrawingExport(data, ctx);
-  const {
-    sheetSvgRef,
-    incompleteExport,
-    handleExportSvg,
-    handleExportPdf,
-    handleExportDxf,
-  } = exportTools;
+  const outputOpen = useOutput((state) => state.open);
+  const { sheetSvgRef, handleExportSvg, handleExportPdf, handleExportDxf } =
+    exportTools;
 
   const release = useSheetRelease(data, ctx);
   const {
@@ -211,6 +208,7 @@ export function DrawingPage() {
     handleEditCell,
     handleCommitCell,
     editingDimension,
+    savingDimension,
     setEditingDimension,
     handleSaveDimension,
   } = release;
@@ -303,6 +301,23 @@ export function DrawingPage() {
     if (otherCommand) onCancelMove();
   }, [otherCommand, onCancelMove]);
 
+  const lockReason =
+    authoring.kind !== "idle"
+      ? "Finish the dimension first"
+      : sectionLineArmed
+        ? "Finish the section first"
+        : sectionOpen && !hasLayout
+          ? "Close the section panel first"
+          : null;
+  // A PDF asked for right after OK waits its turn behind the save.
+  useOutputHold(
+    lockReason ??
+      (propertiesOf !== null && propertiesOf.id !== savingDimension
+        ? "Finish the dimension first"
+        : notes.onSheet.moving !== null
+          ? "Finish the note first"
+          : null),
+  );
   const { history, historyError, dismissHistoryError } = useDrawingHistory(
     data,
     ctx,
@@ -316,14 +331,7 @@ export function DrawingPage() {
         noteBusy ||
         notes.noteSaving ||
         partsListBusy,
-      lockReason:
-        authoring.kind !== "idle"
-          ? "Finish the dimension first"
-          : sectionLineArmed
-            ? "Finish the section first"
-            : sectionOpen && !hasLayout
-              ? "Close the section panel first"
-              : null,
+      lockReason,
       onRestored: useCallback(() => {
         setAuthoring(IDLE);
         setEditingDimension(null);
@@ -573,16 +581,6 @@ export function DrawingPage() {
             />
           </BandOverlay>
         ) : null}
-        {incompleteExport !== null ? (
-          <BandOverlay className="right-3">
-            <ExportConfirm
-              {...incompleteExport}
-              label="Export without them"
-              testIdPrefix="drawing-export"
-              className="w-[18rem] border border-hairline bg-anvil px-3 py-2"
-            />
-          </BandOverlay>
-        ) : null}
         {setup.fitOpen && hasLayout ? (
           <BandOverlay className="left-3 max-w-lg border border-hairline bg-anvil px-3 py-2 shadow-float">
             {fitOffers}
@@ -590,516 +588,524 @@ export function DrawingPage() {
         ) : null}
       </TopToolbar>
 
-      <main
-        ref={mainRef}
-        className="relative min-h-0 grow overflow-hidden bg-carbide"
-        {...menus.gesture}
-      >
-        {/* The bench under the sheet — same grid the viewport + registers use. */}
-        <div
-          className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_50%_38%,theme(colors.anvil),theme(colors.carbide)_72%)]"
-          aria-hidden="true"
-        />
+      <div className="flex min-h-0 grow">
+        <main
+          ref={mainRef}
+          className="relative min-w-0 grow overflow-hidden bg-carbide"
+          {...menus.gesture}
+        >
+          {/* The bench under the sheet — same grid the viewport + registers use. */}
+          <div
+            className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_50%_38%,theme(colors.anvil),theme(colors.carbide)_72%)]"
+            aria-hidden="true"
+          />
 
-        {/* The sheet switcher (FINDINGS #18) — move between the drawing's sheets,
+          {/* The sheet switcher (FINDINGS #18) — move between the drawing's sheets,
             add a new one. Appears once the drawing has a sheet (post-layout). */}
-        {tree && sheetCount > 0 ? (
-          <SheetTabs
-            sheets={tree.sheets}
-            activeIndex={activeIndex}
-            onSelect={setActiveSheetIndex}
-            onAdd={handleAddSheet}
-            adding={addingSheet}
-            sheet={sheet}
-            fit={orientationFit}
-            drawnScale={
-              effectiveScaleValue === AUTO_SCALE
-                ? (paperScale ?? "1:1")
-                : effectiveScaleValue
-            }
-            onFlipConvention={handleFlipConvention}
-            onFlipOrientation={handleFlipOrientation}
-            reheading={releaseBusy}
-          />
-        ) : null}
-
-        {drawingQuery.isError ? (
-          <CenterNote
-            testId="drawing-load-error"
-            tone="error"
-            title="Drawing could not be loaded"
-            body={
-              drawingQuery.error instanceof Error
-                ? drawingQuery.error.message
-                : "Reload and try again."
-            }
-          />
-        ) : !tree ? (
-          <CenterNote
-            testId="drawing-loading"
-            tone="quiet"
-            title="Loading drawing…"
-            body="Fetching the sheet."
-          />
-        ) : hasLayout && sheet && composed ? (
-          // Reserve the right gutter for the Views panel so the paper never
-          // slides under it (the panel would clip the sheet's framed corner).
-          // The check strip stacks ABOVE the paper rather than floating over it:
-          // a diagnostic that covers the geometry it is about is not a
-          // diagnostic. It only occupies rows when there is something to say.
-          <div
-            className={`absolute inset-0 flex flex-col items-center justify-center gap-3 p-6 sm:p-10 lg:pr-[22rem] ${
-              // The check strip needs clearance from the sheet switcher, which
-              // floats in this same top-left margin; without it the two touch at
-              // narrow widths. Only paid for when the strip is there.
-              layoutIssues.length > 0 ||
-              assemblyPartial !== null ||
-              assemblyFailedParts.length + incompleteParts.length > 0
-                ? "pt-12 sm:pt-12"
-                : ""
-            }`}
-          >
-            {/* The assembly's mates did not all solve, so the views draw its
-                parts where the solve left them — the Export button's "partial",
-                carried onto the paper (QA 2026-10-10). */}
-            {assemblyPartial !== null && draftedSourceId !== null ? (
-              <Notice
-                role="status"
-                label="Partial"
-                tone="flag"
-                data-testid="drawing-assembly-partial"
-                className="w-full max-w-3xl shrink-0"
-                action={{
-                  label: "Open assembly",
-                  testId: "drawing-assembly-partial-open",
-                  onClick: () =>
-                    void navigate({
-                      to: "/assemblies/$assemblyId",
-                      params: { assemblyId: draftedSourceId },
-                    }),
-                }}
-              >
-                {capitalise(assemblyPartial)} in{" "}
-                {drawingSourceName(sources, draftedSourceId) ?? "the assembly"},
-                so these views draw the {PARTIAL_POSE_CLAUSE}.
-              </Notice>
-            ) : null}
-            <SheetIssueStrip
-              issues={layoutIssues}
-              handPlaced={handPlacedViews}
-              onAutoPlace={setup.handleAutoPlaceViews}
-              busy={releaseBusy}
-              fit={fitOffers}
-              failedParts={assemblyFailedParts}
-              incompleteParts={incompleteParts}
-              onOpenPart={handleOpenPart}
+          {tree && sheetCount > 0 ? (
+            <SheetTabs
+              sheets={tree.sheets}
+              activeIndex={activeIndex}
+              onSelect={setActiveSheetIndex}
+              onAdd={handleAddSheet}
+              adding={addingSheet}
+              sheet={sheet}
+              fit={orientationFit}
+              drawnScale={
+                effectiveScaleValue === AUTO_SCALE
+                  ? (paperScale ?? "1:1")
+                  : effectiveScaleValue
+              }
+              onFlipConvention={handleFlipConvention}
+              onFlipOrientation={handleFlipOrientation}
+              reheading={releaseBusy}
             />
-            <div className="relative min-h-0 w-full grow">
-              <DrawingSheet
-                svgRef={sheetSvgRef}
-                composed={paper ?? composed}
-                views={shownViews}
-                resultByProjection={resultByProjection}
-                selectedEdgeKey={selectedEdgeKey}
-                armedEdgeKeys={armedEdgeKeys}
-                selectedVertexKeys={selectedVertexKeys}
-                endpointPickActive={endpointPickActive}
-                placementBusy={releaseBusy || sheetRearranged}
-                dimensionGhost={placingGhost}
-                placedGhosts={placedGhosts}
-                movingDimensionId={placementReplaces(authoring)}
-                onPickEdge={handlePickEdge}
-                onPickEndpoint={handlePickEndpoint}
-                centres={{
-                  selectedKeys: selectedCentreKeys,
-                  onPick: handlePickCentre,
-                }}
-                onPlaceView={setup.handlePlaceView}
-                onPlacePointer={
-                  menus.lit === null ? handlePlacePointer : undefined
-                }
-                menu={menus.lit}
-                notes={sectionLineArmed ? undefined : notes.onSheet}
-                onPlaceCommit={handlePlaceClick}
-                onPlaceRelease={handlePlaceRelease}
-                onGrabDimension={handleGrabFromSheet}
-                onResetView={setup.handleResetView}
-                onEditCell={sectionLineArmed ? undefined : handleEditCell}
-              />
-              {editingCell === "size" || editingCell === "scale" ? (
-                <SheetCellSelect
-                  key={editingCell}
-                  svgRef={sheetSvgRef}
-                  composed={composed}
-                  cellKey={editingCell}
-                  label={editingCell === "size" ? "Sheet size" : "Sheet scale"}
-                  value={
-                    editingCell === "size" ? sheet.size : effectiveScaleValue
-                  }
-                  onChoose={
-                    editingCell === "size"
-                      ? (size) => setup.handleSheetSize(size as SheetSize)
-                      : chooseScale
-                  }
-                  onClose={() => setEditingCell(null)}
-                >
-                  {(editingCell === "size"
-                    ? sheetSizeOptions(sheet.orientation)
-                    : scaleChoices(drawnScale)
-                  ).map((option) => (
-                    <option key={option.value} value={option.value}>
-                      {option.label}
-                    </option>
-                  ))}
-                </SheetCellSelect>
-              ) : editingCell !== null ? (
-                <SheetCellEditor
-                  key={editingId}
-                  gone={editingGone}
-                  svgRef={sheetSvgRef}
-                  composed={composed}
-                  cellKey={editingCell}
-                  kept={keptText(editingCell)}
-                  onCommit={handleCommitCell}
-                  onMove={setEditingCell}
-                  onClose={() => setEditingCell(null)}
-                />
-              ) : null}
-              {notes.editing !== null ? (
-                <SheetNoteEditor
-                  key={`${notes.editing.id} ${notes.editing.refused !== null}`}
-                  svgRef={sheetSvgRef}
-                  noteId={notes.editing.id}
-                  text={notes.editing.text}
-                  refused={notes.editing.refused}
-                  onCommit={(text) =>
-                    notes.editing && handleEditNote(notes.editing, text)
-                  }
-                  onClose={notes.closeEditor}
-                />
-              ) : null}
-              {sectionLineArmed ? (
-                <SectionLineTool
-                  svgRef={sheetSvgRef}
-                  views={composed.views ?? []}
-                  resultByProjection={resultByProjection}
-                  onDraw={handleDrawSection}
-                />
-              ) : null}
-            </div>
-          </div>
-        ) : hasLayout && sheet && sheetQuery.isError ? (
-          <CenterNote
-            testId="drawing-compose-error"
-            tone="error"
-            title="Sheet could not be composed"
-            body={
-              sheetQuery.error instanceof Error
-                ? sheetQuery.error.message
-                : "Reload and try again."
-            }
-          />
-        ) : hasLayout && sheet ? (
-          <CenterNote
-            testId="drawing-composing"
-            tone="quiet"
-            title="Composing sheet…"
-            body="Placing the standard views."
-          />
-        ) : (
-          <SetupHint
-            hasParts={parts.length > 0}
-            size={effectiveSize}
-            orientation={paperOrientation}
-            fit={orientationFit}
-            onFlipPaper={handleFlipPaper}
-            busy={releaseBusy || busy}
-          />
-        )}
+          ) : null}
 
-        {/* Honest projection-failure banner (part produced no body). */}
-        {evaluation?.part_error ? (
-          <div
-            role="alert"
-            data-testid="drawing-part-error"
-            className="absolute bottom-3 left-3 max-w-sm border border-flag bg-anvil px-3 py-2"
-          >
-            <span className="block font-display text-2xs uppercase tracking-[0.18em] text-flag">
-              Projection failed
-            </span>
-            <span className="mt-1 block font-body text-xs text-mist">
-              {evaluation.part_error.message}
-            </span>
-          </div>
-        ) : null}
-
-        <UnsavedTextAlert
-          items={[...unsaved, ...notes.unsavedNotes]}
-          onDismiss={() => {
-            dismissUnsaved();
-            notes.dismissUnsavedNotes();
-          }}
-        />
-        <HistoryErrorAlert
-          error={historyError}
-          onDismiss={dismissHistoryError}
-        />
-        {alerts.length > 0 ? (
-          <div
-            role="alert"
-            data-testid="drawing-action-error"
-            className="absolute bottom-3 left-3 max-w-sm border border-flag bg-anvil px-3 py-2"
-          >
-            <span className="block font-display text-2xs uppercase tracking-[0.18em] text-flag">
-              Not done
-            </span>
-            <span className="mt-1 block whitespace-pre-line font-body text-xs text-mist">
-              {alerts.join("\n")}
-            </span>
-            <button
-              type="button"
-              onClick={() => {
-                setActionError(null);
-                houseSet.dismissSaveError();
-              }}
-              className="mt-2 font-display text-2xs uppercase tracking-[0.14em] text-brass focus-visible:outline focus-visible:outline-2 focus-visible:outline-brass"
+          {drawingQuery.isError ? (
+            <CenterNote
+              testId="drawing-load-error"
+              tone="error"
+              title="Drawing could not be loaded"
+              body={
+                drawingQuery.error instanceof Error
+                  ? drawingQuery.error.message
+                  : "Reload and try again."
+              }
+            />
+          ) : !tree ? (
+            <CenterNote
+              testId="drawing-loading"
+              tone="quiet"
+              title="Loading drawing…"
+              body="Fetching the sheet."
+            />
+          ) : hasLayout && sheet && composed ? (
+            // Reserve the right gutter for the Views panel so the paper never
+            // slides under it (the panel would clip the sheet's framed corner).
+            // The check strip stacks ABOVE the paper rather than floating over it:
+            // a diagnostic that covers the geometry it is about is not a
+            // diagnostic. It only occupies rows when there is something to say.
+            <div
+              className={`absolute inset-0 flex flex-col items-center justify-center gap-3 p-6 sm:p-10 ${outputOpen ? "" : "lg:pr-[22rem]"} ${
+                // The check strip needs clearance from the sheet switcher, which
+                // floats in this same top-left margin; without it the two touch at
+                // narrow widths. Only paid for when the strip is there.
+                layoutIssues.length > 0 ||
+                assemblyPartial !== null ||
+                assemblyFailedParts.length + incompleteParts.length > 0
+                  ? "pt-12 sm:pt-12"
+                  : ""
+              }`}
             >
-              Dismiss
-            </button>
-          </div>
-        ) : null}
-
-        {hasLayout ? (
-          // A 2D sheet has no r3f gizmo cube, so reclaim the default right-panel
-          // bottom clearance that reserves space for it (frontend-QA P2).
-          <FloatingPanel
-            side="right"
-            title="Views"
-            id="drawing-views"
-            asked={menus.panelAsked}
-            maxHeightClassName="max-h-[calc(100%-4.5rem)]"
-          >
-            <div className="flex flex-col gap-3">
-              {propertiesOf !== null ? (
-                <DimensionProperties
-                  key={`${propertiesOf.id} ${menus.startTolerance(propertiesOf.id) ?? ""}`}
-                  startWith={menus.startTolerance(propertiesOf.id)}
-                  dimension={propertiesOf}
-                  printed={printedById.get(propertiesOf.id)}
-                  sheetUnit={sheet?.dimension_unit ?? "mm"}
-                  busy={releaseBusy || dimBusy}
-                  onSave={(...form) =>
-                    handleSaveDimension(propertiesOf.id, ...form)
-                  }
-                  onMove={() => {
-                    setEditingDimension(null);
-                    handleMoveFromPanel(propertiesOf.id);
+              {/* The assembly's mates did not all solve, so the views draw its
+                parts where the solve left them — the Output button's "partial",
+                carried onto the paper (QA 2026-10-10). */}
+              {assemblyPartial !== null && draftedSourceId !== null ? (
+                <Notice
+                  role="status"
+                  label="Partial"
+                  tone="flag"
+                  data-testid="drawing-assembly-partial"
+                  className="w-full max-w-3xl shrink-0"
+                  action={{
+                    label: "Open assembly",
+                    testId: "drawing-assembly-partial-open",
+                    onClick: () =>
+                      void navigate({
+                        to: "/assemblies/$assemblyId",
+                        params: { assemblyId: draftedSourceId },
+                      }),
                   }}
-                  onClose={() => setEditingDimension(null)}
-                />
+                >
+                  {capitalise(assemblyPartial)} in{" "}
+                  {drawingSourceName(sources, draftedSourceId) ??
+                    "the assembly"}
+                  , so these views draw the {PARTIAL_POSE_CLAUSE}.
+                </Notice>
               ) : null}
-              <ViewsPanel
-                projecting={projecting}
-                projections={requestedViews}
-                viewKeys={viewKeys}
-                busy={sectionLineBusy || releaseBusy}
-                dimensions={dimensions}
-                views={views}
-                onScaleView={setup.handleViewScale}
-                onAlignView={setup.handleAlignView}
-                onDeleteSection={handleDeleteSection}
-                onMenu={menus.openViewMenu}
-                resultByProjection={resultByProjection}
-                composedByProjection={composedByProjection}
+              <SheetIssueStrip
+                issues={layoutIssues}
+                handPlaced={handPlacedViews}
+                onAutoPlace={setup.handleAutoPlaceViews}
+                busy={releaseBusy}
+                fit={fitOffers}
+                failedParts={assemblyFailedParts}
+                incompleteParts={incompleteParts}
+                onOpenPart={handleOpenPart}
               />
-              <BendSchedulePanel
-                rows={resultByProjection.get("flat_pattern")?.bend_table ?? []}
-              />
-              <DimensionsPanel
-                dimensions={dimensions}
-                measuredById={measuredById}
-                printedById={printedById}
-                busy={dimBusy}
-                movingId={placementReplaces(authoring)}
-                onEdit={setEditingDimension}
-                onMove={handleMoveFromPanel}
-                onDelete={handleDeleteDimension}
-                onHeal={handleHealDimension}
-                onMenu={menus.openDimensionMenu}
-              />
-              {sheet !== null ? (
-                <ReleasePanel
-                  sheet={sheet}
-                  busy={releaseBusy}
-                  onEdit={handleSheetEdit}
+              <div className="relative min-h-0 w-full grow">
+                <DrawingSheet
+                  svgRef={sheetSvgRef}
+                  composed={paper ?? composed}
+                  views={shownViews}
+                  resultByProjection={resultByProjection}
+                  selectedEdgeKey={selectedEdgeKey}
+                  armedEdgeKeys={armedEdgeKeys}
+                  selectedVertexKeys={selectedVertexKeys}
+                  endpointPickActive={endpointPickActive}
+                  placementBusy={releaseBusy || sheetRearranged}
+                  dimensionGhost={placingGhost}
+                  placedGhosts={placedGhosts}
+                  movingDimensionId={placementReplaces(authoring)}
+                  onPickEdge={handlePickEdge}
+                  onPickEndpoint={handlePickEndpoint}
+                  centres={{
+                    selectedKeys: selectedCentreKeys,
+                    onPick: handlePickCentre,
+                  }}
+                  onPlaceView={setup.handlePlaceView}
+                  onPlacePointer={
+                    menus.lit === null ? handlePlacePointer : undefined
+                  }
+                  menu={menus.lit}
+                  notes={sectionLineArmed ? undefined : notes.onSheet}
+                  onPlaceCommit={handlePlaceClick}
+                  onPlaceRelease={handlePlaceRelease}
+                  onGrabDimension={handleGrabFromSheet}
+                  onResetView={setup.handleResetView}
+                  onEditCell={sectionLineArmed ? undefined : handleEditCell}
                 />
-              ) : null}
-              <NotesPanel
-                annotations={annotations}
-                busy={noteBusy}
-                asked={notes.noteAsked}
-                onForget={notes.forgetNote}
-                onAdd={handleAddNote}
-                onDelete={handleDeleteNote}
-                onEdit={notes.onSheet.onEdit}
-                onMove={(id) => {
-                  setAuthoring(IDLE);
-                  setSectionLineArmed(false);
-                  notes.onSheet.onCarry(id, null);
-                }}
-                onMenu={menus.openNoteMenu}
-              />
-              <PartsListPanel
-                sourceKind={effectiveSourceKind}
-                lines={bomQuery.data?.lines ?? []}
-                total={
-                  (bomQuery.data?.structure === "parts_only"
-                    ? bomQuery.data.total_parts
-                    : bomQuery.data?.total_instances) ?? 0
-                }
-                structure={partsListStructure}
-                structureBusy={partsListBusy}
-                onStructureChange={setPartsListStructure}
-                loading={bomQuery.isLoading}
-                error={bomQuery.error}
-                onOpen={handleOpenBomLine}
-                onMenu={menus.openLineMenu}
-              />
-              {/* The cut list of the drafted document, beside its parts list
-                  (SolidWorks places a weldment cut list table on the sheet). */}
-              {draftedSourceId !== null ? (
-                <CutListPanel
-                  kind={effectiveSourceKind}
-                  documentId={draftedSourceId}
-                  revision={`${partTreeQuery.data?.tree_version ?? "assembly"}`}
-                  onlyWithStock
-                />
-              ) : null}
+                {editingCell === "size" || editingCell === "scale" ? (
+                  <SheetCellSelect
+                    key={editingCell}
+                    svgRef={sheetSvgRef}
+                    composed={composed}
+                    cellKey={editingCell}
+                    label={
+                      editingCell === "size" ? "Sheet size" : "Sheet scale"
+                    }
+                    value={
+                      editingCell === "size" ? sheet.size : effectiveScaleValue
+                    }
+                    onChoose={
+                      editingCell === "size"
+                        ? (size) => setup.handleSheetSize(size as SheetSize)
+                        : chooseScale
+                    }
+                    onClose={() => setEditingCell(null)}
+                  >
+                    {(editingCell === "size"
+                      ? sheetSizeOptions(sheet.orientation)
+                      : scaleChoices(drawnScale)
+                    ).map((option) => (
+                      <option key={option.value} value={option.value}>
+                        {option.label}
+                      </option>
+                    ))}
+                  </SheetCellSelect>
+                ) : editingCell !== null ? (
+                  <SheetCellEditor
+                    key={editingId}
+                    gone={editingGone}
+                    svgRef={sheetSvgRef}
+                    composed={composed}
+                    cellKey={editingCell}
+                    kept={keptText(editingCell)}
+                    onCommit={handleCommitCell}
+                    onMove={setEditingCell}
+                    onClose={() => setEditingCell(null)}
+                  />
+                ) : null}
+                {notes.editing !== null ? (
+                  <SheetNoteEditor
+                    key={`${notes.editing.id} ${notes.editing.refused !== null}`}
+                    svgRef={sheetSvgRef}
+                    noteId={notes.editing.id}
+                    text={notes.editing.text}
+                    refused={notes.editing.refused}
+                    onCommit={(text) =>
+                      notes.editing && handleEditNote(notes.editing, text)
+                    }
+                    onClose={notes.closeEditor}
+                  />
+                ) : null}
+                {sectionLineArmed ? (
+                  <SectionLineTool
+                    svgRef={sheetSvgRef}
+                    views={composed.views ?? []}
+                    resultByProjection={resultByProjection}
+                    onDraw={handleDrawSection}
+                  />
+                ) : null}
+              </div>
             </div>
-          </FloatingPanel>
-        ) : null}
+          ) : hasLayout && sheet && sheetQuery.isError ? (
+            <CenterNote
+              testId="drawing-compose-error"
+              tone="error"
+              title="Sheet could not be composed"
+              body={
+                sheetQuery.error instanceof Error
+                  ? sheetQuery.error.message
+                  : "Reload and try again."
+              }
+            />
+          ) : hasLayout && sheet ? (
+            <CenterNote
+              testId="drawing-composing"
+              tone="quiet"
+              title="Composing sheet…"
+              body="Placing the standard views."
+            />
+          ) : (
+            <SetupHint
+              hasParts={parts.length > 0}
+              size={effectiveSize}
+              orientation={paperOrientation}
+              fit={orientationFit}
+              onFlipPaper={handleFlipPaper}
+              busy={releaseBusy || busy}
+            />
+          )}
 
-        {/* One chip for the whole authoring gesture: the "pick the second …"
+          {/* Honest projection-failure banner (part produced no body). */}
+          {evaluation?.part_error ? (
+            <div
+              role="alert"
+              data-testid="drawing-part-error"
+              className="absolute bottom-3 left-3 max-w-sm border border-flag bg-anvil px-3 py-2"
+            >
+              <span className="block font-display text-2xs uppercase tracking-[0.18em] text-flag">
+                Projection failed
+              </span>
+              <span className="mt-1 block font-body text-xs text-mist">
+                {evaluation.part_error.message}
+              </span>
+            </div>
+          ) : null}
+
+          <UnsavedTextAlert
+            items={[...unsaved, ...notes.unsavedNotes]}
+            onDismiss={() => {
+              dismissUnsaved();
+              notes.dismissUnsavedNotes();
+            }}
+          />
+          <HistoryErrorAlert
+            error={historyError}
+            onDismiss={dismissHistoryError}
+          />
+          {alerts.length > 0 ? (
+            <div
+              role="alert"
+              data-testid="drawing-action-error"
+              className="absolute bottom-3 left-3 max-w-sm border border-flag bg-anvil px-3 py-2"
+            >
+              <span className="block font-display text-2xs uppercase tracking-[0.18em] text-flag">
+                Not done
+              </span>
+              <span className="mt-1 block whitespace-pre-line font-body text-xs text-mist">
+                {alerts.join("\n")}
+              </span>
+              <button
+                type="button"
+                onClick={() => {
+                  setActionError(null);
+                  houseSet.dismissSaveError();
+                }}
+                className="mt-2 font-display text-2xs uppercase tracking-[0.14em] text-brass focus-visible:outline focus-visible:outline-2 focus-visible:outline-brass"
+              >
+                Dismiss
+              </button>
+            </div>
+          ) : null}
+
+          {hasLayout ? (
+            // A 2D sheet has no r3f gizmo cube, so reclaim the default right-panel
+            // bottom clearance that reserves space for it (frontend-QA P2).
+            <FloatingPanel
+              side="right"
+              title="Views"
+              id="drawing-views"
+              asked={menus.panelAsked}
+              maxHeightClassName="max-h-[calc(100%-4.5rem)]"
+            >
+              <div className="flex flex-col gap-3">
+                {propertiesOf !== null ? (
+                  <DimensionProperties
+                    key={`${propertiesOf.id} ${menus.startTolerance(propertiesOf.id) ?? ""}`}
+                    startWith={menus.startTolerance(propertiesOf.id)}
+                    dimension={propertiesOf}
+                    printed={printedById.get(propertiesOf.id)}
+                    sheetUnit={sheet?.dimension_unit ?? "mm"}
+                    busy={releaseBusy || dimBusy}
+                    onSave={(...form) =>
+                      handleSaveDimension(propertiesOf.id, ...form)
+                    }
+                    onMove={() => {
+                      setEditingDimension(null);
+                      handleMoveFromPanel(propertiesOf.id);
+                    }}
+                    onClose={() => setEditingDimension(null)}
+                  />
+                ) : null}
+                <ViewsPanel
+                  projecting={projecting}
+                  projections={requestedViews}
+                  viewKeys={viewKeys}
+                  busy={sectionLineBusy || releaseBusy}
+                  dimensions={dimensions}
+                  views={views}
+                  onScaleView={setup.handleViewScale}
+                  onAlignView={setup.handleAlignView}
+                  onDeleteSection={handleDeleteSection}
+                  onMenu={menus.openViewMenu}
+                  resultByProjection={resultByProjection}
+                  composedByProjection={composedByProjection}
+                />
+                <BendSchedulePanel
+                  rows={
+                    resultByProjection.get("flat_pattern")?.bend_table ?? []
+                  }
+                />
+                <DimensionsPanel
+                  dimensions={dimensions}
+                  measuredById={measuredById}
+                  printedById={printedById}
+                  busy={dimBusy}
+                  movingId={placementReplaces(authoring)}
+                  onEdit={setEditingDimension}
+                  onMove={handleMoveFromPanel}
+                  onDelete={handleDeleteDimension}
+                  onHeal={handleHealDimension}
+                  onMenu={menus.openDimensionMenu}
+                />
+                {sheet !== null ? (
+                  <ReleasePanel
+                    sheet={sheet}
+                    busy={releaseBusy}
+                    onEdit={handleSheetEdit}
+                  />
+                ) : null}
+                <NotesPanel
+                  annotations={annotations}
+                  busy={noteBusy}
+                  asked={notes.noteAsked}
+                  onForget={notes.forgetNote}
+                  onAdd={handleAddNote}
+                  onDelete={handleDeleteNote}
+                  onEdit={notes.onSheet.onEdit}
+                  onMove={(id) => {
+                    setAuthoring(IDLE);
+                    setSectionLineArmed(false);
+                    notes.onSheet.onCarry(id, null);
+                  }}
+                  onMenu={menus.openNoteMenu}
+                />
+                <PartsListPanel
+                  sourceKind={effectiveSourceKind}
+                  lines={bomQuery.data?.lines ?? []}
+                  total={
+                    (bomQuery.data?.structure === "parts_only"
+                      ? bomQuery.data.total_parts
+                      : bomQuery.data?.total_instances) ?? 0
+                  }
+                  structure={partsListStructure}
+                  structureBusy={partsListBusy}
+                  onStructureChange={setPartsListStructure}
+                  loading={bomQuery.isLoading}
+                  error={bomQuery.error}
+                  onOpen={handleOpenBomLine}
+                  onMenu={menus.openLineMenu}
+                />
+                {/* The cut list of the drafted document, beside its parts list
+                  (SolidWorks places a weldment cut list table on the sheet). */}
+                {draftedSourceId !== null ? (
+                  <CutListPanel
+                    kind={effectiveSourceKind}
+                    documentId={draftedSourceId}
+                    revision={`${partTreeQuery.data?.tree_version ?? "assembly"}`}
+                    onlyWithStock
+                  />
+                ) : null}
+              </div>
+            </FloatingPanel>
+          ) : null}
+
+          {/* One chip for the whole authoring gesture: the "pick the second …"
             hint while a two-pick dimension is in progress, then "click to
             place" once the measurement is settled. Same chip, next sentence —
             placing is a continuation of the pick, not a new mode. Non-modal so
             the sheet stays live; Esc steps back one stage. */}
-        {sectionLineArmed ? (
-          <div
-            role="status"
-            data-testid="section-line-hint"
-            className="pointer-events-none absolute bottom-3 left-1/2 -translate-x-1/2 border border-brass/60 bg-anvil px-3 py-1.5 font-display text-2xs uppercase tracking-[0.16em] text-brass shadow-float"
-          >
-            Section: click a view (a hole center snaps), then click to set the
-            line · Esc cancels
-          </div>
-        ) : null}
-        {notes.onSheet.moving !== null ? (
-          <div
-            role="status"
-            data-testid="note-move-hint"
-            className="pointer-events-none absolute bottom-3 left-1/2 flex -translate-x-1/2 items-center gap-2 border border-brass/60 bg-anvil px-3 py-1.5 shadow-float"
-          >
-            <span className="font-display text-2xs whitespace-nowrap uppercase tracking-[0.16em] text-brass">
-              Click to place the note
-            </span>
-            <span className="font-body text-2xs whitespace-nowrap text-gauge">
-              Arrows nudge · Enter places · Esc cancels
-            </span>
-          </div>
-        ) : null}
-        {hint ? (
-          <div
-            role="status"
-            data-testid="dimension-pick-hint"
-            className="pointer-events-none absolute bottom-3 left-1/2 flex -translate-x-1/2 items-center gap-2 border border-brass/60 bg-anvil px-3 py-1.5 shadow-float"
-          >
-            <span className="font-display text-2xs whitespace-nowrap uppercase tracking-[0.16em] text-brass">
-              {hint}
-            </span>
-            {/* THE PRECISION FALLBACK, not the live reading. The number you are
+          {sectionLineArmed ? (
+            <div
+              role="status"
+              data-testid="section-line-hint"
+              className="pointer-events-none absolute bottom-3 left-1/2 -translate-x-1/2 border border-brass/60 bg-anvil px-3 py-1.5 font-display text-2xs uppercase tracking-[0.16em] text-brass shadow-float"
+            >
+              Section: click a view (a hole center snaps), then click to set the
+              line · Esc cancels
+            </div>
+          ) : null}
+          {notes.onSheet.moving !== null ? (
+            <div
+              role="status"
+              data-testid="note-move-hint"
+              className="pointer-events-none absolute bottom-3 left-1/2 flex -translate-x-1/2 items-center gap-2 border border-brass/60 bg-anvil px-3 py-1.5 shadow-float"
+            >
+              <span className="font-display text-2xs whitespace-nowrap uppercase tracking-[0.16em] text-brass">
+                Click to place the note
+              </span>
+              <span className="font-body text-2xs whitespace-nowrap text-gauge">
+                Arrows nudge · Enter places · Esc cancels
+              </span>
+            </div>
+          ) : null}
+          {hint ? (
+            <div
+              role="status"
+              data-testid="dimension-pick-hint"
+              className="pointer-events-none absolute bottom-3 left-1/2 flex -translate-x-1/2 items-center gap-2 border border-brass/60 bg-anvil px-3 py-1.5 shadow-float"
+            >
+              <span className="font-display text-2xs whitespace-nowrap uppercase tracking-[0.16em] text-brass">
+                {hint}
+              </span>
+              {/* THE PRECISION FALLBACK, not the live reading. The number you are
                 watching rides the ghost on the paper (see PlacementGhostLayer);
                 this is the field you reach for when the answer is exactly -25.
                 Sheet millimetres: a distance on the PAPER, not in the model, so
                 it is unit-free by nature — an A3 sheet is 420 mm whatever the
                 part is drawn in. The chip stays pointer-transparent so it can
                 never swallow a placement click; only the cell takes input. */}
-            {placingOffsetMm !== null ? (
-              <NumberField
-                layout="inline"
-                label="Offset"
-                unit="mm"
-                className="pointer-events-auto w-[13rem] shrink-0"
-                ref={offsetFieldRef}
-                data-testid="dimension-offset-field"
-                data-offset-mm={placingOffsetMm.toFixed(2)}
-                aria-label="Dimension offset in sheet millimeters"
-                value={offsetText}
-                onChange={(event) => handleOffsetTyped(event.target.value)}
-                onFocus={() => setOffsetDraft(offsetText)}
-                onBlur={() => setOffsetDraft(null)}
-                onKeyDown={(event) => {
-                  if (event.key === "Enter") {
-                    event.preventDefault();
-                    commitPlacementRef.current();
-                    return;
-                  }
-                  // Up/Down keep nudging while the caret is in the cell (the
-                  // numeric-field convention); Left/Right stay caret motion.
-                  const sense =
-                    event.key === "ArrowUp"
-                      ? 1
-                      : event.key === "ArrowDown"
-                        ? -1
-                        : 0;
-                  if (sense !== 0) {
-                    event.preventDefault();
-                    const step = event.shiftKey
-                      ? PLACE_NUDGE_MM * 5
-                      : PLACE_NUDGE_MM;
-                    setOffsetDraft(null);
-                    setAuthoring((state) =>
-                      nudgePlacement(state, 0, -sense, step),
-                    );
-                  }
-                }}
-              />
-            ) : null}
-            <span className="font-body text-2xs whitespace-nowrap text-gauge">
-              {authoring.kind === "placing"
-                ? placingOffsetMm !== null
-                  ? "Type a value · arrows nudge · Enter places · Esc back"
-                  : "Arrows nudge · Enter places · Esc back"
-                : "Esc to cancel"}
-            </span>
-          </div>
-        ) : null}
+              {placingOffsetMm !== null ? (
+                <NumberField
+                  layout="inline"
+                  label="Offset"
+                  unit="mm"
+                  className="pointer-events-auto w-[13rem] shrink-0"
+                  ref={offsetFieldRef}
+                  data-testid="dimension-offset-field"
+                  data-offset-mm={placingOffsetMm.toFixed(2)}
+                  aria-label="Dimension offset in sheet millimeters"
+                  value={offsetText}
+                  onChange={(event) => handleOffsetTyped(event.target.value)}
+                  onFocus={() => setOffsetDraft(offsetText)}
+                  onBlur={() => setOffsetDraft(null)}
+                  onKeyDown={(event) => {
+                    if (event.key === "Enter") {
+                      event.preventDefault();
+                      commitPlacementRef.current();
+                      return;
+                    }
+                    // Up/Down keep nudging while the caret is in the cell (the
+                    // numeric-field convention); Left/Right stay caret motion.
+                    const sense =
+                      event.key === "ArrowUp"
+                        ? 1
+                        : event.key === "ArrowDown"
+                          ? -1
+                          : 0;
+                    if (sense !== 0) {
+                      event.preventDefault();
+                      const step = event.shiftKey
+                        ? PLACE_NUDGE_MM * 5
+                        : PLACE_NUDGE_MM;
+                      setOffsetDraft(null);
+                      setAuthoring((state) =>
+                        nudgePlacement(state, 0, -sense, step),
+                      );
+                    }
+                  }}
+                />
+              ) : null}
+              <span className="font-body text-2xs whitespace-nowrap text-gauge">
+                {authoring.kind === "placing"
+                  ? placingOffsetMm !== null
+                    ? "Type a value · arrows nudge · Enter places · Esc back"
+                    : "Arrows nudge · Enter places · Esc back"
+                  : "Esc to cancel"}
+              </span>
+            </div>
+          ) : null}
 
-        {/* The gated dimension author menu — opens by the completing pick. A
+          {/* The gated dimension author menu — opens by the completing pick. A
             backdrop closes it on an outside click; it renders only for a menu
             state (a single-edge / two-edge / two-endpoint selection), never
             while a second pick is still being made. */}
-        {anchor && menuActionList.length > 0 ? (
-          <>
-            <div
-              // Same layer as the menu it dismisses (the menu is the later
-              // sibling, so it paints above) — the scrim must cover EVERY
-              // page-level surface, including the band.
-              className="fixed inset-0 z-menu"
-              aria-hidden="true"
-              onClick={() => setAuthoring(IDLE)}
-            />
-            <DimensionAuthorMenu
-              actions={menuActionList}
-              x={anchor.x}
-              y={anchor.y}
-              busy={dimBusy}
-              onChoose={handleChooseAction}
-              onClose={() => setAuthoring(IDLE)}
-            />
-          </>
-        ) : null}
-      </main>
+          {anchor && menuActionList.length > 0 ? (
+            <>
+              <div
+                // Same layer as the menu it dismisses (the menu is the later
+                // sibling, so it paints above) — the scrim must cover EVERY
+                // page-level surface, including the band.
+                className="fixed inset-0 z-menu"
+                aria-hidden="true"
+                onClick={() => setAuthoring(IDLE)}
+              />
+              <DimensionAuthorMenu
+                actions={menuActionList}
+                x={anchor.x}
+                y={anchor.y}
+                busy={dimBusy}
+                onChoose={handleChooseAction}
+                onClose={() => setAuthoring(IDLE)}
+              />
+            </>
+          ) : null}
+        </main>
+        <OutputDock />
+      </div>
       {menus.menu}
     </div>
   );

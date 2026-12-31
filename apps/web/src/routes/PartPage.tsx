@@ -13,6 +13,7 @@ import { pickFromTree } from "../features/outlinePickStore";
 import { SketchDro } from "../components/SketchDro";
 import { SolveDiagnostic } from "../components/SolveDiagnostic";
 import type { SketchPlaneSpec } from "../sketch/plane";
+import { OutputDock } from "../components/OutputDrawer";
 import { TimelineStrip } from "../components/TimelineStrip";
 import { SaveVersionDialog } from "../components/SaveVersionDialog";
 import { VersionsPanel } from "../components/VersionsPanel";
@@ -686,7 +687,6 @@ export function PartPage() {
   // ...and Enter is OK from any focus, as Escape is Cancel (benchmark item 13).
   useEditorEnter(mode === "off" && editor !== null);
   const pickSessions = usePickSessions({
-    lengthUnit,
     editor,
     holePreview,
     datumBasisById,
@@ -1114,6 +1114,11 @@ export function PartPage() {
           versions={partVersions}
           drawing={partDrawing}
           treeWrites={treeWrites}
+          onRollToEnd={
+            (tree.data?.rollback_feature_id ?? null) === null || rollbackBusy
+              ? undefined
+              : () => void moveRollback(null)
+          }
         />
         {/* The full-width command band, directly under the brand bar: the
           mode-aware CAD top-toolbar. Sketch tools while sketching, the
@@ -1152,55 +1157,57 @@ export function PartPage() {
         {/* Full-bleed scene: the canvas owns the frame; the tree + inspector
           FLOAT over it as collapsible instruments (Batch 1 makeover, P0-4) —
           no more columns subtracted from the viewport. */}
-        <main className="relative min-h-0 grow">
-          {/* One column per side, shared by the feature editors and the panels
+        <div className="flex min-h-0 grow">
+          <main className="relative min-w-0 grow">
+            {/* One column per side, shared by the feature editors and the panels
               they were opened from — so an editor can never be opened on top of
               the model it is editing (FB-7). The editors' JSX stays where it is
               inside the HUD; they relocate themselves into the rail by portal,
               which keeps the ~400-line editor switch out of this diff and keeps
               them working unchanged on the surfaces that have no rail. */}
-          <ChromeRailProvider>
-            <Viewport
-              glb={body.data}
-              partId={partId}
-              // Undefined until the part is READ (an empty part has no
-              // evaluation): Fit latches what the part opened on.
-              sketchLayers={
-                tree.data === undefined ||
-                (tree.data.features.length > 0 && evaluation.data === undefined)
-                  ? undefined
-                  : solved
-              }
-              onContextMenu={openViewportMenu}
-              rotateEnabled={mode !== "draw"}
-              groundGrid={mode !== "draw"}
-              viewNav={mode === "off"}
-              sketchNav={mode === "draw"}
-              bodyInteractive={bodyInteractive}
-              onFaceHover={noteFaceHover}
-              bodySelected={
-                mode === "off" &&
-                !measureActive &&
-                !appearancePanel.picking &&
-                (menuFace !== null ||
-                  selectedBody !== null ||
-                  selectedFaceIndices !== null ||
-                  selectedFaces.indices !== null)
-              }
-              bodySelectedFaces={
-                menuFace !== null
-                  ? [menuFace]
-                  : (selectedFaceIndices ?? selectedFaces.indices)
-              }
-              selectedBody={menuFace === null ? selectedBody : null}
-              onBodyClick={
-                bodyInteractive && !appearancePanel.open
-                  ? selectedFaces.click
-                  : undefined
-              }
-              hud={
-                <>
-                  {/* CRAFT-6 — the reference cube PERSISTS through plane pick
+            <ChromeRailProvider>
+              <Viewport
+                glb={body.data}
+                partId={partId}
+                // Undefined until the part is READ (an empty part has no
+                // evaluation): Fit latches what the part opened on.
+                sketchLayers={
+                  tree.data === undefined ||
+                  (tree.data.features.length > 0 &&
+                    evaluation.data === undefined)
+                    ? undefined
+                    : solved
+                }
+                onContextMenu={openViewportMenu}
+                rotateEnabled={mode !== "draw"}
+                groundGrid={mode !== "draw"}
+                viewNav={mode === "off"}
+                sketchNav={mode === "draw"}
+                bodyInteractive={bodyInteractive}
+                onFaceHover={noteFaceHover}
+                bodySelected={
+                  mode === "off" &&
+                  !measureActive &&
+                  !appearancePanel.picking &&
+                  (menuFace !== null ||
+                    selectedBody !== null ||
+                    selectedFaceIndices !== null ||
+                    selectedFaces.indices !== null)
+                }
+                bodySelectedFaces={
+                  menuFace !== null
+                    ? [menuFace]
+                    : (selectedFaceIndices ?? selectedFaces.indices)
+                }
+                selectedBody={menuFace === null ? selectedBody : null}
+                onBodyClick={
+                  bodyInteractive && !appearancePanel.open
+                    ? selectedFaces.click
+                    : undefined
+                }
+                hud={
+                  <>
+                    {/* CRAFT-6 — the reference cube PERSISTS through plane pick
                     and sketch, where orientation matters most. `viewNav` above
                     still unmounts the view RAIL (and with it `view-projection`,
                     a mode the sketch rig cannot honour — see `ProjectionRig`);
@@ -1209,204 +1216,205 @@ export function PartPage() {
                     already seats chrome in that frame. It is interactive:
                     facet clicks steer without fighting the sketch rig, which
                     is measured in `AuthoringViewCube`'s own comment. */}
-                  {mode !== "off" ? <AuthoringViewCube /> : null}
-                  <SketchDro solving={syncPending || evaluation.isFetching} />
-                  <SolveDiagnostic />
-                  <MeasureReadout />
-                  {/* THE ONE PROPOSAL NOTE. Rest on a face with nothing armed
+                    {mode !== "off" ? <AuthoringViewCube /> : null}
+                    <SketchDro solving={syncPending || evaluation.isFetching} />
+                    <SolveDiagnostic />
+                    <MeasureReadout />
+                    {/* THE ONE PROPOSAL NOTE. Rest on a face with nothing armed
                     and it offers the sketch that face affords (FLOW-1); solve a
                     sketch and it offers the extrude that profile affords
                     (FLOW-B1). It proposes; the click, the letter or Enter
                     disposes — and at most one note is ever on screen, with the
                     pointer-addressed one winning. */}
-                  <ProposalNote
-                    // With a face selected, its card offers the sketch, and Escape
-                    // lets the face go.
-                    enabled={proposalContext && !selectedFaces.clicked}
-                    face={proposedFace}
-                    onAccept={acceptSketchProposal}
-                    // NOT `proposalContext`: that one also demands a body, and
-                    // the first sketch on an empty part is exactly the moment
-                    // this offer exists for.
-                    extrudeEnabled={
-                      mode === "off" && editor === null && !measureActive
-                    }
-                    profiles={closedProfiles}
-                    onAcceptExtrude={acceptExtrudeProposal}
-                  />
-                  {/* Inert DOM signal that the live extrude ghost is on screen
+                    <ProposalNote
+                      // With a face selected, its card offers the sketch, and Escape
+                      // lets the face go.
+                      enabled={proposalContext && !selectedFaces.clicked}
+                      face={proposedFace}
+                      onAccept={acceptSketchProposal}
+                      // NOT `proposalContext`: that one also demands a body, and
+                      // the first sketch on an empty part is exactly the moment
+                      // this offer exists for.
+                      extrudeEnabled={
+                        mode === "off" && editor === null && !measureActive
+                      }
+                      profiles={closedProfiles}
+                      onAcceptExtrude={acceptExtrudeProposal}
+                    />
+                    {/* Inert DOM signal that the live extrude ghost is on screen
                     (the ghost itself is WebGL) — a raster-independent hook QA
                     drives the "preview responds before Save" assertion from. */}
-                  {showExtrudeGhost && extrudePreview !== null ? (
-                    <span
-                      hidden
-                      data-testid="extrude-preview-active"
-                      data-distance-mm={extrudePreview.distanceMm}
-                      data-direction={extrudePreview.direction}
-                      data-extent={extrudePreview.extent}
-                      data-operation={extrudePreview.operation}
-                      data-twist-deg={extrudePreview.twistDeg}
+                    {showExtrudeGhost && extrudePreview !== null ? (
+                      <span
+                        hidden
+                        data-testid="extrude-preview-active"
+                        data-distance-mm={extrudePreview.distanceMm}
+                        data-direction={extrudePreview.direction}
+                        data-extent={extrudePreview.extent}
+                        data-operation={extrudePreview.operation}
+                        data-twist-deg={extrudePreview.twistDeg}
+                      />
+                    ) : null}
+                    {isEmptyPart ? (
+                      <div
+                        data-testid="empty-viewport-hint"
+                        className="pointer-events-none absolute left-1/2 top-[42%] flex -translate-x-1/2 -translate-y-1/2 flex-col items-center gap-1 text-center"
+                      >
+                        <span className="font-display text-2xs uppercase tracking-[0.24em] text-gauge">
+                          Empty part
+                        </span>
+                        <span className="font-body text-sm text-mist">
+                          Start with a{" "}
+                          <span className="text-brass">Sketch</span> — pick a
+                          plane, then draw.
+                        </span>
+                        <span className="font-body text-xs text-gauge">
+                          Or Import a STEP solid as the base body.
+                        </span>
+                      </div>
+                    ) : null}
+                    <FeatureEditorSeat
+                      partDocument={partDocument}
+                      partBody={partBody}
+                      featureCatalog={featureCatalog}
+                      featureSubmit={featureSubmit}
+                      editorRepick={editorRepick}
+                      editorSeat={editorSeat}
+                      editorFormulas={editorFormulas}
+                      rebuildNotices={rebuildNotices}
+                      solvedSketches={solvedSketches}
+                      pickOverlays={pickOverlays}
+                      pickState={pickState}
+                      holePicking={holePicking}
+                      pickSessions={pickSessions}
+                      actionFlags={actionFlags}
+                      datumFacePicking={datumFacePicking}
+                      pluginCatalog={pluginCatalog}
+                      submitCustom={pluginFeature.submitCustom}
+                      updatePlugins={treeActions.updatePlugins}
+                      patternPicking={patternPicking}
                     />
-                  ) : null}
-                  {isEmptyPart ? (
-                    <div
-                      data-testid="empty-viewport-hint"
-                      className="pointer-events-none absolute left-1/2 top-[42%] flex -translate-x-1/2 -translate-y-1/2 flex-col items-center gap-1 text-center"
-                    >
-                      <span className="font-display text-2xs uppercase tracking-[0.24em] text-gauge">
-                        Empty part
-                      </span>
-                      <span className="font-body text-sm text-mist">
-                        Start with a <span className="text-brass">Sketch</span>{" "}
-                        — pick a plane, then draw.
-                      </span>
-                      <span className="font-body text-xs text-gauge">
-                        Or Import a STEP solid as the base body.
-                      </span>
-                    </div>
-                  ) : null}
-                  <FeatureEditorSeat
-                    partDocument={partDocument}
-                    partBody={partBody}
-                    featureCatalog={featureCatalog}
-                    featureSubmit={featureSubmit}
-                    editorRepick={editorRepick}
-                    editorSeat={editorSeat}
-                    editorFormulas={editorFormulas}
-                    rebuildNotices={rebuildNotices}
-                    solvedSketches={solvedSketches}
-                    pickOverlays={pickOverlays}
-                    pickState={pickState}
-                    holePicking={holePicking}
-                    pickSessions={pickSessions}
-                    actionFlags={actionFlags}
-                    datumFacePicking={datumFacePicking}
-                    pluginCatalog={pluginCatalog}
-                    submitCustom={pluginFeature.submitCustom}
-                    updatePlugins={treeActions.updatePlugins}
-                    patternPicking={patternPicking}
-                  />
-                  <ActionNotices
-                    actionFlags={actionFlags}
-                    timelineHistory={timelineHistory}
-                  />
-                  <LoftImportNotice partId={partId} />
-                  <InContextBanner
-                    session={inContext}
-                    features={tree.data?.features ?? []}
-                  />
-                  {/* The regeneration notices take the SAME seat the feature
+                    <ActionNotices
+                      actionFlags={actionFlags}
+                      timelineHistory={timelineHistory}
+                    />
+                    <LoftImportNotice partId={partId} />
+                    <InContextBanner
+                      session={inContext}
+                      features={tree.data?.features ?? []}
+                    />
+                    {/* The regeneration notices take the SAME seat the feature
                     editors do, so they dock the same way (FB-7). */}
-                  <LaterFeaturesNote
-                    tree={displayTree}
-                    editedFeatureId={drawnBeforeId}
-                  />
-                  <BodyNotices partBody={partBody} />
-                </>
-              }
-            >
-              <SketchScene
-                solved={drawnSketches}
-                facePicking={facePicking}
-                datumPlanes={drawnDatumPlanes}
-              />
-              <Sketch3DSceneLayer
-                layers={drawnSketches3d}
-                targets={sketch3dScene.targets}
-              />
-              <InContextLayer session={inContext} drawing={mode === "draw"} />
-              {/* SECTION VIEW's "Pick a face": the planar faces of the drawn
-                  body, through the shared face pick. */}
-              {mode === "off" && sectionView.pickableFaces !== null ? (
-                <FacePickOverlay
-                  faces={sectionView.pickableFaces}
-                  onPick={sectionView.pickFace}
-                  pendingIndex={null}
+                    <LaterFeaturesNote
+                      tree={displayTree}
+                      editedFeatureId={drawnBeforeId}
+                    />
+                    <BodyNotices partBody={partBody} />
+                  </>
+                }
+              >
+                <SketchScene
+                  solved={drawnSketches}
+                  facePicking={facePicking}
+                  datumPlanes={drawnDatumPlanes}
                 />
-              ) : null}
-              <AppearanceFaces
-                appearances={appearancePanel}
-                drawnBody={drawnBody}
+                <Sketch3DSceneLayer
+                  layers={drawnSketches3d}
+                  targets={sketch3dScene.targets}
+                />
+                <InContextLayer session={inContext} drawing={mode === "draw"} />
+                {/* SECTION VIEW's "Pick a face": the planar faces of the drawn
+                  body, through the shared face pick. */}
+                {mode === "off" && sectionView.pickableFaces !== null ? (
+                  <FacePickOverlay
+                    faces={sectionView.pickableFaces}
+                    onPick={sectionView.pickFace}
+                    pendingIndex={null}
+                  />
+                ) : null}
+                <AppearanceFaces
+                  appearances={appearancePanel}
+                  drawnBody={drawnBody}
+                />
+                <PartViewportLayers
+                  partDocument={partDocument}
+                  partBody={partBody}
+                  editorSeat={editorSeat}
+                  viewportState={viewportState}
+                  pickOverlays={pickOverlays}
+                  pickSessions={pickSessions}
+                  pickState={pickState}
+                  sketchEntry={sketchEntry}
+                  datumFacePicking={datumFacePicking}
+                  holePicking={holePicking}
+                  patternPicking={patternPicking}
+                />
+              </Viewport>
+              <PartBrowserRail
+                partDocument={partDocument}
+                viewportState={viewportState}
+                editorSeat={editorSeat}
+                editorOpen={editor !== null}
+                treeActions={treeActions}
+                editorRepick={editorRepick}
+                featureCatalog={featureCatalog}
+                selectFeature={selectFeature}
+                pickFeature={pickFeature}
+                faceMakerId={partSelection.madeBy?.id ?? null}
+                startSketchOn={startSketchOn}
+                openCombine={openCreateCombine}
+                openPicker={appearancePanel.openOn}
+                materialPanel={materialPanel}
               />
-              <PartViewportLayers
+              <InspectorRail
+                viewportState={viewportState}
                 partDocument={partDocument}
                 partBody={partBody}
-                editorSeat={editorSeat}
-                viewportState={viewportState}
-                pickOverlays={pickOverlays}
-                pickSessions={pickSessions}
-                pickState={pickState}
-                sketchEntry={sketchEntry}
-                datumFacePicking={datumFacePicking}
-                holePicking={holePicking}
-                patternPicking={patternPicking}
+                materialPanel={materialPanel}
+                partParameters={partParameters}
+                cutList={cutList}
+                sectionView={sectionView}
+                appearances={appearancePanel}
+                selection={partSelection}
+                bodies={bodies}
+                datums={featureCatalog.datumPlaneOptions}
               />
-            </Viewport>
-            <PartBrowserRail
-              partDocument={partDocument}
-              viewportState={viewportState}
-              editorSeat={editorSeat}
-              editorOpen={editor !== null}
-              treeActions={treeActions}
-              editorRepick={editorRepick}
-              featureCatalog={featureCatalog}
-              selectFeature={selectFeature}
-              pickFeature={pickFeature}
-              faceMakerId={partSelection.madeBy?.id ?? null}
-              startSketchOn={startSketchOn}
-              openCombine={openCreateCombine}
-              openPicker={appearancePanel.openOn}
-              materialPanel={materialPanel}
-            />
-            <InspectorRail
-              viewportState={viewportState}
-              partDocument={partDocument}
-              partBody={partBody}
-              materialPanel={materialPanel}
-              partParameters={partParameters}
-              cutList={cutList}
-              sectionView={sectionView}
-              appearances={appearancePanel}
-              selection={partSelection}
-              bodies={bodies}
-              datums={featureCatalog.datumPlaneOptions}
-            />
-            {/* Named versions (LOFT-VERSIONS): the list, and the save dialog
+              {/* Named versions (LOFT-VERSIONS): the list, and the save dialog
                 over it when it was opened from there. */}
-            {partVersions.panelOpen ? (
-              <VersionsPanel
-                partName={part.data?.name ?? "Part"}
-                versions={partVersions.versions}
-                loadError={partVersions.versionsError}
-                restoringSeq={partVersions.restoringSeq}
-                restoreError={partVersions.restoreError}
-                restoreBlockedReason={partVersions.restoreBlockedReason}
-                onRestore={partVersions.restore}
-                onSaveVersion={partVersions.openSave}
-                onClose={partVersions.closePanel}
-              />
-            ) : null}
-            {partVersions.saveOpen ? (
-              <SaveVersionDialog
-                partName={part.data?.name ?? "Part"}
-                defaultName={partVersions.defaultName}
-                pending={partVersions.saving}
-                error={partVersions.saveError}
-                onSave={partVersions.save}
-                onCancel={partVersions.closeSave}
-              />
-            ) : null}
-            {/* What breaks if this feature goes — asked before it does (F3). */}
-            {deleteIntent !== null ? (
-              <FeatureDeleteConfirm
-                featureName={deleteIntent.feature.name}
-                dependents={deleteIntent.dependents}
-                pending={deletingId === deleteIntent.feature.id}
-                onCancel={() => setDeleteIntent(null)}
-                onConfirm={() => deleteFeatureAction(deleteIntent.feature)}
-              />
-            ) : null}
-            {/* FLOW-A2 — the sketch came back. Silently re-opening the
+              {partVersions.panelOpen ? (
+                <VersionsPanel
+                  partName={part.data?.name ?? "Part"}
+                  versions={partVersions.versions}
+                  loadError={partVersions.versionsError}
+                  restoringSeq={partVersions.restoringSeq}
+                  restoreError={partVersions.restoreError}
+                  restoreBlockedReason={partVersions.restoreBlockedReason}
+                  onRestore={partVersions.restore}
+                  onSaveVersion={partVersions.openSave}
+                  onClose={partVersions.closePanel}
+                />
+              ) : null}
+              {partVersions.saveOpen ? (
+                <SaveVersionDialog
+                  partName={part.data?.name ?? "Part"}
+                  defaultName={partVersions.defaultName}
+                  pending={partVersions.saving}
+                  error={partVersions.saveError}
+                  onSave={partVersions.save}
+                  onCancel={partVersions.closeSave}
+                />
+              ) : null}
+              {/* What breaks if this feature goes — asked before it does (F3). */}
+              {deleteIntent !== null ? (
+                <FeatureDeleteConfirm
+                  featureName={deleteIntent.feature.name}
+                  dependents={deleteIntent.dependents}
+                  pending={deletingId === deleteIntent.feature.id}
+                  onCancel={() => setDeleteIntent(null)}
+                  onConfirm={() => deleteFeatureAction(deleteIntent.feature)}
+                />
+              ) : null}
+              {/* FLOW-A2 — the sketch came back. Silently re-opening the
                 sketcher on a buffer the user last saw before a reload would be
                 an app state that cannot be explained from the screen, so it
                 says what happened, how much came back, and from when. Quiet by
@@ -1418,14 +1426,16 @@ export function PartPage() {
                 of sketch mode, and this note only ever appears in sketch mode.
                 Its first draft sat at `bottom-3 left-3` and covered the
                 sketcher's own DRO, which is chrome occluding chrome. */}
-            <DraftRestoredNote sketchPersistence={sketchPersistence} />
-            {/* Tree-action failure (rename/delete) — honest, dismissible chrome. */}
-            <TreeActionErrorNote
-              treeActions={treeActions}
-              appearances={appearancePanel}
-            />
-          </ChromeRailProvider>
-        </main>
+              <DraftRestoredNote sketchPersistence={sketchPersistence} />
+              {/* Tree-action failure (rename/delete) — honest, dismissible chrome. */}
+              <TreeActionErrorNote
+                treeActions={treeActions}
+                appearances={appearancePanel}
+              />
+            </ChromeRailProvider>
+          </main>
+          <OutputDock />
+        </div>
         {/* THE TIMELINE — docked along the bottom of the frame, the way the
             build travels (UI-W1, founder-directed). In flow, not floating: the
             bottom of the viewport already carries the HUD lane, the reference

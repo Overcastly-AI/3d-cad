@@ -19,6 +19,8 @@ you trust any of it.
 
 ## 1. What is stateful
 
+<!-- #region stateful -->
+
 | Component                 | Holds                                                                                         | Backed up |
 | ------------------------- | --------------------------------------------------------------------------------------------- | --------- |
 | Postgres `loft_gateway`   | users, password hashes                                                                        | **yes**   |
@@ -26,6 +28,8 @@ you trust any of it.
 | S3 bucket (SeaweedFS)     | content-addressed meshes, drawing artifacts and thumbnails                                    | no        |
 | Redis                     | rate-limit counters, job queue                                                                | no        |
 | `.loft` files users export | one part's tree and cached body; no undo history, drawings, assemblies or accounts ([FILE-FORMAT.md](./FILE-FORMAT.md)) | **not a backup** |
+
+<!-- #endregion stateful -->
 
 The bundled object store is SeaweedFS (Apache-2.0), the `seaweedfs` compose
 service: one container running `weed server -s3`, pinned by image tag and
@@ -38,8 +42,9 @@ accept. The bundled container keeps running but holds nothing.
 
 The object store holds only artifacts derived from Postgres. Evaluation is
 deterministic, so a restored part re-derives a bit-identical mesh with the same
-address. The cost is one cold rebuild the first time each part is opened
-(0.6 s at 25 features, 6.9 s at 100, 27 s at 200). The drill asserts this.
+address. The drill asserts this. The cost is one cold rebuild the first time each
+part is opened. A 200-feature test part on 4 cores takes 9.2 s on a quiet machine and
+about 12 s on a busy one.
 The two databases are deliberately separate: both alembic trees start at
 `0001`.
 
@@ -63,12 +68,13 @@ just restore backups/loft-20260731T120000Z
 scripts/restore.sh <dir> --force    # target databases are not empty
 ```
 
+<!-- #region restore-steps -->
+
 It works from nothing: a new machine, the repo at the same or a newer commit,
 then `docker compose up -d db` and restore. The steps are:
 
 1. Verify the checksums.
-2. Compare each database's alembic revision with this image's migrations
-   (§4).
+2. Compare each database's alembic revision with this image's migrations.
 3. Refuse a non-empty target unless `--force` is given.
 4. Stop gateway and documents, then run `pg_restore --single-transaction`
    (all or nothing).
@@ -78,6 +84,8 @@ then `docker compose up -d db` and restore. The steps are:
 
 Exit codes: `0` restored, `1` usage, `2` target not empty, `3` version skew
 (nothing changed), `4` verification failed (**do not use that install**).
+
+<!-- #endregion restore-steps -->
 
 ## 4. Version skew
 
@@ -90,6 +98,8 @@ Exit codes: `0` restored, `1` usage, `2` target not empty, `3` version skew
 Downgrades are not supported.
 
 ## 5. Upgrading
+
+<!-- #region upgrade -->
 
 ```bash
 just backup /srv/loft/pre-upgrade      # always first
@@ -104,6 +114,8 @@ scripts/smoke-healthz.sh 8000
 
 Migrations only go forward, and run from the images. To roll back, restore the
 pre-upgrade backup with the old tag's images.
+
+<!-- #endregion upgrade -->
 
 ### Upgrade notes
 
@@ -264,6 +276,8 @@ on Kubernetes, use an init such as tini as the entrypoint). Gateway and
 documents need tens of MiB, and Postgres 0.5 to 1 GiB. Size the Postgres disk
 for imported STEP stored inline, which can reach 16 MiB per import.
 
+<!-- #region sizes -->
+
 | Use                                    | Cores |    RAM |  Geometry workers |
 | -------------------------------------- | ----: | -----: | ----------------: |
 | One engineer, parts up to ~50 features |     2 |  4 GiB |                 1 |
@@ -271,10 +285,13 @@ for imported STEP stored inline, which can reach 16 MiB per import.
 | Four concurrent modelers              |     8 | 16 GiB | 4 (scale overlay) |
 | Eight concurrent modelers             |    16 | 32 GiB |                 8 |
 
-**Comfortable part sizes (one user, first open / add a feature):** 25 features
-0.6 s / 0.14 s; 50 features 2.0 s / 0.22 s; 100 features 6.9 s / 0.43 s;
-200 features 27 s / 1.0 s. Feature count sets the limit, not face count. An
-edit near the start of the tree costs as much as a first open.
+<!-- #endregion sizes -->
+
+**Part sizes (one user, 4 cores).** On a quiet machine, a 200-feature test part
+opens in 9.2 s, an edit at feature 104 takes 7.0 s, and one at feature 8 takes
+as long as opening. On a busy machine it opens in about 12 s, and parts of 25,
+50 and 100 features in 0.9 s, 2.0 s and 5.1 s; adding one more feature to those
+took 0.2 s, 0.5 s and 1.0 s.
 
 **Overload behavior.** Each geometry worker admits `ADMISSION_CONCURRENCY`
 (1) request at a time, queues up to `ADMISSION_QUEUE_DEPTH` (8), and waits at
@@ -291,6 +308,8 @@ means something really is down. STEP import is capped at 20 CPU-seconds and a 16
 
 ## 7. Security notes
 
+<!-- #region security -->
+
 - **Never publish `documents` (:8001) or `geometry` (:8002).** Documents
   trusts the gateway's `X-Loft-User` header. `scripts/check-compose.py`
   gates this.
@@ -300,7 +319,7 @@ means something really is down. STEP import is capped at 20 CPU-seconds and a 16
 - Session limits: `SESSION_IDLE_TTL_S` (24 h, sliding), `SESSION_MAX_AGE_S`
   (7 d) and `JWT_TTL_S` (1 h), checked at boot. The refresh cookie is
   `Secure`, so run TLS, or sessions on a host other than localhost are capped
-  at 1 h (RESEARCH §13).
+  at 1 h.
 - Sign-in rate limits count per client address. The gateway believes
   `X-Forwarded-For` only from `TRUSTED_PROXIES` (comma-separated IPs, CIDRs
   or hostnames; compose sets `web`, the bundled nginx) and takes the
@@ -312,6 +331,8 @@ means something really is down. STEP import is capped at 20 CPU-seconds and a 16
   outside clients with the bridge address.
 - Backups hold password hashes and every part. Protect them like the
   database.
+
+<!-- #endregion security -->
 
 ## 8. Proving it on your own hardware
 

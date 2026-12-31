@@ -6,12 +6,12 @@
 // The units core alone: the package root pulls the Tailwind preset, which
 // Node (the e2e specs import the shortcut registry) cannot load.
 import {
-  type DecimalPlaces,
   fixedDecimal,
   formatLength,
   fromMm,
   type LengthUnit,
 } from "@loft/design/units";
+import type { NumberFormat } from "@loft/design/number-format";
 
 import type { DimensionKind } from "./constraints";
 
@@ -31,8 +31,11 @@ export function formatDimensionMm(value: number): string {
 export function formatSketchLength(
   mm: number,
   unit: LengthUnit,
-  places: DecimalPlaces = "auto",
+  places: NumberFormat = "auto",
 ): string {
+  if (typeof places === "object") {
+    return formatLength(mm, unit, { unitSuffix: false, decimalPlaces: places });
+  }
   if (places !== "auto") return fixedDecimal(fromMm(mm, unit), places);
   if (unit === "mm") return formatDimensionMm(mm);
   return formatLength(mm, unit, { unitSuffix: false, maxFractionDigits: 4 });
@@ -50,7 +53,7 @@ export function formatDimensionLabel(
   value: number,
   driven: boolean,
   unit: LengthUnit = "mm",
-  places?: DecimalPlaces,
+  places?: NumberFormat,
 ): string {
   const text =
     kind === "angle"

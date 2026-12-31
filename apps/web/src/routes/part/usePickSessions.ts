@@ -3,7 +3,6 @@
  * the gauge anchors and the pre-selection mirror (create sessions only).
  * Split out of `PartPage.tsx` (SPLIT-PARTPAGE); behaviour unchanged.
  */
-import { formatLength } from "@loft/design";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import {
@@ -16,7 +15,6 @@ import { usePreselectStore } from "../../features/preselect";
 import { datumAnchor, shellAnchor } from "../../viewport/faceAnchor";
 import { holeAnchor } from "../../viewport/holeAnchor";
 import { previewDatumSceneBasis } from "../../sketch/plane";
-import type { PartDocument } from "./usePartDocument";
 import type { PartBody } from "./usePartBody";
 import type { PickState } from "./usePickState";
 import type { SolvedSketches } from "./useSolvedSketches";
@@ -25,8 +23,7 @@ import type { EditorSeat } from "./useEditorSeat";
 import type { PickOverlays } from "./usePickOverlays";
 import type { EditorRepick } from "./useEditorRepick";
 
-type PickSessionsParams = Pick<PartDocument, "lengthUnit"> &
-  Pick<PartBody, "editor"> &
+type PickSessionsParams = Pick<PartBody, "editor"> &
   Pick<PickState, "holePreview"> &
   Pick<SolvedSketches, "datumBasisById"> &
   Pick<FeatureCatalog, "features"> &
@@ -35,7 +32,6 @@ type PickSessionsParams = Pick<PartDocument, "lengthUnit"> &
   Pick<EditorRepick, "pendingRepick">;
 
 export function usePickSessions({
-  lengthUnit,
   editor,
   holePreview,
   datumBasisById,
@@ -116,13 +112,6 @@ export function usePickSessions({
   useEffect(() => {
     if (editor?.kind !== "edgeFlange") setEdgeFlangeSpan(null);
   }, [editor]);
-  const edgeFlangeSpanLabel = useMemo(
-    () =>
-      edgeFlangeSpan === null
-        ? ""
-        : formatLength(edgeFlangeSpan.spanMm, lengthUnit, { unitSuffix: true }),
-    [edgeFlangeSpan, lengthUnit],
-  );
 
   // Face-pick session lifecycle: a shell OR draft editor opens a session
   // (seeded with its persisted picked faces), anything else closes it. Keyed on
@@ -230,7 +219,6 @@ export function usePickSessions({
     reliefBendHighlights,
     edgeFlangeSpan,
     onEdgeFlangeSpanChange,
-    edgeFlangeSpanLabel,
     shellPickedFaces,
     shellGaugeAnchor,
     datumGaugeAnchor,

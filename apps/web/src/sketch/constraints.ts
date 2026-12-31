@@ -5,7 +5,7 @@
  * constraints, constraints into in-viewport glyphs (engineering-drawing
  * notation), and solver payloads into DRO feedback.
  */
-import type { DecimalPlaces, LengthUnit } from "@loft/design";
+import type { NumberFormat, LengthUnit } from "@loft/design";
 import type { components } from "@loft/ts-client/gateway";
 
 import {
@@ -1535,7 +1535,7 @@ export function constraintGlyphs(
   offsetMm: number,
   solved?: ReadonlyMap<number, SolvedReadout>,
   unit: LengthUnit = "mm",
-  places?: DecimalPlaces,
+  places?: NumberFormat,
 ): ConstraintGlyph[] {
   const byId = new Map(entities.map((e) => [e.id, e]));
   const glyphs: ConstraintGlyph[] = [];

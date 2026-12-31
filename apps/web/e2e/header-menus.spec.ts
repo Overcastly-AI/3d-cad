@@ -1,13 +1,13 @@
 import { expect, test } from "./fixtures";
 import {
   clickExport,
-  closeMenu,
-  exportButton,
-  exportRow,
-  openExport,
+  closeOutput,
+  outputButton,
+  openOutput,
   pickDocumentAction,
 } from "./header";
 
+import { cameraPose, installSceneProbe } from "./invariants";
 import { seedCube } from "./partSeed";
 import {
   createPartViaApi,
@@ -17,7 +17,7 @@ import {
 } from "./support";
 
 /**
- * The header (workspace redesign, slice 1): one Export button, a menu on the
+ * The header (workspace redesign, slice 1): one Output button, a menu on the
  * document's name, the unit, and the account, by pointer, keyboard and finger.
  */
 
@@ -37,17 +37,27 @@ async function openCube(page: Page, name = "Motor mount bracket") {
 test.describe("the header at 1280", () => {
   test.use({ viewport: { width: 1280, height: 800 } });
 
-  test("Export is by keyboard, and opens on the last format used", async ({
+  test("Output is by keyboard, beside the view, and repeats the last format", async ({
     page,
   }) => {
     await openCube(page);
-    await exportButton(page).focus();
-    await page.keyboard.press("Enter");
-    await expect(page.getByTestId("part-export-step")).toBeFocused();
-    await page.keyboard.press("End");
-    await expect(page.getByTestId("part-export-glb")).toBeFocused();
-    await page.keyboard.press("Escape");
-    await expect(exportButton(page)).toBeFocused();
+    const canvas = page.getByTestId("viewport").locator("canvas").first();
+    const wide = (await canvas.boundingBox())!.width;
+    await expect(page.getByTestId("body-inspector")).toBeVisible();
+    // Twice: the browser must not take the key for its address bar.
+    for (const by of ["Escape", "Control+e"]) {
+      await page.keyboard.press("Control+e");
+      await expect(page.getByTestId("part-export-again")).toBeFocused();
+      // The view gives way, and the side panel with it.
+      await expect
+        .poll(async () => (await canvas.boundingBox())!.width)
+        .toBe(wide - 288);
+      await expect(page.getByTestId("body-inspector")).toBeHidden();
+      await page.keyboard.press(by);
+      await expect(page.getByTestId("output-drawer")).toHaveCount(0);
+      await expect(outputButton(page)).toBeFocused();
+      await expect(page.getByTestId("body-inspector")).toBeVisible();
+    }
 
     const first = page.waitForEvent("download");
     await clickExport(page, "3mf");
@@ -56,15 +66,31 @@ test.describe("the header at 1280", () => {
     await expect(page.getByTestId("part-export-status")).toHaveText("Ready", {
       timeout: 60_000,
     });
-    await exportButton(page).focus();
-    await page.keyboard.press("Enter");
-    await expect(page.getByTestId("part-export-3mf")).toBeFocused();
-    await expect(page.getByTestId("part-export-3mf")).toContainText(
-      "Last used",
+    // Also from a text field, where a browser listens for it too.
+    await page.getByPlaceholder("Find in Motor mount bracket").click();
+    await page.keyboard.press("Control+e");
+    await expect(page.getByTestId("part-export-again")).toBeFocused();
+    await expect(page.getByTestId("part-export-again")).toContainText(
+      "Export 3MF again",
     );
     const again = page.waitForEvent("download");
     await page.keyboard.press("Enter");
     expect((await again).suggestedFilename()).toMatch(/\.3mf$/);
+  });
+
+  test("the camera stays where it is, and Parameters takes the side back", async ({
+    page,
+  }) => {
+    await installSceneProbe(page);
+    await openCube(page);
+    await page.waitForTimeout(1_500);
+    const before = await cameraPose(page);
+    await openOutput(page);
+    await page.waitForTimeout(800);
+    expect(await cameraPose(page)).toEqual(before);
+    await page.keyboard.press("=");
+    await expect(page.getByTestId("output-drawer")).toHaveCount(0);
+    await expect(page.getByTestId("panel-collapse-parameters")).toBeVisible();
   });
 
   test("an open command holds Export, and search still exports", async ({
@@ -72,11 +98,11 @@ test.describe("the header at 1280", () => {
   }) => {
     await openCube(page);
     await page.getByTestId("new-fillet").click();
-    await expect(await exportRow(page, "step")).toBeDisabled();
-    await expect(page.getByTestId("part-export-notice")).toHaveText(
+    await page.keyboard.press("Control+e");
+    await expect(page.getByTestId("part-export-held")).toHaveText(
       "Finish Fillet first",
     );
-    await closeMenu(page);
+    await expect(page.getByTestId("output-drawer")).toHaveCount(0);
     await page.getByTestId("in-command-cancel").click();
 
     await page.keyboard.press("/");
@@ -124,7 +150,6 @@ test.describe("the header at 1280", () => {
     await openCube(page, "Left-hand motor mount bracket, ".repeat(6).trim());
     for (const id of [
       "document-menu",
-      "document-unit",
       "part-export-button",
       "account-button",
     ]) {
@@ -241,17 +266,22 @@ test.describe("the header by finger", () => {
     await expect(page.getByTestId("document-unit-value")).toHaveText("in");
     await page.getByTestId("document-settings-close").tap();
     await expect(page.getByTestId("prop-volume")).toContainText("in³");
+    // The unit itself, and from there to what new documents start in.
+    await page.getByTestId("document-unit").tap();
+    await page.getByTestId("document-settings-new").tap();
+    await expect(page).toHaveURL(/\/settings\/units$/);
+    await expect(page.getByTestId("settings-new-document-unit")).toBeVisible();
   });
 });
 
-test("pictures: the Export menu and the name menu", async ({ page }) => {
+test("pictures: the Output drawer and the name menu", async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   await openCube(page);
-  await openExport(page);
+  await openOutput(page);
   await withStableSessionEmail(page, () =>
-    page.screenshot({ path: `${SCREENSHOT_DIR}/header-export-menu.png` }),
+    page.screenshot({ path: `${SCREENSHOT_DIR}/header-output-drawer.png` }),
   );
-  await closeMenu(page);
+  await closeOutput(page);
   await page.getByTestId("document-menu").click();
   await withStableSessionEmail(page, () =>
     page.screenshot({ path: `${SCREENSHOT_DIR}/header-name-menu.png` }),

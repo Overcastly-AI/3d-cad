@@ -65,7 +65,7 @@ import {
   LineBasicMaterial,
 } from "three";
 
-import { useDocumentLengthUnit } from "../units/documentUnit";
+import { useReadoutUnits } from "../units/documentUnit";
 // The length-drag grammar — snap per document unit, the coarse multiplier, and
 // what counts as the same length. Imported rather than re-picked: a spacing
 // drag and a depth drag are both lengths under a pointer, and two opinions
@@ -75,6 +75,7 @@ import {
   DEPTH_EPSILON_MM,
   keyStepMm,
 } from "./extrudeHandle";
+import { withLengths } from "./gaugeText";
 import { ParametricGauge } from "./ParametricGauge";
 import {
   countSeat,
@@ -153,7 +154,7 @@ export function PatternGaugeLayer({
   // Read here rather than injected, as `ExtrudePreview` reads it: the document
   // unit is ambient and the provider reaches inside the canvas. The ANCHOR is
   // the thing that must be a prop (see its note) — a unit is not a selection.
-  const unit = useDocumentLengthUnit();
+  const { unit, places } = useReadoutUnits();
 
   // MEMOISED because the gauge derives its drawn form and its stop set from the
   // track: a track rebuilt every render would rebuild both, which is the
@@ -162,16 +163,20 @@ export function PatternGaugeLayer({
   // its seat really do move — and that is once per pointermove, not per frame.
   const spacingTrack = useMemo(
     () =>
-      linearTrack(spacingSeat(anchor), {
-        min: MIN_SPACING_MM,
-        max: MAX_SPACING_MM,
-        snap: keyStepMm(unit),
-        keyStep: keyStepMm(unit),
-        coarseFactor: COARSE_STEP_FACTOR,
-        epsilon: DEPTH_EPSILON_MM,
-        format: (mm, opts) => formatLength(mm, unit, opts ?? {}),
-      }),
-    [anchor, unit],
+      withLengths(
+        linearTrack(spacingSeat(anchor), {
+          min: MIN_SPACING_MM,
+          max: MAX_SPACING_MM,
+          snap: keyStepMm(unit),
+          keyStep: keyStepMm(unit),
+          coarseFactor: COARSE_STEP_FACTOR,
+          epsilon: DEPTH_EPSILON_MM,
+          format: (mm, opts) => formatLength(mm, unit, opts ?? {}),
+        }),
+        unit,
+        places,
+      ),
+    [anchor, unit, places],
   );
   const countTrack = useMemo(
     () =>

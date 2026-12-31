@@ -1,7 +1,7 @@
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 
 import { expect, test } from "./fixtures";
-import { clickExport } from "./header";
+import { clickExport, closeOutput } from "./header";
 import {
   blockText,
   cell,
@@ -206,6 +206,7 @@ test("make a bracket drawing releasable on the sheet itself", async ({
     page.waitForEvent("download"),
     clickExport(page, "svg"),
   ]);
+  await closeOutput(page);
   const own = await readFile((await download.path())!, "utf8");
   expect(own).not.toContain("data-cell");
   for (const svg of [own, await server.text()]) {

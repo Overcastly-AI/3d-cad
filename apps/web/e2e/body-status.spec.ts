@@ -2,9 +2,9 @@ import { expect, test, type Page } from "./fixtures";
 
 import {
   clickExport,
-  closeMenu,
+  closeOutput,
   expectExportNotice,
-  openExport,
+  openOutput,
 } from "./header";
 import { createFeature, SQUARE_20 } from "./partSeed";
 import {
@@ -356,9 +356,9 @@ test.describe("body status honesty — 1366x768", () => {
     );
     await expect(page.getByTestId("part-export-status")).toHaveText("Partial");
     expect(await onFrame("part-export-controls")).toBe("visible");
-    await openExport(page);
+    await openOutput(page);
     expect(await onFrame("part-export-notice")).toBe("visible");
-    await closeMenu(page);
+    await closeOutput(page);
 
     // Feature-error state: the third clipped case (21.5 px, measured).
     const broken = await seedBrokenPart(page);

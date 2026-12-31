@@ -1,8 +1,8 @@
 /**
  * Render's own code, loaded the first time it is asked for: most sessions never
  * make a picture. When it can't be had (no connection, or a newer Loft on the
- * server than in this tab) that is said here, over the view, and the page with
- * the user's work in it stays as it is.
+ * server than in this tab) that is said in the drawer, where it was asked for, and
+ * the page with the user's work in it stays as it is.
  */
 import { Button } from "@loft/design";
 import {
@@ -13,6 +13,8 @@ import {
   Suspense,
   useState,
 } from "react";
+
+import { PictureControls } from "./PictureControls";
 
 interface Stage {
   default: ComponentType<{ onClose: () => void }>;
@@ -55,13 +57,9 @@ class Guard extends Component<
 
 function Note({ children }: { children: ReactNode }) {
   return (
-    <div
-      role="dialog"
-      aria-label="Render"
-      className="absolute bottom-3 left-1/2 z-panel flex w-max max-w-[calc(100%-1.5rem)] -translate-x-1/2 items-center gap-2 border border-hairline bg-anvil p-2 shadow-float"
-    >
-      {children}
-    </div>
+    <PictureControls>
+      <div className="flex flex-wrap items-center gap-2">{children}</div>
+    </PictureControls>
   );
 }
 

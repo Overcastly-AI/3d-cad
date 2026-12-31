@@ -27,6 +27,7 @@ import type { ReactNode } from "react";
 import type { PickerActions } from "./pickerMenus";
 import { commandRow, moreRow } from "../../shortcuts/commandRow";
 import type { CommandEntry } from "../../shortcuts/commandSearch";
+import { renderRow } from "../../shortcuts/viewRows";
 import type { PartCommandId, ViewCommandId } from "../../shortcuts/commands";
 import { KEY_ISOLATE } from "../../shortcuts/registry";
 import type { Projection } from "../../viewport/viewCommands";
@@ -87,6 +88,8 @@ export interface ViewportMenuInput {
   showAll: (() => void) | null;
   /** The material picker, on what was right-clicked; null without a body. */
   picker: PickerActions | null;
+  /** Make a picture of the view; null while there is nothing to make it of. */
+  renderView: (() => void) | null;
 }
 
 /** Look a command up and make its row; nothing when it is not offered here. */
@@ -185,6 +188,7 @@ export function emptySpaceMenu({
   sectioning,
   showAll,
   picker,
+  renderView,
 }: ViewportMenuInput): PartMenu {
   const { row, view } = rows(commands);
   const repeat =
@@ -231,6 +235,7 @@ export function emptySpaceMenu({
                   "data-testid": "ctx-show-all",
                 },
               ]),
+          ...renderRow(renderView),
           ...moreRow(
             [
               ...view("view-front"),

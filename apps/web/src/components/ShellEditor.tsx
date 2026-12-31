@@ -249,6 +249,7 @@ export function ShellEditor({
               kind="length"
               pointer="/thickness_mm"
               data-testid="shell-thickness"
+              gauge="shell-thickness"
               autoFocus
               value={form.thicknessInput}
               error={thicknessError(form.thicknessInput, unit)}

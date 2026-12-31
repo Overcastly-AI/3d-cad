@@ -4,7 +4,7 @@ import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { exportBox } from "../api/exportPart";
 import { tessellateBox } from "../api/tessellate";
 import { FloatingPanel } from "../components/FloatingPanel";
-import { ModelExportMenu } from "../components/header/ExportMenu";
+import { ModelOutput, OutputDock } from "../components/OutputDrawer";
 import { InspectorPanel } from "../components/InspectorPanel";
 import { TopBar } from "../components/TopBar";
 import { useViewportStore } from "../store/viewport";
@@ -26,7 +26,7 @@ export function ModelerPage() {
     <div className="flex h-full flex-col">
       <TopBar
         actions={
-          <ModelExportMenu
+          <ModelOutput
             testIdPrefix="export"
             exporter={(format) => exportBox(format, dimensions)}
           />
@@ -36,18 +36,21 @@ export function ModelerPage() {
             filler (the decorative default chip was removed from TopBar). */}
         <Chip data-testid="status-chip">First light</Chip>
       </TopBar>
-      <main className="relative min-h-0 grow">
-        <Viewport glb={query.data?.glb} />
-        <FloatingPanel side="right" title="Inspector" id="inspector">
-          <InspectorPanel
-            dimensions={dimensions}
-            onApply={setDimensions}
-            meta={query.data?.meta}
-            isFetching={query.isFetching}
-            error={query.error}
-          />
-        </FloatingPanel>
-      </main>
+      <div className="flex min-h-0 grow">
+        <main className="relative min-w-0 grow">
+          <Viewport glb={query.data?.glb} />
+          <FloatingPanel side="right" title="Inspector" id="inspector">
+            <InspectorPanel
+              dimensions={dimensions}
+              onApply={setDimensions}
+              meta={query.data?.meta}
+              isFetching={query.isFetching}
+              error={query.error}
+            />
+          </FloatingPanel>
+        </main>
+        <OutputDock />
+      </div>
     </div>
   );
 }

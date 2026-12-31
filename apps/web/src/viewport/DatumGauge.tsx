@@ -43,7 +43,7 @@ import { viewport } from "@loft/design/tokens";
 import { useThree } from "@react-three/fiber";
 import { useCallback, useEffect, useMemo } from "react";
 
-import { useDocumentLengthUnit } from "../units/documentUnit";
+import { useReadoutUnits } from "../units/documentUnit";
 import {
   COARSE_STEP_FACTOR,
   DEPTH_EPSILON_MM,
@@ -58,6 +58,7 @@ import {
   type DatumAnchor,
 } from "./faceAnchor";
 import { Segments } from "./overlaySegments";
+import { withLengths } from "./gaugeText";
 import { ParametricGauge } from "./ParametricGauge";
 import { useViewportPickStamp } from "./pickStamp";
 
@@ -93,12 +94,12 @@ export function datumTrack(seat: GaugeSeat, unit: LengthUnit): GaugeTrack {
 }
 
 export function DatumGauge({ anchor, offsetMm, onChange }: DatumGaugeProps) {
-  const unit = useDocumentLengthUnit();
+  const { unit, places } = useReadoutUnits();
   const invalidate = useThree((state) => state.invalidate);
 
   const track = useMemo(
-    () => datumTrack(anchor.seat, unit),
-    [anchor.seat, unit],
+    () => withLengths(datumTrack(anchor.seat, unit), unit, places),
+    [anchor.seat, unit, places],
   );
   const outline = useMemo(
     () => datumOutline(anchor, offsetMm),

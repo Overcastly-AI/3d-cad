@@ -43,6 +43,7 @@ import {
   sweepFeatureUpdate,
   undoPart,
 } from "./parts";
+import { NEW_DOCUMENT_DEFAULTS } from "../settings/newDocument";
 
 const entities: SketchEntity[] = [
   {
@@ -122,22 +123,23 @@ describe("createPart", () => {
         return Promise.resolve({ data: samplePart, error: undefined });
       },
     } as unknown as Parameters<typeof createPart>[3];
-    await createPart("Inch part", "in", null, client);
+    const inches = { ...NEW_DOCUMENT_DEFAULTS, length_unit: "in" as const };
+    await createPart("Inch part", inches, null, client);
     await createPart("Default part", undefined, null, client);
     // ...and the folder the register was standing in rides the SAME call
     // (#WS2): a create-then-move pair could fail between the two.
-    await createPart("Filed part", "mm", "folder-1", client);
+    await createPart("Filed part", undefined, "folder-1", client);
     expect(posted).toEqual([
-      { name: "Inch part", length_unit: "in", folder_id: null },
-      { name: "Default part", length_unit: "mm", folder_id: null },
-      { name: "Filed part", length_unit: "mm", folder_id: "folder-1" },
+      { name: "Inch part", ...inches, folder_id: null },
+      { name: "Default part", ...NEW_DOCUMENT_DEFAULTS, folder_id: null },
+      { name: "Filed part", ...NEW_DOCUMENT_DEFAULTS, folder_id: "folder-1" },
     ]);
   });
 
   it("returns the created part on 201", async () => {
     const client = clientReturning(json(samplePart, 201));
     await expect(
-      createPart("Bracket plate", "mm", null, client),
+      createPart("Bracket plate", undefined, null, client),
     ).resolves.toEqual(samplePart);
   });
 
@@ -153,9 +155,12 @@ describe("createPart", () => {
         409,
       ),
     );
-    const error = await createPart("Bracket plate", "mm", null, client).catch(
-      (e: unknown) => e,
-    );
+    const error = await createPart(
+      "Bracket plate",
+      undefined,
+      null,
+      client,
+    ).catch((e: unknown) => e);
     expect(error).toBeInstanceOf(PartNameTakenError);
     expect(error).toMatchObject({
       partName: "Bracket plate",
@@ -167,7 +172,7 @@ describe("createPart", () => {
     const client = clientReturning(
       json({ error: { code: "boom", message: "server exploded" } }, 500),
     );
-    const error = await createPart("X", "mm", null, client).catch(
+    const error = await createPart("X", undefined, null, client).catch(
       (e: unknown) => e,
     );
     expect(error).toBeInstanceOf(Error);

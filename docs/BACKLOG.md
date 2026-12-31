@@ -215,6 +215,18 @@ UI-RIGHT-PANEL (5), UI-SELECT-FACE (6).
       across a centerline for revolve profiles, and an infinite construction
       line. _Accept:_ a shaft's half-profile is dimensioned by its diameters.
 
+- [ ] **MATERIALS-MECHANICAL** (next free slot): the list has about ten materials a
+      machine shop uses and some twenty for buildings; nobody can add their own.
+      1. Add the common ones, each with a density and its source: aluminum 2024,
+      5052, 7075, cast A356; steel 4130, 4140, 1045, A36, tool steel; stainless 303,
+      316, 17-4; gray and ductile iron; bronze, copper; titanium Ti-6Al-4V; zinc,
+      magnesium; Delrin, polycarbonate, PEEK, PTFE, UHMW, PETG, TPU, acrylic, rubber.
+      2. Building products are listed only with Construction on (ADDONS-MATERIALS).
+      3. Your own material: name, density, look; saved to the account, copied into
+      the document that uses it. _Accept:_ a 7075 bracket's mass matches by hand; a
+      part with a custom material opens right in another account and from `.loft`.
+- [ ] **MATERIALS-TARGET** (after it): with the picker open, a click on a body in the
+      view makes it the target, and a swatch can be dragged onto a body or face.
 - [ ] **ONE-FILE** (founder: "assemblies from a single open file", as Fusion): a
       design holds several parts, each drawn in place beside the others, saved,
       versioned, copied and exported as one file; parts from elsewhere can still
@@ -363,6 +375,7 @@ without work.
 
 ### Interface and picking
 
+- MIN-CORNER-MINUS-ZERO: the part panel's Min corner can read "-0, -50, -0".
 - QUEUED-OK-ESCAPE: Escape after an OK that is still waiting for an earlier save does not cancel it; the edit is saved.
 - QUEUED-OK-TAB-CLOSE: closing the tab while an OK waits loses that edit without a warning (no `beforeunload`).
 - UNDO-NOTICE-WORDS: after the first of two waiting undos ran and the second was dropped, the notice says nothing was undone.
@@ -379,12 +392,8 @@ without work.
   when the face is resized. Fusion projects the center point.
 - SELECT-EDGES: edges picked in a saved command still seed the next one after an
   undo, if the body has them, though nothing lights them.
-- Material picker: a swatch cannot be dragged onto a body or face; pick the target, then click.
-- Material picker: clicking a body in the viewport does not change the target while the picker is open.
 - DECIMALS-TREE: values in the assembly tree's mate rows and in command panels' notes keep their own precision, not the document's decimals.
 - SETTINGS-ANGLES: decimal places apply to lengths, areas, volumes and masses; angles keep their own.
-- ADDONS-MATERIALS: the material picker always lists building products; they should follow the Construction switch.
-- MATERIAL-PICKER-GROUPS: the material dropdown is one flat list; Fusion and SolidWorks group by category.
 - ROLLBACK-MOVE-MARKER: while rolled back, moving the marker's feature down also builds the row it passed.
 - ROLLBACK-MOVE-FOLD: while rolled back, a sketch moved past the marker can fold under its feature and cannot be moved back alone (undo works).
 - ROLLBACK-MOVE-UNDO: while rolled back, undoing a move sends the marker to the end.
@@ -421,6 +430,7 @@ without work.
 - BROWSER-NESTED-MOVE: a sketch under its feature cannot be moved alone in the build order.
 - PICK-BOX-ORBIT (founder decision): while edges are being picked, a left-drag from empty canvas draws a box instead of orbiting.
 - PICK-FILTER-BODIES: the selection filter never offers Bodies or a key for Vertices (V is body visibility).
+- BOX-SELECT-ORBIT: with an edge pick armed, a drag in empty space boxes instead of orbiting and nothing says so; the first drag after opening Fillet still orbits (BENCH-3).
 - PICK-TOOLS-SCOPE: Select Other and box select work for edge picks only, not faces, hole points or measure.
 - SELECT-OTHER-UNIT: Select Other names edge lengths in mm whatever the document unit.
 - Measure panel deltas still read mm in an inch document (as SKETCH-DRO-UNITS).
@@ -479,6 +489,8 @@ without work.
 - SKETCH-OVERDEFINED-SLOW: checking an over-defined 60-line chain of equal and parallel lines took 7 to 8 s, and it counts as a quick job.
 - SKETCH-OVERDEFINE-LARGE: at 50 or more entities a conflict is named only within about 48 entities of the one added.
 - SKETCH-OVERDEFINE-SYMMETRIC: Horizontal plus Symmetric that repeats it is not reported as over-defined.
+- SOLVE-STEP-COST: a large under-constrained sketch whose edit would turn an edge round can take 5 s (103 lines) where it took 0.6; fully constrained ones stay under 0.4 s.
+- TANGENT-CIRCLE-SIDE: an edit can move a tangent circle to the other side of its line, because nothing checks a circle's side.
 - SKETCH-LARGE-SOLVE: a 600-line fully dimensioned sketch takes about 86 s to rebuild on a busy machine; the gateway gives up at 90 s.
 - OVERDEFINE-CARD-GAPS: the over-defined card is missing on an inch part with `W + 1` typed and after a redo, and stale after opening another sketch.
 - SKETCH-DOF-PER-ENTITY: fully-defined ink is for the whole sketch only; per-entity color needs per-entity freedom from the solver.
@@ -498,7 +510,11 @@ without work.
 - QA-SKETCH-ON-FACE-DATUM: sketching on a face adds a Plane1 datum with its origin at the face center, not the part origin.
 - QA-SKETCH-LABEL-OVERLAP: dimension labels overlap at a small hole near a corner.
 - LINE-ENTRY-TAB: a Tab left in a circle's box refuses the next circle at the same center; "W" Tab "/2" is refused without saying why.
-- DRAW-BOX-LINE-LETTERS: mid-line, letters are still tool shortcuts and digits open X / Y.
+- DRAW-BOX-LINE-LETTERS: mid-line, a lower-case parameter name still runs tool shortcuts; a capital starts a formula.
+- TYPED-POINT-FREE: a typed X / Y start point leaves no dimension, so the profile stays at DOF 2; Fusion dimensions it (BENCH-3).
+- CLOSING-LINE-REDUNDANT: the H/V inferred on a line that closes a dimensioned chain makes the sketch over-constrained (BENCH-3).
+- TYPED-LENGTH-NO-HV: a typed length from an off-grid point gets no H/V, so the line is about 1° off unless 90 is typed (BENCH-3).
+- DEV-FIRST-KEY: on the dev server only, keys of a typed line can be dropped while the machine is busy (StrictMode mounts the cell twice): the closed-profile test fails there on main too, and passes 10 of 10 on a production build under the same load. Run the browser tests on the production build (`vite preview` with `E2E_NO_VITE=1`): truer to what people use, and lighter.
 - DRAW-BOX-PREVIEW: a size typed mid-drag is not previewed, and a click while typing drops the text.
 - DRAW-BOX-MODIFY-FIELDS: the offset, fillet and chamfer boxes in the sketcher take numbers only, not formulas.
 - DRAWBOX-W-ONLY: typing only W before the pointer moves silently places nothing.
@@ -633,6 +649,9 @@ without work.
 - SWEEP-LOFT-DEFAULTS: Sweep and Loft open on the part's first two sketches, even ones another feature already used (BENCH-3).
 - REVOLVE-AXIS-DEFAULT: the default axis moves from Z to X once heights are dimensioned to the X axis (BENCH-3).
 - LOFT-RING-SECTIONS (decided as SolidWorks does): a section with a hole is refused, with a second loft cut as the way; it used to build a solid.
+- REVOLVE-AXIS-STALE-LENGTH: the axis list names lines by their drawn length, not the solved one ("Vertical · 26" for a 24 mm line) (BENCH-3).
+- HOLE-UPRIGHT-Y: on the front of an upright Hole's Y runs down (`Y→-Z`), so an engineer types the height with a minus (BENCH-3).
+- KEY-H-SHELL: `H` opens Shell; in Fusion it is Hole (BENCH-3).
 - HOLE-FACE-ORIGIN: Hole measures a face from the part origin, a sketch on it from the face center (BENCH-3).
 - HOLE-EXTRA-FORMULA: extra Hole points take clicked positions only, and do not follow a formula-driven first point (HOLE-EXTRA-EXPRESSION).
 - HOLE-POINT-NAMES: hole face names still count (`hole:<n>`), so a fillet or mate follows the renumbered neighbor after a point is removed.
@@ -838,6 +857,10 @@ without work.
 
 ### Drawings
 
+- CALLOUT-CHANGED-AT-BIRTH: a new counterbore callout is marked "Changed ... Confirm" at once.
+- DIM-GHOST-OFFSET: while a drawing dimension is being placed, the ghost shows its offset, not its size.
+- TOLERANCE-EMPTY: general tolerance "By decimal places" prints nothing until values are entered, and does not say so.
+- DRAWING-FRACTIONS: a drawing dimension has decimals only; fractional and feet-and-inches dimensions, with a fractional tolerance, are a later slice.
 - DIM-AUTO-PLACE: no control returns a moved dimension to automatic placement.
 - DIM-DIRECTION-IMPOSSIBLE: Direction offers choices that cannot work; hide them.
 - DIM-TOL-DIGITS: a tolerance at automatic precision prints extra digits (116.61904 ±0.1).
@@ -907,7 +930,6 @@ without work.
 ### Buildings
 
 - BUILD QA (QA-B7), closed and kept for their IDs: B7-HOUSE-STRETCH and ROOF-GABLE-WALLS (BUILDING-OUTLINE), B7-OFFSET-FROM-START (OPENING-FROM-END), B7-OPENING-UNITS-PRICE and B7-OPENING-SIZES (OPENING-UNITS), ROOF-HIP-TAIL (roof 1.2.0), ROOF-HIP-SHEATHING-NOTCH (roof 1.5.0; golden `b3-outline-hip-sheathed`).
-- B7-MIXED-FRACTION: "11 15/32" is refused and "11-15/32" subtracts, so a framer's notation can silently give a wrong size.
 - B7-TAILS-THROUGH-OSB: tails of stored 1.0-1.3 roofs pass through the wall's OSB; since 1.5.0 they are warned and offered an update (ROOF-THROUGH-SHEATHING-UPDATE).
 - ROOF-TYPED-THROUGH-OSB: a typed roof picks no walls, so it keeps the warning (ROOF-BEARING-WALLS).
 - B7-TREE-STATUS-DASH: seen once: two solved rows showed "—" instead of OK.

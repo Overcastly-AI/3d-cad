@@ -19,7 +19,7 @@ Code: `packages/loft-wire/src/loft_wire/loft_file.py` (the format),
 | Where       | Export                                    | Import                                      |
 | ----------- | ----------------------------------------- | ------------------------------------------- |
 | Gateway     | `GET /api/v1/parts/{id}/export.loft`      | `POST /api/v1/parts/import` (raw body)      |
-| Web         | Export strip, `Save .loft` link           | Parts register top bar, `Open .loft`        |
+| Web         | Part name menu, `Save a .loft copy`       | Parts page, `Open .loft`                    |
 | loft-script | `part.save("bracket.loft")`               | `session.open("bracket.loft")`              |
 | Offline     |                                           | `loft.open("bracket.loft")` (read only)     |
 
@@ -78,8 +78,9 @@ A zip holding only data. Members, in this order:
 properties {volume_mm3, area_mm2, bbox}}` or null, and `references` `[]`. There
 is no export time.
 
-`tree.json`: `name`, `length_unit`, `mass_unit` and `decimal_places` (each left
-out while automatic), `materials` (per-body entries sorted by
+`tree.json`: `name`, `length_unit`, `mass_unit`, `decimal_places`,
+`size_display`, `fraction_denominator` and `significant_digits` (each of the
+last five left out at its default), `materials` (per-body entries sorted by
 `base_feature_id`), `rollback_feature_id`, `parameters` (1.2, left out when the
 table is empty), and `features` in tree order, each `{id, name, type,
 param_version, suppressed, params}` plus, in 1.2, `expressions` and

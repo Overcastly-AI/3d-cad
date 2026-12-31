@@ -13,6 +13,7 @@ import {
 } from "../../api/exportDrawing";
 import { downloadBlob } from "../../api/exportPart";
 import { useLastExport } from "../../features/lastExport";
+import { outputHeld } from "../../features/output";
 import { exportSheetSvg, saysNotComplete } from "../../drawing/exportSvg";
 import { printGapReason } from "../../drawing/printGaps";
 import type { DrawingActionContext, DrawingData } from "./useDrawingData";
@@ -67,7 +68,7 @@ export function useDrawingExport(
    * about one of those edits stays up beside the export. */
   const issue = useCallback(
     (failure: string, send: (now: DrawingNow) => Promise<void> | void) => {
-      if (!hasLayout || running.current) return;
+      if (!hasLayout || running.current || outputHeld()) return;
       running.current = true;
       setExporting(true);
       void inTurn((now) => now)

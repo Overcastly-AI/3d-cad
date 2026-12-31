@@ -388,6 +388,7 @@ export function ExtrudeEditor({
                 kind="length"
                 pointer="/distance_mm"
                 data-testid="extrude-distance"
+                gauge="extrude-depth"
                 autoFocus
                 value={form.distanceInput}
                 error={distanceMsg}

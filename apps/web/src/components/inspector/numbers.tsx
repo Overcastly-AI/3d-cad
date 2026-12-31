@@ -1,14 +1,14 @@
 /** A component's mass, size and volume, on every card that has them. */
 import {
   formatMass,
-  lengthUnitLabel,
   massUnitFor,
   PanelRow,
+  readoutUnit,
   volumeUnitLabel,
 } from "@loft/design";
 
 import type { ComponentNumbers } from "../../assembly/componentNumbers";
-import { formatExtents, formatVolume } from "../../lib/format";
+import { exactExtents, formatExtents, formatVolume } from "../../lib/format";
 import { useReadoutUnits } from "../../units/documentUnit";
 import { BigNumber, CARD_NOTE } from "./pieces";
 
@@ -51,7 +51,8 @@ export function SizeRows({ numbers }: { numbers: ComponentNumbers }) {
       {numbers.box === null ? null : (
         <PanelRow
           label="Size"
-          unit={lengthUnitLabel(unit)}
+          unit={readoutUnit(unit, places)}
+          title={exactExtents(numbers.box, unit, places)}
           data-testid="selected-size"
         >
           {formatExtents(numbers.box.min, numbers.box.max, unit, places)}

@@ -36,6 +36,7 @@ const input = (over: Partial<ViewportMenuInput> = {}): ViewportMenuInput => ({
   projection: "orthographic",
   sectioning: false,
   showAll: null,
+  renderView: run,
   picker: { openMaterial: run, openAppearance: run },
   ...over,
 });
@@ -59,6 +60,7 @@ describe("right-click on empty space in a part", () => {
       "Home",
       "Section view",
       "Show all",
+      "Render this view",
       "More",
     ]);
     expect(find(menu, "More")?.submenu?.map((item) => item.label)).toEqual([
@@ -104,7 +106,11 @@ describe("right-click on empty space in a part", () => {
   it("has only the view rows while a command is open", () => {
     const views = commandEntries(PART_COMMANDS, viewActions());
     expect(
-      labels(emptySpaceMenu(input({ commands: views, picker: null }))),
+      labels(
+        emptySpaceMenu(
+          input({ commands: views, picker: null, renderView: null }),
+        ),
+      ),
     ).toEqual(["Fit", "Home", "More"]);
   });
 });

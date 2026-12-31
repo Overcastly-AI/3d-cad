@@ -22,6 +22,8 @@ dimensions, and keep a STEP copy of any part you depend on.
 
 ## What you can model
 
+<!-- #region models -->
+
 - **Parts.** Constrained sketches with dimensions and formulas, then extrude,
   revolve, sweep, loft, pipe, rib, hole, fillet, chamfer, shell, draft, pattern
   and mirror. Edit any earlier feature and the part rebuilds. A part can hold
@@ -29,8 +31,7 @@ dimensions, and keep a STEP copy of any part you depend on.
 - **Holes and fasteners.** Simple, counterbored, countersunk and tapped holes.
   ISO metric screws, bolts, nuts and washers from M3 to M12.
 - **Sheet metal.** Base flanges, edge flanges, hems and corner reliefs. Unfold
-  to a flat pattern with a bend table, and export its outline and holes as DXF
-  for cutting.
+  to a flat pattern with a bend table, and export its outline and holes as DXF.
 - **Assemblies.** Rigid, revolute, slider, cylindrical, planar and ball joints
   with limits, plus mates, sub-assemblies, patterns, mirrored components,
   interference checks and a bill of materials.
@@ -44,6 +45,8 @@ dimensions, and keep a STEP copy of any part you depend on.
 - **Add-ons.** House framing (walls, floors, roofs, stairs) and cabinets, with
   cut lists. They are off until you turn them on in Settings > Add-ons. See
   [Buildings](./docs/BUILDINGS.md).
+
+<!-- #endregion models -->
 
 ## Run it
 
@@ -90,6 +93,8 @@ every tool in the app.
 
 ## How it compares
 
+<!-- #region compare -->
+
 **Choose Loft** if you want CAD that you host yourself, with no license fee, no
 limit on private designs, and source code you can change. Once installed, the
 whole stack can run air-gapped.
@@ -97,26 +102,34 @@ whole stack can run air-gapped.
 **Choose something else** if you depend on your CAD every day, or need CAM,
 simulation or freeform surfaces. Loft has none of these.
 
-- **Fusion 360 and SolidWorks** are mature commercial programs. Loft is behind
-  them on large parts, selection and version history.
-- **Onshape** also runs in a browser, and has CAM, simulation, surfacing and
-  branching. Its free plan is for non-commercial, public designs.
+- **Fusion 360 and SolidWorks** are mature commercial programs, and the safer
+  choice for work you depend on today.
+- **Onshape** also runs in a browser, and has surfacing and branching, with CAM
+  and simulation from its Professional plan up. Its free plan is for
+  non-commercial, public designs.
 - **FreeCAD** is also open source, uses the same OCCT geometry kernel, and runs
   as a desktop program. It has CAM, finite element analysis and IGES. Loft is a
   web app with accounts and a server.
+
+<!-- #endregion compare -->
 
 Our own grades, area by area, are in the
 [scorecard](./docs/VISION.md#daily-driver-scorecard).
 
 ### What is missing
 
+<!-- #region missing -->
+
 - CAM, simulation, freeform surfaces, IGES, and STEP files with no solid in them.
 - Detail views in drawings, and flexible sub-assemblies.
 - Automatic version history. You can save named versions of a part, but not of
   an assembly or a drawing, and an assembly always uses a part's latest state.
 - Live editing by several people, and a server for AI agents (MCP).
-- Speed on large parts. On 4 cores a 200-feature test part opens in 9.2 s, and
-  editing one of its first features takes as long.
+- Speed on large parts. On 4 cores a 200-feature test part opens in 9.2 s on
+  a quiet machine and about 12 s on a busy one. Editing one of its first
+  features takes as long.
+
+<!-- #endregion missing -->
 
 The [roadmap](./docs/ROADMAP.md) says what comes next.
 

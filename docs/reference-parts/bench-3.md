@@ -1,9 +1,10 @@
 # BENCH-3: the ladder in the running app, December 2026
 
-Level 1 was run on 2026-12-30 on `claude/kernel-speed` (from `d5a46411`), on a
-native stack in headless Chromium at 1600 x 1000. A script drove the real
-screen with real clicks and keys. References: `level-1.py` (plain build123d)
-and `helical-gear.py` (formulas), both independent of Loft's own numbers.
+Level 1 was run on 2026-12-30 and level 2 on 2026-12-30 and 31, on
+`claude/kernel-speed` (from `d5a46411`), on a native stack in headless Chromium
+at 1600 x 1000. A script drove the real screen with real clicks and keys.
+References: `level-1.py` and `level-2.py` (plain build123d) and
+`helical-gear.py` (formulas), all independent of Loft's own numbers.
 
 ## Wrong geometry
 
@@ -30,6 +31,17 @@ Found on part 2b, all in the flat pattern:
    Repro: `test_sheet_metal_lost_cuts.py`.
 5. **A hem on a relieved tray that opens downward was labeled the wrong way.**
    Repro: `test_sheet_metal_blank_labels.py`.
+
+Found on part 2c, both in the sketcher:
+
+6. **A formula typed for a line's length lost its name and its minus.** `H-26`
+   gave a 26 mm line: H ran the Horizontal shortcut and the minus was dropped.
+   Repro: `apps/web/e2e/line-length-by-parameter.spec.ts`.
+7. **Editing a height turned a 1 mm edge round.** At `H` 50 -> 60 the port's
+   spot face went the other way, so the port was sealed inside the block with
+   nothing reported. In 1500 random edits the old solver reversed an edge in
+   435, the new one in 46, all of which the constraints force. Repro:
+   `test_sketch_step_flip.py`.
 
 ## Result: level 1 is built 5 of 5, and every edit is exact
 
@@ -121,7 +133,7 @@ Ranked by what it cost here. None gives wrong geometry.
 10. After a sketch on a face the view stays at Top. Home and Iso can put the
     part's right corner under the property panel.
 
-## Level 2: 2a and 2b pass, 2c and 2d are not run yet
+## Level 2: built 4 of 4, and every edit is exact
 
 References: `level-2.py`, plain build123d. The specs are in
 [ladder.md](ladder.md).
@@ -130,6 +142,8 @@ References: `level-2.py`, plain build123d. The specs are in
 | --- | --- | --- | --- | --- | --- | --- |
 | 2a Pillow block | 142 202.034 | center height 40 -> 50 | 166 202.034 | 3.6e-6 (3.5e-6 before) | 1.8 s | pass, M6 by a workaround |
 | 2b Tray | 55 380.442 | `H` 25 -> 30 | 60 000.442 | 3e-14 | 3.0 s | pass, after the fixes above |
+| 2c Manifold | 229 429.946 | `H` 50 -> 60 | 276 409.242 | 5.3e-9 (6.6e-9 before) | 1.5 s | pass, after the fixes above; ports by a workaround |
+| 2d Ribbed bracket | 98 638.540 | `V` 70 -> 90 | 114 638.540 | 1.5e-11 (1.8e-11 before) | 2.1 s | pass |
 
 - **2a.** The base-to-tower fillets and the M6 hole follow the new height. The
   3.6e-6 comes from the reference's tapped hole meeting the bore; the hole's
@@ -140,6 +154,46 @@ References: `level-2.py`, plain build123d. The specs are in
 - The cutout is centered on the flat of the front flange, Z 3 to the rim.
   Centered on the outside height it would dip 0.5 mm into the bend, and a cut
   through a bend is refused.
+- **2c.** P, A and the plug form one connected cavity, 9 627.58 mm³ before the
+  edit and 10 648.28 mm³ after, and P still breaks into the passage. Each port
+  is a revolved half-section, because Hole has no drill point and no "To"
+  extent.
+- **2d.** The ribs keep their 40 mm legs at `V` 90. The R2 rolls over the R5 in
+  one command. The reference rounds full-height blocks and then cuts them to
+  45 degrees, because build123d's own fillet fails where a rib runs out to a
+  point. Loft's fillet handles it.
+
+### Effort on level 2
+
+Counted as on level 1. "Raw" is what the driver did, with wrong turns and
+redraws. "Clean" takes those out by hand, so it is an **estimate**, as are the
+human time (3 s per clean gesture) and the Fusion count.
+
+| Part | Clicks | Typed | Keys | Raw | Clean | Driver | Human | Fusion |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| 2a Pillow block | 140 | 33 | 89 | 262 | 150 | 248 s | 7.5 min | 115 |
+| 2b Tray | 90 | 27 | 41 | 158 | 140 | 144 s | 7.0 min | 75 |
+| 2c Manifold | 64 | 94 | 128 | 286 | 175 | 253 s | 8.8 min | 90 |
+| 2d Ribbed bracket | 63 | 37 | 55 | 155 | 130 | 201 s | 6.5 min | 100 |
+
+An edit took 3 to 6 gestures. The gaps to Fusion are the missing slot tool and
+hole on a boss (2a), one command per flange and relief (2b), and Hole's missing
+drill point and "To" extent (2c).
+
+Fusion steps behind the estimates:
+
+- **2a (115).** Parameter (6). Profile with its circle, tangents and dimensions
+  (40). Symmetric extrude (5). Bore (6). Chamfer two edges (5). Slot, cut and
+  mirror (20). Tangent plane, point and M6 hole (18). Fillets R5 (6) and R2 (9).
+- **2b (75).** Sheet metal rule (5). Parameter (6). Rectangle (9). Base flange
+  (3). Edge flange on four edges, reliefs included (9). Hole (10) and pattern
+  (12). Cutout (16). Flat pattern and DXF (5).
+- **2c (90).** Parameter (6). Block (12). Counterbored holes for P, "To" the
+  passage (14), and A (14). Passage (10) and its plug port (12). M6 hole (10)
+  and pattern (12).
+- **2d (100).** Parameter (6). L profile (22). Symmetric extrude (5). Offset
+  plane and rib line (14). Rib (5) and mirror (5). Fillets R5 (4) and R2 (9).
+  Two holes (15) and their patterns (15).
 
 ### Where an engineer would get stuck on level 2
 
@@ -157,6 +211,19 @@ References: `level-2.py`, plain build123d. The specs are in
 6. The origin of a sketch on a face is the center of its area, so it moves
    when the face gains a hole or a relief.
 7. The reason a flat pattern failed is cut off on the sheet.
+8. Hole has no drill point, no "To" extent and no pipe threads. Each manifold
+   port took a plane, a typed half-section and a revolve.
+9. Revolve lists its axes by the length they were drawn at, not their length
+   now. After an edit, "Vertical · 26" is a 24 mm line.
+10. A line that closes a dimensioned chain gets an inferred Horizontal or
+    Vertical, and the sketch then reads OVER-CONSTRAINED.
+11. A typed start point leaves no dimension, so the profile stays at DOF 2.
+12. With Fillet open, a drag in empty space draws a selection box, so the view
+    turns only by dragging on the part. The first drag after opening still
+    orbits. Nothing on screen says so.
+13. On the front of an upright, Hole's Y runs down (`Y→-Z`). The form says so,
+    and a wrong sign is reported as off the body, but up should be positive.
+14. `H` opens Shell. In Fusion it is Hole.
 
 ## Part specs
 

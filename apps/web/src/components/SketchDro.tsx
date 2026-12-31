@@ -32,6 +32,7 @@
  * this, at 1280 and 1440, and holds it left of the canvas centre.
  */
 import {
+  isFractions,
   GridSnapIcon,
   InlineSelect,
   Panel,
@@ -130,7 +131,8 @@ export function SketchDro({ solving }: SketchDroProps) {
           className={`min-w-0 px-3 py-2 ${axis === "y" ? "border-l border-hairline" : ""}`}
         >
           <span className="block font-display text-2xs uppercase tracking-[0.18em] text-gauge">
-            {axis} · {lengthUnitLabel(lengthUnit)}
+            {axis}
+            {isFractions(places) ? "" : ` · ${lengthUnitLabel(lengthUnit)}`}
           </span>
           <span
             className="block font-data text-md tabular-nums text-brass"

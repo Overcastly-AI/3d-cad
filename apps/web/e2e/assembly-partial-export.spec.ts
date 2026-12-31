@@ -4,7 +4,7 @@ import { expect, test } from "./fixtures";
 
 import {
   clickExport,
-  closeMenu,
+  closeOutput,
   expectExportNotice,
   exportRow,
 } from "./header";
@@ -123,7 +123,7 @@ test.describe("a partial assembly export", () => {
       "Solving…",
     );
     await expect(await exportRow(page, "step")).toBeDisabled();
-    await closeMenu(page);
+    await closeOutput(page);
     release();
     await expect(page.getByTestId("assembly-export-status")).not.toHaveText(
       "Solving…",
@@ -149,7 +149,7 @@ test.describe("a partial assembly export", () => {
     await expectExportNotice(page, "last solved or initial positions");
     // The button says it without a click.
     await expect(page.getByTestId("assembly-export-button")).toHaveText(
-      "Export partial",
+      "Output partial",
     );
 
     // One click asks; nothing is written until the user says so.

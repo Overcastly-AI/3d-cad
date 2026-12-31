@@ -69,7 +69,12 @@ from documents.assembly_history import (
 )
 from documents.bom import assembly_bom, parse_pattern_counts
 from documents.custom_features import SentMembers
-from documents.db_document_settings import stored_places
+from documents.db_document_settings import (
+    SIZE_DISPLAY,
+    size_display_changes,
+    size_display_of,
+    stored_places,
+)
 from documents.fastener_rows import fasteners_of
 from documents.features import evaluation_materials, evaluation_prefix
 from documents.filing import resolve_destination
@@ -534,6 +539,8 @@ async def create_assembly(
         name=request.name,
         folder_id=request.folder_id,
         length_unit=request.length_unit,
+        decimal_places=stored_places(request.decimal_places),
+        **size_display_of(request),
     )
     session.add(assembly)
     try:
@@ -644,9 +651,11 @@ async def update_assembly(
         and request.length_unit is None
         and request.mass_unit is None
         and request.decimal_places is None
+        and all(getattr(request, name) is None for name in SIZE_DISPLAY)
     ):
         raise ValidationApiError(
-            "Provide at least one of name, length_unit, mass_unit or decimal_places.",
+            "Provide at least one of name, length_unit, mass_unit, decimal_places, "
+            "size_display, fraction_denominator or significant_digits.",
             code="empty_assembly_update",
         )
     assembly = await get_owned_assembly(session, owner_id, assembly_id, for_update=True)
@@ -663,6 +672,8 @@ async def update_assembly(
         assembly.mass_unit = request.mass_unit
     if request.decimal_places is not None:
         assembly.decimal_places = stored_places(request.decimal_places)
+    for name, value in size_display_changes(request, assembly).items():
+        setattr(assembly, name, value)
     assembly.doc_version += 1
     try:
         # record() flushes while serializing, so a duplicate-name violation can

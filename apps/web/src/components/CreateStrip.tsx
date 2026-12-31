@@ -207,7 +207,7 @@ export interface CreateStripProps {
   /**
    * Download the flat pattern as a profile-only DXF cut path — the file a
    * laser/turret vendor asks for by name (AUDIT-PRODUCT F-2a). Sits beside
-   * "Flat pattern" rather than in the Export menu because it is a SHEET-METAL
+   * "Flat pattern" rather than in the Output drawer because it is a SHEET-METAL
    * deliverable and shares that verb's gate: both need a sheet body, and the
    * next thing a user wants after seeing the blank is to send it out.
    */

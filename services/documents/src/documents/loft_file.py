@@ -77,7 +77,7 @@ from documents.custom_features import (
     expanded_size,
     refresh_expansions,
 )
-from documents.db_document_settings import stored_places
+from documents.db_document_settings import size_display_of, stored_places
 from documents.duplicate import taken_names
 from documents.earlier import stored_members
 from documents.expansion import off_loop
@@ -158,6 +158,7 @@ async def build_loft_tree(session: AsyncSession, part: db.Part) -> LoftTree:
         length_unit=cast(LengthUnit, part.length_unit),
         mass_unit=cast(MassUnit, part.mass_unit),
         decimal_places="auto" if part.decimal_places is None else part.decimal_places,
+        **size_display_of(part),
         materials=part_materials(stored),
         rollback_feature_id=part.rollback_feature_id,
         features=features,
@@ -585,6 +586,7 @@ async def import_loft(
         length_unit=tree.length_unit,
         mass_unit=tree.mass_unit,
         decimal_places=stored_places(tree.decimal_places),
+        **size_display_of(tree),
         materials=materials,
         body_names=remap_ids(
             [body.model_dump(mode="json") for body in tree.body_names], mapping
