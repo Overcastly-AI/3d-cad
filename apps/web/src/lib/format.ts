@@ -51,7 +51,7 @@ function formatIn(value: number, unit: LengthUnit, as?: NumberFormat): string {
   }
   const text = format.format(value);
   // What rounds to zero has no sign.
-  return fixed && /^-[0.]+$/.test(text) ? text.slice(1) : text;
+  return /^-[0.]+$/.test(text) ? text.slice(1) : text;
 }
 
 export function formatCount(value: number): string {
