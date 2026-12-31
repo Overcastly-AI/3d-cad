@@ -231,10 +231,10 @@ def test_a_face_pair_meeting_along_two_edges_names_neither_edge() -> None:
     assert sum(n is not None for n in named) == 4
 
 
-def test_a_name_that_disagrees_with_the_geometric_tiers_yields_to_them() -> None:
-    """Doubt is refusal: when the geometric tiers find a face and the named
-    face is another one, the geometric answer stands (as it would with no
-    name). With no geometric answer, the name decides."""
+def test_a_name_outranks_the_geometric_tiers() -> None:
+    """When the geometric tiers find a face and the named face is another one, the
+    named face is the picked one (FACE-REF-JUMP). A name no face holds is a face
+    that is gone, not the face standing where it was."""
     box = Solid.make_box(40, 20, 10)
     names = _box_names(box)
     records = planar_faces(box, names)
@@ -245,8 +245,10 @@ def test_a_name_that_disagrees_with_the_geometric_tiers_yields_to_them() -> None
         update={"area_mm2": top.signature.area_mm2 * 0.5, "topo_name": bottom.name}
     )
     matches, tier = match_face_records_tiered(records, moved)
-    assert [m.index for m in matches] == [top.index]
-    assert tier == "durable"
+    assert [m.index for m in matches] == [bottom.index]
+    assert tier == "named"
+    gone = moved.model_copy(update={"topo_name": "f:gone"})
+    assert match_face_records_tiered(records, gone)[0] == []
     # A plane no tier can reach: only the name finds it.
     lost = PlanarFaceSignature.model_validate(
         {
@@ -269,7 +271,7 @@ def test_a_name_that_disagrees_with_the_geometric_tiers_yields_to_them() -> None
     assert matches == []
 
 
-def test_a_name_held_by_two_faces_is_no_evidence() -> None:
+def test_a_name_held_by_two_faces_never_picks_one() -> None:
     box = Solid.make_box(40, 20, 10)
     names = ["dup", "dup", *[f"f{i}" for i in range(2, 6)]]
     records = planar_faces(box, names)
@@ -284,7 +286,7 @@ def test_a_name_held_by_two_faces_is_no_evidence() -> None:
         }
     )
     matches, _tier = match_face_records_tiered(records, lost)
-    assert matches == []
+    assert [m.index for m in matches] == [0, 1]  # ambiguous for every caller
 
 
 def test_signatures_without_names_resolve_exactly_as_before() -> None:

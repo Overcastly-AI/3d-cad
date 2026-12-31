@@ -938,28 +938,23 @@ def match_face_records_tiered(
 ) -> tuple[list[PlanarFaceRecord], SubshapeResolutionTier]:
     """:func:`match_face_records` plus the ``named`` tier, reporting the tier.
 
-    THE NAMED TIER (DESIGN-INTENT-REFS, :mod:`geometry.kernel.naming`) sits
-    between the strict tier and the geometric ones, and it can only ever add a
-    resolution, never re-target one:
+    NAME FIRST (FACE-REF-JUMP; DESIGN-INTENT-REFS, :mod:`geometry.kernel.naming`).
+    A stored ``topo_name`` says which face was picked. The shape only says where a
+    face like it stands now, and that can be another one: two steps that swapped
+    heights, a pad that grew over the face. So:
 
-    * strict first — but a strict hit the body names DIFFERENTLY from a stored
-      name is another face standing where the picked one was (it moved and a
-      twin took its place, or two swapped; JOINT-STRICT-WRONG-HOLE). It is
-      dropped, and when that leaves no strict hit, the geometric tiers below
-      run with every differently named face dropped too, so the name finds
-      the picked face or nothing resolves. A face the body cannot name passes,
-      and so does a piece of a split face whose qualifier alone differs (its
-      neighbours changed) unless another face holds the exact name (:func:`may_be`);
-    * a stored ``topo_name`` held by EXACTLY ONE current face wins when the
-      geometric tiers 2-4 find nothing (the drafted wall that moved within its
-      own plane) or find several including it (the name breaks the tie);
-    * when the geometric tiers find faces and the named face is NOT among
-      them, the two disagree, and a disagreement is doubt: the geometric
-      answer stands, exactly as it would without a name;
-    * a name held by no face or by several is no evidence at all.
+    * a face the body names DIFFERENTLY is never the answer, at any tier. A face
+      it cannot name may be, and so may a piece of the same split face whose
+      qualifier alone differs (its neighbours changed), unless another face holds
+      the exact name (:func:`may_be`);
+    * among the faces left, a strict hit stands, then the ONE face that answers to
+      the name, wherever it is, then the geometric tiers, which choose between the
+      pieces of a split face or find a face the body cannot name;
+    * a face picked whole that is in pieces now, none of them recognizable by its
+      shape, is those pieces: one resolves, several are ambiguous;
+    * otherwise the face is gone, and the feature says so.
 
-    So a signature without a name, or a body without names, resolves exactly as
-    before this tier existed.
+    A signature without a name, or a body without names, resolves by shape alone.
     """
     positions, tier = _tiered(
         [r.signature for r in records],
@@ -988,24 +983,22 @@ def _tiered(
     """
     name = target.topo_name
     strict = [
-        p for p, sig in enumerate(signatures) if planar_signatures_match(sig, target)
+        p
+        for p, sig in enumerate(signatures)
+        if planar_signatures_match(sig, target) and may_be(names, p, name)
     ]
-    refused = False
-    if strict and name is not None:
-        agreeing = [p for p in strict if may_be(names, p, name)]
-        refused = len(agreeing) < len(strict)
-        strict = agreeing
     if strict:
         return strict, "exact"
-    geometric = _geometric_matches(signatures, record, target)
-    if refused:
-        geometric = [p for p in geometric if may_be(names, p, name)]
     named = _named_position(names, name)
-    if named is not None and (
-        not geometric or any(indices[p] == indices[named] for p in geometric)
-    ):
+    if named is not None:
         return [named], "named"
-    return geometric, "durable"
+    allowed = [p for p in range(len(signatures)) if may_be(names, p, name)]
+    found = _geometric_matches(signatures, allowed, record, target)
+    if not found and name is not None and base_face_name(name) == name:
+        pieces = [p for p in allowed if names[p] is not None]
+        if pieces:
+            return pieces, "named"
+    return found, "durable"
 
 
 def named_match(
@@ -1081,26 +1074,21 @@ def _answers_to(held: str | None, name: str) -> bool:
 
 def _geometric_matches(
     signatures: Sequence[PlanarFaceSignature],
+    allowed: Sequence[int],
     record: Callable[[int], PlanarFaceRecord],
     target: PlanarFaceSignature,
 ) -> list[int]:
-    """Tiers 2-4 of :func:`match_face_records`, each only on an empty result
-    from the one above (positions, as :func:`_tiered`)."""
-    coplanar = [
-        p for p, sig in enumerate(signatures) if coplanar_signatures_match(sig, target)
-    ]
+    """Tiers 2-4 of :func:`match_face_records` among the *allowed* positions, each
+    only on an empty result from the one above."""
+    coplanar = [p for p in allowed if coplanar_signatures_match(signatures[p], target)]
     if coplanar:
         return coplanar
     translated = [
-        p
-        for p, sig in enumerate(signatures)
-        if translated_signatures_match(sig, target)
+        p for p in allowed if translated_signatures_match(signatures[p], target)
     ]
     if translated:
         return translated
-    return [
-        p for p in range(len(signatures)) if enclosing_face_match(record(p), target)
-    ]
+    return [p for p in allowed if enclosing_face_match(record(p), target)]
 
 
 def _anchored_plane(plane: Plane, target: PlanarFaceSignature) -> Plane:

@@ -463,7 +463,7 @@ def _carry(
         else:
             entries.append(_by_surface(face, olds, hook)[0])
         certain.append(bool(hits))
-    named = _qualify_splits(body, entries, certain)
+    named = _answer_for_vanished(_qualify_splits(body, entries, certain), holders)
     if owner is None:
         return BodyNames(named)
     noted = str(owner)
@@ -777,6 +777,67 @@ def interior_points(
                 cells = [cells[round(k * stride)] for k in range(wanted)]
             return [surface.Value(u, v) for u, v in cells[:wanted]]
     return []
+
+
+def _answer_for_vanished(
+    entries: list[_Entry], holders: Sequence[BodyNames]
+) -> list[_Entry]:
+    """*entries*, where a face that took in another also answers to its name.
+
+    An extrude whose top lands flush with the body's makes one face of the two, and
+    it can carry one name. The other name is on no face of the result, though the
+    face it stood for is still there, as a part of the first. So each name of
+    *holders* that no face of the result holds is looked for by its own face: the
+    points inside it that lie on the result, all on ONE named face, make that face
+    answer to it (an alias). Points on two faces, or on an unnamed one, are doubt,
+    and the name is gone. (A boolean leaves a boundary point the side its material
+    was on, so the face there faces the way the old one did.)
+    """
+    kept = {e.base for e in entries} | {a for e in entries for a in e.aliases}
+    by_key: dict[SurfaceKey, list[int]] = {}
+    for index, entry in enumerate(entries):
+        if entry.key is not None:
+            by_key.setdefault(entry.key, []).append(index)
+    found: dict[str, set[int]] = {}
+    for old in (e for names in holders for e in names._entries):  # pyright: ignore[reportPrivateUsage]
+        if old.base is None or old.key is None or old.key not in by_key:
+            continue
+        gone = {old.base, *old.aliases} - kept
+        if not gone:
+            continue
+        on = _faces_over(old.face, [(i, entries[i].face) for i in by_key[old.key]])
+        for name in gone:
+            found.setdefault(name, set()).update(on)
+    more: dict[int, set[str]] = {}
+    for name, on in found.items():
+        if len(on) == 1:
+            more.setdefault(next(iter(on)), set()).add(name)
+    return [
+        replace(entry, aliases=entry.aliases | more[index])
+        if index in more and entry.name is not None
+        else entry
+        for index, entry in enumerate(entries)
+    ]
+
+
+def _faces_over(
+    face: TopoDS_Shape, others: Sequence[tuple[int, TopoDS_Shape]]
+) -> set[int]:
+    """Which of *others*, all on *face*'s surface, hold a point strictly inside
+    *face*."""
+    near = [(i, other) for i, other in others if _near_any(face, [other])]
+    if not near:
+        return set()
+    points = interior_points(TopoDS.Face_s(face), 9, spread=True)
+    return {
+        i
+        for i, other in near
+        if any(
+            BRepClass_FaceClassifier(TopoDS.Face_s(other), p, _CLASSIFY_TOL).State()
+            == TopAbs_IN
+            for p in points
+        )
+    }
 
 
 def _settle(

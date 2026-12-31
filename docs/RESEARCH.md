@@ -371,9 +371,22 @@ edit because they name by history. Geometry alone cannot: a drafted wall that
 moves along X also moves within its own plane, so a width edit lost Fillet1 and
 everything after it.
 
-**Order and refusal.** Exact signature first. Then the name, only when exactly
-one current subshape holds it and the geometric tiers find nothing or include
-it. Any doubt is no name. A ref without a name resolves as before.
+**Order and refusal.** Exact signature first, then the name, then the shape. A
+face or edge the body names differently is never the answer. The shape only
+chooses between pieces of one split face, or finds a face the body cannot name.
+A ref without a name resolves by shape alone.
+
+**The shape does not outrank the name (FACE-REF-JUMP).** Until 2026-12-31 a face
+found by shape won over the name, as "doubt". Two steps that swapped heights then
+moved a sketch, hole, shell, draft or joint to the other step with no error. In
+1,200 random edited parts (truth from a grid, no names) that rule took a wrong
+face 181 times. Name first took none, and nothing that was right became wrong
+(`test_face_refs_follow.py`).
+
+**A merged face answers to every name it took in.** A top that lands flush with
+another makes one face with one name. The name that would vanish becomes an alias
+of the face its region lies in, if that is one face. A line that is deleted and
+drawn again is a new line, and a pick on its face is lost, as in Fusion 360.
 
 **A strict hit must agree with the name (JOINT-STRICT-WRONG-HOLE).** Identical
 geometry is not identity: moving a picked hole and adding another where it was

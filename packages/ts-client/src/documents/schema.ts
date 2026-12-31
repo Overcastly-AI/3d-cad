@@ -5274,8 +5274,9 @@ export interface components {
          *     ``faces``: picked planar faces. A picked face stands for every face of
          *     the body on the SAME plane, facing the same way, so a floor that later
          *     ribs split into pieces is still the whole floor. Each is resolved as any
-         *     picked face is (history name first, then the signature tiers); when the
-         *     face itself is gone, its stored plane is used.
+         *     picked face is (history name first, then the signature tiers). A face
+         *     known by name that is gone is an error; one saved without a name stands for
+         *     the plane it was picked in.
          */
         EdgeRuleSide: {
             /**

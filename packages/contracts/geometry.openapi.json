@@ -5460,7 +5460,7 @@
         "type": "object"
       },
       "EdgeRuleSide": {
-        "description": "A set of faces a rule is about: the faces of whole features, plus\npicked faces. The two are unioned.\n\n``features``: every face of the body that the per-face provenance gives to\none of these features (the faces the tree lights when the feature is\nselected). Naming a pattern names its copies; name the seed feature too\nfor the original.\n\n``faces``: picked planar faces. A picked face stands for every face of\nthe body on the SAME plane, facing the same way, so a floor that later\nribs split into pieces is still the whole floor. Each is resolved as any\npicked face is (history name first, then the signature tiers); when the\nface itself is gone, its stored plane is used.",
+        "description": "A set of faces a rule is about: the faces of whole features, plus\npicked faces. The two are unioned.\n\n``features``: every face of the body that the per-face provenance gives to\none of these features (the faces the tree lights when the feature is\nselected). Naming a pattern names its copies; name the seed feature too\nfor the original.\n\n``faces``: picked planar faces. A picked face stands for every face of\nthe body on the SAME plane, facing the same way, so a floor that later\nribs split into pieces is still the whole floor. Each is resolved as any\npicked face is (history name first, then the signature tiers). A face\nknown by name that is gone is an error; one saved without a name stands for\nthe plane it was picked in.",
         "properties": {
           "faces": {
             "description": "Picked planar faces; each takes every face of the body on its plane (a floor split by ribs stays one floor).",
