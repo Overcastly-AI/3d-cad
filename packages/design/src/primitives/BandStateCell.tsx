@@ -37,14 +37,19 @@ export function BandStateCell({
   ...rest
 }: BandStateCellProps) {
   return (
-    <div className={cx("flex items-center gap-1 px-3", className)} {...rest}>
+    <div
+      className={cx("flex min-w-0 items-center gap-1 px-3", className)}
+      {...rest}
+    >
       <div className="flex min-w-0 items-center gap-1.5 whitespace-nowrap font-body text-sm">
         {eyebrow === undefined ? null : (
-          <span className="text-gauge">{eyebrow}</span>
+          <span className="shrink-0 text-gauge">{eyebrow}</span>
         )}
         <span
           data-testid={valueTestId}
-          className="flex items-center gap-1.5 truncate text-brass"
+          className="min-w-0 truncate text-brass"
+          // A long name is cut to the room there is; the whole of it is here.
+          title={typeof value === "string" ? value : undefined}
         >
           {value}
         </span>

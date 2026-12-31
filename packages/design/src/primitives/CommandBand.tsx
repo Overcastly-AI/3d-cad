@@ -174,7 +174,9 @@ export function CommandBand({
           would hide the very overflow the probe must see). */}
       <div
         ref={rowRef}
-        className="flex w-max min-w-full shrink-0 items-stretch"
+        // What says it takes only the room there is (`data-band-yields`: an open
+        // command, which cuts its own names) is held to the band's width.
+        className="flex w-max min-w-full shrink-0 items-stretch [&:has([data-band-yields])]:w-full"
       >
         {children}
       </div>
