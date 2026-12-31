@@ -153,7 +153,7 @@ export function ShortcutSheet({ onClose }: { onClose: () => void }) {
     // `z-menu`, as every other modal scrim: at `z-50` the command band
     // (`z-band`, later in the DOM) painted over the card's header band.
     <div
-      className="fixed inset-0 z-menu flex items-start justify-center overflow-y-auto bg-carbide/85 p-4 sm:p-6"
+      className="fixed inset-0 z-menu flex items-start justify-center overflow-y-auto bg-carbide/85 p-4"
       data-testid="shortcut-sheet-backdrop"
       // A click on the ground closes, the way tapping outside a card does; the
       // sheet itself stops the event so a click on a row never dismisses.
@@ -170,7 +170,7 @@ export function ShortcutSheet({ onClose }: { onClose: () => void }) {
         className="my-auto w-full max-w-6xl border border-hairline bg-anvil text-mist outline-none"
       >
         {/* The stamped header band — the title block's own grammar. */}
-        <header className="flex flex-wrap items-baseline gap-x-4 gap-y-1 border-b border-hairline bg-carbide px-4 py-3">
+        <header className="flex flex-wrap items-baseline gap-x-4 gap-y-1 border-b border-hairline bg-carbide px-4 py-2">
           <h2
             id="shortcut-sheet-title"
             className="font-display text-2xs uppercase tracking-[0.2em] text-gauge"
@@ -212,7 +212,7 @@ export function ShortcutSheet({ onClose }: { onClose: () => void }) {
             columns of `COLUMN_PLAN`, 262px each as before, so the structure
             costs no extra line wrapping. Dropping rows until it fits would be
             removing the reference from the reference. */}
-        <div className="columns-1 gap-x-6 px-4 py-3 sm:columns-2 lg:columns-3 xl:grid xl:columns-auto xl:grid-cols-4 xl:items-start">
+        <div className="columns-1 gap-x-6 px-4 py-2 sm:columns-2 lg:columns-3 xl:grid xl:columns-auto xl:grid-cols-4 xl:items-start">
           {columns.map((column, index) => (
             <div key={index} className="contents xl:block">
               {column.map((group) => (
@@ -230,7 +230,7 @@ export function ShortcutSheet({ onClose }: { onClose: () => void }) {
 function Group({ group }: { group: ShortcutGroup }) {
   return (
     <section
-      className="mb-4 break-inside-avoid xl:last:mb-0"
+      className="mb-3 break-inside-avoid xl:last:mb-0"
       data-testid="shortcut-group"
       data-group={group.title}
     >
