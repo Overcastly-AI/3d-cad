@@ -215,6 +215,11 @@ UI-RIGHT-PANEL (5), UI-SELECT-FACE (6).
       across a centerline for revolve profiles, and an infinite construction
       line. _Accept:_ a shaft's half-profile is dimensioned by its diameters.
 
+- [ ] **FACE-REF-JUMPS** (blocking, being fixed): a sketch on a face can move to
+      another face after an edit and still report ok, because the match trusts a
+      face's shape over its name. Pads 10 and 12 high, sizes swapped: a boss on the
+      second stays at 12. _Accept:_ no reference ever resolves to another face in
+      random edits; one that is gone says so.
 - [ ] **MATERIALS-TARGET**: with the picker open, a click on a body in the
       view makes it the target, and a swatch can be dragged onto a body or face.
 - [ ] **DRAWING-RELEASED-COPY** (before 1.0): a sheet is redrawn from the part
