@@ -1,6 +1,13 @@
 import { describe, expect, it } from "vitest";
 
-import { envelopeCode, envelopeMessage, parseErrorEnvelope } from "./envelope";
+import {
+  envelopeCode,
+  envelopeMessage,
+  featureWriteError,
+  isRefusal,
+  isStale,
+  parseErrorEnvelope,
+} from "./envelope";
 
 const ENVELOPE = {
   error: {
@@ -41,5 +48,26 @@ describe("envelopeCode / envelopeMessage", () => {
   it("falls back on foreign shapes", () => {
     expect(envelopeCode({ detail: [] })).toBeNull();
     expect(envelopeMessage({ detail: [] }, "fallback")).toBe("fallback");
+  });
+});
+
+describe("isStale", () => {
+  const written = (code: string) =>
+    featureWriteError({ error: { code, message: "No." } }, "fallback");
+
+  // A feature write's refusal is no `Stale...Error`, and was sent only once:
+  // New Sketch on a face failed when another window had changed the part.
+  it.each([
+    "stale_tree_version",
+    "stale_assembly_version",
+    "stale_drawing_version",
+  ])("knows a feature write refused with %s", (code) => {
+    expect(isStale(written(code))).toBe(true);
+    expect(isRefusal(written(code))).toBe(true);
+  });
+
+  it("is not any other refusal", () => {
+    expect(isStale(written("validation_error"))).toBe(false);
+    expect(isRefusal(written("validation_error"))).toBe(true);
   });
 });
