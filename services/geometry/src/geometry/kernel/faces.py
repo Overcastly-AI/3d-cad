@@ -69,8 +69,11 @@ from functools import cached_property
 from build123d import CenterOf, Face, GeomType, Plane, Vector, Wire
 from loft_wire.features import PlanarFaceSignature, SubshapeResolutionTier
 from loft_wire.geometry import Vec3
+from OCP.BRep import BRep_Builder
+from OCP.BRepBuilderAPI import BRepBuilderAPI_Copy
 from OCP.BRepGProp import BRepGProp
 from OCP.GProp import GProp_GProps
+from OCP.TopoDS import TopoDS
 
 from geometry.kernel.resolution import ResolutionTally
 from geometry.kernel.types import BodyShape
@@ -207,15 +210,28 @@ def _outer_region(face: Face) -> Face | None:
     taxonomy, so the guard is broad and the candidate is simply skipped — a face this
     tier cannot reason about must not resolve, and must not crash a rebuild either.
     """
-    return _region_of_wire(face.outer_wire())
+    return _region_of_wire(face, face.outer_wire())
 
 
-def _region_of_wire(wire: Wire) -> Face | None:
-    """The filled region a closed planar *wire* bounds — :func:`_outer_region`'s
+def _region_of_wire(face: Face, wire: Wire) -> Face | None:
+    """The filled region *face*'s closed *wire* bounds — :func:`_outer_region`'s
     body, split out so a caller that has already fetched the wire does not pay
-    ``BRepTools::OuterWire`` twice (CLAUDE.md DRY: one region construction)."""
+    ``BRepTools::OuterWire`` twice (CLAUDE.md DRY: one region construction).
+
+    Built on a COPY of the wire. OCCT raises the tolerance of every edge and vertex
+    of the wire it is given to the loosest edge's (1e-7 to 1.5e-7 mm), and *wire*
+    is the body's own: a pick, which only looks, would change the body, and with it
+    what a later cut there gives (RESEARCH §15f).
+
+    The wire is copied ON the face's surface, not alone. Alone it loses its 2D
+    curves, OCCT then fits a plane of its own, which may face the other way, and on
+    an outline with spline edges the centroid moves by 2.6e-6 mm: more than a stored
+    pick is allowed."""
     try:
-        region = Face(wire)
+        outline = face.wrapped.EmptyCopied()
+        BRep_Builder().Add(outline, wire.wrapped)
+        copied = BRepBuilderAPI_Copy(outline, False, False).Shape()
+        region = Face(Face(TopoDS.Face_s(copied)).wires()[0])
     except Exception:  # OCCT failure modes are not a stable taxonomy
         return None
     return region if region.is_valid else None
@@ -262,7 +278,7 @@ def outer_boundary_invariants(
             float(wires[0].length),
         )
     outer = face.outer_wire()
-    region = _region_of_wire(outer)
+    region = _region_of_wire(face, outer)
     if region is None:
         return None
     return float(region.area), region.center(CenterOf.MASS), float(outer.length)
