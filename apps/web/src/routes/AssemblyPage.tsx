@@ -21,6 +21,7 @@ import type { FeatureTreeResponse } from "../api/parts";
 import { addToGraph, componentRows, mateRows } from "../assembly/saveGraphEdit";
 import { type Basis, holdsSent } from "../lib/saveOver";
 import { useGraphVerbs } from "../assembly/useGraphVerbs";
+import { HudLane } from "../components/HudLane";
 import { OutputDock } from "../components/OutputDrawer";
 import { useOutputHold } from "../features/output";
 import { AddInstancePanel } from "../components/AddInstancePanel";
@@ -62,6 +63,7 @@ import { usePatternPickStore } from "../assembly/patternStore";
 import {
   failedDocumentIds,
   failedParts,
+  sortFailures,
   undrawnParts,
   failuresByComponent,
   incompleteParts,
@@ -1055,14 +1057,21 @@ export function AssemblyPage() {
     () => undrawnParts(ownParts, partTrees),
     [ownParts, partTrees],
   );
-  const failed = failedParts(solve.failedRows, evaluateRequest).filter(
-    ({ partDocumentId }) => !undrawn.has(partDocumentId ?? ""),
+  const { broken, bodiless, unmade } = sortFailures(
+    failedParts(solve.failedRows, evaluateRequest),
+    undrawn,
   );
   const subFaults = subFaultNotes(solve.subFaults, evaluateRequest);
   const lacking = incompleteParts(solve.incompleteRows, evaluateRequest);
-  const brokenByComponent = failuresByComponent([...failed, ...lacking]);
+  const brokenByComponent = failuresByComponent([...broken, ...lacking]);
   const facts = solveFacts(solve);
-  const exportGate = assemblyExportGate(facts, mates, failed, lacking);
+  const exportGate = assemblyExportGate(
+    facts,
+    mates,
+    broken,
+    lacking,
+    bodiless,
+  );
   const exportBlockedReason = assemblyExportBlockedReason(
     exportDisabledReason,
     solve,
@@ -1218,6 +1227,7 @@ export function AssemblyPage() {
             data-doc-version={docVersion}
             onPointerDownCapture={menus.notePress}
           >
+            <HudLane />
             <Viewport
               worldBounds={sceneBounds}
               fitKey={sceneFitKey}
@@ -1379,7 +1389,7 @@ export function AssemblyPage() {
               partTrees={partTrees}
               partNames={partNames}
               ownParts={ownParts}
-              undrawn={undrawn}
+              unmade={unmade}
               partMaterials={partMaterials}
               subStamp={subs.stamp}
               clashing={treeClashIds.measured}
@@ -1454,7 +1464,7 @@ export function AssemblyPage() {
                 clashBusy={clashBusy}
                 clashError={clashError}
                 nested={nested}
-                failedDocumentIds={failedDocumentIds(failed)}
+                failedDocumentIds={failedDocumentIds(broken)}
                 shortDocumentIds={short.byDocument}
                 assemblyId={assemblyId}
                 cutListRevision={

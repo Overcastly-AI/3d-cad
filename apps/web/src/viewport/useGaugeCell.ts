@@ -6,6 +6,7 @@
 import {
   useCallback,
   useEffect,
+  useLayoutEffect,
   useRef,
   useState,
   type RefObject,
@@ -16,6 +17,7 @@ import {
   setGaugeTyping,
   useGaugeFieldStore,
 } from "../features/gaugeFields";
+import { armCancelKey } from "../lib/modalGate";
 import type { GaugeCell } from "./gaugeText";
 
 interface TypingState {
@@ -65,6 +67,8 @@ export function useGaugeCell(
    * class of defect one layer down.
    */
   const focusPending = useRef(false);
+  const disarm = useRef<(() => void) | null>(null);
+  const revert = useRef<() => boolean>(() => false);
 
   const fieldOf = useCallback(
     (cell: 0 | 1) => gaugeField(cells[cell]?.field ?? ""),
@@ -75,10 +79,27 @@ export function useGaugeCell(
       typingRef.current = next;
       setTyping(next);
       setGaugeTyping(gaugeId, next !== null);
+      // Escape is the cell's from this key on, not from the next render, which
+      // can come after the Escape and let it close the whole command.
+      if (next === null) {
+        disarm.current?.();
+        disarm.current = null;
+      } else {
+        disarm.current ??= armCancelKey("drag", () => revert.current(), {
+          whileTyping: true,
+        });
+      }
     },
     [gaugeId],
   );
-  useEffect(() => () => setGaugeTyping(gaugeId, false), [gaugeId]);
+  useEffect(
+    () => () => {
+      disarm.current?.();
+      disarm.current = null;
+      setGaugeTyping(gaugeId, false);
+    },
+    [gaugeId],
+  );
 
   /**
    * Open a cell on the field's own text. The NUMBER DOES NOT MOVE ON SCREEN:
@@ -120,10 +141,14 @@ export function useGaugeCell(
   /** Close the cell and put the field back as it was, a formula too. */
   const revertCell = useCallback(() => {
     const open = typingRef.current;
-    if (open === null) return;
+    if (open === null) return false;
     if (open.text !== open.from) fieldOf(open.cell)?.write(open.from);
     closeCell(true);
+    return true;
   }, [closeCell, fieldOf]);
+  useLayoutEffect(() => {
+    revert.current = revertCell;
+  });
 
   /** Whether the open cell holds no value: the panel refuses it, or nothing. */
   const refused = useCallback(() => {

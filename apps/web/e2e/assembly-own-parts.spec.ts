@@ -262,3 +262,66 @@ test("a hinge is made in one assembly, and editing a copy leaves it alone", asyn
   await expect(copyRow).toHaveCount(0);
   expect(await volumes(hinge)).toEqual(before);
 });
+
+test("a part being drawn in place: the notes keep clear of each other, and nothing is called failed", async ({
+  page,
+}) => {
+  test.setTimeout(150_000);
+  await seedSession(page);
+  await page.goto("/assemblies");
+  await page.getByTestId("create-assembly-name").fill("Lamp");
+  await page.getByTestId("create-assembly-name").press("Enter");
+  await page.getByTestId("assembly-open").click();
+  await page.getByRole("button", { name: "New component" }).click();
+  const banner = page.getByTestId("in-context-banner");
+  await expect(banner).toContainText("in Lamp");
+
+  /** Both on screen, the first wholly above the second. */
+  const above = async (upper: string, lower: string) => {
+    const [a, b] = await Promise.all(
+      [upper, lower].map(async (id) => {
+        await expect(page.getByTestId(id)).toBeVisible();
+        return page.getByTestId(id).boundingBox();
+      }),
+    );
+    if (!a || !b) throw new Error(`${upper} or ${lower} is not drawn`);
+    expect(a.y + a.height).toBeLessThanOrEqual(b.y);
+  };
+  await above("nav-cue", "in-context-banner");
+
+  await page.getByTestId("new-sketch").click();
+  await page.getByTestId("plane-XY").click();
+  await expect(page.getByTestId("sketch-step")).toHaveText("On XY");
+  await page.keyboard.press("c");
+  await page.mouse.click(620, 380);
+  await page.mouse.move(680, 380);
+  await page.mouse.click(680, 380);
+  await expect(page.getByTestId("sketch-save")).toContainText("1 entity");
+  await page.reload();
+  await expect(page.getByTestId("sketch-draft-restored")).toBeVisible({
+    timeout: 30_000,
+  });
+  await above("sketch-draft-restored", "in-context-banner");
+  await above("in-context-banner", "sketch-dro");
+
+  // Saved, the sketch is no draft, and the way back is a click.
+  await page.getByTestId("sketch-save").click();
+  await expect(page.getByTestId("sketch-strip")).toHaveCount(0, {
+    timeout: 30_000,
+  });
+  await expect(page.getByTestId("sketch-draft-restored")).toHaveCount(0);
+  await page.getByRole("button", { name: "Back to the whole design" }).click();
+  await expect(
+    page.getByRole("treeitem", { name: /^Part 1.*nothing solid yet/ }),
+  ).toBeVisible({ timeout: 30_000 });
+  await expect(page.getByTestId("instance-failed-part")).toHaveCount(0);
+  await expect(page.getByTestId("assembly-failure")).toHaveCount(0);
+  await expect(page.getByTestId("assembly-export-controls")).toHaveAttribute(
+    "data-export-state",
+    "ready",
+  );
+  await page.getByTestId("assembly-export-button").click();
+  await expect(page.getByTestId("assembly-export-notice")).toHaveText(
+    "Part 1 has nothing solid yet",
+  );
+});

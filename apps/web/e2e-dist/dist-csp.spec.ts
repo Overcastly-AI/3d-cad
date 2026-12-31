@@ -1,5 +1,5 @@
 import { expect, test } from "../e2e/fixtures";
-import { clickExport } from "../e2e/header";
+import { clickExport, openOutput } from "../e2e/header";
 import {
   armCspRecorder,
   openSeededPart,
@@ -193,6 +193,7 @@ test.describe("the production CSP", () => {
     await page.setViewportSize({ width: 640, height: 480 });
     await armCspRecorder(page);
     await openSeededPart(page, "CSP render");
+    await openOutput(page);
     await page.getByTestId("render-open").click();
     const stage = page.getByTestId("render-stage");
     await expect

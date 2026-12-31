@@ -24,6 +24,7 @@ import {
 } from "@loft/design";
 import { memo, type ReactNode } from "react";
 
+import type { Unmade } from "../../assembly/partFailures";
 import type { Mate } from "../../api/assemblies";
 import type { VisibilityMode } from "../../viewport/instanceVisibility";
 import { BrowserRow, type BrowserRowProps } from "../partBrowser/BrowserRow";
@@ -58,12 +59,18 @@ const NAMED = new Set<ComponentKind>([
   "mirror",
 ]);
 
+/** The word every one of them has, or null where one has none. */
+export function sameWord(words: readonly (Unmade | undefined)[]) {
+  const [first = null] = words;
+  return words.every((word) => word === first) ? first : null;
+}
+
 /** What is true of one component, or of every copy behind one row. */
 export interface ComponentFacts {
   /** Its document is one of its own, not part of this assembly. */
   linked: boolean;
-  /** Nothing is drawn in it yet. */
-  empty: boolean;
+  /** Its part has no solid yet, and nothing about it is wrong. */
+  unmade: Unmade | null;
   /** All of them; "some" when a shared row stands for a mixture. */
   grounded: "all" | "some" | "none";
   /** Under-constrained: it can still move, on a joint it was given or freely. */
@@ -97,7 +104,7 @@ export const ComponentRow = memo(function ComponentRow({
   renaming = false,
   inside = false,
   linked,
-  empty,
+  unmade,
   grounded,
   loose,
   moves,
@@ -130,7 +137,7 @@ export const ComponentRow = memo(function ComponentRow({
   const said = [
     counted ? `${copies} of them` : "",
     NAMED.has(kind) ? "" : kind,
-    empty ? "empty" : "",
+    unmade?.toLowerCase() ?? "",
     linked ? "linked" : "",
     some(grounded, "grounded"),
     some(loose, "under-constrained"),
@@ -165,7 +172,7 @@ export const ComponentRow = memo(function ComponentRow({
       end={
         <>
           {someHidden > 0 ? <Word>{someHidden} hidden</Word> : null}
-          {empty ? <Word>Empty</Word> : null}
+          {unmade === null ? null : <Word>{unmade}</Word>}
           {outOfDate === null ? null : (
             <Word>{outOfDate === "updating" ? "Updating" : "Out of date"}</Word>
           )}

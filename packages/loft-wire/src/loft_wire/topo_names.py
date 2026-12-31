@@ -63,6 +63,57 @@ def _replace(text: str, mapping: Mapping[str, str]) -> str:
     return _UUID.sub(lambda m: mapping.get(m.group(0), m.group(0)), text)
 
 
+#: A face of a part in an assembly: ``<occurrence>@<name>``.
+_SCOPED = re.compile(rf"^({_UUID.pattern})@")
+
+
+def rename_in_occurrences(value: Any, mappings: Mapping[str, Mapping[str, str]]) -> Any:
+    """What a drawing of an assembly stores, for occurrences that show a COPY of the
+    part they showed when it was picked: each face named in one of *mappings* (by
+    occurrence id) has its feature ids rewritten with that occurrence's.
+
+    An edge is named by its two faces in order, and its ``holders`` say which of the
+    two they describe by its place, so they follow when the order turns."""
+    if isinstance(value, list):
+        items = cast(list[Any], value)
+        return [rename_in_occurrences(item, mappings) for item in items]
+    if not isinstance(value, dict):
+        return value
+    out: dict[str, Any] = {
+        key: _scoped_name(item, mappings)[0]
+        if key == "topo_name" and isinstance(item, str)
+        else rename_in_occurrences(item, mappings)
+        for key, item in cast(dict[str, Any], value).items()
+    }
+    name = cast(dict[str, Any], value).get("topo_name")
+    if isinstance(name, str) and out.get("holders") and _scoped_name(name, mappings)[1]:
+        out["holders"] = [
+            {**holder, "face": 1 - holder["face"]} for holder in out["holders"]
+        ]
+    return out
+
+
+def _scoped_name(
+    name: str, mappings: Mapping[str, Mapping[str, str]]
+) -> tuple[str, bool]:
+    """*name* rewritten, and whether its two faces changed places."""
+    if name.startswith("["):
+        try:
+            pair = json.loads(name)
+        except ValueError:
+            return name, False
+        faces = [_scoped_name(str(face), mappings)[0] for face in pair]
+        if faces == pair:
+            return name, False
+        ordered = sorted(faces)
+        return json.dumps(ordered, separators=(",", ":")), ordered != faces
+    scope = _SCOPED.match(name)
+    mapping = mappings.get(scope.group(1)) if scope is not None else None
+    if scope is None or mapping is None:
+        return name, False
+    return scope.group(0) + rename_topo_name(name[scope.end() :], mapping), False
+
+
 NamingId = uuid.UUID | None
 #: On an evaluation request's feature. Omitted while null, so a part that is not
 #: a copy sends (and keys the rebuild cache by) exactly what it did before.

@@ -17,6 +17,7 @@ import type {
   EvaluateAssemblyResult,
   InstanceResponse,
 } from "../api/assemblies";
+import { HudSeat } from "../components/HudLane";
 import { IN_CONTEXT_REASON_TEXT } from "./inContext";
 
 /** Open a part of this assembly in place, at one of its occurrences. */
@@ -54,10 +55,11 @@ export function InContextIssues({
     instances.find((instance) => instance.ref_document_id === partId)?.name ??
     "A part";
   return (
-    <div
+    <HudSeat
+      at="design"
       role={errors.length > 0 ? "alert" : undefined}
       data-testid="assembly-in-context"
-      className="pointer-events-none absolute bottom-hud-lane left-1/2 z-hud flex max-w-[36rem] -translate-x-1/2 flex-col gap-1"
+      className="flex max-w-[36rem] flex-col gap-1"
     >
       {errors.map((status) => (
         <p
@@ -92,6 +94,6 @@ export function InContextIssues({
           />
         );
       })}
-    </div>
+    </HudSeat>
   );
 }

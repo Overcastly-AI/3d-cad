@@ -10,6 +10,7 @@ import { useNavigate } from "@tanstack/react-router";
 
 import { fetchAssemblyGraph } from "../../api/assemblies";
 import type { FeatureResponse } from "../../api/parts";
+import { HudSeat } from "../../components/HudLane";
 import { IN_CONTEXT_REASON_TEXT } from "../../assembly/inContext";
 import type { InContextSession } from "./useInContext";
 
@@ -38,13 +39,14 @@ export function InContextBanner({
   const sketchName = (id: string) =>
     features.find((feature) => feature.id === id)?.name ?? "A sketch";
   return (
-    <div
+    <HudSeat
+      at="design"
       role="region"
       aria-label={session === null ? "Part of an assembly" : "Editing in place"}
       data-testid="in-context-banner"
       data-loading={session?.loading === true ? "true" : "false"}
       data-links={statuses.length}
-      className="pointer-events-auto absolute bottom-hud-lane left-1/2 z-hud flex max-w-[36rem] -translate-x-1/2 flex-col gap-1 rounded-sm border border-brass/60 bg-anvil/95 px-3 py-2"
+      className="flex max-w-[36rem] flex-col gap-1 rounded-sm border border-brass/60 bg-anvil/95 px-3 py-2"
     >
       <div className="flex items-center gap-3">
         <span className="font-display text-2xs uppercase tracking-[0.18em] text-brass">
@@ -106,6 +108,6 @@ export function InContextBanner({
           />
         );
       })}
-    </div>
+    </HudSeat>
   );
 }

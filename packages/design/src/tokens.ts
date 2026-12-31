@@ -582,6 +582,18 @@ export const assembly = {
     edgeOpacity: viewport.preview.edgeOpacity,
   },
   /**
+   * The components around a part edited in place. Each keeps its own color,
+   * washed toward white and see-through, as Fusion 360 fades what is not active:
+   * there to draw against, and never mistaken for the part in work, which is
+   * solid.
+   */
+  context: {
+    /** How far a component's own color goes toward white. */
+    wash: 0.35,
+    surfaceOpacity: 0.5,
+    edgeOpacity: 0.75,
+  },
+  /**
    * The Move triad (drei `PivotControls`). Its axes are the one place the
    * product speaks the universal X red / Y green / Z blue: every CAD tool a
    * modeller has used colours its move handle that way, and a brass-only triad

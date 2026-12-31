@@ -49,7 +49,7 @@ import { copiesMenu, foldMenu, innerMenu, repeatMenu } from "./assemblyMenus";
 import { type InnerParts, type InnerRow, madeOf } from "./innerParts";
 import { mateInstanceIds, mateNamesById } from "./mates";
 import { mirrorTitle } from "./mirrors";
-import type { FailedPart } from "./partFailures";
+import type { FailedPart, Unmade } from "./partFailures";
 import { patternTitle } from "./patterns";
 import type { NestedPart } from "./subAssemblies";
 import type { SubFaultNote } from "./subFaults";
@@ -88,8 +88,8 @@ export interface AssemblyBrowserRailProps {
   partNames: ReadonlyMap<string, string> | undefined;
   /** The parts that belong to this assembly. */
   ownParts: ReadonlySet<string>;
-  /** Those with nothing drawn in them yet. */
-  undrawn: ReadonlySet<string>;
+  /** The parts with no solid yet, by document, and the word for each. */
+  unmade: ReadonlyMap<string, Unmade>;
   /** What each part is made of, by document; undefined while they are read. */
   partMaterials:
     ReadonlyMap<string, MaterialAssignment | null | undefined> | undefined;
@@ -608,7 +608,7 @@ export function AssemblyBrowserRail(props: AssemblyBrowserRailProps) {
             jointsFailed={(held?.mates.length ?? 0) > 0}
             freedoms={free}
             ownParts={props.ownParts}
-            undrawn={props.undrawn}
+            unmade={props.unmade}
             outOfDate={outOfDate}
             clashing={props.clashing}
             unverified={props.unverified}

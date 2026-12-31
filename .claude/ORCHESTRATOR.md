@@ -46,6 +46,9 @@ it goes in the queue behind the item in hand, and you say so.
    given the job of making it green.
    After the LAST merge, `python3 scripts/e2e-shard-plan.py --check-manifest`
    must list no unmeasured spec: four new ones turned a green run red.
+   When a control moves or is renamed, grep `apps/web/e2e-dist` for it too and
+   run `just dist-leg`: a stale click there cost a whole round. On a red run,
+   list EVERY failed job (`grep '^=='`) before fixing the first.
 6. **Record.** Tick the item and add the reports' Notes to `docs/BACKLOG.md`.
    Keep the "Now" line in `docs/ROADMAP.md` true. Do this in one small commit.
 7. **Report** to the founder: what shipped and the evidence first, then the
