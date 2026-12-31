@@ -58,7 +58,13 @@ export interface ParametersPanelProps {
   onReload?: () => void;
   /** The row Add just created; its Name cell takes focus. */
   focusRowId: string | null;
-  onCommitCell: (id: string, field: ParameterField, text: string) => void;
+  /** `readIn` is the unit the document had when the text was typed. */
+  onCommitCell: (
+    id: string,
+    field: ParameterField,
+    text: string,
+    readIn?: LengthUnit,
+  ) => void;
   onUnitChange: (id: string, unit: ParameterUnit) => void;
   onAdd: () => void;
   onDelete: (id: string) => void;
@@ -325,8 +331,9 @@ export function ParametersPanel({
                             : undefined
                         }
                         disabled={locked}
-                        onCommit={(text) =>
-                          onCommitCell(row.id, "expression", text)
+                        readIn={documentUnit}
+                        onCommit={(text, readIn) =>
+                          onCommitCell(row.id, "expression", text, readIn)
                         }
                       />
                     </td>
@@ -407,12 +414,15 @@ export function ParametersPanel({
  */
 function CommitCell({
   value,
+  readIn,
   onCommit,
   autoFocus,
   ...rest
 }: {
   value: string;
-  onCommit: (text: string) => void;
+  /** The document's unit; the one there was when typing began is committed. */
+  readIn?: LengthUnit;
+  onCommit: (text: string, readIn?: LengthUnit) => void;
   "aria-label": string;
   "data-testid": string;
   "aria-describedby"?: string | undefined;
@@ -422,6 +432,7 @@ function CommitCell({
   autoFocus?: boolean;
 }) {
   const [text, setText] = useState(value);
+  const typedIn = useRef(readIn);
   const editing = useRef(false);
   /** The blur that follows Enter or Escape has already been handled. */
   const handled = useRef(false);
@@ -442,6 +453,7 @@ function CommitCell({
       ref={input}
       value={text}
       onFocus={() => {
+        typedIn.current = readIn;
         editing.current = true;
         handled.current = false;
       }}
@@ -451,7 +463,7 @@ function CommitCell({
           event.preventDefault();
           editing.current = false;
           handled.current = true;
-          onCommit(text);
+          onCommit(text, typedIn.current);
           event.currentTarget.blur();
         } else if (event.key === "Escape") {
           // The cell's own step back: nothing behind it (an open command, the
@@ -470,7 +482,7 @@ function CommitCell({
           handled.current = false;
           return;
         }
-        if (text !== value) onCommit(text);
+        if (text !== value) onCommit(text, typedIn.current);
       }}
       {...rest}
     />

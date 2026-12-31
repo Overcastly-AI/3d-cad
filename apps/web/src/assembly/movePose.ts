@@ -139,6 +139,8 @@ export function invalidFields(
  * `base` supplies the orientation when no angle cell has been edited: the cells
  * show angles rounded to 4 decimals, and rebuilding the quaternion from those
  * would turn a move that only touched Y into a tiny unasked-for rotation too.
+ * Every other cell that still reads what `base` seeds it with keeps the base's
+ * number the same way.
  */
 export function placementFromFields(
   fields: MoveFields,
@@ -147,15 +149,20 @@ export function placementFromFields(
   rotationEdited: boolean,
 ): Placement | null {
   if (invalidFields(fields, unit).size > 0) return null;
+  const seeded = fieldsFromPlacement(base, unit);
+  const [rx, ry, rz] = orientationToDegrees(base.orientation);
+  const turned = { rx, ry, rz };
+  const kept = (key: MoveField) => fields[key].trim() === seeded[key];
   const mm = (key: (typeof POSITION_FIELDS)[number]) =>
-    parseLength(fields[key], unit) as number;
+    kept(key) ? base.position[key] : (parseLength(fields[key], unit) as number);
   const deg = (key: (typeof ROTATION_FIELDS)[number]) =>
-    parseDegrees(fields[key]) as number;
+    kept(key) ? turned[key] : (parseDegrees(fields[key]) as number);
   return {
     position: { x: mm("x"), y: mm("y"), z: mm("z") },
-    orientation: rotationEdited
-      ? degreesToOrientation(deg("rx"), deg("ry"), deg("rz"))
-      : base.orientation,
+    orientation:
+      rotationEdited && !ROTATION_FIELDS.every(kept)
+        ? degreesToOrientation(deg("rx"), deg("ry"), deg("rz"))
+        : base.orientation,
   };
 }
 

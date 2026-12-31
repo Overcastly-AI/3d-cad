@@ -6,7 +6,7 @@
  * nothing written, and the second try goes through. A change to anything else,
  * or a lost reply: no word about it.
  */
-import { setupTwoInstances, waitForSolved } from "./assemblyFlow";
+import { setupTwoInstances, waitForSolved, componentRow } from "./assemblyFlow";
 import { cell, dim, layOutPlate, sideEdge } from "./drawingBench";
 import { expect, type Page, test } from "./fixtures";
 import { api, loseOneReply } from "./otherWindow";
@@ -180,7 +180,7 @@ test("a component's edits beside another window", async ({ page }) => {
     `[data-testid="instance-row"][data-instance-id="${idB}"]`,
   );
   const menu = async (id: string) => {
-    await rowB.click({ button: "right" });
+    await (await componentRow(page, idB)).click({ button: "right" });
     await page.getByTestId(id).click();
   };
   const moveTo = async (x: string, before = async () => {}) => {

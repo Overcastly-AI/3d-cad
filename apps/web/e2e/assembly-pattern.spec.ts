@@ -238,14 +238,14 @@ test.describe("Assemblies — component patterns", () => {
     const linearRow = page
       .getByTestId("pattern-row")
       .filter({ hasText: "Linear pattern 1" });
-    const linearId = (await linearRow.getAttribute("data-pattern-id")) ?? "";
-    await page.getByTestId(`pattern-delete-${linearId}`).click();
+    await linearRow.click({ button: "right" });
+    await page.getByTestId("pattern-ctx-remove").click();
     await expect(page.getByTestId("pattern-row")).toHaveCount(2, {
       timeout: 30_000,
     });
     await waitForSolved(page);
     await expect.poll(async () => (await copyPoses(page, pin2)).length).toBe(0);
-    await expect(page.getByTestId(`assembly-balloon-${pin2}`)).toBeAttached();
+    await expect(page.getByTestId(`component-tag-${pin2}`)).toBeAttached();
   });
 
   test("a wheel of 32 spokes, twice in a bike: the indented BOM", async ({

@@ -17,6 +17,7 @@ import { useEffect, useMemo, useRef } from "react";
 import { type Group, MeshMatcapMaterial, Quaternion, Vector3 } from "three";
 
 import type { SceneTransform } from "../assembly/placement";
+import type { BodyMark } from "./AssemblyMenuProbe";
 import { EDGE_CLEARANCE } from "./edgeClearance";
 import { colouredSurface } from "./faceColours";
 import { faceCount } from "./glbGeometry";
@@ -67,6 +68,8 @@ export interface InstanceMeshProps {
    * on a preview, which is not in the assembly yet.
    */
   componentId?: string;
+  /** The placed part, for its name on hover. */
+  instanceId?: string;
   /** A press on the body; the event carries the ray (a joint drag reads it). */
   onSelect?: (event: ThreeEvent<PointerEvent>) => void;
 }
@@ -86,6 +89,7 @@ export function InstanceMesh({
   looks = null,
   reducedMotion,
   componentId,
+  instanceId,
   onSelect,
 }: InstanceMeshProps) {
   const groupRef = useRef<Group>(null);
@@ -139,7 +143,7 @@ export function InstanceMesh({
 
   // Selection cue: a warm surface tint (matcaps have no
   // emissive channel; the tint multiplies the studio sphere toward brass,
-  // so the machined read is preserved — boldness stays on the balloon/snap).
+  // so the machined read is preserved — boldness stays on the snap).
   // A MEASURED interference flushes the body red instead — the alarm reads over
   // the rest state but yields to an explicit selection (the user's pick wins).
   // An UNMEASURABLE pair is COOLED and its edges lifted a step: attention, no
@@ -229,7 +233,7 @@ export function InstanceMesh({
       <mesh
         geometry={realistic?.geometry ?? surface}
         material={realistic?.material ?? surfaceMaterial}
-        userData={{ componentId }}
+        userData={{ componentId, instanceId } satisfies BodyMark}
       />
       <InstanceInk
         geometry={geometry}

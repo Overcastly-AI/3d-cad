@@ -49,8 +49,8 @@ import { planeToWorld, type PlaneBasis } from "../sketch/plane";
 import { isProjected } from "../sketch/project";
 import { useSketchStore } from "../sketch/store";
 import type { SketchEntity } from "../sketch/tools";
-import { useDocumentLengthUnit } from "../units/documentUnit";
-import { lengthInputValue } from "../units/length";
+import { useDocumentLengthUnit, useHeldUnit } from "../units/documentUnit";
+import { storedLengthInput, storedLengthMm } from "../features/storedNumber";
 import { InkSegments } from "./sketchInk";
 
 /** Under the HUD strips, with the other sketch annotations. */
@@ -78,7 +78,6 @@ function OffsetPanel({ basis }: { basis: PlaneBasis }) {
   const cancel = useSketchStore((state) => state.cancelOffset);
   const apply = useSketchStore((state) => state.applyOffsetResult);
   const removeConstraint = useSketchStore((state) => state.removeConstraint);
-  const unit = useDocumentLengthUnit();
 
   const editing =
     draft?.edit === undefined ? null : (constraints[draft.edit] ?? null);
@@ -86,6 +85,7 @@ function OffsetPanel({ basis }: { basis: PlaneBasis }) {
   const startMm = existing?.value_mm ?? DEFAULT_OFFSET_MM;
   const key =
     draft === null ? null : `${draft.target}:${String(draft.edit ?? "new")}`;
+  const unit = useHeldUnit(useDocumentLengthUnit(), key);
 
   const [text, setText] = useState("");
   const [flip, setFlip] = useState(false);
@@ -101,11 +101,7 @@ function OffsetPanel({ basis }: { basis: PlaneBasis }) {
   // A new panel (another curve, or another offset to edit) starts afresh.
   useEffect(() => {
     if (key === null) return;
-    setText(
-      unit === "mm"
-        ? formatDimensionMm(startMm)
-        : lengthInputValue(startMm, unit),
-    );
+    setText(storedLengthInput(startMm, unit));
     setFlip(existing?.flip ?? false);
     setBaseConstruction(false);
     setPreview(null);
@@ -113,7 +109,7 @@ function OffsetPanel({ basis }: { basis: PlaneBasis }) {
     // Only a new panel resets the fields, never a re-render of this one.
   }, [key]);
 
-  const distance = parseLength(text, unit);
+  const distance = storedLengthMm(text, unit, existing?.value_mm, parseLength);
   const valid = distance !== null && distance > 0;
 
   // The live preview of a NEW offset; an edit re-solves on commit instead.
@@ -173,6 +169,10 @@ function OffsetPanel({ basis }: { basis: PlaneBasis }) {
   const commit = () => {
     if (!valid) return;
     if (existing !== null && draft.edit !== undefined) {
+      if (distance === existing.value_mm && flip === (existing.flip ?? false)) {
+        cancel();
+        return;
+      }
       apply(
         entities,
         editOffset(constraints, draft.edit, distance, flip),

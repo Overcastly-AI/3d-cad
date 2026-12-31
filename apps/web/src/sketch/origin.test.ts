@@ -2,19 +2,17 @@
  * The sketch plane's own frame. Two things are pinned here, and the first is
  * the one that matters:
  *
- *  1. HONESTY OF THE NAME. A face-seated sketch's zero is the face's AREA
- *     CENTROID, which moves when the outline changes; every other plane kind's
- *     zero is a fixed datum point. Calling both "Origin" would imply a
- *     stability the face case does not have — the QA3-2 shape, where a ring
- *     drawn at "sketch (0,0)" landed 0.065 mm off centre because the origin was
- *     an unnamed centroid.
+ *  1. HONESTY OF THE NAME. A face-seated sketch's zero stays where the face
+ *     was picked, and the face's center moves when the face is resized. The
+ *     zero may be called by that name only while it is there.
  *  2. FRAME INDEPENDENCE. Everything here is expressed in plane (u,v), never in
  *     world axes, so a change of world convention (Z-up ↔ Y-up) cannot rotate
  *     the marker off its own zero.
  */
 import { describe, expect, it } from "vitest";
 
-import { originAxisSpans, originIdentity, originRingSegments } from "./origin";
+import { originAxisSpans, originRingSegments } from "./origin";
+import { originIdentity, originSnapOf } from "./originName";
 import type { PlanarFaceSignature, SketchPlaneSpec } from "./plane";
 
 const FACE: PlanarFaceSignature = {
@@ -53,17 +51,44 @@ describe("originIdentity — the name has to be true", () => {
     }
   });
 
-  it("refuses to call a face's area centroid the Origin, and says it moves", () => {
-    const identity = originIdentity({
+  const seated = (center?: { x: number; y: number; z: number }) =>
+    ({
       kind: "on_face",
       signature: FACE,
       offsetMm: 0,
       datumFeatureId: "d3",
+      ...(center === undefined
+        ? {}
+        : {
+            seat: {
+              origin: { x: 50, y: 30, z: 20 },
+              normal: { x: 0, y: 0, z: 1 },
+              center,
+            },
+          }),
+    }) as const;
+
+  it("calls a face-seated zero the face's center while it is", () => {
+    const plane = seated({ x: 50, y: 30, z: 20 });
+    expect(originIdentity(plane).label).toBe("Face center");
+    expect(originIdentity(plane).note).toMatch(/stays here/);
+    expect(originSnapOf(plane).faceCenter).toBeNull();
+  });
+
+  it("offers a resized face's center where it is now, and not at zero", () => {
+    const plane = seated({ x: 30, y: 30, z: 20 });
+    expect(originIdentity(plane).label).toBe("Origin");
+    const { label, faceCenter } = originSnapOf(plane);
+    expect(label).toBe("Origin");
+    expect(faceCenter?.x).toBeCloseTo(-20, 9);
+    expect(faceCenter?.y).toBeCloseTo(0, 9);
+  });
+
+  it("claims nothing about a face no rebuild has found yet", () => {
+    expect(originSnapOf(seated())).toEqual({
+      label: "Origin",
+      faceCenter: null,
     });
-    expect(identity.label).toBe("Face center");
-    expect(identity.label).not.toBe("Origin");
-    // The caveat is the whole point: a fixed datum zero has none, this does.
-    expect(identity.note).toMatch(/moves/i);
   });
 
   it("falls back to the fixed-datum name before a plane is picked", () => {

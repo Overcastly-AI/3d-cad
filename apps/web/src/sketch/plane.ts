@@ -85,6 +85,12 @@ export type AnyDatumParams =
   | components["schemas"]["DatumAlongPathParams"];
 /** The stage-1 planar-face fingerprint an on-face datum resolves against. */
 export type PlanarFaceSignature = components["schemas"]["PlanarFaceSignature"];
+/** Where an on-face datum's plane and its face are on the last rebuild. */
+export type SeatedFace = components["schemas"]["SeatedFace"];
+/** The same, kept by an open sketch; no center once a rebuild lost the face. */
+export type Seat = Omit<SeatedFace, "center"> & {
+  center: SeatedFace["center"] | null;
+};
 
 export type Vec3Tuple = readonly [number, number, number];
 
@@ -153,6 +159,12 @@ export type SketchPlaneSpec =
       offsetMm: number;
       /** The persisted `on_face` `datum` feature this plane belongs to. */
       datumFeatureId: string;
+      /**
+       * What the kernel made of it, once the part was rebuilt with it. The
+       * signature is the face as it was PICKED: the part may have changed
+       * before the pick was saved, or since.
+       */
+      seat?: Seat;
     }
   | {
       /**
@@ -599,7 +611,8 @@ export function sceneOriginBasis(base: DatumPlaneName): PlaneBasis {
  * grid, entities, and picks land on the rendered body face.
  */
 export function faceBasis(
-  signature: PlanarFaceSignature,
+  signature:
+    PlanarFaceSignature | Pick<PlanarFaceSignature, "normal" | "centroid">,
   offsetMm: number,
 ): PlaneBasis {
   const normal: Vec3Tuple = [
@@ -627,6 +640,23 @@ export function faceBasis(
   };
 }
 
+/** The basis of an on-face datum as the kernel placed it, offset included. */
+export function seatBasis({
+  normal,
+  origin,
+}: Omit<Seat, "center">): PlaneBasis {
+  return faceBasis({ normal, centroid: origin }, 0);
+}
+
+/** Two specs that put the sheet in the same place, to a micron. */
+export function samePlace(a: SketchPlaneSpec, b: SketchPlaneSpec): boolean {
+  if (a === b) return true;
+  const [p, q] = [resolveSpecBasis(a), resolveSpecBasis(b)];
+  return (["origin", "u", "v"] as const).every((key) =>
+    p[key].every((value, axis) => Math.abs(value - q[key][axis]!) < 1e-3),
+  );
+}
+
 /**
  * Resolve a viewport plane spec to its placed basis IN SCENE COORDINATES — the
  * renderer's entry point (sketch ink, grid, pointer catcher, camera pose).
@@ -643,7 +673,9 @@ export function resolveSpecBasis(spec: SketchPlaneSpec): PlaneBasis {
     case "offset":
       return occtToSceneBasis(offsetBasis(spec.base, spec.offsetMm, spec.flip));
     case "on_face":
-      return faceBasis(spec.signature, spec.offsetMm);
+      return spec.seat === undefined
+        ? faceBasis(spec.signature, spec.offsetMm)
+        : seatBasis(spec.seat);
     case "datum":
       // Already scene-frame: `resolveDatumSceneBasis` is what mints it.
       return spec.basis;
@@ -686,8 +718,15 @@ export function faceSpecFromDatum(
   datumFeatureId: string,
   signature: PlanarFaceSignature,
   offsetMm: number,
+  seat?: SeatedFace | null,
 ): SketchPlaneSpec {
-  return { kind: "on_face", signature, offsetMm, datumFeatureId };
+  return {
+    kind: "on_face",
+    signature,
+    offsetMm,
+    datumFeatureId,
+    ...(seat == null ? {} : { seat }),
+  };
 }
 
 /** An offset plane spec from a persisted datum feature's params. */

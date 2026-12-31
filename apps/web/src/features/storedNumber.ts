@@ -81,6 +81,17 @@ export function storedNumberInput(value: number): string {
 }
 
 /**
+ * An angle's text, by the lengths' rule: float noise (`45.00000000000001`) is
+ * left out, and any other digit is shown.
+ */
+export function storedAngleInput(deg: number): string {
+  const readable = Number(deg.toFixed(9));
+  return Math.abs(readable - deg) <= NOISE * Math.max(1, Math.abs(deg))
+    ? String(readable === 0 ? 0 : readable)
+    : String(deg);
+}
+
+/**
  * The number a unitless field means on Save: the STORED value while the field
  * still reads {@link storedNumberInput}'s seed, otherwise `parse(input)`. A
  * parse that rounds or clamps (a count, an angle in an open interval) can

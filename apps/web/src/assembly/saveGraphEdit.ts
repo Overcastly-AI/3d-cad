@@ -63,6 +63,36 @@ export const instanceRemoval = (id: string): GraphEdit => ({
   done: (graph) => instanceIn(graph, id) === undefined,
 });
 
+/** Several at once, all or none. */
+export const severalRemoval = (ids: readonly string[]): GraphEdit => ({
+  what: "One of these components",
+  of: (graph) => [ids.map((id) => componentIn(graph, id)), usesOf(graph, ids)],
+  done: (graph) => ids.every((id) => instanceIn(graph, id) === undefined),
+});
+
+export const severalGrounded = (
+  ids: readonly string[],
+  grounded: boolean,
+): GraphEdit => ({
+  what: "One of these components",
+  of: (graph) => ids.map((id) => instanceIn(graph, id)?.grounded),
+  done: (graph) =>
+    ids.every((id) => instanceIn(graph, id)?.grounded === grounded),
+});
+
+/** *was* is the name the field opened on: another window may have changed it
+ * while the user typed. */
+export const componentRename = (
+  id: string,
+  was: string,
+  name: string,
+): GraphEdit => ({
+  what: "This component",
+  of: (graph) => instanceIn(graph, id)?.name,
+  was: () => was,
+  done: (graph) => instanceIn(graph, id)?.name === name,
+});
+
 /** Fasteners, as an edit of them replaces them: their parts and their joints. */
 export const fastenersIn = (graph: GraphPart, ids: readonly string[]) => [
   ids.map((id) => instanceIn(graph, id)?.ref_document_id),

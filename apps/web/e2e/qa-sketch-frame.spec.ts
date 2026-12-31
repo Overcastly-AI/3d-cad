@@ -1248,14 +1248,14 @@ test.describe("QA SKETCH-2 — grounding to the sketch frame", () => {
     await expect(page.getByTestId("sketch-dro")).toBeVisible();
 
     // The frame's DOM handle knows it is a face centre, not a datum zero —
-    // and the accessible name carries the caveat that it can move.
+    // and the accessible name says it stays if the face is resized.
     await expect(page.getByTestId("sketch-origin")).toHaveAttribute(
       "data-origin-label",
       "Face center",
     );
     await expect(page.getByTestId("sketch-origin")).toHaveAttribute(
       "aria-label",
-      /moves if the outline changes/,
+      /stays here if the face is resized/,
     );
 
     const at = await calibratePlane(

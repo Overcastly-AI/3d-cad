@@ -20,7 +20,7 @@ import {
   ROTATION_FIELDS,
 } from "../assembly/movePose";
 import type { Placement } from "../assembly/placement";
-import { useDocumentLengthUnit } from "../units/documentUnit";
+import { useDocumentLengthUnit, useHeldUnit } from "../units/documentUnit";
 import { EditorCard } from "./EditorCard";
 
 export interface MoveInstancePanelProps {
@@ -66,7 +66,7 @@ export function MoveInstancePanel({
   onCommit,
   onCancel,
 }: MoveInstancePanelProps) {
-  const unit = useDocumentLengthUnit();
+  const unit = useHeldUnit(useDocumentLengthUnit(), seed);
   const [seeded, setSeeded] = useState<Seeded>(() => ({
     seed,
     fields: fieldsFromPlacement(placement, unit),
@@ -154,7 +154,7 @@ export function MoveInstancePanel({
         </div>
         <p className="px-3 pb-3 font-body text-xs text-gauge">
           {mated
-            ? "Mated: after the move, the part settles where its mates hold it."
+            ? "Joined: after the move, the part settles where its joints hold it."
             : "Drag the triad or type a position. Angles turn about the world X, then Y, then Z."}
         </p>
       </Panel>

@@ -52,7 +52,9 @@ const DECLARED: Readonly<Record<string, number>> = {
   // Was 2: the draw-time size strip moved to `DrawDimensionTag.tsx` and
   // through `useGlobalKeys` (QA-RECT-BOX-NAMES).
   "viewport/SketchScene.tsx": 1,
-  "routes/AssemblyPage.tsx": 2,
+  // Was 2: the tool keys moved to `assembly/useAssemblyKeys.ts` and through
+  // `useGlobalKeys`.
+  "routes/AssemblyPage.tsx": 1,
   "components/DocumentRegister.tsx": 2,
   "viewport/viewCommands.ts": 1,
   "viewport/partView.ts": 1,

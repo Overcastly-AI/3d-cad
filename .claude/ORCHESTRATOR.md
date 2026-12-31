@@ -5,12 +5,27 @@ You are the main session. You plan with the founder, dispatch the agents in
 yourself, such as a one-line test fix or a backlog line. Dispatch anything
 bigger.
 
+## The finish line (founder, 2026-12-30: "make sure we get to the finish line")
+
+`docs/ROADMAP.md`, "Loft 1.0", is the finish line. Every pick answers: which of
+its gates does this move? A founder request that moves none is still done, but
+it goes in the queue behind the item in hand, and you say so.
+
+- **At most three builds at once,** each on one 1.0 gate or one founder request.
+  A build in review, in fixes or waiting for CI still counts. Design studies and
+  reviews do not. Finish before you start.
+- **At most one round waits for GitHub at a time,** and it goes in every day
+  there is one. Do not hold a green round to add more to it.
+- **Once a week** post the scoreboard on ROADMAP's gates to the founder, one
+  line each with its number, what moved, and the top three for next week. If a
+  gate has not moved in two weeks, say so first.
+
 ## The loop
 
-1. **Pick.** Take the top of "Now" in `docs/BACKLOG.md`. If it is empty or
+1. **Pick.** Take the top of "Now" in `docs/ROADMAP.md`, then `docs/BACKLOG.md`. If it is empty or
    stale, ask `product-manager` for a reference-part pass or a triage.
-2. **Build.** Dispatch builders with `isolation: 'worktree'`, at most three
-   at a time, on paths that do not overlap. A brief is four things: the task
+2. **Build.** Dispatch builders with `isolation: 'worktree'`, within the
+   limit above, on paths that do not overlap. A brief is four things: the task
    and its acceptance line, the paths the agent may edit, its ports, and the
    branch. Do not restate CLAUDE.md.
    **Questions (founder, 2026-10-16):** when a decision would otherwise go
@@ -24,7 +39,10 @@ bigger.
 4. **Verify in proportion to risk.** Use `geometry-qa` for kernel changes and
    `qa-tester` for user-facing flows. A copy or layout change needs neither.
 5. **Integrate.** Pull, re-run the gates that matter for the change, push,
-   and read CI. When CI is red, no new work starts until one agent has been
+   and read CI. Before the push, run each new or changed e2e spec three times
+   (`--repeat-each 3`), and the specs of every screen the round touches. A red
+   e2e test is a fault in Loft until its trace shows otherwise: read the trace
+   before you touch the test. When CI is red, no new work starts until one agent has been
    given the job of making it green.
 6. **Record.** Tick the item and add the reports' Notes to `docs/BACKLOG.md`.
    Keep the "Now" line in `docs/ROADMAP.md` true. Do this in one small commit.
@@ -48,7 +66,7 @@ one part or assembly run at a time, so two stacks do not starve the builders.
 
 ## Reading CI
 
-Only you can reach api.github.com (use the GitHub MCP tools). There are two
+Only you can reach api.github.com (`gh api`, REST only). There are two
 lanes. `ci` runs on every push (target under 10 min, including `e2e smoke`);
 it is the per-commit gate. `full` (file `e2e.yml`, which also runs
 `deploy-path`'s jobs) runs the whole e2e suite and the Docker proofs. It runs

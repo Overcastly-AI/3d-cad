@@ -17,6 +17,9 @@
  */
 import { create } from "zustand";
 
+import type { LengthUnit } from "@loft/design";
+
+import { formulaReadIn } from "../units/length";
 import { FUNCTION_NAMES, type Quantity } from "./expr";
 
 // --- the parameter scope ---------------------------------------------------------
@@ -231,6 +234,59 @@ export function expressionsForParams(
   return Object.keys(out).length > 0 ? out : undefined;
 }
 
+/** What each name a formula may read measures; a sketch's own names win. */
+export function formulaKinds(
+  dimensions: readonly ScopeDimension[] = [],
+): Map<string, "length" | "angle" | "unitless"> {
+  return new Map([
+    ...(useParameterScopeStore.getState().parameters ?? []).map(
+      (p) => [p.name, p.unit] as const,
+    ),
+    ...dimensions.map((d) => [d.name, d.kind ?? "length"] as const),
+  ]);
+}
+
+/**
+ * *formulas* as a save to a part in *unit* must send them, so each keeps what
+ * it meant in the editor. Typed there, its bare numbers are in *readIn*; as it
+ * was when the editor opened (*opened*), they are millimeters. The server reads
+ * them in millimeters where the feature has that very text now (*stored*), and
+ * in the part's unit otherwise. Where the two differ the unit is written in.
+ */
+export function formulasReadIn(
+  formulas: Readonly<Record<string, string>>,
+  {
+    opened,
+    stored,
+    readIn,
+    unit,
+  }: {
+    opened: Readonly<Record<string, string>>;
+    stored: Readonly<Record<string, string>>;
+    readIn: LengthUnit;
+    unit: LengthUnit;
+  },
+): Record<string, string> {
+  const kinds = formulaKinds();
+  return Object.fromEntries(
+    Object.entries(formulas).map(([pointer, text]) => {
+      // What the server takes the field to measure (`_field_kind`).
+      const field = pointer.slice(pointer.lastIndexOf("/") + 1);
+      const kind = /_mm$|^(?:x|y|z|radius)$/.test(field)
+        ? "length"
+        : field.endsWith("_deg")
+          ? "angle"
+          : "unitless";
+      const meant = opened[pointer] === text ? "mm" : readIn;
+      const read = stored[pointer] === text ? "mm" : unit;
+      return [
+        pointer,
+        meant === read ? text : formulaReadIn(text, kinds, kind, meant),
+      ];
+    }),
+  );
+}
+
 // --- a feature's input_error -----------------------------------------------------
 
 /** The two `input_error` codes a formula's feature can carry (RESEARCH §20). */
@@ -307,6 +363,8 @@ export interface FormulaSession {
 interface FormulaSessionState {
   key: string | null;
   formulas: Readonly<Record<string, string>>;
+  /** The formulas as they were before the first edit. */
+  opened: Readonly<Record<string, string>>;
   /** The server's refusal of the last save, by the field it names. */
   fieldErrors: Readonly<Record<string, string>>;
   /** How many mounted fields carry each pointer. */
@@ -318,6 +376,7 @@ const NONE: Readonly<Record<string, string>> = {};
 export const useFormulaSessionStore = create<FormulaSessionState>()(() => ({
   key: null,
   formulas: NONE,
+  opened: NONE,
   fieldErrors: NONE,
   mounted: {},
 }));
@@ -329,6 +388,15 @@ export function sessionFormulas(
   seed: Readonly<Record<string, string>>,
 ): Readonly<Record<string, string>> {
   return state.key === key ? state.formulas : seed;
+}
+
+/** Those formulas as they were before any edit. */
+export function openedFormulas(
+  state: Pick<FormulaSessionState, "key" | "opened">,
+  key: string,
+  seed: Readonly<Record<string, string>>,
+): Readonly<Record<string, string>> {
+  return state.key === key ? state.opened : seed;
 }
 
 /** The session's server refusals (none for another session). */
@@ -344,10 +412,10 @@ function adopt(
   state: FormulaSessionState,
   key: string,
   seed: Readonly<Record<string, string>>,
-): Pick<FormulaSessionState, "key" | "formulas" | "fieldErrors"> {
+): Pick<FormulaSessionState, "key" | "formulas" | "opened" | "fieldErrors"> {
   return state.key === key
     ? state
-    : { key, formulas: { ...seed }, fieldErrors: NONE };
+    : { key, formulas: { ...seed }, opened: seed, fieldErrors: NONE };
 }
 
 /** Set (or with null, drop) the formula at `pointer`. */
@@ -405,6 +473,7 @@ export function clearFormulaSession(): void {
   useFormulaSessionStore.setState({
     key: null,
     formulas: NONE,
+    opened: NONE,
     fieldErrors: NONE,
   });
 }

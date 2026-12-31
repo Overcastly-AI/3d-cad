@@ -122,6 +122,7 @@ export const FeatureRow = memo(function FeatureRow({
   waiting,
   subject,
   scoped,
+  madeFace,
   selected,
   tabStop,
   lit,
@@ -140,6 +141,8 @@ export const FeatureRow = memo(function FeatureRow({
   /** What a pattern or mirror repeats, for the tooltip. */
   subject: string | null;
   scoped: boolean;
+  /** It made the face selected in the 3D view. */
+  madeFace: boolean;
   dragging: boolean;
   plugins: readonly PluginManifest[] | undefined;
 }) {
@@ -167,6 +170,7 @@ export const FeatureRow = memo(function FeatureRow({
     subject === null ? "" : `of ${subject}`,
     shared ? usedBy : "",
     scoped ? "in this command" : "",
+    madeFace ? "made the selected face" : "",
     drawable && !drawn ? "hidden" : "",
     status === "ok"
       ? ""
@@ -184,7 +188,7 @@ export const FeatureRow = memo(function FeatureRow({
       icon={<VerbGlyph verb={type} size={16} />}
       open={open}
       selected={selected === true}
-      marked={scoped}
+      marked={scoped || madeFace}
       tabStop={tabStop}
       lit={lit === true}
       bad={status === "failed"}

@@ -1,4 +1,4 @@
-import { expect, type Page } from "./fixtures";
+import { expect, type Locator, type Page } from "./fixtures";
 
 import { distinctCanvasColors, seedSession } from "./support";
 
@@ -112,7 +112,7 @@ export async function createPlateWithHoleViaApi(
 }
 
 /**
- * A balloon's solved pose, read TOGETHER WITH ITS PROVENANCE.
+ * A component's drawn pose, read TOGETHER WITH ITS PROVENANCE.
  *
  * Scene space is Y-up (`assembly/placement`: OCCT `(x, y, z)` → `(x, z, -y)`),
  * so `y` here is the solved OCCT **z** — the seating axis a coincident mate
@@ -134,12 +134,12 @@ export interface SolvedPose {
   stale: boolean;
 }
 
-export async function balloonPose(
+export async function drawnPose(
   page: Page,
   instanceId: string,
 ): Promise<SolvedPose | null> {
   return page.evaluate((id) => {
-    const el = document.querySelector(`[data-testid="assembly-balloon-${id}"]`);
+    const el = document.querySelector(`[data-testid="component-tag-${id}"]`);
     if (el === null) return null;
     const host = el.closest("[data-eval-stale]");
     const num = (name: string) =>
@@ -154,21 +154,18 @@ export async function balloonPose(
 }
 
 /**
- * The solved scene-space x of an instance's balloon (== solved OCCT world x),
+ * The solved scene-space x of an instance's name tag (== solved OCCT world x),
  * or `NaN` while the solve on screen is superseded.
  *
  * NaN RATHER THAN THE NUMBER, deliberately: every caller polls this
- * (`expect.poll(() => balloonX(...)).toBeCloseTo(...)`), so a superseded pose
+ * (`expect.poll(() => drawnX(...)).toBeCloseTo(...)`), so a superseded pose
  * makes the poll keep waiting instead of reading through the window and
  * asserting against a previous solve. Throwing would abort the poll on its
  * first tick; returning the stale number is the defect this change exists to
  * close. There is no way to get a number out of here that is not current.
  */
-export async function balloonX(
-  page: Page,
-  instanceId: string,
-): Promise<number> {
-  const pose = await balloonPose(page, instanceId);
+export async function drawnX(page: Page, instanceId: string): Promise<number> {
+  const pose = await drawnPose(page, instanceId);
   if (pose === null || pose.stale) return Number.NaN;
   return pose.x;
 }
@@ -303,7 +300,7 @@ export async function setupTwoInstances(page: Page): Promise<{
     .toBeGreaterThan(24);
 
   // The free instance sits at its authored seed (x ≈ 80) before any mate.
-  const seedX = await balloonX(page, idB);
+  const seedX = await drawnX(page, idB);
   expect(seedX).toBeGreaterThan(60);
 
   const assemblyId = page.url().split("/").pop() ?? "";
@@ -395,4 +392,62 @@ export async function authorConflictingMates(
     timeout: 30_000,
   });
   await waitForSolved(page);
+}
+
+/** A component's row in the browser, with what it is folded under opened. */
+export async function componentRow(page: Page, id: string): Promise<Locator> {
+  const row = page.getByTestId(`instance-select-${id}`);
+  await expect(row).toBeAttached({ timeout: 20_000 });
+  for (const holder of ["fasteners-row", "copies-row"]) {
+    const head = page
+      .getByTestId(holder)
+      .filter({ has: row })
+      .getByRole("treeitem")
+      .first();
+    if ((await head.count()) === 0) continue;
+    if ((await head.getAttribute("aria-expanded")) === "false")
+      await head.click();
+  }
+  await expect(row).toBeVisible();
+  return row;
+}
+
+/** Choose `item` in a component's right-click menu, from its row. */
+export async function fromRowMenu(
+  page: Page,
+  id: string,
+  item: string,
+): Promise<void> {
+  await (await componentRow(page, id)).click({ button: "right" });
+  await page.getByTestId(`instance-ctx-${item}`).click();
+}
+
+/**
+ * A point on a component's body that is not behind another: resting the pointer
+ * there shows its name, which is how a user would know too.
+ */
+export async function onBody(
+  page: Page,
+  id: string,
+): Promise<{ x: number; y: number }> {
+  const tag = page.getByTestId(`component-tag-${id}`);
+  const box = await tag.boundingBox();
+  if (box === null) throw new Error(`component ${id} is not drawn`);
+  const x = box.x + box.width / 2;
+  const middle = box.y + box.height / 2;
+  for (const down of [34, 24, 44, 14, 60, 80, 110, 4]) {
+    await page.mouse.move(x, middle + down);
+    try {
+      await expect(tag).toHaveAttribute("data-shown", "true", { timeout: 700 });
+      return { x, y: middle + down };
+    } catch {
+      // Something else is in front of it here.
+    }
+  }
+  throw new Error(`no part of component ${id} can be pointed at`);
+}
+
+export async function clickBody(page: Page, id: string): Promise<void> {
+  const at = await onBody(page, id);
+  await page.mouse.click(at.x, at.y);
 }

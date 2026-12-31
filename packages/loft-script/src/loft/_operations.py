@@ -197,6 +197,16 @@ POST_ASSEMBLIES_ASSEMBLY_ID_INSTANCES: Final = Operation(
     required_query=(),
 )
 
+POST_ASSEMBLIES_ASSEMBLY_ID_INSTANCES_BATCH: Final = Operation(
+    operation_id="batch_instances_api_v1_assemblies__assembly_id__instances_batch_post",
+    method="POST",
+    path="/api/v1/assemblies/{assembly_id}/instances/batch",
+    request_model="InstanceBatch",
+    response_model="AssemblyGraphResponse",
+    path_params=("assembly_id",),
+    required_query=(),
+)
+
 DELETE_ASSEMBLIES_ASSEMBLY_ID_INSTANCES_INSTANCE_ID: Final = Operation(
     operation_id="delete_instance_api_v1_assemblies__assembly_id__instances__instance_id__delete",
     method="DELETE",
@@ -1390,6 +1400,7 @@ OPERATIONS: Final[Mapping[str, Operation]] = MappingProxyType(
         "edit_fasteners_api_v1_assemblies__assembly_id__fasteners_patch": PATCH_ASSEMBLIES_ASSEMBLY_ID_FASTENERS,
         "preview_fastener_edit_api_v1_assemblies__assembly_id__fasteners_edit_preview_post": POST_ASSEMBLIES_ASSEMBLY_ID_FASTENERS_EDIT_PREVIEW,
         "create_instance_api_v1_assemblies__assembly_id__instances_post": POST_ASSEMBLIES_ASSEMBLY_ID_INSTANCES,
+        "batch_instances_api_v1_assemblies__assembly_id__instances_batch_post": POST_ASSEMBLIES_ASSEMBLY_ID_INSTANCES_BATCH,
         "delete_instance_api_v1_assemblies__assembly_id__instances__instance_id__delete": DELETE_ASSEMBLIES_ASSEMBLY_ID_INSTANCES_INSTANCE_ID,
         "update_instance_api_v1_assemblies__assembly_id__instances__instance_id__patch": PATCH_ASSEMBLIES_ASSEMBLY_ID_INSTANCES_INSTANCE_ID,
         "copy_instance_api_v1_assemblies__assembly_id__instances__instance_id__copy_post": POST_ASSEMBLIES_ASSEMBLY_ID_INSTANCES_INSTANCE_ID_COPY,

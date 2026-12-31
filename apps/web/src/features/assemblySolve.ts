@@ -29,7 +29,7 @@
  * a transient word or an absence, never a claim.
  *
  * MATE-OBS-2 ADDED THE EIGHTH CONSUMER, and it is the reason `mateErrors` lives
- * here rather than being read off the evaluation. `AssemblyTreePanel` badged its
+ * here rather than being read off the evaluation. `AssemblyBrowser` badged its
  * mate rows from `evaluation.mate_errors` and `evaluation.diagnosis
  * .conflicting_mates` DIRECTLY — the two fields this module exists to gate —
  * so for the same ~600-840 ms window a row could wear a superseded solve's
@@ -108,7 +108,7 @@ export interface AssemblySolveInput {
    * yet (MATE-OBS-3, `assembly/posePublication`).
    *
    * The status cell commits from the page's React root; the meshes and the
-   * balloons' `data-solved-*` poses commit from react-three-fiber's and drei
+   * name tags' `data-solved-*` poses commit from react-three-fiber's and drei
    * `<Html>`'s roots a scheduler task or two later. Without this input the
    * verdict for the new solve stood over the PRE-mate pose for that gap —
    * ~85 ms with the solve held back, one 25 ms sample under CI load.
@@ -127,7 +127,7 @@ export interface AssemblySolve {
    *
    * The `data-eval-stale` stamp on the workspace is exactly this, so a reader
    * holding ANY readout in the assembly — a status cell, a DOF count, a
-   * balloon's `data-solved-*` pose — can ask its ancestor whether the number it
+   * name tag's `data-solved-*` pose — can ask its ancestor whether the number it
    * just read is current, in the same DOM read.
    */
   readonly stale: boolean;

@@ -491,6 +491,22 @@ class InstanceUpdate(BaseModel):
     )
 
 
+class InstanceBatch(BaseModel):
+    """Do one thing to several instances: one write and one undo step."""
+
+    expected_version: int = Field(
+        ge=0, description="Optimistic-concurrency guard (design §1.2)"
+    )
+    instance_ids: list[uuid.UUID] = Field(
+        min_length=1,
+        max_length=MAX_ASSEMBLY_INSTANCES,
+        description="The instances; one that is not in the assembly refuses all",
+    )
+    action: Literal["ground", "unground", "remove"] = Field(
+        description="`remove` also takes the mates that name them"
+    )
+
+
 #: Where a copied instance lands when the request names no offset: +20 mm along
 #: the assembly's X axis. A fixed nudge rather than one sized from the part's
 #: bounding box, because the documents service never evaluates geometry; 20 mm

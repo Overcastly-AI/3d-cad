@@ -5999,12 +5999,14 @@ export interface components {
              * Format: uuid
              */
             feature_id: string;
+            /** @description For an ok on_face datum: where its plane and its face are on this rebuild. Absent for every other feature. */
+            seated_face?: components["schemas"]["SeatedFace"] | null;
             /**
              * Status
              * @enum {string}
              */
             status: "ok" | "error" | "skipped" | "suppressed";
-            /** @description For an ok feature that names picked edges/faces: which tier re-found them on this rebuild. Null when the feature has no picked subshape reference (or did not evaluate ok). A worst_tier other than 'exact' means the feature rebuilt on a best-effort re-match - worth a dismissable warning, never a refusal. */
+            /** @description For an ok feature that names picked edges/faces: which tier re-found them on this rebuild, else null. A worst_tier other than 'exact' is a best-effort re-match: a warning, never a refusal. */
             subshape_resolution?: components["schemas"]["SubshapeResolutionSummary"] | null;
             /** @description A non-fatal finding on an ok feature: today a fillet or chamfer RULE that found no edge on this rebuild and left the body unchanged (rule_no_edges). Absent when there is nothing to say. */
             warning?: components["schemas"]["FeatureWarning"] | null;
@@ -9710,6 +9712,18 @@ export interface components {
              * @description Volume the rib adds, mm^3
              */
             volume_mm3: number;
+        };
+        /**
+         * SeatedFace
+         * @description The plane of an ``on_face`` datum and the center of its face, now.
+         */
+        SeatedFace: {
+            /** @description The face's area center as it is now, world mm. Equal to the origin (offset aside) until the face is resized or moved */
+            center: components["schemas"]["Vec3"];
+            /** @description The face's outward unit normal */
+            normal: components["schemas"]["Vec3"];
+            /** @description The plane's zero, world mm: the picked point carried onto the face as it is now, plus the datum's offset */
+            origin: components["schemas"]["Vec3"];
         };
         /**
          * SectionCutLine

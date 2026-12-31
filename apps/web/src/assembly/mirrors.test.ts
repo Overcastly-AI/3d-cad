@@ -243,13 +243,13 @@ describe("mirrors in the request and the scene", () => {
       visibility: EMPTY_VISIBILITY,
     });
     expect(scene.find((s) => s.id === "twin")).toMatchObject({
-      name: "Crank arm <1> (opposite hand)",
+      name: "Crank arm, opposite-hand copy",
       groupId: "a1",
       patternCopy: true,
       geometry: opposite,
     });
     expect(scene.find((s) => s.id === "copy")?.name).toBe(
-      "Crank arm <1> (mirror)",
+      "Crank arm, mirror copy",
     );
   });
 });

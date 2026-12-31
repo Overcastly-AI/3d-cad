@@ -1,10 +1,13 @@
 import { describe, expect, it } from "vitest";
 
 import {
+  componentRename,
   type GraphPart,
   instanceRemoval,
   jointValueEdit,
   placementEdit,
+  severalGrounded,
+  severalRemoval,
 } from "./saveGraphEdit";
 
 const at = (x: number) => ({
@@ -49,6 +52,24 @@ describe("what an assembly edit replaces", () => {
     expect(of(graph({}, [joint(0)]))).not.toEqual(of(graph()));
     expect(done(graph())).toBe(false);
     expect(done({ doc_version: 2, instances: [] })).toBe(true);
+  });
+
+  it("a rename goes over the name it was typed over, and no other", () => {
+    const { of, was, done } = componentRename("b", "B", "Cap");
+    expect(was?.(graph({ name: "Lid" }))).toBe("B");
+    expect(of(graph({ name: "Lid" }))).toBe("Lid");
+    expect(done(graph({ name: "Cap" }))).toBe(true);
+  });
+
+  it("several at once are done only when all of them are", () => {
+    const ground = severalGrounded(["a", "b"], true);
+    expect(ground.done(graph())).toBe(false);
+    expect(ground.done(graph({ grounded: true }))).toBe(true);
+    expect(ground.of(graph({ name: "Other" }))).toEqual(ground.of(graph()));
+    const remove = severalRemoval(["a", "b"]);
+    expect(remove.of(graph({ name: "Other" }))).not.toEqual(remove.of(graph()));
+    expect(remove.done(graph())).toBe(false);
+    expect(remove.done({ doc_version: 2, instances: [] })).toBe(true);
   });
 
   it("a move is only the place, stored to within rounding", () => {

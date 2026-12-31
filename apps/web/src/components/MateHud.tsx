@@ -14,7 +14,7 @@ import { type KeyboardEvent, useEffect, useState } from "react";
 
 import { isParametricMate, useMateAuthoringStore } from "../assembly/mateStore";
 import { mateToolLabel, parseMateValue } from "../assembly/mates";
-import { useDocumentLengthUnit } from "../units/documentUnit";
+import { useDocumentLengthUnit, useHeldUnit } from "../units/documentUnit";
 import { lengthInputValue } from "../units/length";
 import { RailDock } from "./ChromeRail";
 
@@ -29,7 +29,7 @@ const FIRST: Record<string, string> = {
 };
 const SECOND: Record<string, string> = {
   joint: "Now pick origin B on the OTHER component — it snaps to A.",
-  coincident: "Now pick the mating face on the OTHER part — they snap flush.",
+  coincident: "Now pick the matching face on the OTHER part — they snap flush.",
   concentric:
     "Now pick the bore, shaft or hole edge on the OTHER part — axes align.",
   lock: "Now pick the OTHER part to lock it rigidly.",
@@ -47,7 +47,6 @@ export interface MateHudProps {
 }
 
 export function MateHud({ submitError, submitting, onCommit }: MateHudProps) {
-  const docUnit = useDocumentLengthUnit();
   const tool = useMateAuthoringStore((s) => s.tool);
   const picks = useMateAuthoringStore((s) => s.picks);
   const value = useMateAuthoringStore((s) => s.value);
@@ -65,6 +64,10 @@ export function MateHud({ submitError, submitting, onCommit }: MateHudProps) {
   const [draft, setDraft] = useState("");
   const needsValue =
     tool !== null && isParametricMate(tool) && picks.length === 2;
+  const docUnit = useHeldUnit(
+    useDocumentLengthUnit(),
+    needsValue ? tool : null,
+  );
   // Seed the buffer from the store's default when the value phase opens. Keyed
   // on `needsValue` only so a keystroke (which updates `value`) never clobbers
   // what the user is typing — the seed is a one-shot on entering the phase. A

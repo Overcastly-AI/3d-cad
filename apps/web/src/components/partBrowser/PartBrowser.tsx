@@ -14,7 +14,6 @@ import {
   useLayoutEffect,
   useMemo,
   useRef,
-  useState,
 } from "react";
 
 import type {
@@ -67,6 +66,7 @@ import {
 } from "../../viewport/partView";
 import { UpdateSkippedNote } from "../UpdateSkippedNote";
 import { BrowserRow, type RowActions } from "./BrowserRow";
+import { Quiet } from "./Quiet";
 import { FeatureNotes, type FeatureRepairs } from "./FeatureNotes";
 import { DropLine, RefusedMove } from "./ReorderNotes";
 import {
@@ -82,6 +82,7 @@ import {
 } from "./rows";
 import { type MenuPlace, useMenuPress } from "../useMenuPress";
 import { useBrowserKeys, type KeyRow } from "./useBrowserKeys";
+import { useReveal, useTreeFocus } from "./useTreeFocus";
 import { useRowReorder, type FeatureOrderRefusal } from "./useRowReorder";
 
 /** What a feature's menu needs from the tree to offer a move. */
@@ -101,6 +102,8 @@ export interface PartBrowserProps {
   /** What each body is made of, by body; none for one with no material. */
   materialNames?: ReadonlyMap<string, string> | undefined;
   selectedFeatureId: string | null;
+  /** The feature that made the face selected in the 3D view. */
+  faceMakerId?: string | null;
   /** What the open command will change (a pattern's or mirror's scope). */
   scopedFeatureIds?: readonly string[] | undefined;
   plugins?: readonly PluginManifest[] | undefined;
@@ -163,15 +166,6 @@ type RowThing =
   | { is: "feature"; feature: FeatureResponse }
   | { is: "member"; owner: FeatureResponse };
 
-/** The nearest ancestor that scrolls. */
-function scrollerOf(element: HTMLElement | null): HTMLElement | null {
-  let at = element?.parentElement ?? null;
-  while (at !== null && !/auto|scroll/.test(getComputedStyle(at).overflowY)) {
-    at = at.parentElement;
-  }
-  return at;
-}
-
 export function PartBrowser(props: PartBrowserProps) {
   const {
     partName,
@@ -183,6 +177,7 @@ export function PartBrowser(props: PartBrowserProps) {
     lumpsByFeature,
     materialNames,
     selectedFeatureId,
+    faceMakerId = null,
     scopedFeatureIds = NO_IDS,
     plugins,
     repairs = NO_REPAIRS,
@@ -444,35 +439,30 @@ export function PartBrowser(props: PartBrowserProps) {
   const selectedKey =
     bodyPicked ??
     (selectedFeatureId === null ? null : featureKey(selectedFeatureId));
-  const [focusKey, setFocusKey] = useState<string | null>(null);
-  const tabKey =
-    [focusKey, selectedKey].find((key) => key !== null && things.has(key)) ??
-    keyRows[0]?.key;
-
-  const treeRef = useRef<HTMLDivElement>(null);
-  const elementOf = useCallback(
-    (key: string) =>
-      treeRef.current?.querySelector<HTMLElement>(
-        `[data-row-key="${CSS.escape(key)}"]`,
-      ) ?? null,
-    [],
-  );
-  const focusRow = useCallback(
-    (key: string) => {
-      setFocusKey(key);
-      const element = elementOf(key);
-      element?.focus({ preventScroll: true });
-      element?.scrollIntoView?.({ block: "nearest" });
-    },
-    [elementOf],
-  );
+  const {
+    treeRef,
+    tabKey,
+    setFocusKey,
+    elementOf,
+    focusRow,
+    passOn,
+    menuOpens,
+  } = useTreeFocus({
+    rows: keyRows,
+    selectedKey,
+    menuKey,
+    focusRequest,
+    onFocusServed: () => requestFocus(null),
+    renamingKey,
+  });
 
   // Selected somewhere else (the 3D view, the timeline, a new feature): open
   // what holds it and bring it into view, with the reason if it failed.
-  const selectedRow = rows.find((row) => row.feature.id === selectedFeatureId);
+  const shownId = selectedFeatureId ?? faceMakerId;
+  const selectedRow = rows.find((row) => row.feature.id === shownId);
   const selectedFailed =
     selectedRow !== undefined && statusOf(selectedRow) === "failed";
-  const revealId = bodyPicked === null ? selectedFeatureId : null;
+  const revealId = bodyPicked === null ? shownId : null;
   const revealOwner = selectedRow?.ownerId ?? null;
   const reveal = useCallback(
     (ownerId: string | null) => {
@@ -486,37 +476,23 @@ export function PartBrowser(props: PartBrowserProps) {
     if (revealId !== null && known) reveal(revealOwner);
   }, [revealId, known, revealOwner, reveal]);
   const renamingFeature = renamingKey?.startsWith("feature:") === true;
-  useEffect(() => {
-    if (revealId === null || !known) return;
-    const show = () => {
-      const row = elementOf(featureKey(revealId));
+  // Again when it fails, for the reason under it, and when a rename ends.
+  useReveal(
+    treeRef,
+    revealId === null || !known
+      ? null
+      : [revealId, selectedFailed, renamingFeature].join(),
+    () => {
+      if (revealId === null) return;
       const note = selectedFailed
         ? treeRef.current?.querySelector(
             `[data-note-for="${CSS.escape(revealId)}"]`,
           )
         : null;
       note?.scrollIntoView?.({ block: "nearest" });
-      row?.scrollIntoView?.({ block: "nearest" });
-    };
-    // After the row above has opened, and again whenever the list gets
-    // shorter: an editor opening in the same column must not cover the row it
-    // edits, and it takes its height some frames later.
-    const frame = requestAnimationFrame(show);
-    const list = scrollerOf(treeRef.current);
-    let height = list?.clientHeight ?? 0;
-    const observer =
-      list === null || typeof ResizeObserver === "undefined"
-        ? null
-        : new ResizeObserver(() => {
-            if (list.clientHeight < height) show();
-            height = list.clientHeight;
-          });
-    if (list !== null) observer?.observe(list);
-    return () => {
-      cancelAnimationFrame(frame);
-      observer?.disconnect();
-    };
-  }, [revealId, known, selectedFailed, renamingFeature, elementOf]);
+      elementOf(featureKey(revealId))?.scrollIntoView?.({ block: "nearest" });
+    },
+  );
 
   // The feature "Show what uses it" was about can be undone or deleted. With
   // nothing left to show, the list goes back to everything.
@@ -552,36 +528,6 @@ export function PartBrowser(props: PartBrowserProps) {
     else setOpen(groupKey("bodies"), true);
     // Once for each rename: a search typed later is the user's own.
   }, [renamingKey]);
-
-  // "Go to it", and the row that takes over from a deleted one.
-  useLayoutEffect(() => {
-    if (focusRequest === null || elementOf(focusRequest) === null) return;
-    if (!things.has(focusRequest) || renamingKey === focusRequest) return;
-    requestFocus(null);
-    focusRow(focusRequest);
-  });
-  const next = useRef<{ gone: string; key: string } | null>(null);
-  useEffect(() => {
-    const heir = next.current;
-    if (heir === null || things.has(heir.gone)) return;
-    next.current = null;
-    const active = document.activeElement;
-    if (active === null || active === document.body) focusRow(heir.key);
-  });
-
-  // A closed menu hands the keyboard back to its row, unless what was chosen
-  // took it somewhere (a rename field, an editor).
-  const menuWas = useRef<string | null>(null);
-  useEffect(() => {
-    const was = menuWas.current;
-    menuWas.current = menuKey;
-    if (was === null || menuKey !== null) return;
-    const frame = requestAnimationFrame(() => {
-      const active = document.activeElement;
-      if (active === null || active === document.body) focusRow(was);
-    });
-    return () => cancelAnimationFrame(frame);
-  }, [menuKey, focusRow]);
 
   // --- MOVING A FEATURE ----------------------------------------------------
 
@@ -656,6 +602,7 @@ export function PartBrowser(props: PartBrowserProps) {
     view.toggle(viewKey);
   };
   const openMenu = (key: string, at: MenuPlace) => {
+    menuOpens(key);
     const thing = things.get(key);
     const viewKey = viewKeyOf(key);
     if (viewKey !== null) usePartViewStore.getState().setAddressed(viewKey);
@@ -741,6 +688,10 @@ export function PartBrowser(props: PartBrowserProps) {
     [],
   );
 
+  const litFeature =
+    bodyPicked !== null
+      ? null
+      : (features.find((feature) => feature.id === selectedFeatureId) ?? null);
   const keys = useBrowserKeys({
     rows: () => keyRows,
     focus: focusRow,
@@ -749,23 +700,20 @@ export function PartBrowser(props: PartBrowserProps) {
     },
     select,
     edit,
-    rename: (key) => {
-      const thing = things.get(key);
-      if (thing?.is === "body" || thing?.is === "feature") props.onRename(key);
+    rename: () => {
+      if (selectedKey !== null && (bodyPicked ?? litFeature) !== null)
+        props.onRename(selectedKey);
     },
-    remove: (key) => {
-      const thing = things.get(key);
-      if (thing?.is !== "feature") return;
-      const at = keyRows.findIndex((row) => row.key === key);
-      const heir = keyRows[at + 1] ?? keyRows[at - 1];
-      if (heir !== undefined) next.current = { gone: key, key: heir.key };
-      props.onDeleteFeature(thing.feature);
+    // A lit body is not deleted: the feature that made it is another row.
+    remove: () => {
+      if (litFeature === null) return;
+      passOn(featureKey(litFeature.id));
+      props.onDeleteFeature(litFeature);
     },
     toggleView,
     openMenu,
-    move: (key, delta) => {
-      const thing = things.get(key);
-      if (thing?.is === "feature") reorder.nudge(thing.feature.id, delta);
+    move: (delta) => {
+      if (litFeature !== null) reorder.nudge(litFeature.id, delta);
     },
   });
 
@@ -824,6 +772,7 @@ export function PartBrowser(props: PartBrowserProps) {
         data-feature-id={feature.id}
         data-build-index={index}
         data-under={row.ownerId ?? undefined}
+        data-made-face={faceMakerId === feature.id || undefined}
         data-scoped={scopedFeatureIds.includes(feature.id) || undefined}
         data-rolled-back={status === "rolled back" || undefined}
         data-suppressed={
@@ -844,6 +793,7 @@ export function PartBrowser(props: PartBrowserProps) {
           waiting={waiting}
           subject={scopeBadgeSuffix(feature.feature, features)}
           scoped={scopedFeatureIds.includes(feature.id)}
+          madeFace={faceMakerId === feature.id}
           selected={selectedKey === key}
           tabStop={tabKey === key}
           lit={menuKey === key}
@@ -1118,21 +1068,4 @@ export { MESH_NOT_SPLIT };
 
 function Keyed({ children }: { children: React.ReactNode }) {
   return <>{children}</>;
-}
-
-function Quiet({
-  children,
-  testId,
-}: {
-  children: React.ReactNode;
-  testId?: string;
-}) {
-  return (
-    <p
-      className="py-1 pl-[38px] pr-3 font-body text-xs text-gauge"
-      data-testid={testId}
-    >
-      {children}
-    </p>
-  );
 }

@@ -3,13 +3,34 @@
 Where we are and what comes next. The orchestrator keeps "Now" true; the
 `product-manager` owns the rest. The detail lives in `docs/BACKLOG.md`.
 
-## Now (2026-11-10)
+## Now (2026-12-30)
 
-B7 is roofed, goes up two stories over a framed stairwell and has its
-ceilings, with drywall bought by the sheet (tenth pass); a shed roof and
-the drawings' widths are in flight. Next, in order: framing and foundation
-plans for a permit desk, IRC span checks, a garage with an overhead door,
-an electrical plan, then catalog windows.
+In order. The mechanical core comes first; new building features wait.
+
+1. **Speed on big parts:** cuts and joins that rebuild only what they touch
+   (RESEARCH §15).
+2. **Compact workspace:** drawer, tighter layout, new timeline, number formats.
+3. **ONE-FILE:** several parts in one design, drawn in place.
+4. **Equations:** if/then and powers, then assembly parameters.
+5. **BENCH-3:** the ladder's level 1 again, then level 2, then A1 to A3.
+
+## Loft 1.0: the finish line
+
+Set by the orchestrator at the founder's request; the founder can change any
+line. Loft is 1.0 when all of these hold on one commit:
+
+| Gate | Passes when | Today |
+| --- | --- | --- |
+| **Real parts** | Ladder levels 1 to 3 pass, each with its early edit | Level 1 built, not passed |
+| **Real assemblies** | A1, A2 and A3 pass, made in one file | Not re-run; one file not built |
+| **Speed** | 200 features: opens in 5 s, an early edit shows in 3 s, on 4 cores | 25 s on 2026-10-09; about 14 s and 12 s in work under review |
+| **Right every time** | 30 days with no new wrong-geometry or lost-work fault in main | Faults found in the last week |
+| **Clicks** | The level 1 parts take no more clicks than in Fusion | Not measured |
+| **Shop drawings** | A shop makes a part from Loft's drawing and it measures right | Not tried |
+| **Real people** | 5 engineers each finish a part of their own, unaided; 3 come back for a second | None yet |
+| **Safe to keep** | Automatic history for every document; restore drill passes | Named versions of parts only |
+
+Not in 1.0: CAM, simulation, freeform surfacing, realtime teamwork.
 
 ## Shipped
 

@@ -10,7 +10,7 @@
  * workspace and passed down, so switching views never refetches.
  */
 import { SegmentedControl } from "@loft/design";
-import type { ReactNode } from "react";
+import { type ReactNode, useMemo } from "react";
 
 import type { AssemblyBomResponse } from "../api/bom";
 import type { AssemblySolve } from "../features/assemblySolve";
@@ -21,6 +21,7 @@ import type {
   MateResponse,
 } from "../api/assemblies";
 import { AssemblyBomPanel } from "./AssemblyBomPanel";
+import { copyNames } from "../assembly/copyNames";
 import { AssemblyClashPanel } from "./AssemblyClashPanel";
 import { CutListPanel } from "./CutListPanel";
 import type { NestedPart } from "../assembly/subAssemblies";
@@ -56,7 +57,7 @@ export interface AssemblyInspectorPanelProps {
   bomLoading: boolean;
   bomError: Error | null;
   /**
-   * The graph's instances — the clash view's balloon numbers + names, and the
+   * The graph's instances — the clash view's names, and the
    * SOLVE view's names for any component the mass roll-up could not weigh.
    */
   instances: readonly InstanceResponse[];
@@ -139,6 +140,10 @@ export function AssemblyInspectorPanel({
   assemblyId,
   cutListRevision,
 }: AssemblyInspectorPanelProps) {
+  const copies = useMemo(
+    () => copyNames(instances, evaluation?.instances ?? [], nested),
+    [instances, evaluation, nested],
+  );
   return (
     <div className="flex w-full flex-col gap-3">
       <SegmentedControl
@@ -178,6 +183,7 @@ export function AssemblyInspectorPanel({
         <AssemblyClashPanel
           instances={instances}
           nested={nested}
+          copies={copies}
           result={clashResult}
           busy={clashBusy}
           error={clashError}

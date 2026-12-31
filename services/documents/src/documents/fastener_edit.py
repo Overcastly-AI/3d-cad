@@ -53,7 +53,6 @@ from documents.assemblies import (
     ensure_fresh,
     ensure_mate_members,
     graph_response,
-    remove_instance,
     serialize_owner_writes,
 )
 from documents.assembly_history import (
@@ -68,6 +67,7 @@ from documents.fastener_rows import fastener_features, fasteners_of
 from documents.fasteners import library_part, reject_over_limit
 from documents.id_remap import remap_ids
 from documents.instance_copy import copy_instance_name
+from documents.instance_removal import remove_instances
 from documents.occurrences import reject_oversize
 from documents.parts import Principal, get_owned_assembly
 
@@ -255,9 +255,14 @@ class _Editor:
             )
         }
         wanted = {member.role for member in members}
-        for role, row in placed.items():
-            if role not in wanted:
-                await remove_instance(self.session, self.owner_id, row.instance)
+        unwanted = [row.instance for role, row in placed.items() if role not in wanted]
+        if unwanted:
+            await remove_instances(
+                self.session,
+                self.owner_id,
+                unwanted[0].assembly_id,
+                [instance.id for instance in unwanted],
+            )
 
         adding = [member for member in members if member.role not in placed]
         if screw.joint is None and (adding or target.origin is not None):

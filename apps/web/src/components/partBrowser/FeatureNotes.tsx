@@ -7,6 +7,7 @@ import { Button, Notice } from "@loft/design";
 import type { ReactNode } from "react";
 
 import type { FeatureResponse, FeatureResult } from "../../api/parts";
+import { BROWSER_NOTE } from "./browserNote";
 import {
   friendlyFeatureError,
   KEEP_AS_ONE_BODY_ACTION,
@@ -90,7 +91,7 @@ export function FeatureNotes({
       {error ? (
         <li
           role="alert"
-          className="my-1 ml-[38px] mr-3 scroll-my-6 border-l-2 border-flag pl-2.5 font-body text-xs text-mist"
+          className={`${BROWSER_NOTE} font-body text-xs`}
           data-testid={`feature-error-${index}`}
           data-error-code={error.code}
           data-note-for={feature.id}

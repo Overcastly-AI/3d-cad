@@ -89,7 +89,7 @@ export function PartCommandBand({
   >;
   sketchEntry: Pick<
     SketchEntry,
-    "startSketch" | "authorOffsetPlane" | "togglePickFace"
+    "startSketch" | "planeNote" | "authorOffsetPlane" | "togglePickFace"
   >;
   pickOverlays: Pick<PickOverlays, "bodyFeatureId" | "facePickRefusal">;
   actionFlags: Pick<
@@ -176,7 +176,8 @@ export function PartCommandBand({
   const { canUndo, canRedo, historyStep, triggerUndo, triggerRedo } =
     timelineHistory;
   const { rollbackBusy, scopeSubject, setSelectedFeatureId } = editorSeat;
-  const { startSketch, authorOffsetPlane, togglePickFace } = sketchEntry;
+  const { startSketch, planeNote, authorOffsetPlane, togglePickFace } =
+    sketchEntry;
   const { bodyFeatureId, facePickRefusal } = pickOverlays;
   const {
     importing,
@@ -346,6 +347,7 @@ export function PartCommandBand({
             onSave={finishSketch}
             saving={syncPending}
             saveError={syncError}
+            planeNote={planeNote}
             datumPlanes={datumPlaneOptions}
             onChoosePlaneSpec={(spec) =>
               useSketchStore.getState().choosePlaneSpec(spec)

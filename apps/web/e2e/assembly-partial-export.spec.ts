@@ -8,7 +8,7 @@ import {
   expectExportNotice,
   exportRow,
 } from "./header";
-import { setupTwoInstances, waitForSolved } from "./assemblyFlow";
+import { fromRowMenu, setupTwoInstances, waitForSolved } from "./assemblyFlow";
 import { pickHoleCentres } from "./jointFlow";
 
 /**
@@ -118,7 +118,7 @@ test.describe("a partial assembly export", () => {
       await route.continue().catch(() => {});
     });
     await deleteHole(page, auth, assemblyId);
-    await page.getByTestId(`instance-ground-${idB}`).click();
+    await fromRowMenu(page, idB, "ground");
     await expect(page.getByTestId("assembly-export-status")).toHaveText(
       "Solving…",
     );

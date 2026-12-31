@@ -475,6 +475,13 @@ test.describe("drawings — the sheet declares its projection convention", () =>
       { timeout: 30_000 },
     );
 
+    // The old sheet stays up until the new one is composed, its grip elsewhere.
+    await expect(page.getByTestId("drawing-sheet")).toHaveAttribute(
+      "viewBox",
+      "0 0 297 210",
+      { timeout: 30_000 },
+    );
+
     // Drag the front view as far right as the sheet allows.
     const front = page.locator(
       '[data-testid="drawing-view"][data-view="front"]',

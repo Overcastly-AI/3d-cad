@@ -30,6 +30,7 @@ import { pipeCurveOptions } from "../../features/pipe";
 import { ribSketchOptions } from "../../features/rib";
 import { RibEditor } from "../../components/RibEditor";
 import { PluginFeatureEditor } from "../../components/PluginFeatureEditor";
+import { HeldUnits } from "../../units/documentUnit";
 import type { CustomFeatureWrite, PluginManifest } from "../../api/plugins";
 import { FormulaSessionContext } from "../../components/ValueField";
 import type { EditorFormulas } from "./useEditorFormulas";
@@ -52,7 +53,16 @@ import type { PatternPicking } from "./usePatternPicking";
 import { scopeCandidates } from "../../features/patternScope";
 import { ruleCandidates } from "../../features/modify";
 
-export function FeatureEditorSeat({
+/** The open editor, in the unit it opened with until it closes. */
+export function FeatureEditorSeat(props: Parameters<typeof OpenEditor>[0]) {
+  return (
+    <HeldUnits about={props.partBody.editor}>
+      <OpenEditor {...props} />
+    </HeldUnits>
+  );
+}
+
+function OpenEditor({
   partDocument,
   partBody,
   featureCatalog,

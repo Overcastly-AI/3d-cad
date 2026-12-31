@@ -3,7 +3,7 @@
  * Split out of `PartPage.tsx` (SPLIT-PARTPAGE); behaviour unchanged.
  */
 
-import { useCallback, useMemo } from "react";
+import { useCallback, useEffect, useMemo } from "react";
 
 import {
   type AnyDatumParams,
@@ -11,8 +11,12 @@ import {
   sceneOriginBasis,
   type PlaneBasis,
   resolveDatumSceneBasis,
+  seatBasis,
+  type SeatedFace,
   sketchLineSources,
 } from "../../sketch/plane";
+import { sameValue } from "../../lib/saveEdit";
+import { useSketchStore } from "../../sketch/store";
 import { type SolvedSketchLayer } from "../../viewport/SketchScene";
 import type { PartDocument } from "./usePartDocument";
 
@@ -55,6 +59,37 @@ export function useSolvedSketches({
     return map;
   }, [datumById, tree.data]);
 
+  /** Where each on-face datum's face is on the last rebuild. */
+  const seatedFaces = useMemo(() => {
+    const map = new Map<string, SeatedFace>();
+    for (const result of evaluation.data?.features ?? []) {
+      if (result.seated_face != null)
+        map.set(result.feature_id, result.seated_face);
+    }
+    return map;
+  }, [evaluation.data]);
+
+  // The open sketch was seated on the face as it was picked; the rebuild says
+  // where that face is, or that it is not found: then the sheet stays where it
+  // is, and no center is offered. A result that is still to come changes nothing.
+  const openPlane = useSketchStore((state) => state.plane);
+  useEffect(() => {
+    if (openPlane?.kind !== "on_face") return;
+    const result = evaluation.data?.features.find(
+      (one) => one.feature_id === openPlane.datumFeatureId,
+    );
+    if (result === undefined) return;
+    const held = openPlane.seat;
+    const seat = result.seated_face ?? (held && { ...held, center: null });
+    if (seat === undefined || sameValue(seat, held)) return;
+    useSketchStore.setState({ plane: { ...openPlane, seat } });
+    // A mark under a mouse held still names the old center until it is re-aimed.
+    const { aimRaw, aimToleranceMm, aim, snapSuppressed, axisLock } =
+      useSketchStore.getState();
+    if (aimRaw !== null)
+      aim(aimRaw, aimToleranceMm, { suppressed: snapSuppressed, axisLock });
+  }, [openPlane, evaluation.data]);
+
   /** Solved sketch layers: tree feature (plane) × evaluate result (geometry). */
   const solved = useMemo<SolvedSketchLayer[]>(() => {
     if (tree.data === undefined || evaluation.data === undefined) return [];
@@ -87,7 +122,11 @@ export function useSolvedSketches({
           // goes before committing).
           const datum = datumById.get(plane.feature_id);
           if (datum?.kind === "on_face") {
-            basis = faceBasis(datum.face.selector.signature, datum.offset_mm);
+            const seat = seatedFaces.get(plane.feature_id);
+            basis =
+              seat === undefined
+                ? faceBasis(datum.face.selector.signature, datum.offset_mm)
+                : seatBasis(seat);
           }
         }
       }
@@ -104,7 +143,15 @@ export function useSolvedSketches({
       });
     }
     return layers;
-  }, [tree.data, evaluation.data, mode, featureId, datumById, datumBasisById]);
+  }, [
+    tree.data,
+    evaluation.data,
+    mode,
+    featureId,
+    datumById,
+    datumBasisById,
+    seatedFaces,
+  ]);
 
   /**
    * Each solved profile's entities, for the Sweep twist-cost note (review S9;
@@ -115,7 +162,7 @@ export function useSolvedSketches({
       solved.find((layer) => layer.featureId === id)?.entities ?? null,
     [solved],
   );
-  return { datumById, datumBasisById, solved, profileEntities };
+  return { datumById, datumBasisById, seatedFaces, solved, profileEntities };
 }
 
 export type SolvedSketches = ReturnType<typeof useSolvedSketches>;

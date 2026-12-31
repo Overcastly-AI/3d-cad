@@ -31,9 +31,14 @@ import {
   inspectorPanelProps,
   type InspectorView,
 } from "../components/AssemblyInspectorPanel";
-import { AssemblyTreePanel } from "../components/AssemblyTreePanel";
+import { AssemblyBrowserRail } from "../assembly/AssemblyBrowserRail";
 import { useGlobalKeys } from "../lib/modalGate";
 import { ComponentCard } from "../components/inspector/ComponentCard";
+import { CopiesCard } from "../components/inspector/CopiesCard";
+import {
+  pickedCopies,
+  useAssemblyBrowserStore,
+} from "../features/assemblyBrowserStore";
 import {
   HistoryErrorAlert,
   historyResyncNotice,
@@ -50,12 +55,9 @@ import {
 } from "../assembly/evaluateRequest";
 import { clashInstanceIds } from "../assembly/clash";
 import { buildMate, mateInstanceIds, mateToolLabel } from "../assembly/mates";
-import {
-  isParametricMate,
-  type MateTool,
-  useMateAuthoringStore,
-} from "../assembly/mateStore";
+import { isParametricMate, useMateAuthoringStore } from "../assembly/mateStore";
 import { useShortScrews } from "../assembly/fastenerReach";
+import { useAssemblyKeys } from "../assembly/useAssemblyKeys";
 import { useAssemblyMeshes } from "../assembly/useAssemblyMeshes";
 import { useFastenerPickStore } from "../assembly/fastenerStore";
 import { usePatternPickStore } from "../assembly/patternStore";
@@ -118,7 +120,6 @@ import { isTypingTarget } from "../lib/isTypingTarget";
 import { type HistoryStep, undoRedoStep } from "../lib/undoRedoShortcut";
 import { useReducedMotion } from "../lib/useReducedMotion";
 import { useLastCommandStore } from "../shortcuts/lastCommand";
-import { KEY_COPY_INSTANCE, KEY_MOVE_INSTANCE } from "../shortcuts/registry";
 import { moveBlocker } from "../assembly/assemblyMenus";
 import { useAssemblyPageMenus } from "../assembly/useAssemblyPageMenus";
 import { InContextIssues } from "../assembly/InContextIssues";
@@ -126,6 +127,7 @@ import { PickGeometryStatus } from "../components/PickGeometryStatus";
 import { AssemblyHeader } from "./assembly/AssemblyHeader";
 import { assemblyRoute } from "../router";
 import { AssemblyMenuProbe } from "../viewport/AssemblyMenuProbe";
+import { ComponentHover } from "../viewport/ComponentHover";
 import {
   assemblyBounds,
   AssemblyScene,
@@ -172,6 +174,19 @@ export function AssemblyPage() {
     enabled: graph !== undefined,
     queryFn: () => fetchAssemblyBom(assemblyId),
   });
+  const partNames = useMemo(
+    () =>
+      bomQuery.data === undefined
+        ? undefined
+        : new Map(
+            bomQuery.data.lines.flatMap((line) =>
+              line.name === null
+                ? []
+                : [[line.ref_document_id, line.name] as const],
+            ),
+          ),
+    [bomQuery.data],
+  );
   const [inspectorView, setInspectorView] = useState<InspectorView>("solve");
   const [inspectorAsked, setInspectorAsked] = useState(0);
 
@@ -296,7 +311,7 @@ export function AssemblyPage() {
   // ---------------------------------------------------------------------
   const { visibility, hiddenCount, isolatedName, ...viewVerbs } =
     useInstanceVisibility(instances);
-  const { toggleVisibility, setVisibilityMode, isolate, showAll } = viewVerbs;
+  const { toggleVisibility, toggleSeveral, isolate, showAll } = viewVerbs;
 
   const [actionError, setActionError] = useState<string | null>(null);
 
@@ -361,7 +376,7 @@ export function AssemblyPage() {
   // boolean failed badges a quiet dashed UNVERIFIED instead — no surface may
   // claim a measurement the kernel never took. ALL THREE surfaces get the split
   // — schedule, tree AND viewport: the viewport's job is still "look here", but
-  // it says so with a dashed gauge balloon and an edge-light, keeping red for
+  // it says so with an edge-light, keeping red for
   // facts. Handing the scene the UNION (`flagged`) painted an unmeasured pair
   // in the alarm colour and told screen readers "interfering" (UI-REVIEW
   // 2026-07-30 P1).
@@ -415,7 +430,7 @@ export function AssemblyPage() {
     ],
   );
 
-  // The pose each balloon has actually DRAWN (MATE-OBS-3,
+  // The pose each name tag has actually DRAWN (MATE-OBS-3,
   // `assembly/posePublication`). The viewport commits a beat after this page,
   // so until it acknowledges the poses rendered here the solve is still being
   // published, and no readout may claim it.
@@ -433,6 +448,11 @@ export function AssemblyPage() {
   const [selectedInstanceId, setSelectedInstanceId] = useState<string | null>(
     null,
   );
+  // Picked in the tree: a joint, or all the copies of a part.
+  const picked = useAssemblyBrowserStore((s) => s.picked);
+  const pickedIds = useAssemblyBrowserStore((s) => s.pickedIds);
+  const copies = useAssemblyBrowserStore(pickedCopies);
+  const pick = useAssemblyBrowserStore((s) => s.pick);
   const selectInstance = useCallback((id: string) => {
     setSelectedInstanceId((current) => (current === id ? null : id));
   }, []);
@@ -473,7 +493,14 @@ export function AssemblyPage() {
   // Mutations — each reads the freshest doc_version and invalidates the graph
   // (its new version cascades to part-trees + evaluate + meshes).
   // ---------------------------------------------------------------------
-  const { busy, toggleGrounded, removeInstance, removeMate } = useGraphVerbs({
+  const {
+    busy,
+    toggleGrounded,
+    removeInstance,
+    removeMate,
+    renameInstance,
+    batch,
+  } = useGraphVerbs({
     assemblyId,
     graph,
     refreshGraph,
@@ -497,6 +524,7 @@ export function AssemblyPage() {
   // Add part: seed the Nth instance APART along +X so a later mate visibly
   // snaps it in; auto-ground the very first instance (the assembly anchor).
   const [addOpen, setAddOpen] = useState(false);
+  const toggleAdd = useCallback(() => setAddOpen((open) => !open), []);
   const [addingPartId, setAddingPartId] = useState<string | null>(null);
   const [addError, setAddError] = useState<string | null>(null);
   // Sent and perhaps not answered: a second press must not add it twice.
@@ -879,101 +907,36 @@ export function AssemblyPage() {
   // Escape at rest selects nothing again, as it does in a part.
   useGlobalKeys(
     "clear the selection",
-    command === null && selectedInstanceId !== null
+    command === null && (selectedInstanceId !== null || picked !== null)
       ? (event) => {
           if (event.key !== "Escape") return;
           event.preventDefault();
           setSelectedInstanceId(null);
+          pick(null);
         }
       : null,
   );
 
-  // Keyboard-first: A opens the picker; I runs the clash check; F/N/K arm the
-  // mate tools. Escape and Enter belong to the open command (`useOneCommand`).
   const canMate = instances.length >= 2;
   const canCheckInterference = evaluateRequest !== null && canMate;
-  useEffect(() => {
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (isTypingTarget(event.target)) return;
-      const key = event.key.toLowerCase();
-      // Ctrl/⌘+D copies the selected component (the browser's bookmark chord
-      // is the workspace's here, selection or not).
-      const chord = event.ctrlKey || event.metaKey;
-      if (
-        chord &&
-        !event.altKey &&
-        !event.shiftKey &&
-        key === KEY_COPY_INSTANCE
-      ) {
-        event.preventDefault();
-        if (selectedInstance !== null) copyComponent(selectedInstance);
-        return;
-      }
-      if (chord || event.altKey) return;
-      if (key === "a") {
-        event.preventDefault();
-        setAddOpen((open) => !open);
-        return;
-      }
-      // M moves the selected component (Fusion's accelerator).
-      if (key === KEY_MOVE_INSTANCE && !event.shiftKey) {
-        event.preventDefault();
-        if (selectedInstance !== null && moveBlocker(selectedInstance) === null)
-          startMove(selectedInstance);
-        return;
-      }
-      if (key === "i" && !event.shiftKey && canCheckInterference) {
-        event.preventDefault();
-        runInterference();
-        return;
-      }
-      // V shows/hides the addressed component; Shift+V isolates it — and, when
-      // anything is already hidden, Shift+V is the way BACK (show all), so the
-      // one accelerator can never strand a modeler in a scene with no parts in
-      // it. Both are no-ops with nothing selected and nothing hidden.
-      if (key === "v") {
-        event.preventDefault();
-        if (event.shiftKey) {
-          if (hiddenCount > 0) showAll();
-          else if (selectedInstanceId !== null) isolate(selectedInstanceId);
-        } else if (selectedInstanceId !== null) {
-          toggleVisibility(selectedInstanceId);
-        }
-        return;
-      }
-      if (!canMate) return;
-      if (jointDialog.open) return;
-      const map: Record<string, MateTool> = {
-        j: "joint",
-        f: "coincident",
-        n: "concentric",
-        k: "lock",
-        d: "distance",
-        g: "angle",
-      };
-      const next = map[key];
-      if (next !== undefined) {
-        event.preventDefault();
-        toggleTool(next);
-      }
-    };
-    window.addEventListener("keydown", onKeyDown);
-    return () => window.removeEventListener("keydown", onKeyDown);
-  }, [
+  useAssemblyKeys({
     canMate,
     canCheckInterference,
     runInterference,
     toggleTool,
     selectedInstanceId,
+    copies,
     hiddenCount,
     isolate,
     showAll,
     toggleVisibility,
+    toggleSeveral,
     selectedInstance,
     startMove,
-    jointDialog.open,
+    jointDialogOpen: jointDialog.open,
     copyComponent,
-  ]);
+    toggleAdd,
+  });
 
   // One predicate owns "who holds Ctrl+Z right now": an armed mate tool or the
   // open part picker. Both the keyboard effect below and the band's disabled
@@ -1036,6 +999,8 @@ export function AssemblyPage() {
     dropPress: () => handles.cancelRef.current?.(),
     startMove,
     copyComponent,
+    rename: ({ id, name }) =>
+      useAssemblyBrowserStore.getState().rename({ id, was: name }),
     toggleGrounded,
     remove: handleDeleteInstance,
     removeMate,
@@ -1053,7 +1018,7 @@ export function AssemblyPage() {
   // `keepPreviousData` above is deliberate and stays — it is what stops the
   // camera teleporting mid-refetch. What was missing is that nothing said the
   // retained solve WAS retained: the status cell read `Under constrained` off
-  // the pre-mate evaluation, the DOF cell read its 6, and the balloons drew its
+  // the pre-mate evaluation, the DOF cell read its 6, and the 3D view drew its
   // poses, all with the confidence of a settled answer. A kernel investigation
   // measured the gap end to end and found the API, documents and geometry all
   // correct — the observer was the defect.
@@ -1071,7 +1036,7 @@ export function AssemblyPage() {
   //            query is DISABLED — quiet, not fetching, still serving the old
   //            solve as placeholder data.
   //   drawing  the solve has landed HERE but the viewport has not drawn it:
-  //            balloons and meshes commit from other React roots a scheduler
+  //            name tags and meshes commit from other React roots a scheduler
   //            task or two after this one (MATE-OBS-3).
   // ---------------------------------------------------------------------
   const solve = deriveAssemblySolve({
@@ -1110,6 +1075,7 @@ export function AssemblyPage() {
   const failed = failedParts(solve.failedRows, evaluateRequest);
   const subFaults = subFaultNotes(solve.subFaults, evaluateRequest);
   const lacking = incompleteParts(solve.incompleteRows, evaluateRequest);
+  const brokenByComponent = failuresByComponent([...failed, ...lacking]);
   const facts = solveFacts(solve);
   const exportGate = assemblyExportGate(facts, mates, failed, lacking);
   const exportBlockedReason = assemblyExportBlockedReason(
@@ -1240,13 +1206,13 @@ export function AssemblyPage() {
         {/*
           `data-eval-stale` STAMPS THE WHOLE WORKSPACE, not just the status
           cell, because the readout that misled the investigation was not a
-          status at all — it was a balloon's `data-solved-*` pose, drawn by the
+          status at all — it was a name tag's `data-solved-*` pose, drawn by the
           viewport with no cell of its own to be honest in. Every readout in the
-          assembly (the solve title block, the component tree, each balloon's
+          assembly (the solve title block, the component tree, each name tag's
           pose) is a descendant of this element, so a reader holding any of them
           can ask `closest("[data-eval-stale]")` in the same DOM read and learn
           whether the number it just took is the answer for the graph as it
-          stands. `assemblyFlow.ts`'s `waitForSolved` and `balloonPose` are
+          stands. `assemblyFlow.ts`'s `waitForSolved` and `drawnPose` are
           built on exactly that, which is why no assembly spec can read through
           a superseded solve by accident any more.
         */}
@@ -1348,13 +1314,13 @@ export function AssemblyPage() {
                     data-testid="assembly-hint"
                     // Inline pointer-events beats the HUD's `[&>*]:pointer-events-auto`
                     // so this centred hint never intercepts a click on the add
-                    // panel / balloons beneath it.
+                    // panel beneath it.
                     style={{ pointerEvents: "none" }}
                     className="absolute inset-0 flex items-center justify-center"
                   >
                     <p className="max-w-xs text-center font-body text-sm text-gauge">
-                      Add a part to begin. Ground the first one, then mate the
-                      rest to bolt them together.
+                      Add a part to begin. Ground the first one, then join the
+                      rest to it.
                     </p>
                   </div>
                 ) : null}
@@ -1362,10 +1328,13 @@ export function AssemblyPage() {
             }
           >
             <AssemblyMenuProbe probeRef={menus.probeRef} />
+            <ComponentHover />
             <AssemblyScene
               instances={drawnInstances}
               reducedMotion={reducedMotion}
               selectedInstanceId={menus.menuInstanceId ?? selectedInstanceId}
+              // An open command lights what it is about itself.
+              {...(command === null ? { alsoLit: pickedIds } : {})}
               onSelectInstance={selectInstance}
               overlaysByInstance={overlaysByInstance}
               clashingInstanceIds={clashIds.measured}
@@ -1399,44 +1368,35 @@ export function AssemblyPage() {
               />
             ) : null}
           </Viewport>
-          <FloatingPanel side="left" title="Components" id="tree">
-            <AssemblyTreePanel
-              graph={graph}
-              nested={nested}
-              graphError={graphQuery.error}
-              solve={solve}
-              selectedInstanceId={selectedInstanceId}
-              clashingInstanceIds={treeClashIds.measured}
-              unverifiedInstanceIds={treeClashIds.unverifiedOnly}
-              visibility={visibility}
-              onToggleVisibility={toggleVisibility}
-              onSetVisibility={setVisibilityMode}
-              onInstanceMenu={menus.openInstanceMenu}
-              onMateMenu={menus.openMateMenu}
-              menuRowId={menus.menuRowId}
-              onSelectInstance={selectInstance}
-              onToggleGrounded={toggleGrounded}
-              fastenerEditable={fasteners.editable}
-              onEditFastener={fasteners.openEdit}
-              shortScrews={short.byInstance}
-              onDeleteInstance={handleDeleteInstance}
-              onDeleteMate={removeMate}
-              onEditJoint={jointDialog.openEdit}
-              jointProbes={drive.probes}
-              // The panel's writes also hold while a history step restores
-              // (the mutual exclusion's visible half — runHistoryStep guards
-              // the other direction).
-              busy={busy || historyStep !== null}
-              patternSection={
-                <>
-                  {patterns.treeSection}
-                  {mirrors.treeSection}
-                </>
-              }
-              failedByComponent={failuresByComponent([...failed, ...lacking])}
-              subFaults={subFaults}
-            />
-          </FloatingPanel>
+          <AssemblyBrowserRail
+            assemblyId={assemblyId}
+            graph={graph}
+            graphError={graphQuery.error}
+            nested={nested}
+            solve={solve}
+            partTrees={partTrees}
+            partNames={partNames}
+            partMaterials={partMaterials}
+            subStamp={subs.stamp}
+            clashing={treeClashIds.measured}
+            unverified={treeClashIds.unverifiedOnly}
+            failedByComponent={brokenByComponent}
+            subFaults={subFaults}
+            shortScrews={short.byInstance}
+            view={{ visibility, hiddenCount, ...viewVerbs }}
+            selectedInstanceId={selectedInstanceId}
+            onSelect={setSelectedInstanceId}
+            menus={menus}
+            commandOpen={command !== null}
+            busy={busy || historyStep !== null}
+            jointDialog={jointDialog}
+            drive={drive}
+            patterns={patterns}
+            mirrors={mirrors}
+            onRemoveMate={removeMate}
+            onRename={renameInstance}
+            onBatch={batch}
+          />
           <FloatingPanel
             {...inspectorPanelProps(inspectorView)}
             asked={inspectorAsked}
@@ -1455,7 +1415,16 @@ export function AssemblyPage() {
               subFaults={subFaults}
               name={graph?.assembly.name ?? "Assembly"}
               selected={
-                selectedInstance === null ? null : (
+                copies.length > 0 ? (
+                  <CopiesCard
+                    ids={copies}
+                    instances={instances}
+                    evaluation={evaluation}
+                    visibility={visibility}
+                    onVisibility={viewVerbs.setModeOfSeveral}
+                    onClear={() => pick(null)}
+                  />
+                ) : selectedInstance === null ? null : (
                   <ComponentCard
                     instance={selectedInstance}
                     evaluation={evaluation}

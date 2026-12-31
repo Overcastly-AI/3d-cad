@@ -24,51 +24,16 @@
  *   · an offset datum — the part origin carried along the base normal. Fixed.
  *   · any other datum (offset-from, midplane) — that datum's own zero. Fixed
  *     for as long as the datum's parents are.
- *   · a sketch seated on a picked FACE — the face's AREA CENTROID (the kernel's
- *     `resolve_face_plane`, mirrored by `faceBasis`). It is NOT fixed: change
- *     the outline of that face and the centroid moves, taking the sketch's zero
- *     with it.
+ *   · a sketch seated on a picked FACE — the point of the face that was picked,
+ *     its area centroid THEN (the kernel's `resolve_face_seat`). The zero stays
+ *     there when the face is resized, so what is drawn does not slide; the
+ *     face's center does not stay there.
  *
- * The last one is why {@link originIdentity} returns a `note` as well as a
- * label. A marker that called the centroid "Origin" would imply a stability it
- * does not have, which is the same class of defect as a snap that silently
- * grabs the wrong thing: the model ends up subtly wrong and nothing on screen
- * ever said so.
+ * So the zero is called "Face center" only while the rebuilt part says it is,
+ * and `originSnapOf` offers the center where it is now (`originName.ts`).
+ * Calling the old center by that name put holes off center on a resized face.
  */
-import type { Point2D, SketchPlaneSpec } from "./plane";
-
-/** What a plane's zero is called, and what the user must know about it. */
-export interface OriginIdentity {
-  /** The word the marker and the snap mark carry. */
-  label: string;
-  /**
-   * The caveat, or null when the point is a fixed datum zero. Present only
-   * where the origin can MOVE under the user without them touching the sketch.
-   */
-  note: string | null;
-}
-
-/** Fixed datum zero — the label three of the four plane kinds carry. */
-const ORIGIN: OriginIdentity = { label: "Origin", note: null };
-
-/**
- * What this sketch's (0,0) is, named honestly. See the module note: only the
- * face-seated case can move, and it is the only one that carries a caveat.
- */
-export function originIdentity(plane: SketchPlaneSpec | null): OriginIdentity {
-  if (plane === null) return ORIGIN;
-  switch (plane.kind) {
-    case "origin":
-    case "offset":
-    case "datum":
-      return ORIGIN;
-    case "on_face":
-      return {
-        label: "Face center",
-        note: "The face's area center — it moves if the outline changes.",
-      };
-  }
-}
+import type { Point2D } from "./plane";
 
 /**
  * Ring radius as a fraction of the frame half-height the sketch camera parks

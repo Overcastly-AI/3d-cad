@@ -8,6 +8,9 @@ the backlog before that: `git show 5b6fd28:docs/BACKLOG.md`.
 
 ## Now
 
+**The order of work is `docs/ROADMAP.md`, "Now" (2026-12-30):** speed, compact
+workspace, one file, equations, BENCH-3. The building items below wait for it.
+
 Ranked 2026-11-10 (eleventh pass) by "would a working builder use this today".
 B7 cannot go to a permit desk yet, and
 nobody can model a garage or order windows by catalog code. Spans come from the
@@ -158,7 +161,7 @@ Plan, pictures and the ten slices: `docs/design/workspace-redesign/README.md`.
 The orchestrator's calls, for the founder to change: the timeline stays (with a
 switch to hide it), identical components group, Cabinets is its own add-on.
 Shipped, IDs kept: UI-HEADER (slice 1), ADDONS (2), UI-PART-BROWSER (4),
-UI-RIGHT-PANEL (5).
+UI-RIGHT-PANEL (5), UI-SELECT-FACE (6).
 
 - [ ] **RIGHT-CLICK** (frontend-builder; founder: "embrace the right click
       more"): a right-click menu on everything selectable in parts, sketches,
@@ -168,6 +171,43 @@ UI-RIGHT-PANEL (5).
       `docs/design/workspace-redesign/right-click.md` is live, right-drag still
       pans, and each menu also opens by keyboard and long press.
 - [ ] **UI-SLICES** (frontend-builder): the other slices, in the README's order.
+
+### Workspace, second round (founder, 2026-12-30)
+
+- [ ] **COMPACT**: Render and Export move to a drawer, Units moves to Document
+      settings (a quiet readout stays), header, ribbon, tree and panels get a
+      little tighter. Mock-ups first.
+- [ ] **TIMELINE-2**: three directions as mock-ups; the founder picks one.
+- [ ] **NUMBER-FORMAT**: sizes as decimals, fractions of an inch or significant
+      digits; fractions typed in any size field (closes B7-MIXED-FRACTION).
+
+- [ ] **SKETCH-CONSTRUCTION-MODE** (frontend-builder): with nothing selected,
+      Construction (N) stays on and everything drawn is construction until it is
+      turned off, as in Fusion; the strip says so. Then: a diameter dimension
+      across a centerline for revolve profiles, and an infinite construction
+      line. _Accept:_ a shaft's half-profile is dimensioned by its diameters.
+
+- [ ] **ONE-FILE** (founder: "assemblies from a single open file", as Fusion): a
+      design holds several parts, each drawn in place beside the others, saved,
+      versioned, copied and exported as one file; parts from elsewhere can still
+      be linked. Plan and mock-ups first: `docs/design/one-file/`.
+
+### Equations (founder, 2026-12-30; in this order, after COMPACT)
+
+1. [ ] **EXPR-IF-POWER**: `if(test, a, b)` with comparisons, `and`, `or`, `not`,
+       and `^` in formulas. _Accept:_ `if(L > 500 mm, 6, 4)` drives a pattern's
+       count, and the build follows L across 500; units are checked in both
+       branches and in the test; `W^2` of a length is refused in plain words.
+2. [ ] **ASM-PARAMETERS**: a parameter table on the assembly that drives mates,
+       patterns and the parameters of its parts. _Accept:_ one width changed in
+       the assembly resizes three parts and undo is one step; a part that is
+       used in two assemblies is never changed without saying so.
+3. [ ] **EQUATION-CURVE**: a sketch curve from x(t), y(t) or r(t). _Accept:_ an
+       involute and a cam profile within 0.001 mm, with goldens and STEP
+       round-trip.
+4. [ ] **CONFIGURATIONS**: one part in many sizes from a table of parameters and
+       suppressed features, picked when it is placed in an assembly. _Accept:_
+       a flat washer with 8 sizes; the parts list names the size.
 
 ### Agents (founder, 2026-12-25; ranked by measured trials, `docs/design/agents/`)
 
@@ -295,6 +335,12 @@ without work.
 
 ### Interface and picking
 
+- SELECT-GAP: after an undo or another window's edit, a clicked face stays lit,
+  and tools start from it, until this window has the new tree.
+- FACE-CENTER-TIE: a circle snapped to a face center is not tied to it: it stays
+  when the face is resized. Fusion projects the center point.
+- SELECT-EDGES: edges picked in a saved command still seed the next one after an
+  undo, if the body has them, though nothing lights them.
 - Material picker: a swatch cannot be dragged onto a body or face; pick the target, then click.
 - Material picker: clicking a body in the viewport does not change the target while the picker is open.
 - ADDONS-MATERIALS: the material picker always lists building products; they should follow the Construction switch.
@@ -325,6 +371,9 @@ without work.
 - SEARCH-DRAWING: the `/` command search does not work on the drawing page.
 - BROWSER-WIDTH: the part browser is 320 px wide, not the mock-up's 280, because it shares its column with the feature editors.
 - BODY-NUMBERS: a selected body shows no volume or size, because `BodyLumpInfo` carries neither.
+- FACE-AREA: a selected curved face shows no area; `OverlayFace` sends one for flat faces only.
+- FACE-SELECT-MANY: Ctrl- or Shift-click adds no second face to the selection; a command's own picking takes several.
+- FACE-SELECT-KEYS: no key picks a face with no command open.
 - COMPONENT-MATERIAL: a component's material is read-only in an assembly; the picker writes to an open part.
 - RIBBON-SEARCH-BOX: the mock-ups' "Search commands /" box is not in the ribbon; `/` and Ctrl+K open the search.
 - DRAWING-NAME-MENU: a drawing's name menu holds Rename only (no versions, copy or settings yet).
@@ -526,11 +575,8 @@ without work.
 - SHELL-PROPER-LEANING-RIB: a leaning rib sunk well into its plate and exactly twice the wall thick never builds in OCCT (0 of 60 orders); it is refused with the half-wall message.
 - SHELL-TWO-ANSWERS: the same shape can get two answers, each stable, as drawn and after a move or a STEP round trip (the closed plate with a 6 mm rib at 3 mm).
 - SHELL-LOCATED-BODY: a closed shell of a body that carries a location is often refused where the same body with the move baked in builds (2 mm pipe tee, 10 of 10); perhaps the cause of SHELL-FALSE-LOST-FACE.
-- SHELL-FILLETED-BYTES: a box filleted before shelling keeps its faces but not its edge order between processes.
 - SHELL-ROUND-ASYM: STEP moves a drafted, rounded shell's volume 1.1e-6 mm³; golden `revise-width-drafted-fillet-shell-130x80x35` keeps that check as a strict xfail.
 - SHELL-OPEN-LOOP: the 120x80 enclosure's volume moves 0.28 mm³ through STEP, starting at the R3 foot fillet.
-- SHELL-EDGE-DETERMINISM: the sealed cross-bored rod rebuilds with 21 or 20 edges by memory address; volume and faces agree.
-- SHELL-SEALED-BYTES: a Shell with no opened face is not byte-reproducible on some bodies.
 - SHELL-SHARP-DEFAULT: add the 4-process run to test_shell_determinism; a failing sharp shell should suggest Rounded.
 - SHELL-HEAL-VOLUME-GUARD: the volume is measured after `split_pinched_faces`, so the split is never checked.
 - SHELL-REVOLVE-SHALLOW: a shelled revolve at a shallow angle. _Decided 2026-10-16:_ a true offset, or a typed refusal where OCCT cannot make one.
