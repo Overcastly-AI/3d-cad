@@ -217,13 +217,9 @@ export function failedPartSummary(
   return `${partNames(failed)} failed to build`;
 }
 
-function occurrencesOf(parts: readonly FailedPart[]): number {
-  return parts.reduce((sum, f) => sum + f.occurrences, 0);
-}
-
 /** How many occurrences the file would leave out ("2 bodies"). */
 function omittedBodies(failed: readonly FailedPart[]): string {
-  const n = occurrencesOf(failed);
+  const n = failed.reduce((sum, f) => sum + f.occurrences, 0);
   return `${n} ${n === 1 ? "body" : "bodies"}`;
 }
 
@@ -232,7 +228,8 @@ function omittedBodies(failed: readonly FailedPart[]): string {
  * (`partFailures.ts`), at any depth: the file would leave them out.
  * `incomplete` are those whose body lacks features that failed: the file holds
  * them, so it is named partial, like a file of such a part itself. `bodiless`
- * have no solid yet and nothing wrong: left out as well, and said as that.
+ * have no solid yet and nothing wrong: there is nothing of them to leave out, so
+ * the file is whole, and the drawer only names them.
  */
 export function assemblyExportGate(
   facts: AssemblySolveFacts,
@@ -248,7 +245,6 @@ export function assemblyExportGate(
       ? null
       : `${plural(faults.failedPatterns, "pattern")} failed`;
   const parts = failedPartSummary(failed);
-  const omitted = [...failed, ...bodiless];
   const unmade =
     bodiless.length === 0
       ? null
@@ -261,19 +257,21 @@ export function assemblyExportGate(
   if (
     pose === null &&
     parts === null &&
-    unmade === null &&
     patterns === null &&
     lacking === null
   ) {
-    if (warnings.length === 0) return READY;
+    if (warnings.length === 0)
+      return unmade === null ? READY : { ...READY, notice: unmade };
     return {
       ...READY,
       state: "warning",
       statusLabel: `Check ${plural(warnings.length, "pattern")}`,
-      notice: warnings.join(" "),
+      notice: [...warnings, ...(unmade === null ? [] : [`${unmade}.`])].join(
+        " ",
+      ),
     };
   }
-  const summary = [parts, unmade, lacking, patterns, pose]
+  const summary = [parts, lacking, patterns, pose]
     .filter((s) => s !== null)
     .join(", ");
   const sentences: string[] = [];
@@ -283,9 +281,7 @@ export function assemblyExportGate(
     );
   }
   if (unmade !== null) {
-    sentences.push(
-      `${unmade}, so the file would leave out ${plural(occurrencesOf(bodiless), "component")}.`,
-    );
+    sentences.push(`${unmade}.`);
   }
   if (lacking !== null) {
     sentences.push(
@@ -311,11 +307,11 @@ export function assemblyExportGate(
     notice: sentences.join(" "),
     confirmReason: `${capitalise(summary)}.`,
     confirmLabel:
-      omitted.length === 0
+      parts === null
         ? patterns === null || pose !== null || lacking !== null
           ? null
           : "Export anyway — without the pattern's copies"
-        : `Export anyway — without ${partNames(omitted)}` +
+        : `Export anyway — without ${partNames(failed)}` +
           (pose === null ? "" : `, ${PARTIAL_POSE_CLAUSE}`),
   };
 }

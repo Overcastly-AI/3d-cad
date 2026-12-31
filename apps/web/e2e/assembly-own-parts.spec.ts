@@ -316,4 +316,12 @@ test("a part being drawn in place: the notes keep clear of each other, and nothi
   ).toBeVisible({ timeout: 30_000 });
   await expect(page.getByTestId("instance-failed-part")).toHaveCount(0);
   await expect(page.getByTestId("assembly-failure")).toHaveCount(0);
+  await expect(page.getByTestId("assembly-export-controls")).toHaveAttribute(
+    "data-export-state",
+    "ready",
+  );
+  await page.getByTestId("assembly-export-button").click();
+  await expect(page.getByTestId("assembly-export-notice")).toHaveText(
+    "Part 1 has nothing solid yet",
+  );
 });

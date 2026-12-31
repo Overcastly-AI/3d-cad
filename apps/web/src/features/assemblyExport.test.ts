@@ -264,7 +264,7 @@ describe("assemblyExportGate with a part that failed to build", () => {
     ).toBe("Crank arm, Pedal and 2 more failed to build");
   });
 
-  it("leaves out a part with no solid yet, without calling it failed", () => {
+  it("names a part with no solid yet, and is Ready all the same", () => {
     const pin: FailedPart = {
       ...crankArm,
       name: "Pin",
@@ -272,12 +272,18 @@ describe("assemblyExportGate with a part that failed to build", () => {
       occurrences: 1,
     };
     const gate = assemblyExportGate(facts(), mates, [], [], [pin]);
-    expect(gate.statusLabel).toBe("Partial · Pin has nothing solid yet");
-    expect(gate.notice).toBe(
-      "Pin has nothing solid yet, so the file would leave out 1 component. " +
-        "Its name will say partial.",
-    );
-    expect(gate.confirmLabel).toBe("Export anyway — without Pin");
+    expect(gate).toMatchObject({
+      state: "ready",
+      partial: false,
+      statusLabel: undefined,
+      notice: "Pin has nothing solid yet",
+      confirmReason: null,
+    });
+    // Beside a part that failed, only that one is left out of the file.
+    const both = assemblyExportGate(facts(), mates, [crankArm], [], [pin]);
+    expect(both.statusLabel).toBe("Partial · Crank arm failed to build");
+    expect(both.notice).toContain("Pin has nothing solid yet.");
+    expect(both.confirmLabel).toBe("Export anyway — without Crank arm");
   });
 
   it("is Ready again once the part builds", () => {
