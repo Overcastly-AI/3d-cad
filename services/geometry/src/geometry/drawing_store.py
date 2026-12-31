@@ -60,8 +60,7 @@ DRAWING_ARTIFACT_STORE_CAPACITY = 64
 #: 7: flat patterns drawn from the right side and with every cut; ring lofts are
 #: refused.
 #: 8: an edited dimension no longer turns a short sketch edge round.
-#: 9: a hole's cylinder starts at a rounded length, and picks no longer loosen edges:
-#: the last digits of a drawn line can differ.
+#: 9: picks no longer loosen edges: the last digits of a drawn line can differ.
 ARTIFACT_REVISION = 9
 
 
