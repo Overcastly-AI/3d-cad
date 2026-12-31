@@ -266,6 +266,30 @@ test("copies inside share a row, and a pattern's and a mirror's have rows of the
   );
 });
 
+test("with grouping off in Settings, each has its own row at every depth", async ({
+  page,
+}) => {
+  const { cartId, unitId, stand } = await open(page);
+  await page.goto("/settings");
+  await page.getByTestId("settings-grouping-off").click();
+  await expect(page.getByTestId("settings-error")).toHaveCount(0);
+  await page.goto(`/assemblies/${stand}`);
+  await waitForSolved(page);
+  await page.getByTestId(`instance-toggle-${unitId}`).click();
+  for (const n of [1, 2, 3, 4])
+    await expect(row(page, `Rubber foot <${n}>`)).toHaveCount(1);
+  await page.getByTestId(`instance-toggle-${cartId}`).click();
+  // The cart's own drive unit, a level further down.
+  await page
+    .getByTestId("inner-row")
+    .filter({ hasText: /^Drive unit/ })
+    .getByRole("treeitem")
+    .press("ArrowRight");
+  for (const n of [1, 2, 3, 4])
+    await expect(row(page, `Rubber foot <${n}>`)).toHaveCount(2);
+  await expect(row(page, /^Rubber foot, 4 of them/)).toHaveCount(0);
+});
+
 test("Delete on a part inside deletes nothing and says where to do it", async ({
   page,
 }) => {
