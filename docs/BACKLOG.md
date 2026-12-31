@@ -177,7 +177,11 @@ UI-RIGHT-PANEL (5), UI-SELECT-FACE (6).
 - [ ] **COMPACT**: Render and Export move to a drawer, Units moves to Document
       settings (a quiet readout stays), header, ribbon, tree and panels get a
       little tighter. Mock-ups first.
-- [ ] **TIMELINE-2**: three directions as mock-ups; the founder picks one.
+- [ ] **TIMELINE-2**: the slim strip (direction A in `docs/design/timeline/`).
+      Resting on a step shows the part's earlier shape as an outline in the view,
+      with what the step added or cut (founder). _Accept:_ on a 40-step part the
+      outline is there within 0.5 s once warm, the camera and undo don't move,
+      and a real edit is no slower.
 - [ ] **NUMBER-FORMAT**: sizes as decimals, fractions of an inch or significant
       digits; fractions typed in any size field (closes B7-MIXED-FRACTION).
 
