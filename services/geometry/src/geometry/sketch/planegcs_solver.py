@@ -136,7 +136,6 @@ from planegcs import Sketch as GcsSystem
 from planegcs import SolveStatus as GcsSolveStatus
 
 from geometry.sketch.angles import (
-    AngleFrame,
     angle_frames,
     coincidence_classes,
     solver_target_rad,
@@ -156,6 +155,7 @@ from geometry.sketch.expression import evaluate_driving_dimensions
 from geometry.sketch.fit_points import referenced_fit_points
 from geometry.sketch.fitted_spline import with_fit_names
 from geometry.sketch.offset_chain import solve_with_offsets
+from geometry.sketch.orientation import dimension_path, reversed_ids, stays_put
 from geometry.sketch.point_distance import (
     add_point_dimension,
     allocate_aux,
@@ -164,10 +164,11 @@ from geometry.sketch.point_distance import (
 )
 from geometry.sketch.projected import add_fixed_arc, add_fixed_point, projected_ids
 from geometry.sketch.projected import entity_point_names as _entity_point_names
-from geometry.sketch.readouts import angle_readouts, dimension_readouts
+from geometry.sketch.readouts import angle_readouts, dimension_readouts, solve_status
 from geometry.sketch.residual import (
-    geometric_residuals,
+    submitted_points,
     symmetric_lines_pairs,
+    violated_constraints,
     worst_residual,
 )
 from geometry.sketch.schemas import (
@@ -195,7 +196,6 @@ from geometry.sketch.schemas import (
     SketchEntity,
     SketchLine,
     SketchPoint,
-    SketchSolveStatus,
     SketchSpline,
     SolvedSketch,
     SymmetricConstraint,
@@ -276,7 +276,7 @@ class PlanegcsSketchSolver:
         system, solved = plain_solve(sketch, driving_values)
         diagnosis = system.gcs.diagnose()
 
-        status = _map_status(
+        status = solve_status(
             solved=solved,
             conflicting=bool(diagnosis.conflicting),
             redundant=bool(diagnosis.redundant),
@@ -339,99 +339,12 @@ class PlanegcsSketchSolver:
         )
 
 
-def _submitted_points(
-    entities: list[SketchEntity],
-) -> dict[tuple[str, str], tuple[float, float]]:
-    """``(entity id, point name)`` -> coordinate, over a list of entities."""
-    return {
-        (entity.id, name): (point.x, point.y)
-        for entity in entities
-        for name, point in _entity_point_names(entity)
-    }
-
-
-def violated_constraints(
-    sketch: SketchDefinition,
-    entities: list[SketchEntity],
-    driving_values: dict[int, float],
-    frames: dict[int, AngleFrame],
-) -> list[int]:
-    """Indices of the constraints the solved geometry does not satisfy.
-
-    Measured from the ENTITIES, by :func:`geometry.sketch.residual`, so the one
-    predicate answers this for the payload and for every settle hold. It began
-    (SOLVE-1) as a check on DRIVING DIMENSIONS only — the reasoning being that a
-    payload may not report a number the geometry beside it contradicts — and the
-    narrowness was the defect, not the reasoning: a payload may not ship geometry
-    ANY of its constraints contradicts, and a relational constraint is no less
-    load-bearing than a dimension for having no readout.
-
-    **planegcs's own verdict is not sufficient to close this, which is why the
-    check exists at the payload level and not only inside the settle.** Found
-    2026-08-22 by a randomised sweep over 400 generated sketches: on a sketch
-    carrying both ``parallel`` and ``perpendicular`` between the same two lines
-    — flatly unsatisfiable — ``diagnose()`` returns ``conflicting=[]`` and
-    ``solve()`` returns ``SolveStatus.Success``, and the service shipped
-    ``status="underconstrained"`` with the two lines at 67 degrees to each
-    other. Seven of the 155 solvable sketches in that sweep shipped a violated
-    constraint the same way. The solver's STATUS is a self-report exactly as its
-    residual is; the geometry is the evidence.
-    """
-    return [
-        index
-        for index, residual in geometric_residuals(
-            sketch.constraints,
-            entities,
-            # A ``fixed`` constraint pins a point to the coordinate the AUTHOR
-            # submitted, so its reference is the input sketch, never the solved
-            # entities — against those it would be trivially satisfied.
-            _submitted_points(sketch.entities),
-            driving_values,
-            frames,
-        )
-        if residual > SATISFIED_TOL_MM
-    ]
-
-
-def _map_status(
-    *, solved: bool, conflicting: bool, redundant: bool, dof: int
-) -> SketchSolveStatus:
-    """Precedence documented on :data:`~geometry.sketch.schemas.SketchSolveStatus`."""
-    if conflicting:
-        return "conflicting"
-    if redundant:
-        return "overconstrained"
-    if not solved:
-        return "diverged"
-    if dof > 0:
-        return "underconstrained"
-    return "converged"
-
-
-def _directions(entities: list[SketchEntity]) -> dict[str, tuple[float, float]]:
-    """Entity id → the vector whose SENSE says which way the entity runs.
-
-    A line's start->end; an arc's start->end chord. Points, circles and splines
-    have no such sense and are absent. Used only to compare two solutions of the
-    SAME sketch, so the ids line up by construction.
-    """
-    senses: dict[str, tuple[float, float]] = {}
-    for entity in entities:  # input order — deterministic (RESEARCH §9)
-        match entity:
-            case SketchLine() | SketchArc():
-                senses[entity.id] = (
-                    entity.end.x - entity.start.x,
-                    entity.end.y - entity.start.y,
-                )
-            case _:
-                pass
-    return senses
-
-
 def plain_solve(
-    sketch: SketchDefinition, driving_values: dict[int, float]
+    sketch: SketchDefinition, driving_values: dict[int, float], *, walk: bool = True
 ) -> "tuple[_GcsBuild, bool]":
     """The solve a settle refines: one DogLeg pass, plus ONE restart if it collapsed.
+
+    A solve that reverses an edge is walked in steps; ``walk=False`` skips that.
 
     Public within the package because it is the DEFINITION of "the plain solve",
     and SETTLE-2's property is stated against that definition
@@ -455,7 +368,7 @@ def plain_solve(
         restarted = _restarted_without_the_collapse(system, driving_values)
         if restarted is not None:
             return restarted, True
-    return system, True
+    return (walk and system.walked_without_reversals()) or system, True
 
 
 def _restarted_without_the_collapse(
@@ -545,13 +458,8 @@ def _restarted_without_the_collapse(
         relocated[entity.id] if entity.id in collapsed else entity
         for entity in sketch.entities  # input order — deterministic
     ]
-    try:
-        retry = _GcsBuild(sketch, driving_values, start=start)
-    except SketchDefinitionError:
-        return None
-    if retry.gcs.solve() not in (GcsSolveStatus.Success, GcsSolveStatus.Converged):
-        return None
-    if retry.annihilated_entity_ids():
+    retry = system.solved_from(start, driving_values)
+    if retry is None:
         return None
     if violated_constraints(
         sketch, retry.read_back(), driving_values, retry.angle_frames
@@ -569,19 +477,9 @@ def _turns_geometry_inside_out(
     has jumped to a different branch of the solution manifold. Settling only
     ever pulls coordinates back toward the values the author submitted, and the
     plain solve is itself a walk from those same values, so the two must agree
-    about which way every edge runs. A negative dot product means they disagree
-    by more than a right angle, which no refinement does.
-
-    Cheap, scale-free, and needs no tolerance: a degenerate entity has a zero
-    vector, whose dot product is ``0.0`` and so never trips the strict ``< 0``
-    (CLAUDE.md — no ad-hoc epsilons).
+    about which way every edge runs.
     """
-    before = _directions(baseline)
-    for entity_id, (x, y) in _directions(settled).items():
-        before_x, before_y = before[entity_id]
-        if x * before_x + y * before_y < 0.0:
-            return True
-    return False
+    return bool(reversed_ids(settled, baseline))
 
 
 class _GcsBuild:
@@ -622,7 +520,7 @@ class _GcsBuild:
         #: re-deriving it mid-settle would let the sign follow the solver instead
         #: of the intent, and would put a union-find on the per-trial hot path.
         self.angle_frames = angle_frames(
-            sketch.constraints, _submitted_points(sketch.entities)
+            sketch.constraints, submitted_points(sketch.entities)
         )
         #: planegcs constraint tag → index into ``sketch.constraints``.
         self.tag_to_index: dict[int, int] = {}
@@ -646,7 +544,7 @@ class _GcsBuild:
         self._point_sides = submitted_sides(
             sketch.constraints,
             driving_values,
-            *point_table_lookups(_submitted_points(sketch.entities)),
+            *point_table_lookups(submitted_points(sketch.entities)),
         )
         self._point_aux = allocate_aux(  # likewise ahead of every fixed one
             self.gcs,
@@ -690,6 +588,56 @@ class _GcsBuild:
         """
         free = len(self.sketch.entities) - len(self._projected)
         return SETTLE_WORK_UNITS // max(1, free**2)
+
+    def walked_without_reversals(self) -> "_GcsBuild | None":
+        """This sketch solved in small steps, if that turns fewer edges round.
+
+        The solver may reverse a short edge when a dimension beside it changes by
+        much more than its length (SOLVE-STEP-FLIP, :mod:`geometry.sketch.orientation`).
+        The first step is settled and the rest keep what it held, so what the edit
+        does not name stays where it was drawn; one settle at the end would flip
+        the same edge. Some reversals are asked for, so the walk is kept only when
+        it satisfies every constraint with strictly fewer; otherwise the first
+        solve stands, bit for bit.
+        """
+        drawn = entities = self.sketch.entities
+        turned = reversed_ids(self.read_back(), drawn)
+        path = dimension_path(
+            self.sketch.constraints,
+            drawn,
+            turned,
+            self.driving_values,
+            self.angle_frames,
+            self._ladder_budget(),
+        )
+        for values in path:
+            step = self.solved_from(entities, values)
+            if step is None:
+                return None
+            entities = step.settle_like(entities, first=entities is drawn)
+            if len(reversed_ids(entities, drawn)) >= len(turned):
+                return None
+        if not path:
+            return None
+        # A build of its own: a settled one still carries its pins.
+        walked = self.solved_from(entities, self.driving_values)
+        if walked is None or violated_constraints(
+            self.sketch, walked.read_back(), self.driving_values, walked.angle_frames
+        ):
+            return None
+        return walked
+
+    def solved_from(
+        self, start: list[SketchEntity], values: dict[int, float]
+    ) -> "_GcsBuild | None":
+        """This sketch at ``values``, solved from ``start``; None if it fails."""
+        try:
+            build = _GcsBuild(self.sketch, values, start=start)
+        except SketchDefinitionError:
+            return None
+        if build.gcs.solve() not in (GcsSolveStatus.Success, GcsSolveStatus.Converged):
+            return None
+        return None if build.annihilated_entity_ids() else build
 
     def _free_param_ids(self) -> tuple[int, ...]:
         """Ids of every free parameter planegcs allocated while building.
@@ -1073,7 +1021,7 @@ class _GcsBuild:
         Read from ``self.sketch`` rather than from the solver, so it is the
         input position even after :meth:`settle` has moved the system around.
         """
-        return _submitted_points(self.sketch.entities)
+        return submitted_points(self.sketch.entities)
 
     def _solver_says_satisfied(self, extra: list[GcsConstraintTag]) -> bool:
         """Is every CALLER constraint (plus ``extra``) within tolerance?
@@ -1531,6 +1479,19 @@ class _GcsBuild:
                 <= before + SATISFIED_TOL_MM
             ),
         )
+
+    def settle_like(
+        self, last: list[SketchEntity], *, first: bool
+    ) -> list[SketchEntity]:
+        """:meth:`settle` for one step of a walk: hold what ``last`` held, at once."""
+        if not self.gcs.diagnose().dof:
+            return self.read_back()
+        pairs = zip(last, self.sketch.entities, strict=True)
+        held = [author for entity, author in pairs if stays_put(entity, author)]
+        plain = self.read_back()
+        if first or (held and not self._try_hold_placement(held)):
+            return self.settle()
+        return self._refinement_or(self.read_back(), plain)
 
     def settle(self) -> list[SketchEntity]:
         """Re-solve holding every input value the constraints still allow.
