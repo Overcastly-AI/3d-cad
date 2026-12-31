@@ -81,7 +81,7 @@ class UnfoldCutoutError(SheetMetalUnfoldError):
 #: cutting tool whose axis is normal to the sheet, so their developed ``(u, v)`` differ
 #: only by floating-point residue in the shared rigid map — measured at 0.0 exactly for
 #: the axis-aligned goldens and bounded by the map's own conditioning otherwise. This is
-#: the same measurement class as ``unfold._FOLD_BACK_WIDTH_TOL_MM`` (1e-6 mm, the
+#: the same measurement class as ``live_checks._FOLD_BACK_WIDTH_TOL_MM`` (1e-6 mm, the
 #: subshape linear tolerance class): ample FP headroom, yet four-plus orders below any
 #: real feature — no two distinct holes in a real part sit a micron apart.
 CUT_MATCH_TOL_MM = 1e-6

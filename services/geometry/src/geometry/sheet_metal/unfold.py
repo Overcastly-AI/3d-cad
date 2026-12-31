@@ -45,33 +45,38 @@ from geometry.kernel.faces import planar_signatures_match
 from geometry.kernel.types import BodyShape
 from geometry.sheet_metal.cutouts import (
     DevelopedRegion,
-    UnfoldCutoutError,
     develop_cutouts,
     parallel_star_regions,
 )
 from geometry.sheet_metal.flat_pattern import BendLine, FlatEdge2D, FlatPattern
+from geometry.sheet_metal.live_checks import (
+    check_live_fold_back,
+    check_no_material_lost,
+    sheet_metal_solid,
+)
+from geometry.sheet_metal.rectilinear import (
+    LOOP_TOL_MM,
+    Rect,
+    Vec2,
+    cluster,
+    rectilinear_union_loop,
+    rects_overlap,
+    snap_rects,
+)
 from geometry.sheet_metal.resolve import (
     FlangeFaceRecord,
     SheetMetalUnfoldError,
-    bend_radii_match,
-    live_bend_face_widths,
     resolve_bend_faces,
     resolve_bends,
     resolve_cylindrical_face,
 )
+from geometry.sheet_metal.unfold_errors import UnfoldOverlapError, UnfoldStarError
 
 #: Star-layout tolerance (documented, not ad-hoc — §9). Faces of an authored
 #: sheet are axis-aligned, so residuals are ulp-scale. Cylinder-axis-specific
 #: (not in faces.py); the planar-face match tolerances live once in
 #: :mod:`geometry.kernel.faces` and are applied via :func:`planar_signatures_match`.
 Vec3f = tuple[float, float, float]  #: A world-mm 3-tuple (kernel-free).
-Vec2 = tuple[float, float]  #: A developed 2D point (mm).
-#: A developed axis-aligned rectangle: (min_x, min_y, max_x, max_y). Defined here
-#: (not beside the depth-2 tree code that first introduced it) so BOTH the
-#: corner-relief path (§4.4) and the depth-2 tree path can annotate with it —
-#: module-level annotations evaluate at import, so the alias must precede its first
-#: use (`_rect_from_ranges`), not just its textually-first use.
-_Rect = tuple[float, float, float, float]
 _PARALLEL_TOL = 1e-9  # 1 - |dot| between unit axis directions
 #: Axis-alignment tolerance for the non-parallel (2D) layout: a bend axis or a
 #: base edge must be parallel/perpendicular to the base rectangle frame to within
@@ -83,44 +88,6 @@ _ALIGN_TOL = 1e-7
 
 class UnfoldScopeError(SheetMetalUnfoldError):
     """The body is outside SPIKE 0's single-bend L-bracket scope."""
-
-
-class UnfoldStarError(SheetMetalUnfoldError):
-    """The body is outside the supported sheet-metal unfold scope
-    (docs/design/sheet-metal.md §4.3). The unfold handles a depth-1 bend STAR (N
-    edge flanges folded directly off ONE fixed base — L-bracket / U-channel 1D
-    strip, or a tray / pan 2D plus off a rectangular base) AND a depth-≥2 bend TREE
-    (a flange folded off ANOTHER flange — a box corner / return / parallel Z-chain)
-    that develops without self-overlap. Still raised here (genuinely unsupported): a
-    non-rectangular or angled base, a bend axis not aligned to the base rectangle,
-    a bend set that is not a single tree rooted at one base flange (disconnected /
-    cyclic), or a NON-axis-aligned intermediate flange in a depth-≥2 tree (the
-    shipped emitter lays out axis-aligned rectangles only; the general 2D placement
-    is a documented follow-on, §4.3). A depth-≥2 development that self-OVERLAPS is
-    the sibling :class:`UnfoldOverlapError` (a shape needing corner relief, §7)."""
-
-
-class UnfoldOverlapError(SheetMetalUnfoldError):
-    """The developed flat pattern SELF-OVERLAPS — two flange regions collide in 2D
-    (docs/design/sheet-metal.md §4.3 / §7). This is the load-bearing correctness
-    gate for the depth-≥2 tree unfold: a full multi-sided box whose corners
-    geometrically require RELIEF (§7, deferred) develops into overlapping material
-    that cannot be cut as a single flat blank. Rather than emit a silently-wrong /
-    overlapping pattern, the unfold refuses with this typed error (the honest-
-    degradation contract, §5). Corner relief itself stays out of v1 scope; this
-    feature UNFOLDS a chain and REJECTS (typed) the cases that need relief."""
-
-
-class UnfoldFoldBackError(SheetMetalUnfoldError):
-    """The developed flat pattern would NOT fold back to the current body — a
-    feature AFTER the folds (an ordinary cut, WF-1 founder dogfooding 2026-07-22)
-    trimmed, split, or removed a bend, and the development (which resolves against
-    the clean fold reference, §4.4.4) no longer matches the live part. This is the
-    runtime form of the goldens' fold-back invariant (§9 / §4.4.4: live cylindrical
-    bend-face widths == developed fold widths), applied on every unfold so a
-    cut-after-fold can never ship a silently full-width blank (§5 "never a
-    silently-wrong blank"). Trimmed-fold development is the documented layer-2
-    follow-on (BACKLOG WF-1); until it lands the unfold refuses, typed."""
 
 
 def bend_allowance(
@@ -328,8 +295,9 @@ def unfold_sheet_metal(
         body, bends, thickness_mm, default_k_factor, reliefs
     )
     pattern = development.pattern
+    signatures = [prov.cyl_signature for prov in bends]
     if live_body is not None:
-        _check_live_fold_back(live_body, bends, pattern)
+        check_live_fold_back(live_body, signatures, pattern)
     # INTERIOR CUTS (DXF-4) come from the LIVE body — the one the part actually is, and
     # the one a shop must cut. The unfold's reference *body* is the clean un-notched
     # sheet, which by construction lags any post-relief modelling; the fold geometry
@@ -338,8 +306,8 @@ def unfold_sheet_metal(
         live_body if live_body is not None else body, development.regions
     )
     if live_body is not None:
-        _check_no_material_lost(
-            _sheet_metal_solid(live_body, bends), pattern, cuts.loop_area_mm2
+        check_no_material_lost(
+            sheet_metal_solid(live_body, signatures), pattern, cuts.loop_area_mm2
         )
     if not cuts.edges and cuts.area_delta_mm2 == 0.0:
         return pattern
@@ -488,157 +456,6 @@ def _develop_flat_pattern(
         )
     return _unfold_nonparallel(
         resolved, base_rec, base_normal, thickness_mm, default_k_factor
-    )
-
-
-#: Fold-back width tolerance (mm) — documented, NOT ad-hoc (§9). Live bend-face
-#: widths and developed fold widths are the SAME measurement class (vertex extents
-#: along the bend axis; the relieved paths subtract exact closed-form notch sizes),
-#: so residuals across the whole golden set measure <= 5.3e-10 mm (the hemmed-wall
-#: golden's tolerance_rationale, 2026-07-22). 1e-6 mm matches the subshape linear
-#: tolerance class (``_CENTROID_TOL_MM``) — ample FP headroom, yet 4+ orders below
-#: any real trim (a cut moves a fold width by >= a kerf, never nanometres).
-_FOLD_BACK_WIDTH_TOL_MM = 1e-6
-
-
-def _check_live_fold_back(
-    live_body: BodyShape, bends: list[BendProvenance], pattern: FlatPattern
-) -> None:
-    """Cross-check the developed pattern against the LIVE body (WF-1, §4.4.4/§9).
-
-    The runtime form of the goldens' fold-back invariant: grouped by bend radius,
-    the sorted live cylindrical bend-face widths (each DISTINCT bend face measured
-    ONCE across all bends, :func:`live_bend_face_widths` — centroid ignored so a
-    TRIMMED bend is still found and measured, deduped by TopoDS identity so two
-    COAXIAL equal-radius folds on collinear segments of one edge do not double-count
-    into an N^2 false reject, WF-1 code-review 2026-07-22) must equal the sorted
-    developed fold widths (``BendLine.width_mm``). Any count or width disagreement
-    means a feature after the folds (an ordinary cut) altered a bend the development
-    knows nothing about — a full-width blank for a trimmed fold, the WF-1 silent
-    wrongness — so the unfold refuses, typed (:class:`UnfoldFoldBackError`), naming
-    the fold and both widths. Grouping mirrors the offline golden assertions exactly
-    (compare the hemmed-wall / four-corner-pan suites), so no in-scope development —
-    depth-1 stars (incl. coaxial multi-flange partial stars), non-parallel trays,
-    bend trees, hems, relieved + hemmed trays (whose notched developed widths equal
-    the live notched faces BY DESIGN) — can trip it.
-    """
-    # Seed a radius group per authored bend FIRST, so a fold whose live face was cut
-    # away entirely still has a group to mismatch against (the count arm).
-    radii: list[float] = []
-    live_widths: dict[int, list[float]] = {}
-
-    def _group_index(r: float) -> int:
-        for i, r0 in enumerate(radii):
-            if bend_radii_match(r0, r):
-                return i
-        radii.append(r)
-        live_widths[len(radii) - 1] = []
-        return len(radii) - 1
-
-    for prov in bends:
-        _group_index(prov.cyl_signature.radius_mm)
-    # Live faces: each DISTINCT bend face measured ONCE across all bends (deduped by
-    # identity), then bucketed into its seeded radius group. Every returned face's
-    # radius matches some authored signature radius (the selection requires it), so
-    # no live face creates a new group — the group set stays exactly the authored
-    # radii, and a coaxial multi-flange star yields N widths, never N^2.
-    for radius, width in live_bend_face_widths(
-        live_body, [prov.cyl_signature for prov in bends]
-    ):
-        live_widths[_group_index(radius)].append(width)
-    developed: dict[int, list[tuple[float, str]]] = {i: [] for i in range(len(radii))}
-    for bl in pattern.bends:
-        gi = next(
-            (i for i, r0 in enumerate(radii) if bend_radii_match(r0, bl.radius_mm)),
-            None,
-        )
-        if gi is None:  # unreachable: every BendLine radius comes from a provenance
-            raise UnfoldFoldBackError(
-                f"The flat pattern cannot be made: a bend of {bl.radius_mm:g} mm "
-                "radius matches no flange of this part. Check for a feature that "
-                "changed the bend."
-            )
-        developed[gi].append((bl.width_mm, bl.bend_id))
-    for gi, radius in enumerate(radii):
-        live = sorted(live_widths[gi])
-        dev = sorted(developed[gi])
-        if len(live) != len(dev):
-            raise UnfoldFoldBackError(
-                "The flat pattern cannot be made: a cut or another feature removed "
-                f"or split a {radius:g} mm bend after it was folded. Give the "
-                "flange its final width instead of cutting it."
-            )
-        for (dev_w, _bend_id), live_w in zip(dev, live, strict=True):
-            if abs(dev_w - live_w) > _FOLD_BACK_WIDTH_TOL_MM:
-                raise UnfoldFoldBackError(
-                    "The flat pattern cannot be made: a cut or another feature "
-                    f"trimmed a {radius:g} mm bend from {dev_w:.6g} mm to "
-                    f"{live_w:.6g} mm wide after it was folded. Give the flange its "
-                    "final width instead of cutting it."
-                )
-
-
-#: Part volume the blank may leave unexplained, relative to the whole part. Both sides
-#: are closed forms of planes and coaxial cylinders; see the measured residuals in
-#: ``test_sheet_metal_lost_cuts``. A 1 mm notch in a 1 mm sheet is far above it.
-_LOST_MATERIAL_REL_TOL = 1e-8
-
-
-def _outline_area(pattern: FlatPattern) -> float:
-    """The area inside the blank's outer outline (one closed loop of lines)."""
-    segs = [((e.x1, e.y1), (e.x2, e.y2)) for e in pattern.outline if e.role == "body"]
-    start, tail = segs.pop(0)
-    twice = start[0] * tail[1] - tail[0] * start[1]
-    while segs:
-        # The outlines are exact shared corners up to float noise, so nearest is next.
-        index, flip = min(
-            ((i, flip) for i in range(len(segs)) for flip in (0, 1)),
-            key=lambda c: math.dist(tail, segs[c[0]][c[1]]),
-        )
-        head = segs.pop(index)[1 - flip]
-        twice += tail[0] * head[1] - head[0] * tail[1]
-        tail = head
-    return abs(twice) / 2.0
-
-
-def _sheet_metal_solid(body: BodyShape, bends: list[BendProvenance]) -> BodyShape:
-    """The solid of a multi-body part that carries the bends (the only one, if one)."""
-    solids = list(body.solids())
-    if len(solids) < 2:
-        return body
-    signatures = [prov.cyl_signature for prov in bends]
-    return max(solids, key=lambda s: len(live_bend_face_widths(s, signatures)))
-
-
-def _check_no_material_lost(
-    body: BodyShape, pattern: FlatPattern, loop_area_mm2: float
-) -> None:
-    """The blank must fold back to ALL of the part's material, or be refused.
-
-    The layouts place each flange from its length and width, and the cutouts come from
-    closed loops inside one flat face. A cut that opens the outline (a slot in a rim, a
-    corner cut off) or crosses a bend line is neither, and used to be left out without
-    a word. The volume is an exact witness: blank area times thickness, plus, per bend,
-    the difference between the neutral line (K) and the middle of the sheet (0.5).
-    """
-    t = pattern.thickness_mm
-    folded = t * (_outline_area(pattern) - loop_area_mm2) + sum(
-        b.width_mm * t * t * math.radians(b.angle_deg) * (0.5 - b.k_factor)
-        for b in pattern.bends
-    )
-    lost = folded - float(body.volume)
-    if abs(lost) <= _LOST_MATERIAL_REL_TOL * folded:
-        return
-    if lost < 0.0:
-        raise UnfoldCutoutError(
-            "The flat pattern cannot be made: the part has more material than its "
-            "flanges fold up from. Remove what was added to the sheet, or export the "
-            "folded body."
-        )
-    raise UnfoldCutoutError(
-        "The flat pattern cannot be made: a notch, a cut-off corner or a cut across a "
-        "bend cannot be laid flat yet. Keep cuts inside one flat face, or export the "
-        "folded body."
     )
 
 
@@ -1187,13 +1004,6 @@ def _unfold_nonparallel(
     )
 
 
-#: Endpoint-coincidence tolerance for the closed-loop outline guard (mm). The
-#: outline endpoints are exact frame coordinates (shifted by a common offset), so
-#: matching residuals are ulp-scale; this bound is far tighter than the kernel
-#: linear tolerance yet loose enough to absorb FP addition noise.
-_LOOP_TOL_MM = 1e-6
-
-
 def _body_outline_is_closed_loop(outline: list[FlatEdge2D]) -> bool:
     """True if the ``role="body"`` edges chain end-to-end into ONE closed loop.
 
@@ -1214,16 +1024,16 @@ def _body_outline_is_closed_loop(outline: list[FlatEdge2D]) -> bool:
         for i, (a, b) in enumerate(segs):
             if used[i]:
                 continue
-            if math.dist(tail, a) <= _LOOP_TOL_MM:
+            if math.dist(tail, a) <= LOOP_TOL_MM:
                 nxt, used[i] = b, True
                 break
-            if math.dist(tail, b) <= _LOOP_TOL_MM:
+            if math.dist(tail, b) <= LOOP_TOL_MM:
                 nxt, used[i] = a, True
                 break
         if nxt is None:
             return False
         tail = nxt
-    return all(used) and math.dist(tail, start) <= _LOOP_TOL_MM
+    return all(used) and math.dist(tail, start) <= LOOP_TOL_MM
 
 
 def _emit_plus_pattern(
@@ -1353,7 +1163,7 @@ def _emit_plus_pattern(
 # corner of two adjacent perpendicular flanges; each flange (+ its BA strip) is
 # inset by `size` at that end. In the developed frame this is a set of axis-aligned
 # rectangles — the base decomposed to avoid every notched corner + the inset flange
-# legs + the inset BA strips — which the shipped `_rectilinear_union_loop` (§4.3)
+# legs + the inset BA strips — which the shipped `rectilinear_union_loop` (§4.3)
 # unions into ONE closed loop with a reentrant right-angle notch. Only runs when a
 # relief is supplied (`unfold_sheet_metal(..., reliefs=...)`), so every non-relieved
 # golden takes the verbatim plus-pattern / strip / tree paths above (byte-identical).
@@ -1381,7 +1191,7 @@ def _arm_index_for_bend(arms: list[_Arm], centroid: Vec3f) -> int:
     return hits[0]
 
 
-def _rect_from_ranges(x0: float, x1: float, y0: float, y1: float) -> _Rect:
+def _rect_from_ranges(x0: float, x1: float, y0: float, y1: float) -> Rect:
     """An axis-aligned rectangle from two (unordered) coordinate ranges."""
     return (min(x0, x1), min(y0, y1), max(x0, x1), max(y0, y1))
 
@@ -1442,9 +1252,7 @@ class _ArmExtension:
     direction: Literal["up", "down"]
 
 
-def _base_minus_notches_rects(
-    wx: float, wy: float, notches: list[_Rect]
-) -> list[_Rect]:
+def _base_minus_notches_rects(wx: float, wy: float, notches: list[Rect]) -> list[Rect]:
     """Decompose ``[0,wx]x[0,wy]`` minus the corner *notches* into a grid of rects.
 
     Each notch is a corner square of the base; the base coordinate grid (0, wx, wy
@@ -1454,7 +1262,7 @@ def _base_minus_notches_rects(
     stepped outline, so this never emits a spurious internal seam."""
     xs = sorted({0.0, wx} | {c for n in notches for c in (n[0], n[2])})
     ys = sorted({0.0, wy} | {c for n in notches for c in (n[1], n[3])})
-    cells: list[_Rect] = []
+    cells: list[Rect] = []
     for i in range(len(xs) - 1):
         cx = (xs[i] + xs[i + 1]) / 2.0
         for j in range(len(ys) - 1):
@@ -1555,7 +1363,7 @@ def _unfold_nonparallel_relieved(
     # automatic and orthogonal (§4.5.2).
     for a in arms:
         side_extent = wy if a.axis == 0 else wx
-        if a.span0 > _LOOP_TOL_MM or a.span1 < side_extent - _LOOP_TOL_MM:
+        if a.span0 > LOOP_TOL_MM or a.span1 < side_extent - LOOP_TOL_MM:
             raise UnfoldStarError(
                 "The flat pattern cannot be made: a corner relief needs flanges "
                 "that run the full length of their edges. Give those flanges the "
@@ -1599,7 +1407,7 @@ def _unfold_nonparallel_relieved(
         )
 
     arm_notches: list[list[_ArmNotch]] = [[] for _ in arms]
-    notches: list[_Rect] = []
+    notches: list[Rect] = []
     for relief in reliefs:
         ca, cb = relief.bend_a.centroid, relief.bend_b.centroid
         i = _arm_index_for_bend(arms, (ca.x, ca.y, ca.z))
@@ -1641,7 +1449,7 @@ def _unfold_nonparallel_relieved(
     # near-corner region (notched width, developed depth BA + size) and a full-width
     # far region — the two-region tiling that leaves the wall full width above the
     # local notch; an unrelieved arm is the verbatim full-width BA-strip + leg.
-    rects: list[_Rect] = _base_minus_notches_rects(wx, wy, notches)
+    rects: list[Rect] = _base_minus_notches_rects(wx, wy, notches)
     bend_spans: list[Vec2] = []
     for ai, (a, nlist) in enumerate(zip(arms, arm_notches, strict=True)):
         lo, hi = a.span0, a.span1
@@ -1680,8 +1488,8 @@ def _unfold_nonparallel_relieved(
                 rects.append(_rect_from_ranges(ext.span0, ext.span1, leg_far, ext_far))
                 rects.append(_rect_from_ranges(ext.span0, ext.span1, ext_far, ret_far))
 
-    snapped = _snap_rects(rects)
-    loop = _rectilinear_union_loop(snapped)
+    snapped = snap_rects(rects)
+    loop = rectilinear_union_loop(snapped)
     dx = min(p[0] for p in loop)
     dy = min(p[1] for p in loop)
     loop = [(p[0] - dx, p[1] - dy) for p in loop]
@@ -1833,10 +1641,6 @@ _KEY_CENTROID_DP = 4
 #: whose vertices do not land on an axis-aligned box within this bound is a
 #: non-axis-aligned intermediate flange (out of the shipped emitter's scope, §4.3).
 _AXIS_RECT_TOL_MM = 1e-6
-#: Positive-area intersection floor for the self-overlap gate (mm). Two developed
-#: flange regions overlapping by more than this in BOTH axes is a self-overlap
-#: (touching edges — zero area — never count); tighter than the kernel linear tol.
-_OVERLAP_TOL_MM = 1e-6
 
 
 def _face_key(sig: PlanarFaceSignature) -> tuple[float, ...]:
@@ -2047,7 +1851,7 @@ def _place_child(parent_pl: _Placement, bend: _ChainBend) -> _Placement:
     )
 
 
-def _flange_dev_rect(rec: FlangeFaceRecord, pl: _Placement) -> _Rect:
+def _flange_dev_rect(rec: FlangeFaceRecord, pl: _Placement) -> Rect:
     """The flange's developed AXIS-ALIGNED rectangle (its mapped face vertices' bbox).
 
     Guards the shipped emitter's axis-aligned assumption: a mapped vertex not on the
@@ -2080,7 +1884,7 @@ def _flange_dev_rect(rec: FlangeFaceRecord, pl: _Placement) -> _Rect:
 
 def _strip_dev_rect(
     parent_pl: _Placement, child_pl: _Placement, bend: _ChainBend
-) -> _Rect:
+) -> Rect:
     """The bend's developed BA-strip rectangle: the axis-aligned bbox of the parent
     and child tangent-contact lines (the strip bridges the two flange rectangles)."""
     axis = bend.axis_dir
@@ -2098,121 +1902,6 @@ def _strip_dev_rect(
     xs = [c[0] for c in corners]
     ys = [c[1] for c in corners]
     return (min(xs), min(ys), max(xs), max(ys))
-
-
-def _rects_overlap(a: _Rect, b: _Rect) -> bool:
-    """True if two developed rectangles intersect with POSITIVE area (touching edges
-    — zero area — never count) — the self-overlap predicate (§7)."""
-    ix = min(a[2], b[2]) - max(a[0], b[0])
-    iy = min(a[3], b[3]) - max(a[1], b[1])
-    return ix > _OVERLAP_TOL_MM and iy > _OVERLAP_TOL_MM
-
-
-def _cluster(values: list[float]) -> dict[float, float]:
-    """Snap near-coincident coordinates (independently-computed flange vs. BA-strip
-    interfaces coincide only to FP scale) to a shared representative, so the union
-    grid has no spurious slivers. Real distinct coordinates (BA vs. leg lengths) are
-    far apart (≫ tol); this only collapses the ≈1e-13 interface jitter."""
-    out: dict[float, float] = {}
-    reps: list[float] = []
-    for v in sorted(values):
-        if reps and v - reps[-1] <= _LOOP_TOL_MM:
-            out[v] = reps[-1]
-        else:
-            reps.append(v)
-            out[v] = v
-    return out
-
-
-def _snap_rects(rects: list[_Rect]) -> list[_Rect]:
-    """Snap every rectangle's coordinates onto a shared clustered grid (per axis)."""
-    xm = _cluster([r[i] for r in rects for i in (0, 2)])
-    ym = _cluster([r[i] for r in rects for i in (1, 3)])
-    return [(xm[r[0]], ym[r[1]], xm[r[2]], ym[r[3]]) for r in rects]
-
-
-def _rectilinear_union_loop(rects: list[_Rect]) -> list[Vec2]:
-    """The boundary of a union of axis-aligned rectangles as ONE closed CCW vertex
-    loop (collinear runs merged). Raises ``UnfoldStarError`` if the boundary is not a
-    single simple loop — a gap / hole / non-manifold junction (a partial-width flange
-    would leave one), the depth-≥2 analogue of `_body_outline_is_closed_loop`."""
-    xs = sorted({c for r in rects for c in (r[0], r[2])})
-    ys = sorted({c for r in rects for c in (r[1], r[3])})
-
-    def covered(cx: float, cy: float) -> bool:
-        return any(r[0] <= cx <= r[2] and r[1] <= cy <= r[3] for r in rects)
-
-    inside: set[tuple[int, int]] = set()
-    for i in range(len(xs) - 1):
-        cx = (xs[i] + xs[i + 1]) / 2.0
-        for j in range(len(ys) - 1):
-            cy = (ys[j] + ys[j + 1]) / 2.0
-            if covered(cx, cy):
-                inside.add((i, j))
-
-    # Directed boundary segments, oriented CCW (interior on the left) so head→tail
-    # chaining is unambiguous. A cell side is boundary iff the neighbour across it is
-    # outside the union.
-    adj: dict[Vec2, Vec2] = {}
-    for i, j in inside:
-        x0, x1, y0, y1 = xs[i], xs[i + 1], ys[j], ys[j + 1]
-        edges: list[tuple[Vec2, Vec2]] = []
-        if (i, j - 1) not in inside:
-            edges.append(((x0, y0), (x1, y0)))  # bottom, +x
-        if (i, j + 1) not in inside:
-            edges.append(((x1, y1), (x0, y1)))  # top, -x
-        if (i - 1, j) not in inside:
-            edges.append(((x0, y1), (x0, y0)))  # left, -y
-        if (i + 1, j) not in inside:
-            edges.append(((x1, y0), (x1, y1)))  # right, +y
-        for s, e in edges:
-            if s in adj:
-                raise UnfoldStarError(
-                    "The flat pattern cannot be made: two flanges only touch at a "
-                    "corner when laid flat. Change the width or offset of one of "
-                    "them."
-                )
-            adj[s] = e
-
-    if not adj:
-        raise UnfoldStarError(
-            "The flat pattern has no outline. Check that the "
-            "base flange has a closed profile."
-        )
-
-    start = min(adj)
-    loop: list[Vec2] = [start]
-    cur = adj[start]
-    while cur != start:
-        loop.append(cur)
-        nxt = adj.get(cur)
-        if nxt is None:
-            raise UnfoldStarError(
-                "The flat pattern cannot be made: its outline "
-                "has a gap. Change the width or offset of the "
-                "flanges so that they meet the base."
-            )
-        cur = nxt
-    if len(loop) != len(adj):
-        raise UnfoldStarError(
-            "The flat pattern cannot be made: laid flat, the flanges leave more "
-            "than one outline. Change the width or offset of the flanges."
-        )
-    return _merge_collinear(loop)
-
-
-def _merge_collinear(loop: list[Vec2]) -> list[Vec2]:
-    """Drop vertices interior to a straight run (the union grid emits unit edges)."""
-    n = len(loop)
-    out: list[Vec2] = []
-    for k in range(n):
-        a = loop[(k - 1) % n]
-        b = loop[k]
-        c = loop[(k + 1) % n]
-        cross = (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0])
-        if abs(cross) > _LOOP_TOL_MM:
-            out.append(b)
-    return out
 
 
 def _unfold_bend_tree(
@@ -2289,7 +1978,7 @@ def _unfold_bend_tree(
     ordered_keys = sorted(flange_rects)
     for i in range(len(ordered_keys)):
         for j in range(i + 1, len(ordered_keys)):
-            if _rects_overlap(
+            if rects_overlap(
                 flange_rects[ordered_keys[i]], flange_rects[ordered_keys[j]]
             ):
                 raise UnfoldOverlapError(
@@ -2308,10 +1997,10 @@ def _unfold_bend_tree(
         for b in placed_order
     ]
     n_flange = len(ordered_keys)
-    snapped = _snap_rects([flange_rects[k] for k in ordered_keys] + strip_rects)
+    snapped = snap_rects([flange_rects[k] for k in ordered_keys] + strip_rects)
     snapped_strips = snapped[n_flange:]
 
-    loop = _rectilinear_union_loop(snapped)
+    loop = rectilinear_union_loop(snapped)
     dx = min(p[0] for p in loop)
     dy = min(p[1] for p in loop)
     loop = [(p[0] - dx, p[1] - dy) for p in loop]
@@ -2387,7 +2076,7 @@ def _unfold_bend_tree(
 # per-arm [BA strip][leg] rectangles over each arm's OWN span, with the fold
 # coordinate taken from the bend's projected tangent line (not a bbox side, so a
 # flange on a RECESSED edge segment also lands correctly). The rects union into ONE
-# closed loop via the shipped `_snap_rects` / `_rectilinear_union_loop`. Because the
+# closed loop via the shipped `snap_rects` / `rectilinear_union_loop`. Because the
 # auto bend-end relief notches (§4.5.2) were cut into the base FLAT in 3D, the base
 # face's own outline already carries them — the blank shows them for free, never
 # re-derived from the spec. Full-width rectangular stars never reach this path
@@ -2396,7 +2085,7 @@ def _unfold_bend_tree(
 
 def _flange_spans_full_base(entry: _Resolved, base_rec: FlangeFaceRecord) -> bool:
     """True if the bend's moving flange spans the base's FULL extent along the
-    bend's own axis (within ``_LOOP_TOL_MM``) — the full-width dispatch test
+    bend's own axis (within ``LOOP_TOL_MM``) — the full-width dispatch test
     (§4.5.3). Frame-free (pure axis projections), so it also classifies parallel
     1D-strip stars and angled bases without needing a base frame."""
     axis = entry[2]
@@ -2405,14 +2094,14 @@ def _flange_spans_full_base(entry: _Resolved, base_rec: FlangeFaceRecord) -> boo
     ]
     moving_proj = [Vector(v.X, v.Y, v.Z).dot(axis) for v in entry[1].face.vertices()]
     return (
-        abs(min(base_proj) - min(moving_proj)) <= _LOOP_TOL_MM
-        and abs(max(base_proj) - max(moving_proj)) <= _LOOP_TOL_MM
+        abs(min(base_proj) - min(moving_proj)) <= LOOP_TOL_MM
+        and abs(max(base_proj) - max(moving_proj)) <= LOOP_TOL_MM
     )
 
 
 def _base_outline_is_plain_rectangle(base_rec: FlangeFaceRecord) -> bool:
     """True if every OUTER-wire vertex of the base flat sits on its bounding
-    rectangle's corners (within ``_LOOP_TOL_MM``) — i.e. the outline is a plain
+    rectangle's corners (within ``LOOP_TOL_MM``) — i.e. the outline is a plain
     rectangle with no notch / step (§4.5.3). Outer wire only: an interior hole
     keeps today's legacy full-width behavior (the hole-in-blank gap rides the
     deferred runtime area invariant, BACKLOG). Raises ``UnfoldStarError`` (via
@@ -2420,8 +2109,8 @@ def _base_outline_is_plain_rectangle(base_rec: FlangeFaceRecord) -> bool:
     frame = _base_frame(base_rec)
     for vtx in base_rec.face.outer_wire().vertices():
         x, y = frame.to2d((vtx.X, vtx.Y, vtx.Z))
-        on_x = min(abs(x), abs(x - frame.wx)) <= _LOOP_TOL_MM
-        on_y = min(abs(y), abs(y - frame.wy)) <= _LOOP_TOL_MM
+        on_x = min(abs(x), abs(x - frame.wx)) <= LOOP_TOL_MM
+        on_y = min(abs(y), abs(y - frame.wy)) <= LOOP_TOL_MM
         if not (on_x and on_y):
             return False
     return True
@@ -2447,9 +2136,9 @@ def _base_outline_segments_2d(
         b = edge @ 1.0
         pa = frame.to2d((a.X, a.Y, a.Z))
         pb = frame.to2d((b.X, b.Y, b.Z))
-        if math.dist(pa, pb) <= _LOOP_TOL_MM:
+        if math.dist(pa, pb) <= LOOP_TOL_MM:
             continue  # degenerate sliver edge
-        if abs(pa[0] - pb[0]) > _LOOP_TOL_MM and abs(pa[1] - pb[1]) > _LOOP_TOL_MM:
+        if abs(pa[0] - pb[0]) > LOOP_TOL_MM and abs(pa[1] - pb[1]) > LOOP_TOL_MM:
             raise UnfoldStarError(
                 "The flat pattern cannot be made: a partial-width flange needs a "
                 "base whose sides are all square to each other. Square the base "
@@ -2465,7 +2154,7 @@ def _base_outline_segments_2d(
     return segs
 
 
-def _polygon_cells(segs: list[tuple[Vec2, Vec2]]) -> list[_Rect]:
+def _polygon_cells(segs: list[tuple[Vec2, Vec2]]) -> list[Rect]:
     """Decompose the rectilinear polygon bounded by *segs* into grid-cell rects.
 
     Coordinates are snapped onto a shared clustered grid (``_cluster`` — the FP
@@ -2474,8 +2163,8 @@ def _polygon_cells(segs: list[tuple[Vec2, Vec2]]) -> list[_Rect]:
     segments; centres sit strictly between distinct grid lines, so no ray ever
     grazes an endpoint). The kept cells feed the same rectilinear union the arm
     rects do — the union re-merges them, so no spurious internal seams."""
-    xmap = _cluster([p[0] for s in segs for p in s])
-    ymap = _cluster([p[1] for s in segs for p in s])
+    xmap = cluster([p[0] for s in segs for p in s])
+    ymap = cluster([p[1] for s in segs for p in s])
     snapped = [
         ((xmap[s[0][0]], ymap[s[0][1]]), (xmap[s[1][0]], ymap[s[1][1]])) for s in segs
     ]
@@ -2486,7 +2175,7 @@ def _polygon_cells(segs: list[tuple[Vec2, Vec2]]) -> list[_Rect]:
     ]
     xs = sorted({p[0] for s in snapped for p in s})
     ys = sorted({p[1] for s in snapped for p in s})
-    cells: list[_Rect] = []
+    cells: list[Rect] = []
     for i in range(len(xs) - 1):
         cx = (xs[i] + xs[i + 1]) / 2.0
         for j in range(len(ys) - 1):
@@ -2613,7 +2302,7 @@ def _unfold_partial_star(
     )
     arms = [arm for _entry, arm in placed]
 
-    rects: list[_Rect] = _polygon_cells(segs)
+    rects: list[Rect] = _polygon_cells(segs)
     for a in arms:
         strip_far = a.fold + a.sign * a.allowance_mm
         leg_far = a.fold + a.sign * (a.allowance_mm + a.leg_mm)
@@ -2624,8 +2313,8 @@ def _unfold_partial_star(
             rects.append(_rect_from_ranges(a.span0, a.span1, a.fold, strip_far))
             rects.append(_rect_from_ranges(a.span0, a.span1, strip_far, leg_far))
 
-    snapped = _snap_rects(rects)
-    loop = _rectilinear_union_loop(snapped)
+    snapped = snap_rects(rects)
+    loop = rectilinear_union_loop(snapped)
     dx = min(p[0] for p in loop)
     dy = min(p[1] for p in loop)
     loop = [(p[0] - dx, p[1] - dy) for p in loop]
