@@ -24,7 +24,7 @@ line-exact in OCCT, so deviation from analytic is round-off only.
 from typing import Any
 
 import pytest
-from build123d import Box, Cone, Edge, GeomType, Location, Solid, Torus
+from build123d import Box, Cone, Edge, GeomType, Location, Plane, Solid, Torus
 from geometry.kernel import (
     EdgeRecord,
     SubshapeAmbiguousError,
@@ -39,6 +39,7 @@ from geometry.kernel import (
 )
 from geometry.kernel.edges import (
     canonical_endpoints,
+    concentric_same_station_match,
     edge_signatures_match,
 )
 from geometry.kernel.faces import match_face_records, planar_faces
@@ -436,6 +437,31 @@ def test_a_bore_rim_does_not_re_anchor_onto_the_opposite_rim() -> None:
     resolved = resolve_edge_durable(_bored_plate(4.0), drifted)
     assert resolved.tier == "durable"
     assert _mid(resolved.edge)[2] == pytest.approx(10.0, abs=TOL)
+
+
+def test_an_arc_is_found_whichever_way_round_its_ends_were_stored() -> None:
+    """Both ends of the arc lie at x = 0, so noise of 1e-16 decides which one the
+    signature calls the first, and a rebuild can turn them round. A straight edge
+    keeps to its order: offsets are measured from its first end."""
+    half = Solid.make_cylinder(5, 10, Plane((0, 0, 0), x_dir=(0, -1, 0)), 180)
+    signatures = [record.signature for record in enumerate_edges(half)]
+    arcs = [s for s in signatures if s.curve == "circle"]
+    lines = [s for s in signatures if s.curve == "line"]
+    assert len(arcs) == 2
+    assert lines
+    for arc in arcs:
+        turned = arc.model_copy(update={"end_a": arc.end_b, "end_b": arc.end_a})
+        for match in (edge_signatures_match, concentric_same_station_match):
+            assert match(turned, arc)
+            assert [match(s, turned) for s in arcs] == [s is arc for s in arcs]
+        # The other half of the same circle has the same ends, not the same middle.
+        m = arc.midpoint
+        other = arc.model_copy(update={"midpoint": Vec3(x=-m.x, y=m.y, z=m.z)})
+        assert not edge_signatures_match(other, arc)
+        assert not concentric_same_station_match(other, arc)
+    for line in lines:
+        turned = line.model_copy(update={"end_a": line.end_b, "end_b": line.end_a})
+        assert not edge_signatures_match(turned, line)
 
 
 def test_an_other_curve_has_no_invariant_and_stays_unresolved() -> None:
