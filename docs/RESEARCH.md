@@ -640,6 +640,34 @@ The 22 s target was retired on 2026-10-16.
 - Without the pick evidence pass nothing is saved: the features then build the same
   lists themselves.
 
+### 15f. PERF-REUSE-LATER: carrying later features over after an early edit (prototype)
+
+An early edit rebuilds everything after it. Most of those features do the same as
+before: the same walls in the same place. `services/geometry/benchmarks/
+reuse_later_features.py` asks how many, and whether that can be known beforehand.
+Nothing in the service uses it.
+
+- **A feature may be reused when** its parameters and the features it reads are
+  unchanged (for a pattern or mirror, also the feature before it, which it copies
+  without saying so); its picks find the same geometry; nothing that changed is near
+  what it touched, where a face that moved counts over its whole area; and no
+  earlier feature failed or came back.
+- **How much, CPU seconds** (2026-12-31, busy machine). Checking the rule is not
+  in these.
+
+  | Early edit | Bodies reused | Today | Without them |
+  | --- | --- | --- | --- |
+  | 200-feature tray, hole 3% smaller | 118 of 118 | 8.4 | 2.95 |
+  | 72-feature gearbox, a bearing boss | 21 of 30 | 2.5 | 1.0 |
+  | Gearbox, cavity depth | 4 of 30 | 2.5 | 2.2 |
+  | Tray, base 5% thicker | 0 of 123 | - | - |
+
+- **Was the rule right?** 79 random edits: "reuse" 1,160 times, and surfaces and
+  edges had the same bits every time. Two earlier rules were wrong, and comparing
+  with real builds is what showed it.
+- **Meshing only the changed faces** saves 0.2 to 0.3 s of 0.9: the two large faces
+  with all the holes are most of the work.
+
 ## 16. Shell corners: sharp by default, rounded where stored
 
 **Decision (SHELL-SHARP-DEFAULT).** SolidWorks, Onshape and Fusion 360 shell
