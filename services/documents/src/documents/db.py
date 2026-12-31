@@ -60,6 +60,7 @@ from loft_wire.versions import (
 from sqlalchemy.dialects import postgresql
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 
+from documents.db_design import ORDINARY, DesignPart, InDesign, design_table_args
 from documents.db_document_settings import DocumentSettings
 from documents.db_drawing_setup import (
     SheetReleaseColumns,
@@ -203,7 +204,7 @@ class Folder(Base):
 FOLDER_ID_DOC = "Containing folder, or NULL for unfiled (see FOLDER_ID_DOC)."
 
 
-def _filed_name_indexes(table: str) -> tuple[sa.Index, ...]:
+def _filed_name_indexes(table: str, ordinary: str = "") -> tuple[sa.Index, ...]:
     """Per-FOLDER name uniqueness for a document table, plus its list scan.
 
     Replaces the old ``UNIQUE (owner_id, name)`` (#WS2): two folders must each
@@ -219,6 +220,7 @@ def _filed_name_indexes(table: str) -> tuple[sa.Index, ...]:
     The third index restores what the dropped constraint's backing index used to
     provide for free: the owner-scoped list scan. A partial index cannot serve
     it (it covers only half the rows), so it is declared explicitly.
+    *ordinary* narrows the name rules (:data:`~documents.db_design.ORDINARY`).
     """
     return (
         sa.Index(
@@ -227,22 +229,22 @@ def _filed_name_indexes(table: str) -> tuple[sa.Index, ...]:
             "folder_id",
             "name",
             unique=True,
-            sqlite_where=sa.text("folder_id IS NOT NULL"),
-            postgresql_where=sa.text("folder_id IS NOT NULL"),
+            sqlite_where=sa.text("folder_id IS NOT NULL" + ordinary),
+            postgresql_where=sa.text("folder_id IS NOT NULL" + ordinary),
         ),
         sa.Index(
             f"uq_{table}_unfiled_name",
             "owner_id",
             "name",
             unique=True,
-            sqlite_where=sa.text("folder_id IS NULL"),
-            postgresql_where=sa.text("folder_id IS NULL"),
+            sqlite_where=sa.text("folder_id IS NULL" + ordinary),
+            postgresql_where=sa.text("folder_id IS NULL" + ordinary),
         ),
         sa.Index(f"ix_{table}_owner", "owner_id"),
     )
 
 
-class Part(DocumentSettings, Base):
+class Part(DocumentSettings, DesignPart, Base):
     """A part — the root of a (future) parametric feature tree.
 
     ``owner_id`` is the gateway-verified user id (see
@@ -375,7 +377,10 @@ class Part(DocumentSettings, Base):
         server_default=sa.text("now()"),
     )
 
-    __table_args__ = _filed_name_indexes("parts")
+    __table_args__ = (
+        *_filed_name_indexes("parts", ORDINARY),
+        *design_table_args("parts"),
+    )
 
     @property
     def eval_state(self) -> PartEvalState:
@@ -682,7 +687,7 @@ class RefNameBackfill(Base):
         return f"RefNameBackfill(id={self.id!r}, part_id={self.part_id!r})"
 
 
-class Assembly(DocumentSettings, Base):
+class Assembly(DocumentSettings, InDesign, Base):
     """An assembly — a graph of instances + mates (docs/design/assemblies.md §1.1).
 
     A FIRST-CLASS document type, sibling of :class:`Part` under the document
@@ -733,7 +738,10 @@ class Assembly(DocumentSettings, Base):
         server_default=sa.text("now()"),
     )
 
-    __table_args__ = _filed_name_indexes("assemblies")
+    __table_args__ = (
+        *_filed_name_indexes("assemblies", ORDINARY),
+        *design_table_args("assemblies"),
+    )
 
     def __repr__(self) -> str:  # pragma: no cover - debug aid
         return (
@@ -1486,5 +1494,6 @@ class PriceBookEntryRow(Base):
 
 
 from documents.db_addons import UserAddon as UserAddon  # noqa: E402, I001
+from documents.db_user_materials import UserMaterialRow as UserMaterialRow  # noqa: E402
 from documents.db_user_settings import UserSettingsRow as UserSettingsRow  # noqa: E402
 from documents.db_drawing_history import DrawingSnapshot as DrawingSnapshot  # noqa: E402

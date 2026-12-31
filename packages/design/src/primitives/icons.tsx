@@ -15,33 +15,9 @@
  * drawn from engineering-drawing notation (dimension lines, the fixed/ground
  * support, the bullseye for concentric), not repurposed office icons.
  */
-import type { SVGProps } from "react";
+import { Icon, type IconProps } from "./iconFrame";
 
-export interface IconProps extends SVGProps<SVGSVGElement> {
-  /** Square edge length in px (default 16 — the dense toolbar target). */
-  size?: number;
-}
-
-/** Shared frame: fixed grid, scribed stroke, no fill. */
-function Icon({ size = 16, children, ...rest }: IconProps) {
-  return (
-    <svg
-      width={size}
-      height={size}
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth={1.6}
-      strokeLinecap="square"
-      strokeLinejoin="miter"
-      aria-hidden="true"
-      focusable="false"
-      {...rest}
-    >
-      {children}
-    </svg>
-  );
-}
+export type { IconProps };
 
 /** A small defining node (endpoint / center) — the scribe's punch mark. */
 function Node({ cx, cy }: { cx: number; cy: number }) {

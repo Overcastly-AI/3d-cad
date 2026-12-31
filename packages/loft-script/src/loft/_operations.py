@@ -107,6 +107,16 @@ GET_ASSEMBLIES_ASSEMBLY_ID_BOM: Final = Operation(
     required_query=(),
 )
 
+POST_ASSEMBLIES_ASSEMBLY_ID_COMPONENTS: Final = Operation(
+    operation_id="create_component_api_v1_assemblies__assembly_id__components_post",
+    method="POST",
+    path="/api/v1/assemblies/{assembly_id}/components",
+    request_model="ComponentCreate",
+    response_model="ComponentMutationResponse",
+    path_params=("assembly_id",),
+    required_query=(),
+)
+
 GET_ASSEMBLIES_ASSEMBLY_ID_CUT_LIST: Final = Operation(
     operation_id="get_assembly_cut_list_api_v1_assemblies__assembly_id__cut_list_get",
     method="GET",
@@ -304,6 +314,26 @@ POST_ASSEMBLIES_ASSEMBLY_ID_MOVE: Final = Operation(
     request_model="DocumentMove",
     response_model="AssemblyResponse",
     path_params=("assembly_id",),
+    required_query=(),
+)
+
+POST_ASSEMBLIES_ASSEMBLY_ID_PARTS_PART_ID_COPY_HERE: Final = Operation(
+    operation_id="copy_part_here_api_v1_assemblies__assembly_id__parts__part_id__copy_here_post",
+    method="POST",
+    path="/api/v1/assemblies/{assembly_id}/parts/{part_id}/copy-here",
+    request_model="PartCopyHere",
+    response_model="AssemblyGraphResponse",
+    path_params=("assembly_id", "part_id",),
+    required_query=(),
+)
+
+POST_ASSEMBLIES_ASSEMBLY_ID_PARTS_PART_ID_SAVE_OUT: Final = Operation(
+    operation_id="save_part_out_api_v1_assemblies__assembly_id__parts__part_id__save_out_post",
+    method="POST",
+    path="/api/v1/assemblies/{assembly_id}/parts/{part_id}/save-out",
+    request_model="PartSaveOut",
+    response_model="AssemblyGraphResponse",
+    path_params=("assembly_id", "part_id",),
     required_query=(),
 )
 
@@ -1007,6 +1037,46 @@ GET_MATERIALS: Final = Operation(
     required_query=(),
 )
 
+GET_MATERIALS_MINE: Final = Operation(
+    operation_id="list_user_materials_api_v1_materials_mine_get",
+    method="GET",
+    path="/api/v1/materials/mine",
+    request_model=None,
+    response_model="UserMaterialList",
+    path_params=(),
+    required_query=(),
+)
+
+POST_MATERIALS_MINE: Final = Operation(
+    operation_id="create_user_material_api_v1_materials_mine_post",
+    method="POST",
+    path="/api/v1/materials/mine",
+    request_model="UserMaterialCreate",
+    response_model="UserMaterial",
+    path_params=(),
+    required_query=(),
+)
+
+PUT_MATERIALS_MINE_MATERIAL_ID: Final = Operation(
+    operation_id="update_user_material_api_v1_materials_mine__material_id__put",
+    method="PUT",
+    path="/api/v1/materials/mine/{material_id}",
+    request_model="UserMaterialUpdate",
+    response_model="UserMaterial",
+    path_params=("material_id",),
+    required_query=(),
+)
+
+DELETE_MATERIALS_MINE_MATERIAL_ID: Final = Operation(
+    operation_id="delete_user_material_api_v1_materials_mine__material_id__delete",
+    method="DELETE",
+    path="/api/v1/materials/mine/{material_id}",
+    request_model=None,
+    response_model=None,
+    path_params=("material_id",),
+    required_query=(),
+)
+
 GET_PARTS: Final = Operation(
     operation_id="list_parts_api_v1_parts_get",
     method="GET",
@@ -1421,6 +1491,7 @@ OPERATIONS: Final[Mapping[str, Operation]] = MappingProxyType(
         "delete_assembly_api_v1_assemblies__assembly_id__delete": DELETE_ASSEMBLIES_ASSEMBLY_ID,
         "update_assembly_api_v1_assemblies__assembly_id__patch": PATCH_ASSEMBLIES_ASSEMBLY_ID,
         "get_assembly_bom_api_v1_assemblies__assembly_id__bom_get": GET_ASSEMBLIES_ASSEMBLY_ID_BOM,
+        "create_component_api_v1_assemblies__assembly_id__components_post": POST_ASSEMBLIES_ASSEMBLY_ID_COMPONENTS,
         "get_assembly_cut_list_api_v1_assemblies__assembly_id__cut_list_get": GET_ASSEMBLIES_ASSEMBLY_ID_CUT_LIST,
         "get_assembly_cut_list_csv_api_v1_assemblies__assembly_id__cut_list_csv_get": GET_ASSEMBLIES_ASSEMBLY_ID_CUT_LIST_CSV,
         "duplicate_assembly_api_v1_assemblies__assembly_id__duplicate_post": POST_ASSEMBLIES_ASSEMBLY_ID_DUPLICATE,
@@ -1441,6 +1512,8 @@ OPERATIONS: Final[Mapping[str, Operation]] = MappingProxyType(
         "delete_mirror_api_v1_assemblies__assembly_id__mirrors__mirror_id__delete": DELETE_ASSEMBLIES_ASSEMBLY_ID_MIRRORS_MIRROR_ID,
         "update_mirror_api_v1_assemblies__assembly_id__mirrors__mirror_id__patch": PATCH_ASSEMBLIES_ASSEMBLY_ID_MIRRORS_MIRROR_ID,
         "move_assembly_api_v1_assemblies__assembly_id__move_post": POST_ASSEMBLIES_ASSEMBLY_ID_MOVE,
+        "copy_part_here_api_v1_assemblies__assembly_id__parts__part_id__copy_here_post": POST_ASSEMBLIES_ASSEMBLY_ID_PARTS_PART_ID_COPY_HERE,
+        "save_part_out_api_v1_assemblies__assembly_id__parts__part_id__save_out_post": POST_ASSEMBLIES_ASSEMBLY_ID_PARTS_PART_ID_SAVE_OUT,
         "create_pattern_api_v1_assemblies__assembly_id__patterns_post": POST_ASSEMBLIES_ASSEMBLY_ID_PATTERNS,
         "delete_pattern_api_v1_assemblies__assembly_id__patterns__pattern_id__delete": DELETE_ASSEMBLIES_ASSEMBLY_ID_PATTERNS_PATTERN_ID,
         "update_pattern_api_v1_assemblies__assembly_id__patterns__pattern_id__patch": PATCH_ASSEMBLIES_ASSEMBLY_ID_PATTERNS_PATTERN_ID,
@@ -1511,6 +1584,10 @@ OPERATIONS: Final[Mapping[str, Operation]] = MappingProxyType(
         "tessellate_api_v1_geometry_tessellate_post": POST_GEOMETRY_TESSELLATE,
         "tessellate_meta_api_v1_geometry_tessellate_meta_post": POST_GEOMETRY_TESSELLATE_META,
         "list_materials_api_v1_materials_get": GET_MATERIALS,
+        "list_user_materials_api_v1_materials_mine_get": GET_MATERIALS_MINE,
+        "create_user_material_api_v1_materials_mine_post": POST_MATERIALS_MINE,
+        "update_user_material_api_v1_materials_mine__material_id__put": PUT_MATERIALS_MINE_MATERIAL_ID,
+        "delete_user_material_api_v1_materials_mine__material_id__delete": DELETE_MATERIALS_MINE_MATERIAL_ID,
         "list_parts_api_v1_parts_get": GET_PARTS,
         "create_part_api_v1_parts_post": POST_PARTS,
         "import_part_loft_api_v1_parts_import_post": POST_PARTS_IMPORT,

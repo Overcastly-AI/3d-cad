@@ -5,7 +5,6 @@
  * the thing in the heading, never to the selection.
  */
 import {
-  AddIcon,
   AssemblyIcon,
   CheckIcon,
   CloseIcon,
@@ -24,10 +23,12 @@ import {
   formatChord,
   IsolateIcon,
   JointIcon,
+  LinkIcon,
   MeasureIcon,
   MirrorIcon,
   MoreIcon,
   MoveIcon,
+  NewComponentIcon,
   PatternIcon,
   RenameIcon,
   RevolveIcon,
@@ -106,6 +107,8 @@ export interface ComponentMenuState {
   anyHidden: boolean;
   /** A write is in flight: the edits wait for it. */
   busy: boolean;
+  /** Its part belongs to this assembly, not to a file of its own. */
+  own?: boolean;
   /** The last command, for Repeat; null in the tree, which has none. */
   last: string | null;
 }
@@ -240,7 +243,10 @@ export function componentMenu(
   return {
     heading: {
       label: instance.name,
-      ...(instance.grounded ? { detail: "Grounded" } : {}),
+      detail: [
+        state.own === true ? "In this file" : "Linked",
+        ...(instance.grounded ? ["grounded"] : []),
+      ].join(", "),
     },
     sections: filled([
       {
@@ -676,7 +682,8 @@ export function foldMenu(input: {
 }
 
 const MENU_ICONS: Partial<Record<AssemblyCommandId, ReactNode>> = {
-  "add-part": <AddIcon />,
+  "new-component": <NewComponentIcon />,
+  "add-part": <LinkIcon />,
   fastener: <FastenerIcon />,
   "mate-joint": <JointIcon />,
   interference: <MeasureIcon />,
@@ -739,7 +746,11 @@ export function emptyAssemblyMenu(input: EmptyMenuInput): AssemblyMenu {
       { key: "repeat", items: repeat },
       {
         key: "add",
-        items: [...row("add-part", "Add part"), ...row("fastener", "Fastener")],
+        items: [
+          ...row("new-component", "New component"),
+          ...row("add-part", "Link a part"),
+          ...row("fastener", "Fastener"),
+        ],
       },
       {
         key: "view",

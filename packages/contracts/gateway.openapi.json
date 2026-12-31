@@ -909,6 +909,35 @@
             "title": "Mirrors",
             "type": "array"
           },
+          "notice": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "What an undo could not take back, in a sentence for the user: a part saved out of the design stays its own when another file uses it by then. Said once, by that undo. Omitted otherwise.",
+            "title": "Notice"
+          },
+          "own_parts": {
+            "description": "The placed parts that belong to this design, by name: they are deleted and copied with it. Every other component is linked. Omitted while empty.",
+            "items": {
+              "$ref": "#/components/schemas/OwnPart"
+            },
+            "title": "Own Parts",
+            "type": "array"
+          },
+          "part_copies": {
+            "description": "Which parts were made here by copying a linked one, for the evaluation request to carry as it is. Omitted while empty.",
+            "items": {
+              "$ref": "#/components/schemas/PartCopy"
+            },
+            "maxItems": 2000,
+            "title": "Part Copies",
+            "type": "array"
+          },
           "patterns": {
             "description": "The assembly's component patterns, in order (ASM-A3). Omitted while empty, so an assembly without patterns reads as before.",
             "items": {
@@ -959,12 +988,161 @@
         "title": "AssemblyImportResult",
         "type": "object"
       },
+      "AssemblyListItem": {
+        "description": "One row of the list: the assembly, and what it holds.",
+        "properties": {
+          "component_count": {
+            "description": "The components placed in it. A sub-assembly is one; the copies a pattern or mirror makes are not counted.",
+            "minimum": 0.0,
+            "title": "Component Count",
+            "type": "integer"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "decimal_places": {
+            "anyOf": [
+              {
+                "maximum": 8.0,
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "const": "auto",
+                "type": "string"
+              }
+            ],
+            "default": "auto",
+            "description": "How many decimals values are shown with; 'auto' is as many as the unit needs. Display metadata only: values keep their full precision.",
+            "title": "Decimal Places"
+          },
+          "doc_version": {
+            "description": "Monotonic optimistic-concurrency counter (design \u00a71.2)",
+            "title": "Doc Version",
+            "type": "integer"
+          },
+          "folder_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The folder this document is filed in, or null when it is UNFILED (at the root of its drawer). Null is a real state, not a missing value \u2014 see loft_wire.folders. Changed only by the document's `/move` route, which is not a document edit: it moves neither the concurrency counter nor `updated_at`.",
+            "title": "Folder Id"
+          },
+          "fraction_denominator": {
+            "default": 16,
+            "description": "The finest fraction shown, as in the nearest 1/16.",
+            "enum": [
+              2,
+              4,
+              8,
+              16,
+              32,
+              64,
+              128
+            ],
+            "title": "Fraction Denominator",
+            "type": "integer"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "length_unit": {
+            "description": "Document display unit (docs/design/units.md \u00a71); DISPLAY metadata only \u2014 storage stays canonical mm.",
+            "enum": [
+              "mm",
+              "cm",
+              "m",
+              "in",
+              "ft"
+            ],
+            "title": "Length Unit",
+            "type": "string"
+          },
+          "linked_count": {
+            "description": "Those that are documents of their own, not the design's parts",
+            "minimum": 0.0,
+            "title": "Linked Count",
+            "type": "integer"
+          },
+          "mass_unit": {
+            "default": "auto",
+            "description": "The unit masses are shown in; 'auto' follows the length unit. Display metadata only: masses stay grams.",
+            "enum": [
+              "auto",
+              "g",
+              "kg",
+              "oz",
+              "lb"
+            ],
+            "title": "Mass Unit",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "owner_id": {
+            "description": "Owning user id (gateway-verified)",
+            "format": "uuid",
+            "title": "Owner Id",
+            "type": "string"
+          },
+          "significant_digits": {
+            "default": 4,
+            "description": "How many digits 'significant' shows.",
+            "maximum": 8.0,
+            "minimum": 2.0,
+            "title": "Significant Digits",
+            "type": "integer"
+          },
+          "size_display": {
+            "default": "decimals",
+            "description": "How sizes are written: with 'decimals' (`decimal_places`), as 'fractions' of an inch, in feet and inches ('feet_fractions'), or to a number of 'significant' digits. A metric document shows decimals in place of fractions. Display metadata only: values keep their full precision.",
+            "enum": [
+              "decimals",
+              "fractions",
+              "feet_fractions",
+              "significant"
+            ],
+            "title": "Size Display",
+            "type": "string"
+          },
+          "updated_at": {
+            "format": "date-time",
+            "title": "Updated At",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "owner_id",
+          "length_unit",
+          "doc_version",
+          "created_at",
+          "updated_at",
+          "component_count",
+          "linked_count"
+        ],
+        "title": "AssemblyListItem",
+        "type": "object"
+      },
       "AssemblyListResponse": {
         "description": "The caller's assemblies, oldest first (wrapper leaves room for paging).",
         "properties": {
           "assemblies": {
             "items": {
-              "$ref": "#/components/schemas/AssemblyResponse"
+              "$ref": "#/components/schemas/AssemblyListItem"
             },
             "title": "Assemblies",
             "type": "array"
@@ -1855,6 +2033,10 @@
                 "type": "string"
               },
               {
+                "pattern": "^custom:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+                "type": "string"
+              },
+              {
                 "type": "null"
               }
             ],
@@ -1879,76 +2061,84 @@
             "type": "string"
           },
           "material": {
-            "description": "Material for THIS body only",
-            "enum": [
-              "steel_1018",
-              "stainless_304",
-              "aluminium_6061",
-              "brass_c360",
-              "abs",
-              "pla",
-              "nylon_6",
-              "spf_lumber",
-              "dfl_lumber",
-              "southern_pine_pt",
-              "white_oak",
-              "lvl",
-              "glulam_dfl",
-              "osb",
-              "plywood",
-              "steel_a992",
-              "concrete",
-              "pvc",
-              "glass",
-              "steel_a615",
-              "steel_f1554",
-              "gypsum",
-              "melamine",
-              "xps_foam",
-              "fibre_cement",
-              "western_red_cedar",
-              "asphalt_shingle",
-              "polypropylene",
-              "aluminium_3105",
-              "steel_fastener",
-              "aluminium_2024",
-              "aluminium_5052",
-              "aluminium_7075",
-              "aluminium_a356",
-              "steel_1045",
-              "steel_a36",
-              "steel_4130",
-              "steel_4140",
-              "stainless_303",
-              "stainless_316",
-              "stainless_17_4",
-              "tool_steel_a2",
-              "tool_steel_d2",
-              "tool_steel_o1",
-              "tool_steel_h13",
-              "iron_gray",
-              "iron_ductile",
-              "bronze_c932",
-              "bronze_c954",
-              "bronze_c510",
-              "copper_c110",
-              "titanium_grade_2",
-              "titanium_6al_4v",
-              "zinc_zamak_3",
-              "magnesium_az31b",
-              "acetal",
-              "polycarbonate",
-              "acrylic",
-              "peek",
-              "ptfe",
-              "hdpe",
-              "uhmw_pe",
-              "petg",
-              "tpu",
-              "rubber_neoprene"
+            "anyOf": [
+              {
+                "enum": [
+                  "steel_1018",
+                  "stainless_304",
+                  "aluminium_6061",
+                  "brass_c360",
+                  "abs",
+                  "pla",
+                  "nylon_6",
+                  "spf_lumber",
+                  "dfl_lumber",
+                  "southern_pine_pt",
+                  "white_oak",
+                  "lvl",
+                  "glulam_dfl",
+                  "osb",
+                  "plywood",
+                  "steel_a992",
+                  "concrete",
+                  "pvc",
+                  "glass",
+                  "steel_a615",
+                  "steel_f1554",
+                  "gypsum",
+                  "melamine",
+                  "xps_foam",
+                  "fibre_cement",
+                  "western_red_cedar",
+                  "asphalt_shingle",
+                  "polypropylene",
+                  "aluminium_3105",
+                  "steel_fastener",
+                  "aluminium_2024",
+                  "aluminium_5052",
+                  "aluminium_7075",
+                  "aluminium_a356",
+                  "steel_1045",
+                  "steel_a36",
+                  "steel_4130",
+                  "steel_4140",
+                  "stainless_303",
+                  "stainless_316",
+                  "stainless_17_4",
+                  "tool_steel_a2",
+                  "tool_steel_d2",
+                  "tool_steel_o1",
+                  "tool_steel_h13",
+                  "iron_gray",
+                  "iron_ductile",
+                  "bronze_c932",
+                  "bronze_c954",
+                  "bronze_c510",
+                  "copper_c110",
+                  "titanium_grade_2",
+                  "titanium_6al_4v",
+                  "zinc_zamak_3",
+                  "magnesium_az31b",
+                  "acetal",
+                  "polycarbonate",
+                  "acrylic",
+                  "peek",
+                  "ptfe",
+                  "hdpe",
+                  "uhmw_pe",
+                  "petg",
+                  "tpu",
+                  "rubber_neoprene"
+                ],
+                "type": "string"
+              },
+              {
+                "pattern": "^custom:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+                "type": "string"
+              }
             ],
-            "title": "Material",
-            "type": "string"
+            "description": "Material for THIS body only: a library key, or 'custom:<id>' for one in the assignment's `custom`",
+            "title": "Material"
           }
         },
         "required": [
@@ -2804,6 +2994,36 @@
         "title": "CollinearConstraint",
         "type": "object"
       },
+      "ComponentCreate": {
+        "description": "``POST /assemblies/{id}/components``: a new, empty part of the design's\nown, placed at its origin. It takes the design's units.",
+        "properties": {
+          "expected_version": {
+            "description": "Optimistic-concurrency guard (design \u00a71.2)",
+            "minimum": 0.0,
+            "title": "Expected Version",
+            "type": "integer"
+          },
+          "name": {
+            "anyOf": [
+              {
+                "maxLength": 200,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "What to call the part. Absent: the next free 'Part 1', 'Part 2' of the design.",
+            "title": "Name"
+          }
+        },
+        "required": [
+          "expected_version"
+        ],
+        "title": "ComponentCreate",
+        "type": "object"
+      },
       "ComponentMirror": {
         "description": "Reflect ``seed_instance_ids`` about ``plane`` (see the module docstring).\n\nA seed listed in ``opposite_hand_instance_ids`` gets an opposite-hand\nversion; every other seed gets a mirrored copy of itself.",
         "properties": {
@@ -2853,6 +3073,28 @@
           "plane"
         ],
         "title": "ComponentMirror",
+        "type": "object"
+      },
+      "ComponentMutationResponse": {
+        "description": "A new component: its place in the design, and the part made for it.",
+        "properties": {
+          "doc_version": {
+            "title": "Doc Version",
+            "type": "integer"
+          },
+          "instance": {
+            "$ref": "#/components/schemas/InstanceResponse"
+          },
+          "part": {
+            "$ref": "#/components/schemas/PartResponse"
+          }
+        },
+        "required": [
+          "instance",
+          "doc_version",
+          "part"
+        ],
+        "title": "ComponentMutationResponse",
         "type": "object"
       },
       "ComposedArrow": {
@@ -4565,6 +4807,30 @@
         "title": "ConcretePour",
         "type": "object"
       },
+      "CopySource": {
+        "description": "A part this one was copied from, itself or through other copies.",
+        "properties": {
+          "ids": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "description": "That part's feature (or generated member) id -> this part's",
+            "title": "Ids",
+            "type": "object"
+          },
+          "part_id": {
+            "format": "uuid",
+            "title": "Part Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "part_id",
+          "ids"
+        ],
+        "title": "CopySource",
+        "type": "object"
+      },
       "CountInput": {
         "description": "A whole number of things (studs, rungs). Accepts a \u00a720 expression that\nevaluates to a whole plain number.",
         "properties": {
@@ -4707,6 +4973,69 @@
           "params"
         ],
         "title": "CustomFeature",
+        "type": "object"
+      },
+      "CustomMaterial": {
+        "description": "The copy a document holds.",
+        "properties": {
+          "density_kg_m3": {
+            "description": "The typed density in kg/m^3",
+            "exclusiveMinimum": 0.0,
+            "maximum": 25000.0,
+            "title": "Density Kg M3",
+            "type": "number"
+          },
+          "density_text": {
+            "description": "The density as typed, a plain number: '0.101'",
+            "maxLength": 20,
+            "pattern": "^([0-9]+(\\.[0-9]*)?|\\.[0-9]+)$",
+            "title": "Density Text",
+            "type": "string"
+          },
+          "density_unit": {
+            "description": "The unit it was typed in",
+            "enum": [
+              "kg/m3",
+              "g/cm3",
+              "lb/in3"
+            ],
+            "title": "Density Unit",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "look": {
+            "description": "The look it is drawn with, by its key",
+            "pattern": "^[a-z][a-z0-9_]{0,63}$",
+            "title": "Look",
+            "type": "string"
+          },
+          "name": {
+            "maxLength": 80,
+            "minLength": 1,
+            "title": "Name",
+            "type": "string"
+          },
+          "source_text": {
+            "default": "",
+            "description": "Where the density is from, in the person's words",
+            "maxLength": 200,
+            "title": "Source Text",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "density_text",
+          "density_unit",
+          "look",
+          "id",
+          "density_kg_m3"
+        ],
+        "title": "CustomMaterial",
         "type": "object"
       },
       "CustomParamsV1": {
@@ -5017,11 +5346,27 @@
                 "type": "string"
               },
               {
+                "pattern": "^custom:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+                "type": "string"
+              },
+              {
                 "type": "null"
               }
             ],
-            "description": "Library material, or null.",
+            "description": "The material, or null.",
             "title": "Material"
+          },
+          "material_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The name of a material of the user's own ('custom:...'); absent for a library one, which the library names.",
+            "title": "Material Name"
           },
           "member": {
             "anyOf": [
@@ -8325,6 +8670,15 @@
             "title": "Mirrors",
             "type": "array"
           },
+          "part_copies": {
+            "description": "Parts that are copies of others: a reference picked on one is read on the other (:mod:`loft_wire.part_copies`). Omitted while empty.",
+            "items": {
+              "$ref": "#/components/schemas/PartCopy"
+            },
+            "maxItems": 2000,
+            "title": "Part Copies",
+            "type": "array"
+          },
           "patterns": {
             "description": "Component patterns (ASM-A3), expanded after the solve in order_index order. Omitted while empty, so a request without patterns dumps exactly as before they existed.",
             "items": {
@@ -8388,6 +8742,15 @@
             },
             "maxItems": 200,
             "title": "Mirrors",
+            "type": "array"
+          },
+          "part_copies": {
+            "description": "Parts that are copies of others: a reference picked on one is read on the other (:mod:`loft_wire.part_copies`). Omitted while empty.",
+            "items": {
+              "$ref": "#/components/schemas/PartCopy"
+            },
+            "maxItems": 2000,
+            "title": "Part Copies",
             "type": "array"
           },
           "patterns": {
@@ -9618,6 +9981,15 @@
             },
             "maxItems": 500,
             "title": "Part Appearances",
+            "type": "array"
+          },
+          "part_copies": {
+            "description": "Parts that are copies of others: a reference picked on one is read on the other (:mod:`loft_wire.part_copies`). Omitted while empty.",
+            "items": {
+              "$ref": "#/components/schemas/PartCopy"
+            },
+            "maxItems": 2000,
+            "title": "Part Copies",
             "type": "array"
           },
           "patterns": {
@@ -15876,6 +16248,15 @@
             "title": "Bodies",
             "type": "array"
           },
+          "custom": {
+            "description": "A whole copy of every material of the user's own that is named above; left out while there is none. An edit of the original does not change it.",
+            "items": {
+              "$ref": "#/components/schemas/CustomMaterial"
+            },
+            "maxItems": 200,
+            "title": "Custom",
+            "type": "array"
+          },
           "default_material": {
             "anyOf": [
               {
@@ -15946,6 +16327,10 @@
                   "tpu",
                   "rubber_neoprene"
                 ],
+                "type": "string"
+              },
+              {
+                "pattern": "^custom:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
                 "type": "string"
               },
               {
@@ -17698,6 +18083,26 @@
         "title": "OverlayResult",
         "type": "object"
       },
+      "OwnPart": {
+        "description": "A part the design owns and shows.",
+        "properties": {
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name"
+        ],
+        "title": "OwnPart",
+        "type": "object"
+      },
       "ParallelConstraint": {
         "description": "Two lines have equal direction.\n\nRelates two **whole** line entities (by id, not by endpoint) \u2014 contrast\nwith :class:`CoincidentConstraint`, whose ``a``/``b`` name single points.\nRemoves one rotational degree of freedom. Both entities must be lines.",
         "properties": {
@@ -17758,6 +18163,45 @@
           "part_key"
         ],
         "title": "PartAppearances",
+        "type": "object"
+      },
+      "PartCopy": {
+        "description": "A part made by copying another into a design, and what it was copied from.",
+        "properties": {
+          "part_id": {
+            "format": "uuid",
+            "title": "Part Id",
+            "type": "string"
+          },
+          "sources": {
+            "items": {
+              "$ref": "#/components/schemas/CopySource"
+            },
+            "title": "Sources",
+            "type": "array"
+          }
+        },
+        "required": [
+          "part_id",
+          "sources"
+        ],
+        "title": "PartCopy",
+        "type": "object"
+      },
+      "PartCopyHere": {
+        "description": "``POST /assemblies/{id}/parts/{part_id}/copy-here``: the design gets its own\ncopy of a linked part, and every component that showed the part shows the copy.",
+        "properties": {
+          "expected_version": {
+            "description": "Optimistic-concurrency guard (design \u00a71.2)",
+            "minimum": 0.0,
+            "title": "Expected Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "expected_version"
+        ],
+        "title": "PartCopyHere",
         "type": "object"
       },
       "PartCreate": {
@@ -18081,6 +18525,19 @@
             "description": "How many decimals values are shown with; 'auto' is as many as the unit needs. Display metadata only: values keep their full precision.",
             "title": "Decimal Places"
           },
+          "design_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The assembly this part belongs to, or null for a part of its own. A design's part is in no list and no folder, and is copied and deleted with it.",
+            "title": "Design Id"
+          },
           "eval_scope": {
             "anyOf": [
               {
@@ -18276,6 +18733,43 @@
           "updated_at"
         ],
         "title": "PartResponse",
+        "type": "object"
+      },
+      "PartSaveOut": {
+        "description": "``POST /assemblies/{id}/parts/{part_id}/save-out``: one of the design's own\nparts becomes a part of its own, and the design shows it linked.",
+        "properties": {
+          "expected_version": {
+            "description": "Optimistic-concurrency guard (design \u00a71.2)",
+            "minimum": 0.0,
+            "title": "Expected Version",
+            "type": "integer"
+          },
+          "folder_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The parts folder to file it in; null is unfiled",
+            "title": "Folder Id"
+          },
+          "name": {
+            "description": "What to call it. A name taken in the folder is refused (409 `part_name_taken`)",
+            "maxLength": 200,
+            "minLength": 1,
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "expected_version",
+          "name"
+        ],
+        "title": "PartSaveOut",
         "type": "object"
       },
       "PartUpdate": {
@@ -21277,6 +21771,10 @@
                   "tpu",
                   "rubber_neoprene"
                 ],
+                "type": "string"
+              },
+              {
+                "pattern": "^custom:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
                 "type": "string"
               },
               {
@@ -26875,6 +27373,216 @@
         "title": "UndoRedoRequest",
         "type": "object"
       },
+      "UserMaterial": {
+        "description": "One of the caller's own materials.",
+        "properties": {
+          "density_kg_m3": {
+            "description": "The typed density in kg/m^3",
+            "exclusiveMinimum": 0.0,
+            "maximum": 25000.0,
+            "title": "Density Kg M3",
+            "type": "number"
+          },
+          "density_text": {
+            "description": "The density as typed, a plain number: '0.101'",
+            "maxLength": 20,
+            "pattern": "^([0-9]+(\\.[0-9]*)?|\\.[0-9]+)$",
+            "title": "Density Text",
+            "type": "string"
+          },
+          "density_unit": {
+            "description": "The unit it was typed in",
+            "enum": [
+              "kg/m3",
+              "g/cm3",
+              "lb/in3"
+            ],
+            "title": "Density Unit",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "look": {
+            "description": "The look it is drawn with, by its key",
+            "pattern": "^[a-z][a-z0-9_]{0,63}$",
+            "title": "Look",
+            "type": "string"
+          },
+          "name": {
+            "maxLength": 80,
+            "minLength": 1,
+            "title": "Name",
+            "type": "string"
+          },
+          "source_text": {
+            "default": "",
+            "description": "Where the density is from, in the person's words",
+            "maxLength": 200,
+            "title": "Source Text",
+            "type": "string"
+          },
+          "updated_at": {
+            "format": "date-time",
+            "title": "Updated At",
+            "type": "string"
+          },
+          "version": {
+            "description": "Goes up by one with every edit",
+            "minimum": 1.0,
+            "title": "Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "name",
+          "density_text",
+          "density_unit",
+          "look",
+          "id",
+          "density_kg_m3",
+          "version",
+          "updated_at"
+        ],
+        "title": "UserMaterial",
+        "type": "object"
+      },
+      "UserMaterialCreate": {
+        "properties": {
+          "density_text": {
+            "description": "The density as typed, a plain number: '0.101'",
+            "maxLength": 20,
+            "pattern": "^([0-9]+(\\.[0-9]*)?|\\.[0-9]+)$",
+            "title": "Density Text",
+            "type": "string"
+          },
+          "density_unit": {
+            "description": "The unit it was typed in",
+            "enum": [
+              "kg/m3",
+              "g/cm3",
+              "lb/in3"
+            ],
+            "title": "Density Unit",
+            "type": "string"
+          },
+          "id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Keep the id of a material a document already holds, so the two stay the same one ('Save to my materials'); left out, a new id",
+            "title": "Id"
+          },
+          "look": {
+            "description": "The look it is drawn with, by its key",
+            "pattern": "^[a-z][a-z0-9_]{0,63}$",
+            "title": "Look",
+            "type": "string"
+          },
+          "name": {
+            "maxLength": 80,
+            "minLength": 1,
+            "title": "Name",
+            "type": "string"
+          },
+          "source_text": {
+            "default": "",
+            "description": "Where the density is from, in the person's words",
+            "maxLength": 200,
+            "title": "Source Text",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "density_text",
+          "density_unit",
+          "look"
+        ],
+        "title": "UserMaterialCreate",
+        "type": "object"
+      },
+      "UserMaterialList": {
+        "properties": {
+          "materials": {
+            "description": "By name",
+            "items": {
+              "$ref": "#/components/schemas/UserMaterial"
+            },
+            "title": "Materials",
+            "type": "array"
+          }
+        },
+        "required": [
+          "materials"
+        ],
+        "title": "UserMaterialList",
+        "type": "object"
+      },
+      "UserMaterialUpdate": {
+        "description": "Every field, replacing what is stored.",
+        "properties": {
+          "density_text": {
+            "description": "The density as typed, a plain number: '0.101'",
+            "maxLength": 20,
+            "pattern": "^([0-9]+(\\.[0-9]*)?|\\.[0-9]+)$",
+            "title": "Density Text",
+            "type": "string"
+          },
+          "density_unit": {
+            "description": "The unit it was typed in",
+            "enum": [
+              "kg/m3",
+              "g/cm3",
+              "lb/in3"
+            ],
+            "title": "Density Unit",
+            "type": "string"
+          },
+          "expected_version": {
+            "description": "The version the edit began from; 409 when it is older",
+            "minimum": 1.0,
+            "title": "Expected Version",
+            "type": "integer"
+          },
+          "look": {
+            "description": "The look it is drawn with, by its key",
+            "pattern": "^[a-z][a-z0-9_]{0,63}$",
+            "title": "Look",
+            "type": "string"
+          },
+          "name": {
+            "maxLength": 80,
+            "minLength": 1,
+            "title": "Name",
+            "type": "string"
+          },
+          "source_text": {
+            "default": "",
+            "description": "Where the density is from, in the person's words",
+            "maxLength": 200,
+            "title": "Source Text",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "density_text",
+          "density_unit",
+          "look",
+          "expected_version"
+        ],
+        "title": "UserMaterialUpdate",
+        "type": "object"
+      },
       "UserResponse": {
         "description": "Public view of an account \u2014 no credential material, ever.",
         "properties": {
@@ -28113,7 +28821,7 @@
     },
     "/api/v1/assemblies/{assembly_id}": {
       "delete": {
-        "description": "Delete an owned assembly (204; 409 when instanced as a sub-assembly).\n\nThe refusal NAMES the referencing documents in ``details.dependents``\n(:data:`~gateway.parts.DEPENDENCY_CONFLICT_RESPONSE`).",
+        "description": "Delete an owned assembly and the parts that belong to it, for good (204).\n\n409 while another assembly or a drawing shows it or one of those parts. The\nrefusal NAMES the referencing documents in ``details.dependents``\n(:data:`~gateway.parts.DEPENDENCY_CONFLICT_RESPONSE`).",
         "operationId": "delete_assembly_api_v1_assemblies__assembly_id__delete",
         "parameters": [
           {
@@ -28316,6 +29024,65 @@
         ]
       }
     },
+    "/api/v1/assemblies/{assembly_id}/components": {
+      "post": {
+        "description": "New component: an empty part that belongs to this design, placed at its\norigin (201). One undo step; the part is in no list and goes with the design.",
+        "operationId": "create_component_api_v1_assemblies__assembly_id__components_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "assembly_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Assembly Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ComponentCreate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ComponentMutationResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Create Component",
+        "tags": [
+          "assemblies"
+        ]
+      }
+    },
     "/api/v1/assemblies/{assembly_id}/cut-list": {
       "get": {
         "description": "The assembly's cut list: every part at every level (component\npatterns counted), each part's members times its quantity, grouped\nacross the assembly as one list (Chief Architect's materials list),\npriced from your price book; the total is the sum of the priced lines.",
@@ -28424,7 +29191,7 @@
     },
     "/api/v1/assemblies/{assembly_id}/duplicate": {
       "post": {
-        "description": "Copy an assembly's instances and mates \u2014 NOT the parts they name (201).\n\nBoth assemblies reference the same parts afterwards, because an instance IS\na reference: edit one of those parts and the change shows up in both. See\n:mod:`documents.duplicate` for the full statement of what a copy carries.\nThe copy's name is the server's to assign and the created assembly is\nreturned.",
+        "description": "Copy an assembly with the parts that belong to it (201).\n\nLinked parts are not copied: both assemblies show the same ones afterwards,\nand a change to one of those shows up in both. See\n:mod:`documents.duplicate` for the full statement of what a copy carries.\nThe copy's name is the server's to assign and the created assembly is\nreturned.",
         "operationId": "duplicate_assembly_api_v1_assemblies__assembly_id__duplicate_post",
         "parameters": [
           {
@@ -29517,6 +30284,144 @@
           }
         ],
         "summary": "Move Assembly",
+        "tags": [
+          "assemblies"
+        ]
+      }
+    },
+    "/api/v1/assemblies/{assembly_id}/parts/{part_id}/copy-here": {
+      "post": {
+        "description": "Give the design its own copy of a linked part: every component that showed the\npart shows the copy, joints included. The part itself stays as it is. One undo\nstep.",
+        "operationId": "copy_part_here_api_v1_assemblies__assembly_id__parts__part_id__copy_here_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "assembly_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Assembly Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "part_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Part Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PartCopyHere"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AssemblyGraphResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Copy Part Here",
+        "tags": [
+          "assemblies"
+        ]
+      }
+    },
+    "/api/v1/assemblies/{assembly_id}/parts/{part_id}/save-out": {
+      "post": {
+        "description": "Save one of the design's own parts as a part of its own, under a name and in a\nfolder: the same part, which the design shows linked from then on. One undo step;\nthe undo takes it back, unless another assembly uses it by then (`notice`).",
+        "operationId": "save_part_out_api_v1_assemblies__assembly_id__parts__part_id__save_out_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "assembly_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Assembly Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "part_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Part Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PartSaveOut"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AssemblyGraphResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Save Part Out",
         "tags": [
           "assemblies"
         ]
@@ -33460,6 +34365,177 @@
         ]
       }
     },
+    "/api/v1/materials/mine": {
+      "get": {
+        "description": "Your own materials, by name.",
+        "operationId": "list_user_materials_api_v1_materials_mine_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UserMaterialList"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "List User Materials",
+        "tags": [
+          "materials"
+        ]
+      },
+      "post": {
+        "description": "Make a material of your own: a name, a density as you type it, a look.",
+        "operationId": "create_user_material_api_v1_materials_mine_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UserMaterialCreate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UserMaterial"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Create User Material",
+        "tags": [
+          "materials"
+        ]
+      }
+    },
+    "/api/v1/materials/mine/{material_id}": {
+      "delete": {
+        "description": "Delete a material from your own. Parts made of it keep theirs.",
+        "operationId": "delete_user_material_api_v1_materials_mine__material_id__delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "material_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Material Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Delete User Material",
+        "tags": [
+          "materials"
+        ]
+      },
+      "put": {
+        "description": "Change a material. Parts made of it keep the copy they have.",
+        "operationId": "update_user_material_api_v1_materials_mine__material_id__put",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "material_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Material Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UserMaterialUpdate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UserMaterial"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Update User Material",
+        "tags": [
+          "materials"
+        ]
+      }
+    },
     "/api/v1/parts": {
       "get": {
         "description": "The caller's parts, oldest first.",
@@ -33573,7 +34649,7 @@
     },
     "/api/v1/parts/{part_id}": {
       "delete": {
-        "description": "Delete one of the caller's parts (204; 404 for unknown/foreign ids).\n\n409 while an assembly still instances it or a drawing still projects it,\nwith the referencing documents NAMED in ``details.dependents`` \u2014 see\n:data:`DEPENDENCY_CONFLICT_RESPONSE`.",
+        "description": "Delete one of the caller's parts (204; 404 for unknown/foreign ids).\n\n409 while an assembly still instances it or a drawing still projects it,\nwith the referencing documents NAMED in ``details.dependents`` \u2014 see\n:data:`DEPENDENCY_CONFLICT_RESPONSE`. A design's own part is the same 409\n(``part_in_design``), naming the design it is deleted in.",
         "operationId": "delete_part_api_v1_parts__part_id__delete",
         "parameters": [
           {

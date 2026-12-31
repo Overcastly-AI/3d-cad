@@ -36,7 +36,7 @@ byte-identical projected edges for the same request, in-process and across a res
 
 from __future__ import annotations
 
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from dataclasses import replace
 from functools import partial
 from typing import cast
@@ -56,10 +56,13 @@ from loft_wire.features import FeatureError
 from loft_wire.hole_params import HoleParamsV1
 from loft_wire.incomplete import PART_INCOMPLETE, joined
 from loft_wire.omitted_occurrences import OmittedOccurrences
+from loft_wire.topo_names import rename_in_occurrences
 
 from geometry.assembly.evaluate import (
     PlacedInstance,
     SolvedAssembly,
+    ids_shown,
+    part_family,
     solve_assembly,
 )
 from geometry.assembly.transform import Pose
@@ -173,6 +176,21 @@ def evaluate_assembly_drawing_views(
     return _project(request, ())[0]
 
 
+def _onto_shown(
+    dimensions: Sequence[DrawingDimensionInput], ids: dict[str, Mapping[str, str]]
+) -> Sequence[DrawingDimensionInput]:
+    """*dimensions* naming the faces of the parts the occurrences show now, a copy's
+    where one was picked on its original (:mod:`loft_wire.part_copies`)."""
+    if not ids:
+        return dimensions
+    return [
+        DrawingDimensionInput.model_validate(
+            rename_in_occurrences(dimension.model_dump(mode="json"), ids)
+        )
+        for dimension in dimensions
+    ]
+
+
 def _project(
     request: EvaluateAssemblyDrawingViewsRequest,
     dimensions: Sequence[DrawingDimensionInput],
@@ -185,6 +203,10 @@ def _project(
     parts left out because they have no body."""
     solved = solve_assembly(request.assembly)
     omitted = solved.omitted()
+    dimensions = _onto_shown(
+        dimensions,
+        ids_shown(part_family(request.assembly), solved.occurrences),
+    )
 
     # Per-part errors in deterministic order: solve_assembly's occurrence list is
     # request order, sub-assemblies opened depth first (a part inside one is keyed

@@ -13,12 +13,14 @@ part exists.
 """
 
 import uuid
+from collections.abc import Collection
 from datetime import UTC, datetime
 from typing import Annotated, Any
 
 from fastapi import APIRouter, Depends, Header, status
 from loft_wire.drawings import SectionViewParams
 from loft_wire.features import FeatureRef
+from loft_wire.looks import LOOK_KEYS
 from loft_wire.materials import EMPTY_MATERIAL_ASSIGNMENT
 from loft_wire.parts import (
     PRINCIPAL_HEADER,
@@ -43,6 +45,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from documents import history
+from documents.component_names import component_follows, design_to_rename_in
 from documents.db import Assembly, Drawing, Feature, Instance, Part, Sheet, View
 from documents.db_document_settings import (
     SIZE_DISPLAY,
@@ -116,10 +119,13 @@ async def get_owned_assembly(
     §1.1 reuses the part model's PATTERNS). ``for_update`` row-locks the
     assembly (Postgres) so concurrent instance/mate mutations serialize on the
     assembly row — the ``doc_version`` bump is then race-free. SQLAlchemy's
-    SQLite dialect ignores FOR UPDATE (single-writer anyway).
+    SQLite dialect ignores FOR UPDATE (single-writer anyway). ``key_share``: the
+    lock order in :mod:`documents.own_parts`.
     """
     assembly = await session.get(
-        Assembly, assembly_id, with_for_update=for_update or None
+        Assembly,
+        assembly_id,
+        with_for_update={"key_share": True} if for_update else None,
     )
     if assembly is None or assembly.owner_id != owner_id:
         raise NotFoundError("Assembly not found.", code="assembly_not_found")
@@ -162,18 +168,31 @@ async def referenced_document_exists(
     (an assembly instance or a drawing view), NOT a DB FK — it must survive the
     referenced doc's independent lifecycle. Shared by ``documents.assemblies``
     (instances) and ``documents.drawings`` (views) so the check lives once (DRY).
+
+    A part that belongs to a design counts like any other: another assembly or a
+    drawing of the same user may show it, and then the design cannot be deleted.
+    The part's row is held (shared) until the caller commits, so a delete of it
+    either is seen here or waits and sees the reference made here. An assembly's
+    is not: :func:`documents.assemblies.serialize_owner_writes` orders those.
     """
     model: type[Part] | type[Assembly] = (
         Part if ref_document_kind == "part" else Assembly
     )
-    result = await session.execute(
-        select(model.id).where(model.id == ref_document_id, model.owner_id == owner_id)
+    query = select(model.id).where(
+        model.id == ref_document_id, model.owner_id == owner_id
     )
-    return result.first() is not None
+    if model is Part:
+        query = query.with_for_update(read=True)
+    return (await session.execute(query)).first() is not None
 
 
 async def reject_if_instanced(
-    session: AsyncSession, document_id: uuid.UUID, owner_id: uuid.UUID, *, code: str
+    session: AsyncSession,
+    document_id: uuid.UUID,
+    owner_id: uuid.UUID,
+    *,
+    code: str,
+    own_part_ids: Collection[uuid.UUID] = (),
 ) -> None:
     """409-with-dependents when a document is still referenced (design §1.2/§2.2).
 
@@ -192,14 +211,20 @@ async def reject_if_instanced(
     the caller's OWN documents — scoping the joins is defense-in-depth so the
     409's ``details.dependents`` can never leak a foreign id/name should
     cross-owner references (shared/public parts) ever be introduced.
+
+    *own_part_ids* are the parts that would go with a design *document_id*: what
+    another document uses of them refuses the delete too. The design's own
+    components do not.
     """
+    going = [document_id, *own_part_ids]
     assembly_deps = (
         await session.execute(
             select(Assembly.id, Assembly.name)
             .join(Instance, Instance.assembly_id == Assembly.id)
             .where(
-                Instance.ref_document_id == document_id,
+                Instance.ref_document_id.in_(going),
                 Assembly.owner_id == owner_id,
+                Assembly.id != document_id,
             )
             .distinct()
             .order_by(Assembly.name)
@@ -211,7 +236,7 @@ async def reject_if_instanced(
             .join(Sheet, Sheet.drawing_id == Drawing.id)
             .join(View, View.sheet_id == Sheet.id)
             .where(
-                View.ref_document_id == document_id,
+                View.ref_document_id.in_(going),
                 Drawing.owner_id == owner_id,
             )
             .distinct()
@@ -239,6 +264,32 @@ async def reject_if_instanced(
             code=code,
             details=dependents.model_dump(mode="json"),
         )
+
+
+async def reject_if_in_design(session: AsyncSession, part: Part) -> None:
+    """409 ``part_in_design``, naming the design, for what an own part refuses:
+    being deleted or filed apart from it. It goes with its component."""
+    if part.design_id is None:
+        return
+    design = await session.get_one(Assembly, part.design_id)
+    shown = await session.scalar(
+        select(Instance.id)
+        .where(Instance.assembly_id == design.id, Instance.ref_document_id == part.id)
+        .limit(1)
+    )
+    raise ConflictError(
+        f"{part.name} is a part of {design.name}. Open {design.name} to change "
+        "what it holds."
+        if shown is not None
+        else f"{part.name} was already deleted from {design.name}, which keeps it "
+        f"for undo. It goes when {design.name} is deleted.",
+        code="part_in_design",
+        details=DocumentDependents(
+            dependents=[
+                DocumentDependent(id=design.id, name=design.name, kind="assembly")
+            ]
+        ).model_dump(mode="json"),
+    )
 
 
 async def section_view_feature_refs(
@@ -355,9 +406,14 @@ async def create_part(
 
 @router.get("")
 async def list_parts(owner_id: Principal, session: SessionDep) -> PartListResponse:
-    """The caller's parts, oldest first (deterministic id tiebreak)."""
+    """The caller's parts, oldest first (deterministic id tiebreak).
+
+    A design's own parts are not in it: the design's row stands for them.
+    """
     result = await session.execute(
-        select(Part).where(Part.owner_id == owner_id).order_by(Part.created_at, Part.id)
+        select(Part)
+        .where(Part.owner_id == owner_id, Part.design_id.is_(None))
+        .order_by(Part.created_at, Part.id)
     )
     return PartListResponse(
         parts=[PartResponse.model_validate(part) for part in result.scalars()]
@@ -370,6 +426,10 @@ async def get_part(
 ) -> PartResponse:
     """One owned part (uniform 404 for unknown/foreign ids)."""
     return PartResponse.model_validate(await get_owned_part(session, owner_id, part_id))
+
+
+def _copy_id(copy: dict[str, Any]) -> str:
+    return str(copy["id"])
 
 
 def _header_changes(part: Part, request: PartUpdate) -> dict[str, Any]:
@@ -397,11 +457,24 @@ def _header_changes(part: Part, request: PartUpdate) -> dict[str, Any]:
             changes["decimal_places"] = places
     changes.update(size_display_changes(request, part))
     if request.materials is not None:
-        new = request.materials.model_dump(mode="json")
+        new = request.materials.in_use().model_dump(mode="json")
         old = part.materials or EMPTY_MATERIAL_ASSIGNMENT.model_dump(mode="json")
-        if {**new, "bodies": by_body(new["bodies"])} != {
+        copies = "custom"
+        # A look the part already has may be a newer Loft's; a new one may not.
+        held = {(copy["id"], copy["look"]) for copy in old.get(copies, [])}
+        for copy in new.get(copies, []):
+            if (copy["id"], copy["look"]) not in held and copy["look"] not in LOOK_KEYS:
+                raise ValidationApiError(
+                    f"There is no look {copy['look']!r}.", code="unknown_look"
+                )
+        if {
+            **new,
+            "bodies": by_body(new["bodies"]),
+            copies: sorted(new.get(copies, []), key=_copy_id),
+        } != {
             **old,
             "bodies": by_body(old.get("bodies")),
+            copies: sorted(old.get(copies, []), key=_copy_id),
         }:
             empty = request.materials == EMPTY_MATERIAL_ASSIGNMENT
             changes["materials"] = None if empty else new
@@ -460,7 +533,14 @@ async def update_part(
             "materials, body_names, appearances or face_appearances.",
             code="empty_part_update",
         )
+    design = (
+        None
+        if request.name is None
+        else await design_to_rename_in(session, owner_id, part_id)
+    )
     part = await get_owned_part(session, owner_id, part_id, for_update=True)
+    if design is not None and part.design_id != design.id:
+        design = None  # saved out of the design while this waited for it
     if part.tree_version != request.expected_tree_version:
         raise ValidationApiError(
             "Stale part version: the part changed since it was last read.",
@@ -489,6 +569,8 @@ async def update_part(
     for column, value in changes.items():
         setattr(part, column, value)
     part.tree_version += 1
+    if design is not None and "name" in changes:
+        await component_follows(session, design, part.id, part.name)
     if undoable:
         await history.PART_HISTORY.record(session, part, pre_op)
     if evaluated and "materials" not in changes:
@@ -603,8 +685,12 @@ async def delete_part(
     (docs/design/assemblies.md §1.2): deleting it is a friendly 409-with-
     dependents listing the referencing assemblies, mirroring the feature 409,
     so an assembly is never left with a dangling instance reference.
+
+    A design's own part is refused (409 ``part_in_design``): it is deleted with
+    its component, in the design, where undo can bring it back.
     """
-    part = await get_owned_part(session, owner_id, part_id)
+    part = await get_owned_part(session, owner_id, part_id, for_update=True)
+    await reject_if_in_design(session, part)
     await reject_if_instanced(session, part_id, owner_id, code="part_has_dependents")
     await session.delete(part)
     await session.commit()

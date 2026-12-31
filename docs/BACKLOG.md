@@ -227,6 +227,11 @@ UI-RIGHT-PANEL (5), UI-SELECT-FACE (6).
       part with a custom material opens right in another account and from `.loft`.
 - [ ] **MATERIALS-TARGET** (after it): with the picker open, a click on a body in the
       view makes it the target, and a swatch can be dragged onto a body or face.
+- [ ] **DRAWING-RELEASED-COPY** (before 1.0): a sheet is redrawn from the part
+      each time, so revision A changes when the part or its material does. Issuing
+      a revision should keep that sheet and its files as issued, as a shop and an
+      inspector rely on. Check first what a part version already keeps. _Accept:_
+      issue A, change the part, open A: the same PDF, byte for byte.
 - [ ] **ONE-FILE** (founder: "assemblies from a single open file", as Fusion): a
       design holds several parts, each drawn in place beside the others, saved,
       versioned, copied and exported as one file; parts from elsewhere can still
@@ -375,10 +380,10 @@ without work.
 
 ### Interface and picking
 
-- MIN-CORNER-MINUS-ZERO: the part panel's Min corner can read "-0, -50, -0".
 - QUEUED-OK-ESCAPE: Escape after an OK that is still waiting for an earlier save does not cancel it; the edit is saved.
 - QUEUED-OK-TAB-CLOSE: closing the tab while an OK waits loses that edit without a warning (no `beforeunload`).
 - UNDO-NOTICE-WORDS: after the first of two waiting undos ran and the second was dropped, the notice says nothing was undone.
+- COPY-HERE-SUB: "Make a copy here" copies a linked part, not a linked sub-assembly (docs/design/one-file, slice 2).
 - PART-UNDO-SECOND-PRESS: on a part, a second Ctrl+Z pressed while the first is still being saved is dropped; the assembly page now queues it (read in the code, not tested).
 - SOLVING-STUCK-ONCE: once, on an overloaded machine, one part request had no answer for about 29 s and the assembly panel stayed on "Solving..."; not seen again in three repeats.
 - PICK-HIDDEN-MARKS: Draft and Fillet mark hidden faces, but a click there takes the face in front (BENCH-3).
@@ -465,6 +470,7 @@ without work.
 
 ### Appearance
 
+- FOLDER-DELETE-RACE: deleting a folder while a part is made in it or saved out to it can answer 500 (nothing is lost), or say the name is taken.
 - APPEARANCE-FACE-COPIES: a body copied by a mirror or pattern starts uncolored; Fusion's take the seed's colors.
 - APPEARANCE-JOINED-WALL: a face joined from two features takes the older one's name, so its color can follow the older feature.
 - APPEARANCE-UNNAMED-FACES: the color of a face with no name is kept but not shown once its feature moves.
@@ -780,6 +786,11 @@ without work.
 
 ### Assemblies
 
+- ONE-FILE: an own part whose component was deleted is kept until its design is, even once no undo step needs it. Nobody sees it; clear these with design versions (slice 5), which also need such rows.
+- ONE-FILE: renaming an own part that two or more components show leaves their names as they are.
+- ONE-FILE: two own parts of one design may share a name, so the bill of materials can show two equal lines.
+- ONE-FILE: with a component that has no solid yet in the design, the right panel's Combined properties still says "Without the part that did not build".
+- ONE-FILE: the header of an own part says "Parts" and leads to the Parts list, which does not have it; it should name the design.
 - ASM-CONE-FACE-ORIGIN: a conical face offers no axis; its rims do.
 - ASM-PATTERN-CYL-AXIS: a component pattern's axis still needs an edge.
 - ASM-PATTERN-COPY-PICK: a joint picked on a feature pattern's copy breaks when the spacing changes.

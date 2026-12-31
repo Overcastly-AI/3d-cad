@@ -227,13 +227,16 @@ function omittedBodies(failed: readonly FailedPart[]): string {
  * Ready, or Partial and why. `failed` are the parts that produced no body
  * (`partFailures.ts`), at any depth: the file would leave them out.
  * `incomplete` are those whose body lacks features that failed: the file holds
- * them, so it is named partial, like a file of such a part itself.
+ * them, so it is named partial, like a file of such a part itself. `bodiless`
+ * have no solid yet and nothing wrong: there is nothing of them to leave out, so
+ * the file is whole, and the drawer only names them.
  */
 export function assemblyExportGate(
   facts: AssemblySolveFacts,
   mates: readonly Pick<MateResponse, "id" | "mate">[],
   failed: readonly FailedPart[] = [],
   incomplete: readonly FailedPart[] = [],
+  bodiless: readonly FailedPart[] = [],
 ): AssemblyExportGate {
   const faults = assemblySolveFaults(facts, mates);
   const pose = assemblyFaultSummary({ ...faults, failedPatterns: 0 });
@@ -242,6 +245,10 @@ export function assemblyExportGate(
       ? null
       : `${plural(faults.failedPatterns, "pattern")} failed`;
   const parts = failedPartSummary(failed);
+  const unmade =
+    bodiless.length === 0
+      ? null
+      : `${partNames(bodiless)} ${new Set(bodiless.map((f) => f.name)).size === 1 ? "has" : "have"} nothing solid yet`;
   const warnings = (facts.patternStates ?? []).flatMap((s) =>
     s.warning_message ? [s.warning_message] : [],
   );
@@ -253,12 +260,15 @@ export function assemblyExportGate(
     patterns === null &&
     lacking === null
   ) {
-    if (warnings.length === 0) return READY;
+    if (warnings.length === 0)
+      return unmade === null ? READY : { ...READY, notice: unmade };
     return {
       ...READY,
       state: "warning",
       statusLabel: `Check ${plural(warnings.length, "pattern")}`,
-      notice: warnings.join(" "),
+      notice: [...warnings, ...(unmade === null ? [] : [`${unmade}.`])].join(
+        " ",
+      ),
     };
   }
   const summary = [parts, lacking, patterns, pose]
@@ -269,6 +279,9 @@ export function assemblyExportGate(
     sentences.push(
       `${parts}, so the file would leave out ${omittedBodies(failed)}.`,
     );
+  }
+  if (unmade !== null) {
+    sentences.push(`${unmade}.`);
   }
   if (lacking !== null) {
     sentences.push(

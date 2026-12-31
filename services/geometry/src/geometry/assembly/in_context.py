@@ -29,7 +29,7 @@ from __future__ import annotations
 import math
 import uuid
 from collections.abc import Callable, Iterator, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from functools import partial
 from typing import Protocol
 
@@ -51,6 +51,7 @@ from loft_wire.in_context import (
     InContextReason,
     InContextStatus,
 )
+from loft_wire.part_copies import PartFamily, renamed
 from loft_wire.signatures import EdgeSignature
 from loft_wire.sketch import SketchEntity
 
@@ -77,6 +78,10 @@ class _Link:
     feature_id: uuid.UUID
     entity_id: str
     link: InContextLink
+    #: The same link with the part its component shows now, and that part's names:
+    #: another one when the component was given a copy of the part since
+    #: (:mod:`loft_wire.part_copies`). Outcomes report the stored one.
+    shown: InContextLink
 
 
 class SolvedOccurrence(Protocol):
@@ -130,7 +135,27 @@ def collect_links(request: EvaluateAssemblyRequest) -> list[_Link]:
                     continue
                 if len(out) >= MAX_IN_CONTEXT_LINKS:
                     return out
-                out.append(_Link(part_id, item.id, entity.id, link))
+                out.append(_Link(part_id, item.id, entity.id, link, link))
+    return out
+
+
+def _onto_shown(
+    links: list[_Link], occurrences: Sequence[SolvedOccurrence], family: PartFamily
+) -> list[_Link]:
+    """*links* with ``shown`` set from the part each one's component shows."""
+    if not family:
+        return links
+    part_at = {occ.occurrence_id: part_id_of(occ.part_key) for occ in occurrences}
+    out: list[_Link] = []
+    for link in links:
+        now = part_at.get(link.link.occurrence_id)
+        if now is not None and family.related(now, link.link.part_id):
+            edge = renamed(link.link.edge.model_dump(mode="json"), family.ids_of(now))
+            shown = link.link.model_copy(
+                update={"part_id": now, "edge": EdgeSignature.model_validate(edge)}
+            )
+            link = replace(link, shown=shown)
+        out.append(link)
     return out
 
 
@@ -139,7 +164,7 @@ def _cyclic_parts(links: list[_Link]) -> set[uuid.UUID]:
     itself)."""
     edges: dict[uuid.UUID, set[uuid.UUID]] = {}
     for link in links:
-        edges.setdefault(link.part_id, set()).add(link.link.part_id)
+        edges.setdefault(link.part_id, set()).add(link.shown.part_id)
 
     def reaches(start: uuid.UUID, goal: uuid.UUID) -> bool:
         stack, seen = [start], set[uuid.UUID]()
@@ -247,7 +272,7 @@ def _resolve_all(
     for link in links:
         occ = by_id.get(link.link.occurrence_id)
         if occ is not None and occ.body is not None:
-            wanted.setdefault(occ.part_key, []).append(link.link.edge)
+            wanted.setdefault(occ.part_key, []).append(link.shown.edge)
     found: dict[tuple[str, int], ResolvedEdge | Exception] = {}
     for part_key, signatures in wanted.items():
         body = next(o.body for o in occurrences if o.part_key == part_key and o.body)
@@ -274,7 +299,7 @@ def _resolve_all(
             out.append(_error("cycle"))
         elif ref is None:
             out.append(_error("component_missing"))
-        elif part_id_of(ref.part_key) != link.link.part_id:
+        elif part_id_of(ref.part_key) != link.shown.part_id:
             out.append(_error("component_replaced"))
         elif ref.body is None:
             out.append(_error("component_failed"))
@@ -402,22 +427,24 @@ def solve_in_context[S](
     solve: Callable[[EvaluateAssemblyRequest, set[str]], S],
     occurrences_of: Callable[[S], Sequence[SolvedOccurrence]],
     face_names_of: Callable[[S, str], list[str | None] | None],
+    family: PartFamily,
 ) -> InContextRun[S]:
     """Solve *request*, keeping its in-context links current (module doc).
 
     *solve* takes the request and the part keys whose cached evaluations are
-    stale (a patched part keeps its key). Total: never raises for a link.
+    stale (a patched part keeps its key). *family* says which parts are copies of
+    one another. Total: never raises for a link.
     """
     links = collect_links(request)
     solved = solve(request, set())
     if not links:
         return InContextRun(solved, [])
     original = {_key(link): link for link in links}
-    cyclic = _cyclic_parts(links)
+    cyclic = _cyclic_parts(_onto_shown(links, occurrences_of(solved), family))
     current = request
     outcomes: list[_Outcome | None] = []
     for attempt in range(MAX_PASSES):
-        links = collect_links(current)
+        links = _onto_shown(collect_links(current), occurrences_of(solved), family)
         outcomes = _resolve_all(
             links, occurrences_of(solved), partial(face_names_of, solved), cyclic
         )

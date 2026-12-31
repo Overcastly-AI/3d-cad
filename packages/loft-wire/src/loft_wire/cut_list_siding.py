@@ -21,7 +21,7 @@ from collections.abc import Mapping, Sequence
 
 import loft_wire.cut_list as cl
 from loft_wire.lumber import MM_PER_INCH
-from loft_wire.materials import MaterialKey
+from loft_wire.materials import MaterialRef
 from loft_wire.price_book import PriceBookEntry, PriceKey, PriceUnit
 from loft_wire.siding import SIDING_PRODUCTS_BY_KEY, SidingProduct, siding_order
 
@@ -29,7 +29,7 @@ from loft_wire.siding import SIDING_PRODUCTS_BY_KEY, SidingProduct, siding_order
 def siding_piece(
     body: cl.BodyExtent,
     member: cl.CutListMember,
-    material: MaterialKey | None,
+    material: MaterialRef | None,
     count: int,
 ) -> cl.CutListPiece:
     """A siding body as a piece: its thinnest extent through it, its net

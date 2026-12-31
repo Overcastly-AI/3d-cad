@@ -15,6 +15,10 @@ header would make undo-of-a-rename a visible no-op. Restoring a snapshotted
 ``name`` can collide with a name taken since (unique per owner); the
 undo/redo routes surface that as the same 409 the PATCH itself uses.
 
+A step that saves a part out of the design also notes which (``saved_out``,
+:mod:`documents.part_ownership`): whose part it is belongs to the part's row, not to the
+assembly's state, and a step without the note leaves every part where it is.
+
 The load-bearing rule (stated in full in the core's docstring): restore is
 **verbatim** — instance/mate ids, order_index, placements, params and
 timestamps byte-preserved, ids never re-minted, so a mate's instance
@@ -266,4 +270,5 @@ ASSEMBLY_HISTORY = DocumentHistory[db.Assembly](
     serialize=_serialize_state,
     apply_state=_apply_state,
     make_snapshot=_make_snapshot,
+    note_keys=("saved_out",),
 )

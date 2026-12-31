@@ -18,11 +18,13 @@ rebuilds the same way inside its context assembly and outside it (SolidWorks'
 """
 
 import uuid
+from collections.abc import Mapping
 from typing import Annotated, Any, Literal, cast
 
 from pydantic import BaseModel, Field, ValidationError
 
 from loft_wire.geometry import Vec3
+from loft_wire.part_copies import PartFamily, renamed
 from loft_wire.signatures import EdgeSignature
 
 #: How many in-context links one request may report (a work bound, like the
@@ -259,6 +261,11 @@ def apply_resolved(params: Any, item: InContextResolvedItem) -> bool:
     return True
 
 
+def stored_links(params: Any) -> list[dict[str, Any]]:
+    """The in-context links of a sketch's JSON *params*, as stored."""
+    return list(_links_of(params).values())
+
+
 def linked_parts(params: Any) -> set[uuid.UUID]:
     """The part ids a sketch's JSON *params* link to in context."""
     out: set[uuid.UUID] = set()
@@ -268,3 +275,26 @@ def linked_parts(params: Any) -> set[uuid.UUID]:
         except ValueError:
             continue
     return out
+
+
+def links_onto_shown(
+    params: Any,
+    assembly_id: uuid.UUID,
+    shown: Mapping[uuid.UUID, uuid.UUID],
+    family: PartFamily,
+) -> bool:
+    """Rewrite, in place, each link of a sketch's JSON *params* made in *assembly_id*
+    whose component now shows a copy of the part it names, or the part a copy was made
+    of (*shown* is occurrence -> part): to that part, by its ids. Whether any was."""
+    changed = False
+    for link in stored_links(params):
+        if link.get("assembly_id") != str(assembly_id):
+            continue
+        now = shown.get(uuid.UUID(str(link["occurrence_id"])))
+        named = uuid.UUID(str(link["part_id"]))
+        if now is None or now == named or not family.related(now, named):
+            continue
+        link["part_id"] = str(now)
+        link["edge"] = renamed(link["edge"], family.ids_of(now))
+        changed = True
+    return changed

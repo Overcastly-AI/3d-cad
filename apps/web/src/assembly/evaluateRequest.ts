@@ -135,6 +135,11 @@ export function buildEvaluateAssemblyRequest(
           })),
         }
       : {}),
+    // Copies made here of linked parts: what was picked on the original is read on
+    // the copy (docs/design/one-file).
+    ...((graph.part_copies ?? []).length > 0
+      ? { part_copies: graph.part_copies }
+      : {}),
   };
 }
 

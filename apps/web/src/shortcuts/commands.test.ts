@@ -198,7 +198,9 @@ const NAMES: Record<keyof typeof WORKSPACES, Record<string, string>> = {
     "exit sketch": "finish-sketch",
   },
   assembly: {
+    "new part": "new-component",
     "insert component": "add-part",
+    "add part": "add-part",
     mate: "mate-joint",
     offset: "mate-distance",
     delete: "delete-component",

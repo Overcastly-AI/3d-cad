@@ -14,6 +14,7 @@
  * the component rows and the BOM all speak from. Pure: rows + the request in,
  * entries out.
  */
+import type { FeatureTreeResponse } from "../api/parts";
 import type {
   EvaluatedInstance,
   InstancePlacementResult,
@@ -68,6 +69,52 @@ interface Draft {
   message: string;
   componentIds: string[];
   occurrences: number;
+}
+
+/** The assembly's own parts with nothing drawn in them yet, as New component
+ * makes them: they have no body, and nothing about them is wrong. */
+export function undrawnParts(
+  own: ReadonlySet<string>,
+  trees: ReadonlyMap<string, Pick<FeatureTreeResponse, "features">> | undefined,
+): ReadonlySet<string> {
+  return new Set(
+    [...own].filter((id) => trees?.get(id)?.features.length === 0),
+  );
+}
+
+/** Why a component shows nothing, when nothing about its part is wrong. */
+export type Unmade = "Empty" | "Nothing solid yet";
+
+/**
+ * The failures, and apart from them the parts that only have no solid yet: every
+ * feature of theirs worked, and none makes a body (a sketch alone). Geometry's
+ * `no_body` is exactly that; a part with a failed feature reports the feature's
+ * own error. *undrawn* parts have not even a sketch, so there is nothing of them
+ * to leave out of a file.
+ */
+export function sortFailures(
+  failed: readonly FailedPart[],
+  undrawn: ReadonlySet<string>,
+): {
+  broken: FailedPart[];
+  bodiless: FailedPart[];
+  unmade: ReadonlyMap<string, Unmade>;
+} {
+  const drawn = failed.filter(
+    ({ partDocumentId }) => !undrawn.has(partDocumentId ?? ""),
+  );
+  const bodiless = drawn.filter(({ code }) => code === "no_body");
+  const unmade = new Map<string, Unmade>(
+    bodiless.flatMap(({ partDocumentId: id }) =>
+      id === null ? [] : [[id, "Nothing solid yet"] as const],
+    ),
+  );
+  for (const id of undrawn) unmade.set(id, "Empty");
+  return {
+    broken: drawn.filter(({ code }) => code !== "no_body"),
+    bodiless,
+    unmade,
+  };
 }
 
 /**

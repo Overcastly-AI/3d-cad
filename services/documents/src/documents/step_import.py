@@ -5,8 +5,9 @@ gateway forwards the geometry service's structured read
 (:class:`~loft_wire.step_import.StepAssemblyImportResult` — pure pydantic,
 no kernel type) here; this service materialises it into a REAL Loft graph:
 
-* ``has_assembly_structure=True`` → an **assembly** document plus one **part**
-  per unique ``body_step_id`` (deduped) seeded with an ``import`` feature holding
+* ``has_assembly_structure=True`` → an **assembly** document plus one **part of its
+  own** (docs/design/one-file: in no list, there with the assembly) per unique
+  ``body_step_id`` (deduped) seeded with an ``import`` feature holding
   ``ImportParamsV1(data=<the body resolved from the read's shared ``bodies``
   map>)`` — the EXACT single-body ingest, ZERO new path — and one named
   **instance** per product at its ``placement``. A part occurring twice (same
@@ -48,7 +49,6 @@ from loft_wire.step_import import (
 from py_kit import ConflictError, ValidationApiError, get_logger
 from py_kit.db import SessionDep
 from pydantic import ValidationError
-from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -84,11 +84,8 @@ def _clean_name(raw: str | None, fallback: str) -> str:
 def unique_name(base: str, used: set[str]) -> str:
     """*base*, disambiguated with a `` (n)`` suffix against already-used names.
 
-    Part names are unique per owner (a DB constraint); products can share a name
-    while carrying distinct bodies, and an import can collide with the owner's
-    existing parts. Generate a collision-free name in-memory (deterministic,
-    order-stable) so the atomic transaction never trips the unique constraint on
-    the common case — a genuine concurrent race still rolls back cleanly.
+    Products can share a name while carrying distinct bodies; two parts of one
+    design by the same name could not be told apart.
     """
     if base not in used:
         return base
@@ -118,7 +115,11 @@ def _import_params(body_step: str) -> ImportParamsV1:
 
 
 async def _add_import_part(
-    session: AsyncSession, owner_id: uuid.UUID, name: str, body_step: str
+    session: AsyncSession,
+    owner_id: uuid.UUID,
+    name: str,
+    body_step: str,
+    design_id: uuid.UUID | None = None,
 ) -> db.Part:
     """Add a part + its ``import`` base feature to the session (no commit).
 
@@ -132,7 +133,13 @@ async def _add_import_part(
     rolls back (so no orphan documents remain).
     """
     params = _import_params(body_step)
-    part = db.Part(id=uuid.uuid4(), owner_id=owner_id, name=name, tree_version=1)
+    part = db.Part(
+        id=uuid.uuid4(),
+        owner_id=owner_id,
+        design_id=design_id,
+        name=name,
+        tree_version=1,
+    )
     session.add(part)
     await session.flush()  # the part row must exist before its FK-dependent feature
     session.add(
@@ -147,14 +154,6 @@ async def _add_import_part(
         )
     )
     return part
-
-
-async def _owner_part_names(session: AsyncSession, owner_id: uuid.UUID) -> set[str]:
-    """The owner's existing part names — seeds the collision-free name generator."""
-    result = await session.execute(
-        select(db.Part.name).where(db.Part.owner_id == owner_id)
-    )
-    return set(result.scalars())
 
 
 class _BodiedProduct(NamedTuple):
@@ -253,7 +252,7 @@ async def _create_assembly(
     name: str,
     bodied: list[_BodiedProduct],
 ) -> AssemblyImportResult:
-    """Create the assembly + deduped parts + named instances, atomically."""
+    """Create the assembly + its own deduped parts + named instances, atomically."""
     assembly = db.Assembly(id=uuid.uuid4(), owner_id=owner_id, name=name)
     session.add(assembly)
     try:
@@ -267,41 +266,37 @@ async def _create_assembly(
             code="assembly_name_taken",
         ) from None
 
-    used_names = await _owner_part_names(session, owner_id)
+    # Its own parts: only each other's names matter, not those in the parts list.
+    used_names: set[str] = set()
     part_by_body: dict[str, db.Part] = {}
-    try:
-        for index, (product, body_id, body_step) in enumerate(bodied):
-            part = part_by_body.get(body_id)
-            if part is None:
-                part_name = unique_name(_clean_name(product.name, name), used_names)
-                used_names.add(part_name)
-                part = await _add_import_part(session, owner_id, part_name, body_step)
-                part_by_body[body_id] = part
-            session.add(
-                db.Instance(
-                    id=uuid.uuid4(),
-                    assembly_id=assembly.id,
-                    ref_document_id=part.id,
-                    ref_document_kind="part",
-                    ref_pinned_version=None,  # v1 tracks tip (assemblies §1.3)
-                    name=_clean_name(product.name, f"Instance <{index + 1}>"),
-                    # Ground the first instance so the imported assembly carries an
-                    # anchor at its authored world pose (the solver wants >= 1
-                    # grounded instance, assemblies §1.2).
-                    grounded=index == 0,
-                    placement=product.placement.model_dump(mode="json"),
-                    order_index=index,
-                )
+    for index, (product, body_id, body_step) in enumerate(bodied):
+        part = part_by_body.get(body_id)
+        if part is None:
+            part_name = unique_name(_clean_name(product.name, name), used_names)
+            used_names.add(part_name)
+            part = await _add_import_part(
+                session, owner_id, part_name, body_step, assembly.id
             )
-        # doc_version reflects the N instance writes materialised in this import.
-        assembly.doc_version = len(bodied)
-        await session.commit()
-    except IntegrityError:
-        await session.rollback()
-        raise ConflictError(
-            "A part name produced by this import collides with an existing part.",
-            code="part_name_taken",
-        ) from None
+            part_by_body[body_id] = part
+        session.add(
+            db.Instance(
+                id=uuid.uuid4(),
+                assembly_id=assembly.id,
+                ref_document_id=part.id,
+                ref_document_kind="part",
+                ref_pinned_version=None,  # v1 tracks tip (assemblies §1.3)
+                name=_clean_name(product.name, f"Instance <{index + 1}>"),
+                # Ground the first instance so the imported assembly carries an
+                # anchor at its authored world pose (the solver wants >= 1
+                # grounded instance, assemblies §1.2).
+                grounded=index == 0,
+                placement=product.placement.model_dump(mode="json"),
+                order_index=index,
+            )
+        )
+    # doc_version reflects the N instance writes materialised in this import.
+    assembly.doc_version = len(bodied)
+    await session.commit()
 
     _logger.info(
         "step_import_assembly",

@@ -30,6 +30,7 @@ from loft_wire.assemblies import (
     AssemblyResponse,
     AssemblyUndoRedoRequest,
     AssemblyUpdate,
+    ComponentMutationResponse,
     EvaluateAssemblyRequest,
     EvaluateAssemblyResult,
     InstanceBatch,
@@ -40,11 +41,13 @@ from loft_wire.assemblies import (
     MateCreate,
     MateMutationResponse,
 )
+from loft_wire.design_parts import ComponentCreate, PartCopyHere, PartSaveOut
 from loft_wire.joints import MateUpdate
 
 from gateway.affinity import forward_geometry
 from gateway.assembly_patterns import resolved_counts
 from gateway.auth import CurrentUser
+from gateway.db import User
 from gateway.parts import DEPENDENCY_CONFLICT_RESPONSE, forward_documents
 from gateway.ratelimit import COMPUTE_RATE_LIMIT
 from gateway.upstream import raise_upstream_error
@@ -248,10 +251,10 @@ async def update_assembly(
 async def duplicate_assembly(
     assembly_id: uuid.UUID, user: CurrentUser, http_request: Request
 ) -> AssemblyResponse:
-    """Copy an assembly's instances and mates — NOT the parts they name (201).
+    """Copy an assembly with the parts that belong to it (201).
 
-    Both assemblies reference the same parts afterwards, because an instance IS
-    a reference: edit one of those parts and the change shows up in both. See
+    Linked parts are not copied: both assemblies show the same ones afterwards,
+    and a change to one of those shows up in both. See
     :mod:`documents.duplicate` for the full statement of what a copy carries.
     The copy's name is the server's to assign and the created assembly is
     returned.
@@ -272,9 +275,10 @@ async def duplicate_assembly(
 async def delete_assembly(
     assembly_id: uuid.UUID, user: CurrentUser, http_request: Request
 ) -> None:
-    """Delete an owned assembly (204; 409 when instanced as a sub-assembly).
+    """Delete an owned assembly and the parts that belong to it, for good (204).
 
-    The refusal NAMES the referencing documents in ``details.dependents``
+    409 while another assembly or a drawing shows it or one of those parts. The
+    refusal NAMES the referencing documents in ``details.dependents``
     (:data:`~gateway.parts.DEPENDENCY_CONFLICT_RESPONSE`).
     """
     upstream = await forward_documents(
@@ -381,6 +385,75 @@ async def batch_instances(
     if upstream.status_code != status.HTTP_200_OK:
         raise_upstream_error(upstream, service=_SERVICE)
     return AssemblyGraphResponse.model_validate_json(upstream.content)
+
+
+@router.post("/{assembly_id}/components", status_code=status.HTTP_201_CREATED)
+async def create_component(
+    assembly_id: uuid.UUID,
+    request: ComponentCreate,
+    user: CurrentUser,
+    http_request: Request,
+) -> ComponentMutationResponse:
+    """New component: an empty part that belongs to this design, placed at its
+    origin (201). One undo step; the part is in no list and goes with the design."""
+    upstream = await forward_documents(
+        http_request,
+        user,
+        "POST",
+        f"/api/v1/assemblies/{assembly_id}/components",
+        request.model_dump_json(),
+    )
+    if upstream.status_code != status.HTTP_201_CREATED:
+        raise_upstream_error(upstream, service=_SERVICE)
+    return ComponentMutationResponse.model_validate_json(upstream.content)
+
+
+async def _move_part(
+    http_request: Request,
+    user: User,
+    path: str,
+    request: PartSaveOut | PartCopyHere,
+) -> AssemblyGraphResponse:
+    upstream = await forward_documents(
+        http_request,
+        user,
+        "POST",
+        f"/api/v1/assemblies/{path}",
+        request.model_dump_json(),
+    )
+    if upstream.status_code != status.HTTP_200_OK:
+        raise_upstream_error(upstream, service=_SERVICE)
+    return AssemblyGraphResponse.model_validate_json(upstream.content)
+
+
+@router.post("/{assembly_id}/parts/{part_id}/save-out")
+async def save_part_out(
+    assembly_id: uuid.UUID,
+    part_id: uuid.UUID,
+    request: PartSaveOut,
+    user: CurrentUser,
+    http_request: Request,
+) -> AssemblyGraphResponse:
+    """Save one of the design's own parts as a part of its own, under a name and in a
+    folder: the same part, which the design shows linked from then on. One undo step;
+    the undo takes it back, unless another assembly uses it by then (`notice`)."""
+    path = f"{assembly_id}/parts/{part_id}/save-out"
+    return await _move_part(http_request, user, path, request)
+
+
+@router.post("/{assembly_id}/parts/{part_id}/copy-here")
+async def copy_part_here(
+    assembly_id: uuid.UUID,
+    part_id: uuid.UUID,
+    request: PartCopyHere,
+    user: CurrentUser,
+    http_request: Request,
+) -> AssemblyGraphResponse:
+    """Give the design its own copy of a linked part: every component that showed the
+    part shows the copy, joints included. The part itself stays as it is. One undo
+    step."""
+    path = f"{assembly_id}/parts/{part_id}/copy-here"
+    return await _move_part(http_request, user, path, request)
 
 
 @router.delete("/{assembly_id}/instances/{instance_id}")
