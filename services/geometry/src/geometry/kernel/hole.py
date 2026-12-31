@@ -16,9 +16,10 @@ INTO the solid — along ``-face_plane.z_dir`` (opposite the face's OUTWARD
 normal). The placement point is projected onto the face plane, so a pick that
 lands a hair off-plane still drills a clean, perpendicular hole. A THROUGH-ALL
 hole cuts fully through the body: the tool starts well OUTSIDE the face (a
-bounding-box diagonal above it) and spans several diagonals, so it clears the
-body on both sides regardless of where the point sits — no coincident-face
-boolean fragility, and no dependence on the local wall thickness. A BLIND hole
+bounding-box diagonal or more above it) and spans several diagonals, so it
+clears the body on both sides regardless of where the point sits — no
+coincident-face boolean fragility, and no dependence on the local wall
+thickness. A BLIND hole
 drills exactly ``depth_mm`` into the material (the tool likewise starts outside
 the face, so only the depth INTO the solid removes material — the removed volume
 is analytically ``pi * r**2 * depth_mm`` for a fully-embedded pocket).
@@ -258,13 +259,18 @@ def _drill_axis(
     *face_plane* (so the axis is perpendicular to the face and clean even if the
     pick lands a hair off-plane), *normal* is the face's OUTWARD unit normal (the
     tool cuts along ``-normal``, INTO the solid), and *span* is the body's
-    bounding-box diagonal — a pure, deterministic length that always clears the
-    body, so a tool started ``span`` OUTSIDE the face needs no coincident-face
-    boolean at the opening and no ad-hoc epsilon (RESEARCH §9 determinism)."""
+    bounding-box diagonal rounded UP to a power of two — a pure, deterministic
+    length that always clears the body, so a tool started ``span`` OUTSIDE the face
+    needs no coincident-face boolean at the opening and no ad-hoc epsilon
+    (RESEARCH §9 determinism). Rounded, because the hole's cylinder is stored from
+    where the drill starts: with the diagonal itself, a base made 0.1 mm longer
+    rewrote the surface of every hole in the part (RESEARCH §15f). What is removed
+    is the same: no point of the body is further than the diagonal from the face."""
     normal = face_plane.z_dir
     point = Vector(*position)
     center = point - normal * (point - face_plane.origin).dot(normal)
-    span = body.bounding_box().diagonal
+    _, exponent = math.frexp(body.bounding_box().diagonal)
+    span = math.ldexp(1.0, exponent)  # the next power of two above the diagonal
     return center, normal, span
 
 

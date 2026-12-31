@@ -21,7 +21,17 @@ import math
 from functools import cache
 
 import pytest
-from build123d import Axis, Box, Cylinder, Plane, Solid, fillet, offset
+from build123d import (
+    Axis,
+    Box,
+    Cylinder,
+    GeomType,
+    Plane,
+    Solid,
+    Vector,
+    fillet,
+    offset,
+)
 from geometry.kernel.faces import planar_faces
 from geometry.kernel.hole import (
     HoleTooDeepError,
@@ -32,6 +42,7 @@ from geometry.kernel.hole import (
 )
 from geometry.kernel.lumps import lump_count
 from geometry.kernel.properties import volume_properties
+from OCP.BRepAdaptor import BRepAdaptor_Surface
 from OCP.BRepBuilderAPI import BRepBuilderAPI_NurbsConvert
 
 #: The enclosure half: a 120 x 80 x 34 box, R8 vertical and R3 floor fillets,
@@ -195,3 +206,28 @@ def test_pocket_slack_is_capped_on_an_inflated_tolerance() -> None:
     assert _pocket_slack(1e-2, area) == pytest.approx(1e-4 * area)
     assert _pocket_slack(5e-6, area) == pytest.approx(5e-6 * area)
     assert _pocket_slack(0.0, area) == pytest.approx(1e-7 * area)
+
+
+@pytest.mark.parametrize("through_all", [True, False])
+def test_a_little_more_body_does_not_rewrite_the_hole(through_all: bool) -> None:
+    """The bore's cylinder is stored from where the drill starts, so a drill as long
+    as the body's diagonal rewrote every hole when the body grew by 0.1 mm."""
+
+    def bore(length: float) -> tuple[Vector, float]:
+        body = Solid.make_box(length, 25.0, 10.0)
+        drilled = bore_hole(
+            body,
+            Plane(origin=(12.0, 9.0, 10.0), z_dir=(0, 0, 1)),
+            (12.0, 9.0, 10.0),
+            6.0,
+            through_all=through_all,
+            depth_mm=None if through_all else 4.0,
+        )
+        wall = next(f for f in drilled.faces() if f.geom_type == GeomType.CYLINDER)
+        depth = 10.0 if through_all else 4.0
+        assert abs(body.volume - drilled.volume - math.pi * 9.0 * depth) < 1e-7
+        start = BRepAdaptor_Surface(wall.wrapped).Cylinder().Position().Location()
+        return Vector(start), wall.area
+
+    assert bore(40.0) == bore(40.1)
+    assert bore(40.0)[0] == Vector(12.0, 9.0, 10.0 + 64.0)  # diagonal 48.2
