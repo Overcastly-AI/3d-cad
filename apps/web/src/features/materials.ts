@@ -20,6 +20,7 @@
 import type {
   BodyLumpInfo,
   MaterialAssignment,
+  LibraryMaterialKey,
   MaterialKey,
 } from "../api/materials";
 import type { BodyInfo } from "./bodies";
@@ -240,6 +241,10 @@ export function soleMaterial(
     ? (assignment?.default_material ?? null)
     : null;
 }
+
+/** *key* when it is the library's; null for a material of the user's own. */
+export const libraryKey = (key: string): LibraryMaterialKey | null =>
+  key.startsWith("custom:") ? null : (key as LibraryMaterialKey);
 
 /** The library entry for a key, by name — never a density typed client-side. */
 export function materialName(

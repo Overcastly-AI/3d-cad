@@ -115,9 +115,9 @@ with it, and the B1 acceptance test calls it on geometry's measurements.
 
 import uuid
 from collections.abc import Iterable, Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from itertools import permutations
-from typing import Any, Final, Literal
+from typing import Any, Final, Literal, cast
 
 from pydantic import BaseModel, Field
 
@@ -126,6 +126,7 @@ from loft_wire.casework import (
     CaseworkItemKey,
     grain_face,
 )
+from loft_wire.custom_materials import CustomMaterial
 from loft_wire.features import EvaluateTreeRequest, FeatureError
 from loft_wire.foundation import EACH_ITEMS as EACH_ITEMS
 from loft_wire.foundation import (
@@ -139,8 +140,11 @@ from loft_wire.lumber import (
     stock_lengths_ft,
 )
 from loft_wire.materials import (
+    MATERIALS_BY_KEY,
     MaterialAssignment,
     MaterialKey,
+    MaterialRef,
+    material_of,
 )
 from loft_wire.omitted_occurrences import OmittedOccurrences
 from loft_wire.opening_units import OpeningKind, OpeningUnitPart
@@ -478,7 +482,13 @@ class CutListLine(BaseModel):
         description="Section or sheet product as sold (e.g. '2x10', '7/16 "
         "OSB'); null when unclassified."
     )
-    material: MaterialKey | None = Field(description="Library material, or null.")
+    material: MaterialRef | None = Field(description="The material, or null.")
+    material_name: str | None = Field(
+        default=None,
+        exclude_if=is_none,
+        description="The name of a material of the user's own ('custom:...'); "
+        "absent for a library one, which the library names.",
+    )
     classification: CutListClassification
     quantity: int = Field(ge=1)
     length_mm: float = Field(
@@ -755,6 +765,15 @@ def _is_prism(body: BodyExtent) -> bool:
     return box > 0 and abs(body.volume_mm3 - box) <= PRISM_TOLERANCE * box
 
 
+def line_material_name(line: CutListLine) -> str:
+    """What a table prints for *line*'s material; empty for none."""
+    if line.material is None:
+        return ""
+    if line.material_name is not None:
+        return line.material_name
+    return MATERIALS_BY_KEY[cast(MaterialKey, line.material)].name
+
+
 @dataclass(frozen=True)
 class CutListPiece:
     """One measured piece, before grouping (``count`` copies of it). A sheet
@@ -764,7 +783,7 @@ class CutListPiece:
     member: str | None
     profile: str | None
     lumber: bool
-    material: MaterialKey | None
+    material: MaterialRef | None
     classification: CutListClassification
     length_mm: float
     section_mm: tuple[float, float]
@@ -810,6 +829,15 @@ class CutListPiece:
     #: Trim cut from sticks with its line's other pieces (:data:`NESTED_ROLES`).
     nested: bool = False
 
+    #: The name of a material of the user's own; ``None`` for a library one.
+    material_name: str | None = None
+
+    @property
+    def made_of(self) -> tuple[str | None, str | None]:
+        """What pieces of one line share. The name too: two parts of an assembly
+        may hold copies of one material from before and after it was renamed."""
+        return self.material, self.material_name
+
     @property
     def panel(self) -> bool:
         return self.area_mm2 is not None
@@ -819,7 +847,7 @@ def _material(
     body_id: uuid.UUID,
     metadata: MemberMetadata | None,
     materials: MaterialAssignment | None,
-) -> MaterialKey | None:
+) -> MaterialRef | None:
     if materials is not None:
         for override in materials.bodies:
             if override.base_feature_id == body_id:
@@ -1017,6 +1045,9 @@ def part_pieces(
     for body in extents.bodies:
         member = by_id.get(body.base_feature_id)
         piece = classify_body(body, member, materials, count, joist_axis)
+        made_of = material_of(materials, piece.material)
+        if isinstance(made_of, CustomMaterial):
+            piece = replace(piece, material_name=made_of.name)
         out.append(piece)
         out.extend(listed_pieces(piece, member))
         if member is not None:
@@ -1103,7 +1134,15 @@ def order_lines(lines: Sequence[CutListLine]) -> list[CutListLine]:
         member = _first_seen(seen, ("member", system, line.member))
         profile = _first_seen(seen, ("profile", system, line.member, line.profile))
         material = _first_seen(
-            seen, ("material", system, line.member, line.profile, line.material)
+            seen,
+            (
+                "material",
+                system,
+                line.member,
+                line.profile,
+                line.material,
+                line.material_name,
+            ),
         )
         length = (
             0.0
@@ -1165,7 +1204,7 @@ def group_pieces(pieces: Iterable[CutListPiece]) -> list[CutListLine]:
             continue
         if piece.siding is not None:
             siding_key: tuple[object, ...] = ("siding", piece.system)
-            siding_key += (piece.siding, piece.material, piece.waste_percent)
+            siding_key += (piece.siding, piece.made_of, piece.waste_percent)
             panels.setdefault(siding_key, []).append(piece)
             first, count = groups.get(siding_key, (piece, 0))
             groups[siding_key] = (first, count + piece.count)
@@ -1175,7 +1214,7 @@ def group_pieces(pieces: Iterable[CutListPiece]) -> list[CutListLine]:
                 "casework",
                 piece.system,
                 piece.casework,
-                piece.material,
+                piece.made_of,
             )
             first, count = groups.get(casework_key, (piece, 0))
             items.setdefault(casework_key, []).append(piece)
@@ -1187,7 +1226,7 @@ def group_pieces(pieces: Iterable[CutListPiece]) -> list[CutListLine]:
                 piece.item,
                 piece.system,
                 piece.profile,
-                piece.material,
+                piece.made_of,
             )
             if piece.item == "concrete":
                 # One line per member, so the footing and the stem are two
@@ -1210,7 +1249,7 @@ def group_pieces(pieces: Iterable[CutListPiece]) -> list[CutListLine]:
                 piece.unit.kind,
                 piece.unit.key,
                 piece.profile,
-                piece.material,
+                piece.made_of,
             )
             first, count = groups.get(unit_key, (piece, 0))
             groups[unit_key] = (first, count + piece.count)
@@ -1220,7 +1259,7 @@ def group_pieces(pieces: Iterable[CutListPiece]) -> list[CutListLine]:
                 "sheet",
                 piece.system,
                 piece.profile,
-                piece.material,
+                piece.made_of,
                 None if piece.sheet is None else piece.sheet.key,
                 piece.keep_grain,
             )
@@ -1232,7 +1271,7 @@ def group_pieces(pieces: Iterable[CutListPiece]) -> list[CutListLine]:
             piece.system,
             piece.member,
             piece.profile,
-            piece.material,
+            piece.made_of,
             piece.classification,
             round(piece.length_mm, LENGTH_DECIMALS),
             piece.one_piece,
@@ -1317,7 +1356,12 @@ def group_pieces(pieces: Iterable[CutListPiece]) -> list[CutListLine]:
                 extended_price_cents=None,
             )
         )
-    return order_lines(lines)
+    return order_lines(
+        [
+            line.model_copy(update={"material_name": piece.material_name})
+            for line, (piece, _count) in zip(lines, groups.values(), strict=True)
+        ]
+    )
 
 
 def cut_list_response(

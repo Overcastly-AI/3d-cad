@@ -427,6 +427,10 @@ async def get_part(
     return PartResponse.model_validate(await get_owned_part(session, owner_id, part_id))
 
 
+def _copy_id(copy: dict[str, Any]) -> str:
+    return str(copy["id"])
+
+
 def _header_changes(part: Part, request: PartUpdate) -> dict[str, Any]:
     """The columns *request* changes, with their new stored values.
 
@@ -452,11 +456,17 @@ def _header_changes(part: Part, request: PartUpdate) -> dict[str, Any]:
             changes["decimal_places"] = places
     changes.update(size_display_changes(request, part))
     if request.materials is not None:
-        new = request.materials.model_dump(mode="json")
+        new = request.materials.in_use().model_dump(mode="json")
         old = part.materials or EMPTY_MATERIAL_ASSIGNMENT.model_dump(mode="json")
-        if {**new, "bodies": by_body(new["bodies"])} != {
+        copies = "custom"
+        if {
+            **new,
+            "bodies": by_body(new["bodies"]),
+            copies: sorted(new.get(copies, []), key=_copy_id),
+        } != {
             **old,
             "bodies": by_body(old.get("bodies")),
+            copies: sorted(old.get(copies, []), key=_copy_id),
         }:
             empty = request.materials == EMPTY_MATERIAL_ASSIGNMENT
             changes["materials"] = None if empty else new

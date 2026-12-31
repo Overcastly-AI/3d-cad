@@ -92,7 +92,7 @@ from loft_wire.hole_params import HoleThroughAll as HoleThroughAll
 from loft_wire.hole_params import HoleType as HoleType
 from loft_wire.hole_params import IsoMetricThread as IsoMetricThread
 from loft_wire.instrument import notify_feature_error
-from loft_wire.materials import MaterialAssignment, MaterialKey
+from loft_wire.materials import MaterialAssignment, MaterialRef
 from loft_wire.merge_field import MERGE_FIELD as MERGE_FIELD
 from loft_wire.names import FEATURE_NAME_MAX_LENGTH as FEATURE_NAME_MAX_LENGTH
 from loft_wire.names import FeatureName as FeatureName
@@ -3154,7 +3154,7 @@ class BodyLumpInfo(BaseModel):
         description="Number of disjoint connected solids (lumps) of this body; "
         "1 for a single-lump body, >1 for a disjoint union / multi-solid import.",
     )
-    material: MaterialKey | None = Field(
+    material: MaterialRef | None = Field(
         default=None,
         description="The material RESOLVED for this body (its own override, "
         "else the document default); null = none assigned, so no mass.",

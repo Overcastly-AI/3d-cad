@@ -92,6 +92,7 @@ import {
 } from "../lib/format";
 import { useModalLayer } from "../lib/modalGate";
 import { formatMoney } from "../lib/money";
+import { libraryKey } from "../features/materials";
 import { containFocus } from "./dialogKeys";
 import { PriceBookDialog, type PriceBookSeed } from "./PriceBookDialog";
 
@@ -222,9 +223,11 @@ function roofingTitle(line: CutListLine, area: string): string {
 
 /** What a blank price would be priced as, or null when no entry could. */
 function seedFor(line: CutListLine): PriceBookSeed | null {
+  // The price book is of library materials.
+  const material = line.material === null ? null : libraryKey(line.material);
   if (
     line.classification === "unclassified" ||
-    line.material === null ||
+    material === null ||
     line.profile === null
   ) {
     return null;
@@ -238,7 +241,7 @@ function seedFor(line: CutListLine): PriceBookSeed | null {
     // A foundation, casework or siding item: the book resolves its name to
     // its key.
     return {
-      material: line.material,
+      material,
       profile: line.profile,
       stockLengthFt: line.stock_length_ft ?? null,
     };
@@ -249,7 +252,7 @@ function seedFor(line: CutListLine): PriceBookSeed | null {
     return key === null
       ? null
       : {
-          material: line.material,
+          material,
           profile: line.profile,
           stockLengthFt: null,
           unitKey: key,
@@ -258,7 +261,7 @@ function seedFor(line: CutListLine): PriceBookSeed | null {
   const sheet = line.sheet ?? null;
   if (sheet !== null) {
     return {
-      material: line.material,
+      material,
       profile: line.profile,
       stockLengthFt: null,
       sheet,
@@ -267,7 +270,7 @@ function seedFor(line: CutListLine): PriceBookSeed | null {
   const feet = line.stock_length_ft ?? line.stock_pieces_ft?.[0] ?? null;
   if (feet === null) return null;
   return {
-    material: line.material,
+    material,
     profile: line.profile,
     stockLengthFt: feet,
     // A splice needs every piece priced: the book adds a row for each length
@@ -424,7 +427,9 @@ function priceBasis(line: CutListLine): string | undefined {
 function describe(line: CutListLine, materialName: (key: string) => string) {
   const parts = [
     line.classification === "unclassified" ? null : line.profile,
-    line.material === null ? null : materialName(line.material),
+    line.material === null
+      ? null
+      : (line.material_name ?? materialName(line.material)),
   ].filter((v): v is string => v !== null && v !== undefined);
   return parts.join(" · ");
 }

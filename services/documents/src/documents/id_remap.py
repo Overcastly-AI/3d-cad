@@ -26,6 +26,7 @@ from documents.earlier import stored_members
 _TEXT_KEYS = frozenset(
     {
         "text",
+        "source_text",
         "prefix",
         "suffix",
         "expression",

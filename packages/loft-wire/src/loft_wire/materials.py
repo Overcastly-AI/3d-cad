@@ -21,11 +21,17 @@ mm-per-unit length factors; py-kit never converts for display.
 
 import uuid
 from collections.abc import Mapping
-from typing import Literal, get_args
+from typing import Literal, cast, get_args
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from loft_wire.casework import CaseworkItem
+from loft_wire.custom_materials import (
+    MAX_USER_MATERIALS,
+    CustomMaterial,
+    CustomMaterialKey,
+    custom_key,
+)
 from loft_wire.foundation import FoundationItem
 from loft_wire.lumber import LumberProfile
 from loft_wire.opening_units import OpeningUnitSize
@@ -35,9 +41,8 @@ from loft_wire.siding import SidingProduct
 
 #: The built-in material library keys (v1). A closed literal, so an unknown
 #: material is a parse error at the boundary rather than a silent "no mass"
-#: three services later. User-defined materials are a follow-up (design §5) and
-#: will arrive as a separate, additive branch of this type — never by loosening
-#: it to ``str``.
+#: three services later. A material of a person's own is the other branch of
+#: :data:`MaterialRef`.
 MaterialKey = Literal[
     "steel_1018",
     "stainless_304",
@@ -105,6 +110,10 @@ MaterialKey = Literal[
     "tpu",
     "rubber_neoprene",
 ]
+
+#: What a body can be made of: a library material, or one of the document's own
+#: copies (:attr:`MaterialAssignment.custom`).
+MaterialRef = MaterialKey | CustomMaterialKey
 
 #: The groups a picker lists materials under, in its order.
 MaterialGroup = Literal[
@@ -837,7 +846,10 @@ class BodyMaterialAssignment(BaseModel):
     base_feature_id: uuid.UUID = Field(
         description="Id of the feature that created the body (its MB-0 identity)"
     )
-    material: MaterialKey = Field(description="Material for THIS body only")
+    material: MaterialRef = Field(
+        description="Material for THIS body only: a library key, or 'custom:<id>' "
+        "for one in the assignment's `custom`"
+    )
 
 
 class MaterialAssignment(BaseModel):
@@ -855,7 +867,7 @@ class MaterialAssignment(BaseModel):
 
     model_config = ConfigDict(frozen=True)
 
-    default_material: MaterialKey | None = Field(
+    default_material: MaterialRef | None = Field(
         default=None,
         description="Material for every body without an override; null means "
         "the document has no material, so its mass is UNKNOWN (not zero).",
@@ -864,6 +876,37 @@ class MaterialAssignment(BaseModel):
         default_factory=list["BodyMaterialAssignment"],
         description="Per-body overrides; at most one entry per base_feature_id.",
     )
+
+    custom: list[CustomMaterial] = Field(
+        default_factory=list[CustomMaterial],
+        max_length=MAX_USER_MATERIALS,
+        exclude_if=lambda copies: not copies,
+        description="A whole copy of every material of the user's own that is "
+        "named above; left out while there is none. An edit of the original "
+        "does not change it.",
+    )
+
+    @model_validator(mode="after")
+    def _names_what_it_holds(self) -> "MaterialAssignment":
+        """Every ``custom:`` name has its copy, once: without one the body would
+        have no mass, and with two its mass would depend on their order."""
+        held = {custom_key(copy.id) for copy in self.custom}
+        if len(held) != len(self.custom):
+            raise ValueError("Two custom materials have the same id.")
+        named = {self.default_material, *(entry.material for entry in self.bodies)}
+        missing = sorted(
+            name for name in named if name and name not in MATERIALS_BY_KEY
+        )
+        for name in missing:
+            if name not in held:
+                raise ValueError(f"{name} is not among the custom materials.")
+        return self
+
+    def in_use(self) -> "MaterialAssignment":
+        """Without the copies nothing names any more."""
+        named = {self.default_material, *(entry.material for entry in self.bodies)}
+        kept = [copy for copy in self.custom if custom_key(copy.id) in named]
+        return self.model_copy(update={"custom": kept})
 
     @model_validator(mode="after")
     def _reject_duplicate_bodies(self) -> "MaterialAssignment":
@@ -889,7 +932,7 @@ EMPTY_MATERIAL_ASSIGNMENT = MaterialAssignment()
 
 def resolve_body_material(
     assignment: MaterialAssignment | None, base_feature_id: uuid.UUID
-) -> MaterialKey | None:
+) -> MaterialRef | None:
     """THE resolution rule: a body's override, else the document default, else none.
 
     One implementation (CLAUDE.md DRY) — the kernel, the assembly roll-up and any
@@ -933,15 +976,31 @@ def with_member_materials(
         return assignment
     base = assignment or EMPTY_MATERIAL_ASSIGNMENT
     return MaterialAssignment(
-        default_material=base.default_material, bodies=[*base.bodies, *extra]
+        default_material=base.default_material,
+        bodies=[*base.bodies, *extra],
+        custom=base.custom,
     )
 
 
-def density_kg_m3(material: MaterialKey | None) -> float | None:
-    """Density of a library material; ``None`` in → ``None`` out (no material)."""
+def material_of(
+    assignment: MaterialAssignment | None, material: MaterialRef | None
+) -> Material | CustomMaterial | None:
+    """The name and density of what *assignment* calls *material*: its own copy,
+    else the library's. THE lookup: nothing else turns a name into a density."""
     if material is None:
         return None
-    return MATERIALS_BY_KEY[material].density_kg_m3
+    for copy in () if assignment is None else assignment.custom:
+        if custom_key(copy.id) == material:
+            return copy
+    return MATERIALS_BY_KEY[cast(MaterialKey, material)]
+
+
+def density_kg_m3(
+    material: MaterialRef | None, assignment: MaterialAssignment | None = None
+) -> float | None:
+    """Density of a material; ``None`` in → ``None`` out (no material)."""
+    found = material_of(assignment, material)
+    return None if found is None else found.density_kg_m3
 
 
 #: Grams per (mm^3 x kg/m^3): 1 kg/m^3 = 1e-6 g/mm^3. The ONE mass conversion

@@ -111,8 +111,16 @@ LOFT_FORMAT = "loft"
 #: :mod:`loft_wire.loft_formulas`) to every tree; a 1.1 reader ignores the
 #: three keys and imports the resolved numbers ``params`` always holds.
 LOFT_FORMAT_VERSION = "1.2"
-LOFT_FORMAT_MAJOR = 1
 LOFT_FORMAT_MINOR = 2
+
+#: What is written instead for a part, or a version of it, made of a material of
+#: the user's own (:attr:`MaterialAssignment.custom`). A 1.x reader cannot know
+#: what such a body weighs, so it must refuse the file and say why; every other
+#: file stays 1.2 and opens in it as before.
+LOFT_CUSTOM_MATERIALS_VERSION = "2.0"
+
+#: The newest major this build reads.
+LOFT_FORMAT_MAJOR = 2
 
 #: The file suffix and the media type the export route answers with.
 LOFT_SUFFIX = ".loft"
@@ -739,7 +747,14 @@ def _pack(
 
     manifest = LoftManifest(
         format="loft",
-        format_version=LOFT_FORMAT_VERSION,
+        format_version=(
+            LOFT_CUSTOM_MATERIALS_VERSION
+            if any(
+                each.materials is not None and each.materials.custom
+                for each in (tree, *(version.tree for version in ordered))
+            )
+            else LOFT_FORMAT_VERSION
+        ),
         loft_version=loft_version,
         kind="part",
         document_id=document_id,
@@ -1117,9 +1132,8 @@ def read_loft(data: bytes) -> LoftArchive:
             code="loft_manifest_invalid",
         )
         manifest = _read_manifest(manifest_raw)
-        newer_minor = _parse_format_version(manifest.format_version)[1] > (
-            LOFT_FORMAT_MINOR
-        )
+        major, minor = _parse_format_version(manifest.format_version)
+        newer_minor = minor > (LOFT_FORMAT_MINOR if major < LOFT_FORMAT_MAJOR else 0)
         if not newer_minor:
             screened = _screen_members(archive, allow_unknown=False)
         contents = {

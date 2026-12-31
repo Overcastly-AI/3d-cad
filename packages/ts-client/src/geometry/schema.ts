@@ -1736,7 +1736,7 @@ export interface components {
              * Material
              * @description The material RESOLVED for this body (its own override, else the document default); null = none assigned, so no mass.
              */
-            material?: ("steel_1018" | "stainless_304" | "aluminium_6061" | "brass_c360" | "abs" | "pla" | "nylon_6" | "spf_lumber" | "dfl_lumber" | "southern_pine_pt" | "white_oak" | "lvl" | "glulam_dfl" | "osb" | "plywood" | "steel_a992" | "concrete" | "pvc" | "glass" | "steel_a615" | "steel_f1554" | "gypsum" | "melamine" | "xps_foam" | "fibre_cement" | "western_red_cedar" | "asphalt_shingle" | "polypropylene" | "aluminium_3105" | "steel_fastener" | "aluminium_2024" | "aluminium_5052" | "aluminium_7075" | "aluminium_a356" | "steel_1045" | "steel_a36" | "steel_4130" | "steel_4140" | "stainless_303" | "stainless_316" | "stainless_17_4" | "tool_steel_a2" | "tool_steel_d2" | "tool_steel_o1" | "tool_steel_h13" | "iron_gray" | "iron_ductile" | "bronze_c932" | "bronze_c954" | "bronze_c510" | "copper_c110" | "titanium_grade_2" | "titanium_6al_4v" | "zinc_zamak_3" | "magnesium_az31b" | "acetal" | "polycarbonate" | "acrylic" | "peek" | "ptfe" | "hdpe" | "uhmw_pe" | "petg" | "tpu" | "rubber_neoprene") | null;
+            material?: ("steel_1018" | "stainless_304" | "aluminium_6061" | "brass_c360" | "abs" | "pla" | "nylon_6" | "spf_lumber" | "dfl_lumber" | "southern_pine_pt" | "white_oak" | "lvl" | "glulam_dfl" | "osb" | "plywood" | "steel_a992" | "concrete" | "pvc" | "glass" | "steel_a615" | "steel_f1554" | "gypsum" | "melamine" | "xps_foam" | "fibre_cement" | "western_red_cedar" | "asphalt_shingle" | "polypropylene" | "aluminium_3105" | "steel_fastener" | "aluminium_2024" | "aluminium_5052" | "aluminium_7075" | "aluminium_a356" | "steel_1045" | "steel_a36" | "steel_4130" | "steel_4140" | "stainless_303" | "stainless_316" | "stainless_17_4" | "tool_steel_a2" | "tool_steel_d2" | "tool_steel_o1" | "tool_steel_h13" | "iron_gray" | "iron_ductile" | "bronze_c932" | "bronze_c954" | "bronze_c510" | "copper_c110" | "titanium_grade_2" | "titanium_6al_4v" | "zinc_zamak_3" | "magnesium_az31b" | "acetal" | "polycarbonate" | "acrylic" | "peek" | "ptfe" | "hdpe" | "uhmw_pe" | "petg" | "tpu" | "rubber_neoprene") | string | null;
         };
         /**
          * BodyMaterialAssignment
@@ -1758,10 +1758,9 @@ export interface components {
             base_feature_id: string;
             /**
              * Material
-             * @description Material for THIS body only
-             * @enum {string}
+             * @description Material for THIS body only: a library key, or 'custom:<id>' for one in the assignment's `custom`
              */
-            material: "steel_1018" | "stainless_304" | "aluminium_6061" | "brass_c360" | "abs" | "pla" | "nylon_6" | "spf_lumber" | "dfl_lumber" | "southern_pine_pt" | "white_oak" | "lvl" | "glulam_dfl" | "osb" | "plywood" | "steel_a992" | "concrete" | "pvc" | "glass" | "steel_a615" | "steel_f1554" | "gypsum" | "melamine" | "xps_foam" | "fibre_cement" | "western_red_cedar" | "asphalt_shingle" | "polypropylene" | "aluminium_3105" | "steel_fastener" | "aluminium_2024" | "aluminium_5052" | "aluminium_7075" | "aluminium_a356" | "steel_1045" | "steel_a36" | "steel_4130" | "steel_4140" | "stainless_303" | "stainless_316" | "stainless_17_4" | "tool_steel_a2" | "tool_steel_d2" | "tool_steel_o1" | "tool_steel_h13" | "iron_gray" | "iron_ductile" | "bronze_c932" | "bronze_c954" | "bronze_c510" | "copper_c110" | "titanium_grade_2" | "titanium_6al_4v" | "zinc_zamak_3" | "magnesium_az31b" | "acetal" | "polycarbonate" | "acrylic" | "peek" | "ptfe" | "hdpe" | "uhmw_pe" | "petg" | "tpu" | "rubber_neoprene";
+            material: ("steel_1018" | "stainless_304" | "aluminium_6061" | "brass_c360" | "abs" | "pla" | "nylon_6" | "spf_lumber" | "dfl_lumber" | "southern_pine_pt" | "white_oak" | "lvl" | "glulam_dfl" | "osb" | "plywood" | "steel_a992" | "concrete" | "pvc" | "glass" | "steel_a615" | "steel_f1554" | "gypsum" | "melamine" | "xps_foam" | "fibre_cement" | "western_red_cedar" | "asphalt_shingle" | "polypropylene" | "aluminium_3105" | "steel_fastener" | "aluminium_2024" | "aluminium_5052" | "aluminium_7075" | "aluminium_a356" | "steel_1045" | "steel_a36" | "steel_4130" | "steel_4140" | "stainless_303" | "stainless_316" | "stainless_17_4" | "tool_steel_a2" | "tool_steel_d2" | "tool_steel_o1" | "tool_steel_h13" | "iron_gray" | "iron_ductile" | "bronze_c932" | "bronze_c954" | "bronze_c510" | "copper_c110" | "titanium_grade_2" | "titanium_6al_4v" | "zinc_zamak_3" | "magnesium_az31b" | "acetal" | "polycarbonate" | "acrylic" | "peek" | "ptfe" | "hdpe" | "uhmw_pe" | "petg" | "tpu" | "rubber_neoprene") | string;
         };
         /**
          * BodyName
@@ -3399,6 +3398,46 @@ export interface components {
              * @enum {string}
              */
             type: "concentric";
+        };
+        /**
+         * CustomMaterial
+         * @description The copy a document holds.
+         */
+        CustomMaterial: {
+            /**
+             * Density Kg M3
+             * @description The typed density in kg/m^3
+             */
+            density_kg_m3: number;
+            /**
+             * Density Text
+             * @description The density as typed, a plain number: '0.101'
+             */
+            density_text: string;
+            /**
+             * Density Unit
+             * @description The unit it was typed in
+             * @enum {string}
+             */
+            density_unit: "kg/m3" | "g/cm3" | "lb/in3";
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Look
+             * @description The look it is drawn with, by its key
+             */
+            look: string;
+            /** Name */
+            name: string;
+            /**
+             * Source Text
+             * @description Where the density is from, in the person's words
+             * @default
+             */
+            source_text: string;
         };
         /**
          * CylinderFaceAxisRef
@@ -7633,10 +7672,15 @@ export interface components {
              */
             bodies?: components["schemas"]["BodyMaterialAssignment"][];
             /**
+             * Custom
+             * @description A whole copy of every material of the user's own that is named above; left out while there is none. An edit of the original does not change it.
+             */
+            custom?: components["schemas"]["CustomMaterial"][];
+            /**
              * Default Material
              * @description Material for every body without an override; null means the document has no material, so its mass is UNKNOWN (not zero).
              */
-            default_material?: ("steel_1018" | "stainless_304" | "aluminium_6061" | "brass_c360" | "abs" | "pla" | "nylon_6" | "spf_lumber" | "dfl_lumber" | "southern_pine_pt" | "white_oak" | "lvl" | "glulam_dfl" | "osb" | "plywood" | "steel_a992" | "concrete" | "pvc" | "glass" | "steel_a615" | "steel_f1554" | "gypsum" | "melamine" | "xps_foam" | "fibre_cement" | "western_red_cedar" | "asphalt_shingle" | "polypropylene" | "aluminium_3105" | "steel_fastener" | "aluminium_2024" | "aluminium_5052" | "aluminium_7075" | "aluminium_a356" | "steel_1045" | "steel_a36" | "steel_4130" | "steel_4140" | "stainless_303" | "stainless_316" | "stainless_17_4" | "tool_steel_a2" | "tool_steel_d2" | "tool_steel_o1" | "tool_steel_h13" | "iron_gray" | "iron_ductile" | "bronze_c932" | "bronze_c954" | "bronze_c510" | "copper_c110" | "titanium_grade_2" | "titanium_6al_4v" | "zinc_zamak_3" | "magnesium_az31b" | "acetal" | "polycarbonate" | "acrylic" | "peek" | "ptfe" | "hdpe" | "uhmw_pe" | "petg" | "tpu" | "rubber_neoprene") | null;
+            default_material?: ("steel_1018" | "stainless_304" | "aluminium_6061" | "brass_c360" | "abs" | "pla" | "nylon_6" | "spf_lumber" | "dfl_lumber" | "southern_pine_pt" | "white_oak" | "lvl" | "glulam_dfl" | "osb" | "plywood" | "steel_a992" | "concrete" | "pvc" | "glass" | "steel_a615" | "steel_f1554" | "gypsum" | "melamine" | "xps_foam" | "fibre_cement" | "western_red_cedar" | "asphalt_shingle" | "polypropylene" | "aluminium_3105" | "steel_fastener" | "aluminium_2024" | "aluminium_5052" | "aluminium_7075" | "aluminium_a356" | "steel_1045" | "steel_a36" | "steel_4130" | "steel_4140" | "stainless_303" | "stainless_316" | "stainless_17_4" | "tool_steel_a2" | "tool_steel_d2" | "tool_steel_o1" | "tool_steel_h13" | "iron_gray" | "iron_ductile" | "bronze_c932" | "bronze_c954" | "bronze_c510" | "copper_c110" | "titanium_grade_2" | "titanium_6al_4v" | "zinc_zamak_3" | "magnesium_az31b" | "acetal" | "polycarbonate" | "acrylic" | "peek" | "ptfe" | "hdpe" | "uhmw_pe" | "petg" | "tpu" | "rubber_neoprene") | string | null;
         };
         /**
          * MeasureRequest
@@ -9455,7 +9499,7 @@ export interface components {
              * Material
              * @description What the body is made of; null when nothing says
              */
-            material: ("steel_1018" | "stainless_304" | "aluminium_6061" | "brass_c360" | "abs" | "pla" | "nylon_6" | "spf_lumber" | "dfl_lumber" | "southern_pine_pt" | "white_oak" | "lvl" | "glulam_dfl" | "osb" | "plywood" | "steel_a992" | "concrete" | "pvc" | "glass" | "steel_a615" | "steel_f1554" | "gypsum" | "melamine" | "xps_foam" | "fibre_cement" | "western_red_cedar" | "asphalt_shingle" | "polypropylene" | "aluminium_3105" | "steel_fastener" | "aluminium_2024" | "aluminium_5052" | "aluminium_7075" | "aluminium_a356" | "steel_1045" | "steel_a36" | "steel_4130" | "steel_4140" | "stainless_303" | "stainless_316" | "stainless_17_4" | "tool_steel_a2" | "tool_steel_d2" | "tool_steel_o1" | "tool_steel_h13" | "iron_gray" | "iron_ductile" | "bronze_c932" | "bronze_c954" | "bronze_c510" | "copper_c110" | "titanium_grade_2" | "titanium_6al_4v" | "zinc_zamak_3" | "magnesium_az31b" | "acetal" | "polycarbonate" | "acrylic" | "peek" | "ptfe" | "hdpe" | "uhmw_pe" | "petg" | "tpu" | "rubber_neoprene") | null;
+            material: ("steel_1018" | "stainless_304" | "aluminium_6061" | "brass_c360" | "abs" | "pla" | "nylon_6" | "spf_lumber" | "dfl_lumber" | "southern_pine_pt" | "white_oak" | "lvl" | "glulam_dfl" | "osb" | "plywood" | "steel_a992" | "concrete" | "pvc" | "glass" | "steel_a615" | "steel_f1554" | "gypsum" | "melamine" | "xps_foam" | "fibre_cement" | "western_red_cedar" | "asphalt_shingle" | "polypropylene" | "aluminium_3105" | "steel_fastener" | "aluminium_2024" | "aluminium_5052" | "aluminium_7075" | "aluminium_a356" | "steel_1045" | "steel_a36" | "steel_4130" | "steel_4140" | "stainless_303" | "stainless_316" | "stainless_17_4" | "tool_steel_a2" | "tool_steel_d2" | "tool_steel_o1" | "tool_steel_h13" | "iron_gray" | "iron_ductile" | "bronze_c932" | "bronze_c954" | "bronze_c510" | "copper_c110" | "titanium_grade_2" | "titanium_6al_4v" | "zinc_zamak_3" | "magnesium_az31b" | "acetal" | "polycarbonate" | "acrylic" | "peek" | "ptfe" | "hdpe" | "uhmw_pe" | "petg" | "tpu" | "rubber_neoprene") | string | null;
         };
         /**
          * ResolvedFaceAppearance
