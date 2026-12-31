@@ -1,15 +1,19 @@
 """A person's own materials: the density as typed, and the copy a document holds."""
 
+import json
 import uuid
+from pathlib import Path
 from typing import Any
 
 import pytest
 from loft_wire.custom_materials import (
     CustomMaterial,
     CustomMaterialFields,
+    UserMaterialCreate,
     custom_key,
     density_of,
 )
+from loft_wire.looks import LOOK_KEYS
 from loft_wire.materials import (
     MaterialAssignment,
     density_kg_m3,
@@ -92,3 +96,19 @@ def test_an_add_ons_members_keep_the_parts_copies() -> None:
     made = MaterialAssignment(default_material=custom_key(BAR), custom=[bar()])
     sent = with_member_materials(made, {BODY: "spf_lumber"})
     assert sent is not None and sent.custom == [bar()]
+
+
+@pytest.mark.parametrize("char", ["\u202e", "\u2066", "\u2028", "\x85", "\n"])
+@pytest.mark.parametrize("field", ["name", "source_text"])
+def test_text_that_misleads_is_refused(field: str, char: str) -> None:
+    with pytest.raises(ValidationError, match="one line of text"):
+        bar(**{field: f"Bar{char}stock"})
+
+
+def test_a_look_that_is_chosen_is_in_the_library() -> None:
+    library = Path(__file__).parents[2] / "design" / "src" / "looks.json"
+    assert json.loads(library.read_text())["looks"].keys() == LOOK_KEYS
+    typed = {"name": "Bar", "density_text": "1", "density_unit": "g/cm3"}
+    assert UserMaterialCreate(**typed, look="steel_machined")  # pyright: ignore[reportArgumentType]
+    with pytest.raises(ValidationError, match="no look"):
+        UserMaterialCreate(**typed, look="moon_dust")  # pyright: ignore[reportArgumentType]

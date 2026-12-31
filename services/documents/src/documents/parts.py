@@ -20,6 +20,7 @@ from typing import Annotated, Any
 from fastapi import APIRouter, Depends, Header, status
 from loft_wire.drawings import SectionViewParams
 from loft_wire.features import FeatureRef
+from loft_wire.looks import LOOK_KEYS
 from loft_wire.materials import EMPTY_MATERIAL_ASSIGNMENT
 from loft_wire.parts import (
     PRINCIPAL_HEADER,
@@ -459,6 +460,13 @@ def _header_changes(part: Part, request: PartUpdate) -> dict[str, Any]:
         new = request.materials.in_use().model_dump(mode="json")
         old = part.materials or EMPTY_MATERIAL_ASSIGNMENT.model_dump(mode="json")
         copies = "custom"
+        # A look the part already has may be a newer Loft's; a new one may not.
+        held = {(copy["id"], copy["look"]) for copy in old.get(copies, [])}
+        for copy in new.get(copies, []):
+            if (copy["id"], copy["look"]) not in held and copy["look"] not in LOOK_KEYS:
+                raise ValidationApiError(
+                    f"There is no look {copy['look']!r}.", code="unknown_look"
+                )
         if {
             **new,
             "bodies": by_body(new["bodies"]),

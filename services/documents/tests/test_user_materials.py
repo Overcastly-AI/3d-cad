@@ -27,6 +27,12 @@ BAR = {
     "source_text": "Mill certificate 4411",
 }
 
+EMPTY_SKETCH: dict[str, Any] = {
+    "plane": {"kind": "datum_plane", "plane": "XY"},
+    "entities": [],
+    "constraints": [],
+}
+
 
 @pytest.fixture
 def client(any_db_url: str) -> Iterator[TestClient]:
@@ -232,6 +238,120 @@ def test_a_loft_file_brings_it_to_an_account_without_it(client: TestClient) -> N
     assert density_kg_m3(sent.materials.default_material, sent.materials) == (
         pytest.approx(2795.6703757, rel=1e-9)
     )
+
+
+def _named_as_its_feature(
+    client: TestClient, part: str, **changes: Any
+) -> dict[str, Any]:
+    """Make *part* of a material that has the id of the part's own feature, on
+    the whole part and on that body. Returns the material's copy."""
+    sketch = {"type": "sketch", "version": 1, "params": EMPTY_SKETCH}
+    body = {
+        "name": "Sketch1",
+        "feature": sketch,
+        "expected_tree_version": _held(client, part)["tree_version"],
+    }
+    made = _ok(client.post(f"/api/v1/parts/{part}/features", json=body), 201)
+    feature = made["feature"]["id"]
+    copy = _copy_of(_make(client, id=feature, **changes))
+    key = f"custom:{feature}"
+    given = {
+        "default_material": key,
+        "bodies": [{"base_feature_id": feature, "material": key}],
+        "custom": [copy],
+    }
+    _give(client, part, given)
+    return copy
+
+
+def _is_of(client: TestClient, part: str, copy: dict[str, Any]) -> None:
+    """*part* reads, alone and in the list, and is made of *copy* throughout."""
+    [feature] = _ok(client.get(f"/api/v1/parts/{part}/features"))["features"]
+    key = f"custom:{copy['id']}"
+    assert _held(client, part)["materials"] == {
+        "default_material": key,
+        "bodies": [{"base_feature_id": feature["id"], "material": key}],
+        "custom": [copy],
+    }
+    assert _ok(client.get("/api/v1/parts"))
+    twin = _ok(client.post(f"/api/v1/parts/{part}/duplicate"), 201)["id"]
+    assert _held(client, twin)["materials"]["custom"] == [copy]
+
+
+def test_a_material_with_a_features_id_is_copied_whole(client: TestClient) -> None:
+    part = _part(client)
+    copy = _named_as_its_feature(client, part)
+    twin = _ok(client.post(f"/api/v1/parts/{part}/duplicate"), 201)["id"]
+    _is_of(client, twin, copy)
+
+    hinge = _ok(client.post("/api/v1/assemblies", json={"name": "Hinge"}), 201)["id"]
+    body = {"expected_version": 0, "name": "Leaf"}
+    made_in = client.post(f"/api/v1/assemblies/{hinge}/components", json=body)
+    leaf = _ok(made_in, 201)["instance"]["ref_document_id"]
+    held = _named_as_its_feature(client, leaf, name="Leaf bar")
+    design = _ok(client.post(f"/api/v1/assemblies/{hinge}/duplicate"), 201)["id"]
+    [instance] = _ok(client.get(f"/api/v1/assemblies/{design}"))["instances"]
+    assert instance["ref_document_id"] != leaf
+    _is_of(client, instance["ref_document_id"], held)
+
+
+@pytest.mark.parametrize("taken", [False, True])
+def test_a_material_with_a_features_id_is_imported_whole(
+    client: TestClient, taken: bool
+) -> None:
+    part = _part(client)
+    copy = _named_as_its_feature(client, part)
+    tree = _ok(client.get(f"/api/v1/parts/{part}/loft-tree"))
+    version = {
+        "seq": 1,
+        "name": "Rev A",
+        "message": "",
+        "created_at": "2026-12-31T00:00:00Z",
+        "tree": tree,
+    }
+    if not taken:
+        _ok(client.delete(f"/api/v1/parts/{part}"), 204)
+    client.headers[PRINCIPAL_HEADER] = OTHER
+    body = {"document_id": part, "tree": tree, "versions": [version]}
+    opened = _ok(client.post("/api/v1/parts/import-loft", json=body), 201)["id"]
+    assert (opened != part) is taken
+    _is_of(client, opened, copy)
+    # The saved version reads, and restores to the same.
+    versions = f"/api/v1/parts/{opened}/versions"
+    assert _ok(client.get(versions))
+    now = _give(client, opened, {"default_material": None, "bodies": []})
+    back = {"expected_tree_version": now["tree_version"]}
+    _ok(client.post(f"{versions}/1/restore", json=back))
+    _is_of(client, opened, copy)
+
+
+def test_a_copy_that_could_not_be_read_is_not_stored(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from documents import part_copy
+
+    part = _part(client, _make(client))
+
+    def without_its_copy(stored: dict[str, Any], _mapping: object) -> dict[str, Any]:
+        return {**stored, "custom": []}
+
+    monkeypatch.setattr(part_copy, "remap_materials", without_its_copy)
+    refused = client.post(f"/api/v1/parts/{part}/duplicate")
+    assert _code(refused, 422) == "part_copy_invalid"
+    [only] = _ok(client.get("/api/v1/parts"))["parts"]
+    assert only["id"] == part
+
+
+def test_a_look_is_one_there_is(client: TestClient) -> None:
+    assert client.post(MINE, json={**BAR, "look": "moon_dust"}).status_code == 422
+    part, made = _part(client), _make(client)
+    strange = {**_copy_of(made), "look": "moon_dust"}
+    body = {
+        "expected_tree_version": 0,
+        "materials": {**_all_of(made), "custom": [strange]},
+    }
+    refused = client.patch(f"/api/v1/parts/{part}", json=body)
+    assert _code(refused, 422) == "unknown_look"
 
 
 def test_what_was_typed_is_never_taken_for_an_id(client: TestClient) -> None:

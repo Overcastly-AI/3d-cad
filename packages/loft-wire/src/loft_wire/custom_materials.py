@@ -26,6 +26,8 @@ from pydantic import (
 )
 
 from loft_wire.appearances import LookName
+from loft_wire.looks import KnownLook
+from loft_wire.names import has_unsafe_name_chars
 
 DensityUnit = Literal["kg/m3", "g/cm3", "lb/in3"]
 
@@ -64,8 +66,10 @@ def density_of(text: str, unit: DensityUnit) -> float:
 
 
 def _storable(value: str) -> str:
-    if any(ord(char) < 32 or ord(char) == 127 for char in value):
-        raise ValueError("Use one line of text, without control characters.")
+    if has_unsafe_name_chars(value):
+        raise ValueError(
+            "Use one line of text, without control or text-direction characters."
+        )
     return value
 
 
@@ -134,7 +138,13 @@ class UserMaterial(CustomMaterial):
     updated_at: datetime
 
 
-class UserMaterialCreate(CustomMaterialFields):
+class _TypedMaterial(CustomMaterialFields):
+    """The fields as a person sets them: the look is one there is."""
+
+    look: KnownLook = Field(description="The look it is drawn with, by its key")
+
+
+class UserMaterialCreate(_TypedMaterial):
     id: uuid.UUID | None = Field(
         default=None,
         description="Keep the id of a material a document already holds, so the "
@@ -142,7 +152,7 @@ class UserMaterialCreate(CustomMaterialFields):
     )
 
 
-class UserMaterialUpdate(CustomMaterialFields):
+class UserMaterialUpdate(_TypedMaterial):
     """Every field, replacing what is stored."""
 
     expected_version: int = Field(

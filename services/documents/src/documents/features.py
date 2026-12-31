@@ -533,6 +533,23 @@ def part_face_appearances(part: db.Part) -> list[FaceAppearance]:
     return [FaceAppearance.model_validate(e) for e in part.face_appearances or []]
 
 
+def check_readable(part: db.Part) -> None:
+    """Refuse (422) a copied or imported *part*, before it is stored, whose
+    header could not be read back: one such row fails every list it is in."""
+    try:
+        part_materials(part)
+        part_body_names(part)
+        part_appearances(part)
+        part_face_appearances(part)
+    except ValidationError as exc:
+        raise ValidationApiError(
+            "This part's materials, body names or appearances are damaged, so it "
+            "was not copied.",
+            code="part_copy_invalid",
+            details={"errors": exc.error_count()},
+        ) from exc
+
+
 def evaluation_materials(part: db.Part, sent: SentMembers) -> MaterialAssignment | None:
     """The materials an evaluation of *part* is sent with: the stored
     assignment plus every plugin member's own material (the members *sent*
