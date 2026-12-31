@@ -57,7 +57,9 @@ DRAWING_ARTIFACT_STORE_CAPACITY = 64
 #: 5: a part with a failed feature draws the features that still build, and says it
 #: is not complete (RESEARCH §39); an assembly's sheet names a part with no body.
 #: 6: no line down the seam of a closed face (a tube frame's bends).
-ARTIFACT_REVISION = 6
+#: 7: flat patterns drawn from the right side and with every cut; ring lofts are
+#: refused; an edited dimension no longer turns a short sketch edge round.
+ARTIFACT_REVISION = 7
 
 
 def drawing_artifact_key(request: ComposeDrawingRequest) -> str:
