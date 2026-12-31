@@ -33,22 +33,17 @@ describe("a gauge's text in an inch document", () => {
   });
 });
 
-describe("keys typed before the caret reaches an open cell", () => {
+it("a gauge's cell opens only with a digit or a point, on its grip", () => {
   const grip = document.createElement("div");
   document.body.append(grip);
-  const press = (key: string, open: boolean) => {
+  const press = (key: string, on: HTMLElement = grip) => {
     const event = new KeyboardEvent("keydown", { key, cancelable: true });
-    grip.dispatchEvent(event);
-    return claimGaugeDigit(event, grip, open);
+    on.dispatchEvent(event);
+    return claimGaugeDigit(event, grip);
   };
-  it("take the space and slash of a fraction too", () => {
-    for (const key of ["2", " ", "/", '"', "-"]) {
-      expect(press(key, true), key).toBe(true);
-    }
-    expect(press("Enter", true)).toBe(false);
-  });
-  it("open a cell only with a digit", () => {
-    expect(press("2", false)).toBe(true);
-    expect(press(" ", false)).toBe(false);
-  });
+  expect(press("2")).toBe(true);
+  expect(press(".")).toBe(true);
+  expect(press(" ")).toBe(false);
+  expect(press("2", document.body)).toBe(false);
+  grip.remove();
 });

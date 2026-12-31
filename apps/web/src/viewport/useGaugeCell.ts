@@ -67,6 +67,8 @@ export function useGaugeCell(
    * class of defect one layer down.
    */
   const focusPending = useRef(false);
+  /** The open text is still the field's own: it is selected, and typing replaces it. */
+  const fresh = useRef(false);
   const disarm = useRef<(() => void) | null>(null);
   const revert = useRef<() => boolean>(() => false);
 
@@ -82,6 +84,7 @@ export function useGaugeCell(
       // Escape is the cell's from this key on, not from the next render, which
       // can come after the Escape and let it close the whole command.
       if (next === null) {
+        focusPending.current = false;
         disarm.current?.();
         disarm.current = null;
       } else {
@@ -109,8 +112,10 @@ export function useGaugeCell(
    */
   const openCell = useCallback(
     (cell: 0 | 1) => {
+      fresh.current = true;
       if (typingRef.current?.cell === cell) {
         cellRefs.current[cell]?.focus();
+        cellRefs.current[cell]?.select();
         return true;
       }
       const field = fieldOf(cell);
@@ -132,7 +137,15 @@ export function useGaugeCell(
 
   const typeInCell = useCallback(
     (text: string, cell: 0 | 1) => {
-      setOpen({ cell, text, from: typingRef.current?.from ?? text });
+      const open = typingRef.current;
+      // Each cell's text and `from` are its own: Escape used to write the
+      // depth's text into the diameter.
+      if (open?.cell === cell) {
+        fresh.current = false;
+        setOpen({ cell, text, from: open.from });
+        const node = cellRefs.current[cell];
+        if (node && node.value !== text) node.value = text;
+      }
       fieldOf(cell)?.write(text);
     },
     [fieldOf, setOpen],
@@ -176,9 +189,11 @@ export function useGaugeCell(
     if (!focusPending.current) return;
     focusPending.current = false;
     node.focus();
-    // Caret AFTER what was typed, so the character that opened the cell is the
-    // first one in it rather than the one you overtype.
-    caretToEnd();
+    // The whole number selected, as in every CAD's value box; or the caret
+    // AFTER what was typed, so the character that opened the cell is the first
+    // one in it rather than the one you overtype.
+    if (fresh.current) node.select();
+    else caretToEnd();
   }, []);
   /** The keyboard left cell *i*: close it, unless the other one is open now. */
   const leaveCell = useCallback(
@@ -186,6 +201,60 @@ export function useGaugeCell(
       if (typingRef.current?.cell === i && !refused()) closeCell(false);
     },
     [closeCell, refused],
+  );
+
+  /** Tab in the open cell. False: the browser moves the keyboard on. */
+  const tabOn = useCallback(
+    (back: boolean) => {
+      const open = typingRef.current;
+      // A refused cell stays, marked.
+      if (open === null || refused()) return false;
+      const next = back ? open.cell - 1 : open.cell + 1;
+      if (next < 0) closeCell(true);
+      else if (next < cells.length) openCell(next as 0 | 1);
+      else {
+        // Past the last cell, so the gauge is not a focus trap.
+        closeCell(false);
+        return false;
+      }
+      return true;
+    },
+    [cells.length, closeCell, openCell, refused],
+  );
+
+  /**
+   * One key, from the press that opens a cell until its input has the
+   * keyboard. That input commits a frame or two later (see `focusPending`),
+   * and meanwhile focus is on the grip, on the cell Tab left, or nowhere. All
+   * of it belongs to the open cell: taken one key at a time, digits, Escape,
+   * Tab, an arrow and Backspace each went to the wrong place in turn, and a
+   * quick `6 Tab 3` made a 63 mm hole. True: the key is spent.
+   */
+  const keyWhileOpening = useCallback(
+    (event: KeyboardEvent, submit: () => void): boolean => {
+      const open = typingRef.current;
+      if (open === null || !focusPending.current) return false;
+      if (event.altKey || event.ctrlKey || event.metaKey) return false;
+      const { target } = event;
+      const ours =
+        target === document.body ||
+        cellRefs.current.some((node) => node !== null && node === target) ||
+        (target instanceof Node && gripRef.current?.contains(target) === true);
+      if (!ours) return false;
+      const text = fresh.current ? "" : open.text;
+      if (event.key.length === 1) typeInCell(text + event.key, open.cell);
+      else if (event.key === "Backspace")
+        typeInCell(text.slice(0, -1), open.cell);
+      else if (event.key === "Enter") submit();
+      else if (event.key === "Tab") tabOn(event.shiftKey);
+      // An arrow would step the value under the text just typed.
+      else if (!/^(Arrow|Page|Home$|End$|Delete$)/.test(event.key))
+        return false;
+      event.preventDefault();
+      event.stopPropagation();
+      return true;
+    },
+    [gripRef, tabOn, typeInCell],
   );
 
   const typedField = useGaugeFieldStore((state) =>
@@ -205,7 +274,8 @@ export function useGaugeCell(
     typing,
     typingRef,
     typedField,
-    focusPending,
+    keyWhileOpening,
+    tabOn,
     attachCell,
     leaveCell,
     openCell,
