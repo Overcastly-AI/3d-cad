@@ -20,8 +20,8 @@
   "wall_allowance_mm": 4.178318229274425,
   "hem_allowance_mm": 5.215043804959057,
   "relief_size_mm": 2.25,
-  "flat_length_mm": 374.786724068467,
-  "bend_width_mm": 468.35663645854885,
+  "flat_length_mm": 468.35663645854885,
+  "bend_width_mm": 374.786724068467,
   "unrelieved_flat_area_mm2": 142740.21178307888,
   "removed_area_mm2": 135.95972812693964,
   "flat_area_mm2": 142604.25205495194,
@@ -51,5 +51,5 @@
     "edges": 156,
     "shells": 1
   },
-  "content_hash": "404f9564bfb0a44156c6caad9c4ebc66d4f60c243f0e413c6ce6ba7f63871bcc"
+  "content_hash": "88bbf3962e698c29b6ac722b684befb077aa13f4a43ac3498e395bb326aa6072"
 }

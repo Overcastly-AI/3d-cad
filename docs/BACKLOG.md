@@ -144,9 +144,20 @@ Then bike gaps, hard-parts blockers and speed.
 - [ ] **FLAT-PATTERN-PARTIAL**: the bracket's flat pattern is refused, first for
       the centered 45° flange (which the message does not name), then for the Ø5
       hole near a bend
-      (`hard-parts-2026-10-01/bracket-flat-pattern-refused.png`). _Accept:_ the
+      (`hard-parts-2026-10-01/bracket-flat-pattern-refused.png`). Holes beside a
+      partial flange now develop; the bracket itself is not retried. _Accept:_ the
       bracket (two 90° flanges, a relieved centered 45° flange, a hem and a
       hole) unfolds with its hole, matching a hand-calculated flat length.
+- [ ] **FLAT-BEND-NUMBERS**: bend-table row 1 is not always bend line 1, though the
+      wire doc says so, and the lines carry no number, so a tray with mixed angles or
+      radii is ambiguous (`unfold.py`: lines sort by position, rows by id). _Accept:_
+      both sorted by one key, a number on each line in the drawing and the DXF, and
+      a mixed tray folds right from the table alone.
+- [ ] **FLAT-PATTERN-OPEN-CUTS**: a notch in a rim, a cut-off corner or a window
+      across a bend, cut after the last fold, has no place on the blank. It was left
+      out silently until December 2026; now the flat pattern is refused. _Accept:_
+      the four cases in `test_sheet_metal_lost_cuts.py` unfold with the cut, at the
+      hand-calculated place.
 - [ ] **LOFT-SHELL**: Shell on a round-to-square loft fails (`StdFail_NotDone`)
       at 1 and 2 mm, and the message blames the thickness. _Accept:_ the hard-parts
       duct shells at 2 mm with both ends open, or the refusal names the loft faces;
@@ -357,6 +368,11 @@ without work.
 - UNDO-NOTICE-WORDS: after the first of two waiting undos ran and the second was dropped, the notice says nothing was undone.
 - PART-UNDO-SECOND-PRESS: on a part, a second Ctrl+Z pressed while the first is still being saved is dropped; the assembly page now queues it (read in the code, not tested).
 - SOLVING-STUCK-ONCE: once, on an overloaded machine, one part request had no answer for about 29 s and the assembly panel stayed on "Solving..."; not seen again in three repeats.
+- PICK-HIDDEN-MARKS: Draft and Fillet mark hidden faces, but a click there takes the face in front (BENCH-3).
+- KEY-AFTER-FINISH: a command key pressed right after Finish sketch is dropped while the sketch still solves (BENCH-3).
+- VIEW-AFTER-FACE-SKETCH: the view stays at Top after a sketch on a face; Home and Iso ignore the property panel's width (BENCH-3).
+- PICK-DRAG-SKETCH-RETURN: on the sketch sheet an orbit that comes back to its start still counts as a click (`gestureOf`).
+- PICK-HOLD-WANDER: after a Select Other hold that wanders and comes back, the list can miss its first click.
 - SELECT-GAP: after an undo or another window's edit, a clicked face stays lit,
   and tools start from it, until this window has the new tree.
 - FACE-CENTER-TIE: a circle snapped to a face center is not tied to it: it stays
@@ -408,7 +424,6 @@ without work.
 - PICK-TOOLS-SCOPE: Select Other and box select work for edge picks only, not faces, hole points or measure.
 - SELECT-OTHER-UNIT: Select Other names edge lengths in mm whatever the document unit.
 - Measure panel deltas still read mm in an inch document (as SKETCH-DRO-UNITS).
-- PICK-DRAG-RELEASE: an orbit drag that starts and ends on the model can pick an edge on release.
 - PICK-BOX-GAPS: a box can miss an edge seen only through a narrow gap or with a vertex behind the camera.
 - PICK-HOLD-CANCEL: pointercancel does not clear the hold timer, so a canceled pen press can open Select Other.
 - PICK-TOUCH-HYBRID: on a touch laptop a tap can land on a faded, unseen pick mark.
@@ -456,6 +471,8 @@ without work.
 
 ### Sketching
 
+- COLLINEAR-VERTICAL: Collinear on two lines that are both vertical reads over-constrained (BENCH-3).
+- PROFILE-ON-AXIS: a point clicked on a sketch axis is not constrained to it (BENCH-3).
 - LINE-LOOP-BY-POSITION: if a save or the solver moves the chain's first point, clicking it joins the lines but leaves the Line tool drawing (was also CHAIN-CLOSE-MOVED-START).
 - CHAINSTART-NOT-CLEARED: `chainStart` is never cleared by setTool, Escape or undo; harmless today.
 - CHAIN-PRESS-DRAG: a press-drag mid-chain places only the press point.
@@ -613,6 +630,10 @@ without work.
 
 ### Part modeling: hole, extrude, cut, pattern, boolean
 
+- SWEEP-LOFT-DEFAULTS: Sweep and Loft open on the part's first two sketches, even ones another feature already used (BENCH-3).
+- REVOLVE-AXIS-DEFAULT: the default axis moves from Z to X once heights are dimensioned to the X axis (BENCH-3).
+- LOFT-RING-SECTIONS (decided as SolidWorks does): a section with a hole is refused, with a second loft cut as the way; it used to build a solid.
+- HOLE-FACE-ORIGIN: Hole measures a face from the part origin, a sketch on it from the face center (BENCH-3).
 - HOLE-EXTRA-FORMULA: extra Hole points take clicked positions only, and do not follow a formula-driven first point (HOLE-EXTRA-EXPRESSION).
 - HOLE-POINT-NAMES: hole face names still count (`hole:<n>`), so a fillet or mate follows the renumbered neighbor after a point is removed.
 - HOLE-POINT-IDS-IMPORT: import does not repair duplicate hole ids in a hand-edited file; a script that sends no ids can read as the row moving.
@@ -622,6 +643,14 @@ without work.
 - HOLE-OWNER-NO-MULTIBODY-FIXTURE (HOLE-ACTIVE-BODY, fixed): only `test_hole_owner_body.py` covers the owner path.
 - HOLE-POSITION-EXPR-CLASH: a hole with both a /position/x formula and face_x/y lets face_x/y silently win.
 - HOLE-FACE-NORMAL-CHANGE: a hole keeps its old frame when its face's normal changes.
+- SKETCH-SLOT: the sketcher has no slot tool (BENCH-3, 2a).
+- HOLE-ON-CYLINDER: Hole ignores a click on a round face without a word, so a tapped hole in a boss is a plane, a sketch and a cut (BENCH-3, 2a).
+- POINT-ON-AXIS: Coincident with a point and a sketch axis does nothing and says nothing (BENCH-3, 2a).
+- FLANGE-MULTI-EDGE: Edge Flange takes one edge and Corner Relief one corner, eight commands for a tray (BENCH-3, 2b).
+- FACE-SKETCH-ORIGIN: a face sketch's origin is the center of the face's area, so it moves with holes and reliefs (BENCH-3, 2b).
+- FLAT-ERROR-CLIPPED: the reason a flat pattern failed is cut off and overlaps the view label on the sheet (BENCH-3, 2b).
+- FLAT-SECOND-BODY: a separate body with a hole, or one on a bend's axis, stops the sheet-metal body's flat pattern; pick the sheet-metal solid once, before the checks in `unfold_sheet_metal`.
+- RELIEF-ANGLE: a corner relief beside a flange that is not at 90° has no flat pattern; it is refused by name.
 - HOLE-DRILL-POINT: Hole has no drill point angle, no "To" extent and no pipe thread, so ladder part 2c uses revolve cuts.
 - Hole: a countersink overhanging a boss rim by 0.05 mm is accepted; the drill can cut material above the plane on a C-shaped body.
 - Clicking the hole gauge's "D 10" cell does not focus it, and the next typed value becomes the Diameter.
@@ -672,6 +701,9 @@ without work.
 
 ### Kernel, naming and speed
 
+- FLAT-HOLE-PAIRING: `cutouts.py` pairs hole loops by sorted neighbors, so float noise can refuse a valid tray as a "pocket" (XZ sketch turned 30 degrees); pair by nearest.
+- FLAT-REFUSAL-WORDS: a tiny edge round and hems that collide at a corner are refused as "a notch or cut-off corner".
+- FLAT-MIXED-SIDES: flanges both up and down on one base, and two partial-width flanges on one base, have no flat pattern.
 - STITCH-GLB-GROUPS: `test_stitch.py`'s `_besides_order` could also compare area and volume for each face group; triangle connections are not checked.
 - STITCH-TILT-ALARM: a boss or pocket tilted 1e-6 to 1e-5 rad against its face can raise a real alarm; it costs one long build.
 - BODY-NAMES-REGION-EXPORT: a renamed second region of an extrude or revolve keeps its name in the Bodies list, but a STEP export writes the default one.
@@ -1028,6 +1060,7 @@ without work.
 
 ### Tests, CI and docs
 
+- PICKING-SPEC-LOAD: on a busy 4-core machine `rib-root-picking` loses one of 8 quick edge clicks, and the box-select case in `picking-tools` picks nothing; both also at `d5a46411`.
 - E2E-PORT: web port :5173 is hard-coded and Playwright reuses a running server, so parallel agents test each other's code (was ENV-E2E-PORT).
 - ENV-GATEWAY-ORIGIN: `scripts/e2e.sh` with a custom `GATEWAY_PORT` also needs `GATEWAY_ORIGIN`, else register returns 500.
 - E2E-LOAD-TIMEOUTS: under load some specs time out in setup: craft9c, fillet-chamfer, constraints, `assembly-undo-redo` (UNDO-REDO-E2E-60S), `feature-dialog-keys` (DIALOG-KEYS-HOLE-ROW), qa-sel4-verify (QA-SEL4-LOAD), the 2x lip shots (FIT-2X-SLOW).

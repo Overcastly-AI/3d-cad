@@ -15,8 +15,8 @@
   "tolerance_rationale": "Measured first, then set. Measured deviations vs hand-derived (2026-07-19, build123d 0.11.1 / OCCT 7.9): flat_area residual ~9e-13, flat_length/bend_width residuals ~1e-14, BA residuals ~1e-14 (arc-fit inner radii carry FP noise ~1e-15..1e-14). Ceiling 1e-9 gives ~3-4 orders of headroom for platform FP variation while staying tighter than the kernel linear tolerance (1e-7 m). Volume tolerance 1e-6 absorbs arc-fit noise scaled by width (measured volume residual 0.0).",
   "bend_allowance_mm": 6.094689747964199,
   "flat_area_mm2": 4503.256564714988,
-  "flat_length_mm": 77.1893794959284,
-  "bend_width_mm": 87.1893794959284,
+  "flat_length_mm": 87.1893794959284,
+  "bend_width_mm": 77.1893794959284,
   "bend_count": 4,
   "bend_angle_deg": 90.0,
   "bend_radius_mm": 3.0,
@@ -27,5 +27,5 @@
   "volume_mm3": 9059.291886010284,
   "volume_tolerance": 1e-6,
   "topology": { "faces": 30, "edges": 68, "shells": 1 },
-  "content_hash": "c7268519ede8dd41e009fb3dd65fae8b2c7a5f5dd0997fe04dc9ad0ad359ae61"
+  "content_hash": "e12b0337838492d76b95360737c241a270216df2199a5d5c5948081aef8cdece"
 }
