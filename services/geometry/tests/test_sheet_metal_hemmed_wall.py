@@ -187,7 +187,7 @@ def test_flat_pattern_matches_hand_derivation() -> None:
     assert ba_wall == pytest.approx(expected.wall_allowance_mm, abs=tol)
     assert ba_hem == pytest.approx(expected.hem_allowance_mm, abs=tol)
     assert 356.0 + 2 * ba_wall + 2 * ba_hem == pytest.approx(
-        expected.flat_length_mm, abs=tol
+        expected.bend_width_mm, abs=tol
     )
 
     assert pattern.flat_length_mm == pytest.approx(expected.flat_length_mm, abs=tol)

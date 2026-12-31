@@ -338,7 +338,9 @@ def unfold_sheet_metal(
         live_body if live_body is not None else body, development.regions
     )
     if live_body is not None:
-        _check_no_material_lost(live_body, pattern, cuts.loop_area_mm2)
+        _check_no_material_lost(
+            _sheet_metal_solid(live_body, bends), pattern, cuts.loop_area_mm2
+        )
     if not cuts.edges and cuts.area_delta_mm2 == 0.0:
         return pattern
     return replace(
@@ -597,6 +599,15 @@ def _outline_area(pattern: FlatPattern) -> float:
         twice += tail[0] * head[1] - head[0] * tail[1]
         tail = head
     return abs(twice) / 2.0
+
+
+def _sheet_metal_solid(body: BodyShape, bends: list[BendProvenance]) -> BodyShape:
+    """The solid of a multi-body part that carries the bends (the only one, if one)."""
+    solids = list(body.solids())
+    if len(solids) < 2:
+        return body
+    signatures = [prov.cyl_signature for prov in bends]
+    return max(solids, key=lambda s: len(live_bend_face_widths(s, signatures)))
 
 
 def _check_no_material_lost(
@@ -1482,6 +1493,22 @@ def _notched_span(span0: float, span1: float, notches: list[_ArmNotch]) -> Vec2:
     return lo, hi
 
 
+_OPPOSITE: dict[Literal["up", "down"], Literal["up", "down"]] = {
+    "up": "down",
+    "down": "up",
+}
+#: The relief's notch in the solid is only a rectangle on the blank at 90°; at 89° the
+#: two differ by 0.8 mm3 on a 2 mm sheet.
+_RIGHT_ANGLE_TOL_RAD = 1e-9
+
+
+def _faces_bend_axis(rec: FlangeFaceRecord, prov: BendProvenance) -> bool:
+    """Whether *rec* is the skin on the inside of the bend."""
+    ao = prov.cyl_signature.axis_origin
+    to_axis = Vector(ao.x, ao.y, ao.z) - Vector(*rec.centroid)
+    return to_axis.dot(Vector(*rec.normal)) > 0.0
+
+
 def _unfold_nonparallel_relieved(
     resolved: list[_Resolved],
     base_rec: FlangeFaceRecord,
@@ -1538,8 +1565,7 @@ def _unfold_nonparallel_relieved(
     # Returns (hems / lips) as per-arm extensions, keyed by their parent arm index
     # (the arms list is in `resolved` order, the SAME order `_partition_arm_returns`
     # indexed). Span is the return's own extent along the fold-edge direction, in
-    # the same frame coordinate `_Arm.span0/span1` uses; fold sense is the child
-    # centroid's side of the parent flange plane (the bend-tree convention).
+    # the same frame coordinate `_Arm.span0/span1` uses.
     extensions: dict[int, _ArmExtension] = {}
     for parent_idx, (parent_rec, moving_rec, _axis, angle_rad, prov) in returns or []:
         if parent_idx in extensions:
@@ -1555,8 +1581,10 @@ def _unfold_nonparallel_relieved(
             Vector(v.X, v.Y, v.Z).dot(edge_dir) - edge_min
             for v in moving_rec.face.vertices()
         ]
-        along_p = (Vector(*moving_rec.centroid) - Vector(*parent_rec.centroid)).dot(
-            Vector(*parent_rec.normal).normalized()
+        # A bend is "up" when its axis lies on the blank's upper side. The arm's own
+        # direction says which side of the arm that is.
+        same_side = _faces_bend_axis(parent_rec, prov) == _faces_bend_axis(
+            resolved[parent_idx][1], resolved[parent_idx][4]
         )
         extensions[parent_idx] = _ArmExtension(
             allowance_mm=bend_allowance(angle_rad, radius, prov.k_factor, thickness_mm),
@@ -1567,7 +1595,7 @@ def _unfold_nonparallel_relieved(
             radius_mm=radius,
             angle_rad=angle_rad,
             k_factor=prov.k_factor,
-            direction="up" if along_p >= 0.0 else "down",
+            direction=arm.direction if same_side else _OPPOSITE[arm.direction],
         )
 
     arm_notches: list[list[_ArmNotch]] = [[] for _ in arms]
@@ -1581,6 +1609,12 @@ def _unfold_nonparallel_relieved(
             raise UnfoldStarError(
                 "The flat pattern cannot be made: a corner relief names two "
                 "flanges on opposite sides. Pick two that meet at a corner."
+            )
+        if any(abs(a.angle_rad - math.pi / 2) > _RIGHT_ANGLE_TOL_RAD for a in (ai, aj)):
+            raise UnfoldStarError(
+                "The flat pattern cannot be made: a corner relief can be laid flat "
+                "only between two 90° flanges. Set both flanges to 90°, or remove "
+                "the relief."
             )
         size = relief.size_mm
         # The shared base corner: each arm's fold is a base side (0 or wx/wy) on the
