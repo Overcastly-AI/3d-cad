@@ -90,6 +90,7 @@ from loft_wire.joints import JointState
 from loft_wire.materials import MaterialAssignment
 from loft_wire.names import REFUSE_UNSAFE_NAME_CHARS
 from loft_wire.omitted_occurrences import OmittedOccurrences
+from loft_wire.part_copies import MAX_PART_COPIES, PartCopy
 from loft_wire.parts import PartResponse
 from loft_wire.signatures import CylindricalFaceSignature, WritesReferences
 from loft_wire.units import (
@@ -567,6 +568,22 @@ class AssemblyGraphResponse(BaseModel):
         "are deleted and copied with it. Every other component is linked. "
         "Omitted while empty.",
     )
+    part_copies: list[PartCopy] = Field(
+        default_factory=list[PartCopy],
+        max_length=MAX_PART_COPIES,
+        exclude_if=_is_empty,
+        json_schema_extra=_drop_schema_default,
+        description="Which parts were made here by copying a linked one, for the "
+        "evaluation request to carry as it is. Omitted while empty.",
+    )
+    notice: str | None = Field(
+        default=None,
+        exclude_if=_is_none,
+        json_schema_extra=_drop_schema_default,
+        description="What an undo could not take back, in a sentence for the "
+        "user: a part saved out of the design stays its own when another file uses "
+        "it by then. Said once, by that undo. Omitted otherwise.",
+    )
     can_undo: bool = Field(
         description="True when an earlier history snapshot exists to restore "
         "(docs/design/undo-redo.md UR3) — lets the toolbar disable undo "
@@ -818,6 +835,14 @@ class EvaluateAssemblyRequest(BaseModel):
         json_schema_extra=_drop_schema_default,
         description="Component mirrors (ASM-MIRROR-COMPONENT), placed after the "
         "patterns in order_index order. Omitted while empty.",
+    )
+    part_copies: list[PartCopy] = Field(
+        default_factory=list[PartCopy],
+        max_length=MAX_PART_COPIES,
+        exclude_if=_is_empty,
+        json_schema_extra=_drop_schema_default,
+        description="Parts that are copies of others: a reference picked on one is "
+        "read on the other (:mod:`loft_wire.part_copies`). Omitted while empty.",
     )
 
     @model_validator(mode="after")
