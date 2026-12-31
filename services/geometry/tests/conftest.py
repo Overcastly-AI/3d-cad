@@ -7,6 +7,8 @@ cross-suite constants and assertion helpers live here as fixtures instead
 """
 
 import hashlib
+import importlib
+import inspect
 import io
 import json
 import os
@@ -60,6 +62,30 @@ from loft_wire.features import (
 from loft_wire.geometry import EXPORT_MEDIA_TYPES
 from loft_wire.sketch import SketchConstraintDiagnosis
 from py_kit.errors import ValidationApiError
+
+
+def _refuse_loops_from_the_service(module: str, name: str) -> None:
+    """Make every Python loop in ``geometry`` over an OCCT list, the class *name* of
+    *module*, fail: it costs 230 microseconds before the first item
+    (``kernel/occt_lists.py``)."""
+    kind: Any = getattr(importlib.import_module(module), name)
+    walk = kind.__iter__
+
+    def refuse(found: Any) -> Any:
+        here = inspect.currentframe()
+        caller = None if here is None else here.f_back
+        assert caller is not None
+        assert not caller.f_globals.get("__name__", "").startswith("geometry."), (
+            f"{caller.f_code.co_filename}:{caller.f_lineno} loops over an OCCT "
+            "list: use geometry.kernel.occt_lists.items_of"
+        )
+        return walk(found)
+
+    kind.__iter__ = refuse
+
+
+_refuse_loops_from_the_service("OCP.TopTools", "TopTools_ListOfShape")
+_refuse_loops_from_the_service("OCP.BRepOffset", "BRepOffset_ListOfInterval")
 
 #: Round-trip tolerance for mass properties: the CLAUDE.md kernel linear
 #: tolerance (1e-7), NOT a fitted epsilon — the measured round-trip deviation

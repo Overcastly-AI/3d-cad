@@ -52,6 +52,7 @@ from OCP.TopTools import (
 )
 
 from geometry.kernel.fillet_guard import TOLERANCE_FLOOR_MM, max_tolerance
+from geometry.kernel.occt_lists import items_of
 from geometry.kernel.tolerances import KERNEL_LINEAR_TOL_MM
 
 #: The re-seamed solid must keep its volume to this relative bound (it is the
@@ -84,7 +85,7 @@ def reseam_near(
     for edge in picked:
         if not ancestors.Contains(edge):
             return None
-        for face_shape in ancestors.FindFromKey(edge):
+        for face_shape in items_of(ancestors.FindFromKey(edge)):
             if any(face_shape.IsSame(done) for done in seen):
                 continue
             seen.append(face_shape)

@@ -217,6 +217,7 @@ from geometry.kernel.provenance import explore_faces
 from geometry.kernel.tessellate import ANGULAR_DEFLECTION, tessellate_glb
 from geometry.kernel.twist import check_3mf_twist_budget, mesh_helicoidal_faces
 from geometry.kernel.types import BodyShape
+from geometry.kernel.zero_sign import unsign_step_model
 
 #: Pinned STEP creation timestamp (determinism decision, GEOMETRY-QA gap #4).
 #: STEP consumers treat ``FILE_NAME``'s timestamp as provenance metadata, not
@@ -1114,8 +1115,9 @@ def _write_step_document(
     modes, same precision + p-curve statics, same pinned ``FILE_NAME`` timestamp
     — so it is byte-equivalent to build123d for the same XDE document, which is
     the property that let the part path move here without changing what a
-    consumer reads. Only the originating system differs, deliberately
-    (:data:`STEP_ORIGINATING_SYSTEM`).
+    consumer reads. Two things differ, deliberately: the originating system
+    (:data:`STEP_ORIGINATING_SYSTEM`) and zeros, which are written without a sign
+    (:mod:`geometry.kernel.zero_sign`).
 
     *header_name* is ``FILE_NAME``'s first field. ``None`` leaves it unset, which
     is how an unnamed export keeps OCCT's ``'Open CASCADE Shape Model'`` default
@@ -1154,6 +1156,7 @@ def _write_step_document(
     # the same bytes either way (measured, ``test_step_body_names``).
     Interface_Static.SetIVal_s("write.stepcaf.subshapes.name", 1)
     writer.Transfer(doc, STEPControl_StepModelType.STEPControl_AsIs)
+    unsign_step_model(writer.Writer().Model())
 
     buffer = io.BytesIO()
     if writer.WriteStream(buffer) != IFSelect_ReturnStatus.IFSelect_RetDone:

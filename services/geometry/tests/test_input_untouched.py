@@ -24,13 +24,15 @@ from pathlib import Path
 from types import ModuleType
 
 import pytest
-from build123d import Cylinder, Face, GeomType, Plane, Pos, Solid
+from build123d import Box, Cylinder, Face, GeomType, Plane, Pos, Solid
 from geometry.kernel.draft import DraftError, draft_body
+from geometry.kernel.faces import face_signature_dto, resolve_face_plane
 from geometry.kernel.fillet_guard import max_tolerance
 from geometry.kernel.healing import body_is_valid
 from geometry.kernel.naming import OpHistory
 from geometry.kernel.shell import ShellError, shell_body
 from geometry.kernel.working_faces import NotABodyFaceError, working_copy_faces
+from OCP.BRep import BRep_Builder
 from OCP.BRepTools import BRepTools
 
 
@@ -218,3 +220,26 @@ def test_an_invalid_draft_is_left_to_the_validity_gate() -> None:
     body = _cylinder_hub(180.0)
     drafted = draft_body(body, [_blade_cap(body, 2.0)], Plane.XZ, 3.0)
     assert not body_is_valid(drafted)
+
+
+def test_looking_for_a_face_leaves_the_body_alone() -> None:
+    """A pick only looks. Cuts leave some edges a little looser than others (1.5e-7
+    against 1e-7 mm, on a notched rafter of B3's roof). Fitting a region to the
+    body's own wire raised every edge of the outline to the loosest one, so whether
+    a face had been looked at decided what a later cut there gave."""
+    body = (Box(40, 25, 10) - Pos(5, 0, 0) * Cylinder(4, 10)).solids()[0]
+    loose = body.faces().sort_by()[-1].outer_wire().edges()[0]
+    BRep_Builder().UpdateEdge(loose.wrapped, 1.5e-7)
+    before = _dump(body)
+    picks = [face_signature_dto(face) for face in body.faces()]
+    assert _dump(body) == before
+
+    top = next(p for p in picks if p is not None and p.normal.z > 0.5)
+    # The region was built: the face's outline without the hole, 40 x 25.
+    assert top.outer_area_mm2 == pytest.approx(1000.0, rel=1e-12)
+    # Exact, and as it was picked before the hole was drilled (tier 4).
+    undrilled = face_signature_dto(Box(40, 25, 10).faces().sort_by()[-1])
+    assert undrilled is not None
+    for stored in (top, undrilled):
+        assert abs(resolve_face_plane(body, stored, 0.0).origin.Z - 5.0) < 1e-9
+        assert _dump(body) == before

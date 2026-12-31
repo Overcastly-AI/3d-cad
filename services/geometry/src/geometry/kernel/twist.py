@@ -57,6 +57,7 @@ from OCP.TopoDS import TopoDS
 from OCP.TopTools import TopTools_IndexedDataMapOfShapeListOfShape
 
 from geometry.kernel.extrude import plane_point_to_local, plane_point_to_world
+from geometry.kernel.occt_lists import items_of
 from geometry.kernel.properties import VOLUME_EPS, volume_properties
 from geometry.kernel.types import BodyShape
 from geometry.schemas import DEFAULT_ANGULAR_DEFLECTION
@@ -335,7 +336,7 @@ def _restore_cap_edges(
         tolerance = BRep_Tool.Tolerance_s(edge)
         builder.UpdateEdge(edge, curve, TopLoc_Location(), tolerance)
         builder.Range(edge, u0, u1, True)
-        for face in faces_of.FindFromIndex(index):
+        for face in items_of(faces_of.FindFromIndex(index)):
             owner = TopoDS.Face_s(face)
             remover.RemovePCurve(edge, owner)
             fixer.FixAddPCurve(edge, owner, False, TWIST_SWEEP_TOLERANCE_MM)

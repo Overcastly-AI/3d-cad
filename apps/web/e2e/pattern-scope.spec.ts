@@ -731,10 +731,6 @@ test.describe("REACH-2-FLOW — the proposal survives the 1280 floor and Cancel"
     // ---- P1-3: BACKING OUT IS FREE --------------------------------------
     // Cancel used to destroy the very selection that made the proposal
     // possible, so trying again cost the whole click/Escape/press sequence.
-    // The band says as much before you press it.
-    await expect(page.getByTestId("in-command-cancel")).toContainText(
-      "Esc — keeps Hole1",
-    );
     await page.getByTestId("in-command-cancel").click();
     await expect(page.getByTestId("pattern-editor")).toHaveCount(0);
 

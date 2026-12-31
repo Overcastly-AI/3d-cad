@@ -96,6 +96,7 @@ from geometry.kernel.extrude import (
 from geometry.kernel.failures import log_kernel_failure
 from geometry.kernel.healing import clean_shape
 from geometry.kernel.naming import OpHistory
+from geometry.kernel.occt_lists import items_of
 from geometry.kernel.profile_edges import profile_entities
 
 #: Clearance tolerance (mm) for the axis-vs-profile side test, aligned with the
@@ -518,7 +519,7 @@ def _revolve(
     )
     solid = Solid(TopoDS.Solid_s(builder.Shape()))
     for edge in face.edges():
-        for produced in builder.Generated(edge.wrapped):
+        for produced in items_of(builder.Generated(edge.wrapped)):
             if produced.ShapeType() == TopAbs_FACE:
                 history.generated.append((edge, Face(TopoDS.Face_s(produced))))
     if angle_deg < 360.0:

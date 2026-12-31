@@ -82,6 +82,7 @@ from geometry.assembly.protocol import AssemblyDefinitionError
 from geometry.assembly.transform import Pose, as_vector, quat_normalize
 from geometry.kernel.edges import annotated_edge_signatures, resolve_edge_durable
 from geometry.kernel.faces import SubshapeAmbiguousError, SubshapeUnresolvedError
+from geometry.kernel.occt_lists import items_of
 from geometry.kernel.types import BodyShape
 
 Vector = NDArray[np.float64]
@@ -328,7 +329,10 @@ def _faces_of(
 ) -> list[Face]:
     if not ancestors.Contains(edge_wrapped):
         return []
-    return [Face(TopoDS.Face_s(shape)) for shape in ancestors.FindFromKey(edge_wrapped)]
+    return [
+        Face(TopoDS.Face_s(shape))
+        for shape in items_of(ancestors.FindFromKey(edge_wrapped))
+    ]
 
 
 def _hole_of_wire(

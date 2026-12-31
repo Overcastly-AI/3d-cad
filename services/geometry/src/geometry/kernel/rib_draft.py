@@ -33,6 +33,7 @@ from OCP.gp import gp_Ax1, gp_Dir, gp_Pln, gp_Pnt
 from OCP.TopoDS import TopoDS, TopoDS_Shape, TopoDS_Shell, TopoDS_Solid, TopoDS_Vertex
 
 from geometry.kernel.boolean_guard import BooleanError
+from geometry.kernel.occt_lists import items_of
 from geometry.kernel.rib_slabs import Slab
 
 #: The least top thickness (mm) a draft may leave.
@@ -272,7 +273,7 @@ def within(slab: Slab, limits: Wedge, names: tuple[str, str]) -> Slab:
     def now(face: Face) -> list[Face]:
         if maker.IsDeleted(face.wrapped):
             return []
-        parts = [Face(TopoDS.Face_s(s)) for s in maker.Modified(face.wrapped)]
+        parts = [Face(TopoDS.Face_s(s)) for s in items_of(maker.Modified(face.wrapped))]
         return parts or [face]
 
     def each(faces: Sequence[Face]) -> list[Face]:

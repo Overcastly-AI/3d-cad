@@ -122,8 +122,22 @@ const opacityOf = (el: Locator): Promise<number> =>
 async function expectShown(page: Page, tool: Locator): Promise<void> {
   const label = labelOf(tool);
   await expect(label).toHaveCount(1);
-  await expect.poll(() => opacityOf(label)).toBeGreaterThan(0.95);
-  await expect.poll(() => opacityOf(leaderOf(tool))).toBeGreaterThan(0.95);
+  // Both at one moment: the stamp leaves by itself, so on a slow machine a
+  // second wait could start after it had gone.
+  await expect
+    .poll(() =>
+      tool.evaluate((node) =>
+        Math.min(
+          ...["[data-testid='next-step-label']", "[data-next-step-leader]"].map(
+            (part) => {
+              const el = node.querySelector(part);
+              return el === null ? 0 : Number(getComputedStyle(el).opacity);
+            },
+          ),
+        ),
+      ),
+    )
+    .toBeGreaterThan(0.95);
   const box = (await label.boundingBox())!;
   const frame = page.viewportSize()!;
   expect(box.width).toBeGreaterThan(60);

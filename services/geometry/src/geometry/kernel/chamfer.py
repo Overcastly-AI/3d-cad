@@ -50,6 +50,7 @@ from geometry.kernel.fillet_isolation import (
 from geometry.kernel.healing import clean_shape
 from geometry.kernel.lumps import assemble_lumps
 from geometry.kernel.naming import OpHistory
+from geometry.kernel.occt_lists import items_of
 from geometry.kernel.types import BodyShape
 
 
@@ -218,6 +219,6 @@ def _chamfer_with_history(
             "Failed creating a chamfer, try a smaller length value(s)"
         ) from err
     for edge in edges:
-        for produced in builder.Generated(edge.wrapped):
+        for produced in items_of(builder.Generated(edge.wrapped)):
             history.generated.append((edge, Face(TopoDS.Face_s(produced))))
     return result

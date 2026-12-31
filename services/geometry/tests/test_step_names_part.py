@@ -144,7 +144,10 @@ def test_the_data_section_is_unchanged_from_build123ds_own_writer(
     ours = export_step_bytes(shape, name=name)
     reference = _build123d_reference(shape, name)
 
-    assert step_data_section(ours) == step_data_section(reference), (
+    # Loft writes zero without a sign (``geometry.kernel.zero_sign``). No statement
+    # of these small boxes is long enough for the sign to move a line break.
+    unsigned = re.sub(rb"(?<=[(,])-0\.(?=[,)])", b"0.", reference)
+    assert step_data_section(ours) == step_data_section(unsigned), (
         "the single-body export's model content diverged from build123d's — "
         "STEPNAME-2's whole premise is that owning the writer is provenance-only"
     )

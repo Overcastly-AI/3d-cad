@@ -61,6 +61,8 @@ from OCP.TopExp import TopExp_Explorer
 from OCP.TopoDS import TopoDS, TopoDS_Compound, TopoDS_Face
 from OCP.TopTools import TopTools_ListOfShape
 
+from geometry.kernel.occt_lists import items_of
+
 
 def split_pinched_faces(solid: Solid) -> Solid:
     """*solid* with every face that bounds more than one region replaced by
@@ -106,4 +108,4 @@ def _regions(face: TopoDS_Face) -> list[TopoDS_Face]:
     builder.Perform()
     if builder.HasErrors():
         return []
-    return [TopoDS.Face_s(area) for area in builder.Areas()]
+    return [TopoDS.Face_s(area) for area in items_of(builder.Areas())]

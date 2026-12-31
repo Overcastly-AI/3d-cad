@@ -89,6 +89,7 @@ from geometry.kernel.face_lineage import (
     face_spot,
     place_mark,
 )
+from geometry.kernel.occt_lists import items_of
 from geometry.kernel.provenance import SurfaceKey, explore_faces, surface_key
 from geometry.kernel.tolerances import KERNEL_LINEAR_TOL_MM
 from geometry.kernel.types import BodyShape
@@ -960,7 +961,9 @@ def face_neighbours(body: BodyShape, count: int) -> list[list[int]]:
     TopExp.MapShapesAndAncestors_s(body.wrapped, TopAbs_EDGE, TopAbs_FACE, ancestors)
     around: list[set[int]] = [set() for _ in range(count)]
     for i in range(1, ancestors.Extent() + 1):
-        incident = {index.FindIndex(face) - 1 for face in ancestors.FindFromIndex(i)}
+        incident = {
+            index.FindIndex(face) - 1 for face in items_of(ancestors.FindFromIndex(i))
+        }
         incident.discard(-1)
         for face_index in incident:
             around[face_index].update(incident - {face_index})
@@ -1000,7 +1003,8 @@ class EdgeEnds:
         if names is None or not self._by_edge.Contains(edge.wrapped):
             return []
         own = {
-            self._index.FindIndex(f) for f in self._by_edge.FindFromKey(edge.wrapped)
+            self._index.FindIndex(f)
+            for f in items_of(self._by_edge.FindFromKey(edge.wrapped))
         }
         out: EndNames = []
         for vertex in edge.vertices():
@@ -1008,7 +1012,7 @@ class EdgeEnds:
                 continue
             others = {
                 self._index.FindIndex(f)
-                for f in self._by_vertex.FindFromKey(vertex.wrapped)
+                for f in items_of(self._by_vertex.FindFromKey(vertex.wrapped))
             }
             others -= own | {0}
             if len(others) != 1:
@@ -1063,7 +1067,7 @@ def edge_names(
     def pair_of(edge: TopoDS_Shape) -> tuple[int, int] | None:
         if not ancestors.Contains(edge):
             return None
-        incident = list(ancestors.FindFromKey(edge))
+        incident = items_of(ancestors.FindFromKey(edge))
         if len(incident) != 2 or incident[0].IsSame(incident[1]):
             return None
         a, b = (face_index.FindIndex(shape) for shape in incident)
@@ -1138,7 +1142,7 @@ def _one_run(
                 return False
             touching = [
                 edge
-                for edge in by_vertex.FindFromKey(vertex.wrapped)
+                for edge in items_of(by_vertex.FindFromKey(vertex.wrapped))
                 if not edge.IsSame(piece.wrapped)
             ]
             for edge in touching:
@@ -1164,7 +1168,7 @@ def _is_seam(
 ) -> bool:
     if not ancestors.Contains(edge):
         return False
-    faces = list(ancestors.FindFromKey(edge))
+    faces = items_of(ancestors.FindFromKey(edge))
     return len(faces) == 2 and faces[0].IsSame(faces[1])
 
 

@@ -1,23 +1,24 @@
-"""The parts :mod:`reuse_later_features` edits: the 72-feature gearbox housing of
-``docs/design/timeline``, a small two-body part, and the big tray of the tests."""
+"""The parts ``edit_bench.py`` times, with an early edit of each: the 200-feature test
+tray, the 72-feature gearbox housing of ``docs/design/timeline``, and a motor bracket
+of 30 features, an ordinary part."""
 
+import copy
 import importlib.util
 import uuid
+from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
 Tree = dict[str, Any]
-_TESTS = Path(__file__).resolve().parents[1] / "tests"
+_BUILDERS = Path(__file__).resolve().parents[1] / "tests" / "_big_part_builders.py"
 
 
-def housing(features: int) -> Tree:
-    """``tests/_big_part_builders.py``'s tray."""
-    path = _TESTS / "_big_part_builders.py"
-    spec = importlib.util.spec_from_file_location("_big_part_builders", path)
+def _tray() -> Tree:
+    spec = importlib.util.spec_from_file_location("_loft_bench_builders", _BUILDERS)
     assert spec is not None and spec.loader is not None
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
-    return module.housing_tree(features)
+    return module.housing_tree(200)
 
 
 def _rect(x: float, y: float, w: float, h: float) -> list[Tree]:
@@ -153,88 +154,77 @@ def gearbox() -> Tree:
     return part.tree()
 
 
-def _face(part: _Part, owner: str, x: float, y: float, z: float, area: float) -> Tree:
-    signature = {
-        "subshape_type": "face",
-        "surface": "plane",
-        "normal": {"x": 0.0, "y": 0.0, "z": 1.0},
-        "centroid": {"x": x, "y": y, "z": z},
-        "area_mm2": area,
-    }
-    return {
-        "kind": "subshape",
-        "feature_id": part.ids[owner],
-        "subshape_type": "face",
-        "selector": {"selector_version": 1, "signature": signature},
-    }
+def _triangle(*corners: tuple[float, float]) -> list[Tree]:
+    return [
+        {
+            "id": f"e{i + 1}",
+            "kind": "line",
+            "start": {"x": corners[i][0], "y": corners[i][1]},
+            "end": {"x": corners[(i + 1) % 3][0], "y": corners[(i + 1) % 3][1]},
+        }
+        for i in range(3)
+    ]
 
 
-def _upright(part: _Part, owner: str, x: float, y: float, z0: float, z1: float) -> Tree:
-    signature = {
-        "subshape_type": "edge",
-        "curve": "line",
-        "end_a": {"x": x, "y": y, "z": z0},
-        "end_b": {"x": x, "y": y, "z": z1},
-        "midpoint": {"x": x, "y": y, "z": (z0 + z1) / 2},
-        "length_mm": z1 - z0,
-    }
-    ref = {
-        "kind": "subshape",
-        "feature_id": part.ids[owner],
-        "subshape_type": "edge",
-        "selector": {"selector_version": 1, "signature": signature},
-    }
-    return {"kind": "edges", "refs": [ref]}
-
-
-def two_bodies() -> Tree:
-    """Two plates, 120 x 80 x 12 and 80 x 80 x 15, 20 apart: each with pockets, holes
-    and fillets, a pattern, a mirror, and rounds that run past earlier cuts."""
+def bracket() -> Tree:
+    """A base and a wall with a bearing boss, two gussets, slots, a pocket, bolt holes
+    and rounded edges."""
     part = _Part()
-    part.sketch("A sketch", _rect(-60, -40, 120, 80))
-    part.extrude("A", "A sketch", 12)
-    part.datum("Top", 12)
-
-    def hole(name: str, owner: str, x: float, y: float, size: float) -> None:
-        middle, area, top = (0, 9600, 12) if owner == "A" else (120, 6400, 15)
-        part.add(
-            name,
-            "hole",
-            face=_face(part, owner, middle, 0, top, area),
-            position={"x": x, "y": y, "z": top},
-            diameter_mm=size,
-            depth={"kind": "through_all"},
-        )
-
-    part.sketch("Slot sketch", _rect(-50, -30, 8, 12), "Top")
-    part.extrude("Slot", "Slot sketch", 4, "cut down")
-    across = {"kind": "linear", "direction": {"x": 1.0, "y": 0.0, "z": 0.0}}
-    part.add("Slots", "pattern", pattern={**across, "spacing_mm": 15.0, "count": 4})
-    hole("A hole 1", "A", -40, 10, 6)
-    hole("A hole 2", "A", -20, 10, 5)
+    part.sketch("Base sketch", _rect(-60, 0, 120, 80))
+    part.extrude("Base", "Base sketch", 10)
+    part.sketch("Wall sketch", _rect(-60, 0, 120, 12))
+    part.extrude("Wall", "Wall sketch", 90)
+    part.sketch("Boss sketch", _circles((0, 55, 30)), "XZ")
+    part.extrude("Boss", "Boss sketch", 20, "add down")
+    part.sketch("Bore sketch", _circles((0, 55, 16)), "XZ")
+    part.extrude("Bore", "Bore sketch", 20, "cut down")
+    part.sketch("Seat sketch", _circles((0, 55, 22)), "XZ")
+    part.extrude("Seat", "Seat sketch", 6, "cut down")
+    bolts = [(x, y, 2.1) for x in (-17.7, 17.7) for y in (72.7, 37.3)]
+    part.sketch("Bolts sketch", _circles(*bolts), "XZ")
+    part.extrude("Bolts", "Bolts sketch", 20, "cut down")
+    upright = {"kind": "axis_parallel", "axis": "Z"}
+    part.add("Corners", "fillet", edges=upright, radius_mm=5)
+    for side, x in (("left", -50), ("right", 42)):
+        part.datum(f"Gusset {side} plane", x, "YZ")
+        corners = _triangle((12, 10), (60, 10), (12, 70))
+        part.sketch(f"Gusset {side} sketch", corners, f"Gusset {side} plane")
+        part.extrude(f"Gusset {side}", f"Gusset {side} sketch", 8)
+    part.datum("Top", 10)
+    part.sketch("Slot sketch", _rect(-30, 40, 12, 24), "Top")
+    part.extrude("Slot", "Slot sketch", 10, "cut down")
     part.datum("Middle", 0, "YZ")
-    part.sketch("Pocket sketch", _rect(20, 20, 14, 10), "Top")
-    part.extrude("Pocket", "Pocket sketch", 5, "cut down")
-    scope = {"kind": "features", "features": [part.ref("Pocket")]}
-    part.add("Mirrored", "mirror", plane=part.ref("Middle"), scope=scope)
-    corner = _upright(part, "Pocket", 20, 20, 7, 12)
-    part.add("Pocket corner", "fillet", edges=corner, radius_mm=2)
-    part.sketch("B sketch", _rect(80, -40, 80, 80))
-    part.extrude("B", "B sketch", 15, merge=False)
-    part.datum("B top", 15)
-    part.sketch("B pocket sketch", _rect(95, -20, 20, 16), "B top")
-    part.extrude("B pocket", "B pocket sketch", 6, "cut down")
-    corner = _upright(part, "B pocket", 95, -20, 9, 15)
-    part.add("B pocket corner", "fillet", edges=corner, radius_mm=3)
-    hole("B hole 1", "B", 135, 15, 8)
-    part.sketch("B side slot sketch", _rect(150, -5, 20, 10), "B top")
-    part.extrude("B side slot", "B side slot sketch", 5, "cut down")
-    corner = _upright(part, "B", 160, 40, 0, 15)
-    part.add("B corner", "fillet", edges=corner, radius_mm=6)
-    hole("B hole 2", "B", 145, -28, 5)
+    scope = {"kind": "features", "features": [part.ref("Slot")]}
+    part.add("Slots", "mirror", plane=part.ref("Middle"), scope=scope)
+    part.sketch("Pocket sketch", _rect(-12, 35, 24, 30), "Top")
+    part.extrude("Pocket", "Pocket sketch", 4, "cut down")
+    part.sketch("Mount sketch", _circles((-52, 68, 3.3)), "Top")
+    part.extrude("Mount", "Mount sketch", 10, "cut down")
+    across = {"kind": "linear", "direction": {"x": 1.0, "y": 0.0, "z": 0.0}}
+    part.add("Mounts", "pattern", pattern={**across, "spacing_mm": 104.0, "count": 2})
     along = {"kind": "axis_parallel", "axis": "Y"}
-    part.add("B rounds", "fillet", edges=along, radius_mm=0.8)
-    hole("A hole 3", "A", 45, -10, 7)
-    hole("A hole 4", "A", 50, 5, 4)
-    hole("B hole 3", "B", 105, 25, 6)
+    part.add("Edge rounds", "fillet", edges=along, radius_mm=0.5)
     return part.tree()
+
+
+def _hole_smaller(params: Tree) -> None:
+    params["diameter_mm"] *= 0.97
+
+
+def _circle_smaller(params: Tree) -> None:
+    params["entities"][0]["radius"] *= 0.98
+
+
+def parts() -> dict[str, tuple[Tree, Tree]]:
+    """Each part by name, as drawn and after its early edit."""
+    out: dict[str, tuple[Tree, Tree]] = {}
+    edits: list[tuple[str, Tree, int, Callable[[Tree], None]]] = [
+        ("tray", _tray(), 8, _hole_smaller),
+        ("gearbox", gearbox(), 8, _circle_smaller),
+        ("bracket", bracket(), 4, _circle_smaller),
+    ]
+    for name, tree, index, edit in edits:
+        edited = copy.deepcopy(tree)
+        edit(edited["features"][index]["feature"]["params"])
+        out[name] = (tree, edited)
+    return out

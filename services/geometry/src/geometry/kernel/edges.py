@@ -118,6 +118,7 @@ from geometry.kernel.faces import (
 )
 from geometry.kernel.fillet_guard import tangent_chain
 from geometry.kernel.naming import edge_name, edge_names
+from geometry.kernel.occt_lists import items_of
 from geometry.kernel.provenance import explore_faces
 from geometry.kernel.resolution import ResolutionTally
 from geometry.kernel.seams import seam_map
@@ -303,7 +304,7 @@ def edge_adjacency(
     for index, edge in enumerate(body.edges()):
         if not ancestors.Contains(edge.wrapped):
             continue
-        incident = list(ancestors.FindFromKey(edge.wrapped))
+        incident = items_of(ancestors.FindFromKey(edge.wrapped))
         if len(incident) != 2 or incident[0].IsSame(incident[1]):
             continue
         pair: list[PlanarFaceSignature] = []
@@ -1080,7 +1081,7 @@ def _face_pairs(
     for edge in edges:
         pair: tuple[str, str] | None = None
         if ancestors.Contains(edge.wrapped):
-            incident = list(ancestors.FindFromKey(edge.wrapped))
+            incident = items_of(ancestors.FindFromKey(edge.wrapped))
             if len(incident) == 2 and not incident[0].IsSame(incident[1]):
                 at = [face_index.FindIndex(f) for f in incident]
                 a, b = (face_names[i - 1] if i > 0 else None for i in at)

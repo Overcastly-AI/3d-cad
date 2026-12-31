@@ -64,6 +64,7 @@ from geometry.kernel.faces import (
     resolve_faces,
     same_face_base,
 )
+from geometry.kernel.occt_lists import items_of
 from geometry.kernel.resolution import ResolutionTally
 from geometry.kernel.types import BodyShape
 
@@ -107,7 +108,7 @@ def classify_edges(body: BodyShape) -> list[EdgeFaces]:
     out: list[EdgeFaces] = []
     for index, edge in enumerate(body.edges()):
         incident: list[TopoDS_Shape] = (
-            list(ancestors.FindFromKey(edge.wrapped))
+            items_of(ancestors.FindFromKey(edge.wrapped))
             if ancestors.Contains(edge.wrapped)
             else []
         )
