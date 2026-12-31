@@ -1178,10 +1178,10 @@ async def _restore_history_step(
     before = {row.id: row.name for row in await ordered_instances(session, assembly_id)}
     notice: str | None = None
     if await ASSEMBLY_HISTORY.restore_adjacent(session, assembly, direction):
-        note = await ASSEMBLY_HISTORY.note_of_step(session, assembly, direction)
         try:
-            # Inside the try: the pass's first SELECT autoflushes the restored
-            # header, so a name collision can surface HERE, not just at commit.
+            # Inside the try: the first SELECT autoflushes the restored header, so
+            # a name collision can surface HERE, not just at commit.
+            note = await ASSEMBLY_HISTORY.note_of_step(session, assembly, direction)
             await _reject_restore_integrity_violations(
                 session, owner_id, assembly_id, note
             )
