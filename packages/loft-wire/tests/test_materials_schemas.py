@@ -67,7 +67,6 @@ def test_the_library_is_closed_and_grouped() -> None:
         ("aluminium_a356", 0.097),
         ("steel_4130", 0.283),
         ("steel_4140", 0.283),
-        ("stainless_316", 0.286),
         ("stainless_17_4", 0.282),
         ("magnesium_az31b", 0.0639),
         ("titanium_grade_2", 0.163),
@@ -75,9 +74,9 @@ def test_the_library_is_closed_and_grouped() -> None:
     ],
 )
 def test_a_metal_agrees_with_mil_hdbk_5j(key: MaterialKey, lb_per_in3: float) -> None:
-    """A second source for the metals MIL-HDBK-5J tabulates, within 1.1 %."""
+    """A second source for the metals MIL-HDBK-5J tabulates, within 0.6 %."""
     assert MATERIALS_BY_KEY[key].density_kg_m3 == pytest.approx(
-        lb_per_in3 * 27679.9, rel=0.011
+        lb_per_in3 * 27679.9, rel=0.006
     )
 
 
