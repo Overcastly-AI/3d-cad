@@ -8,6 +8,7 @@ Nothing in the service uses this. RESEARCH 15f has the results.
     python services/geometry/benchmarks/reuse_later_features.py sweep 300
     python services/geometry/benchmarks/reuse_later_features.py times
     python services/geometry/benchmarks/reuse_later_features.py jump
+    python services/geometry/benchmarks/reuse_later_features.py memory
 """
 
 # pyright: reportMissingTypeStubs=false, reportUnknownMemberType=false
@@ -16,9 +17,12 @@ Nothing in the service uses this. RESEARCH 15f has the results.
 # pyright: reportPrivateUsage=false
 
 import copy
-import hashlib
+import ctypes
+import gc
+import io
 import json
 import random
+import re
 import sys
 import time
 from collections import Counter, defaultdict
@@ -43,9 +47,18 @@ from geometry.kernel.tessellate import tessellate_glb
 from geometry.kernel.touched import children_of
 from geometry.kernel.types import BodyShape
 from loft_wire.features import EvaluateTreeRequest
-from OCP.BRep import BRep_Builder
+from OCP.BRep import BRep_Builder, BRep_Tool
 from OCP.BRepAdaptor import BRepAdaptor_Curve, BRepAdaptor_Surface
-from OCP.TopoDS import TopoDS, TopoDS_Face, TopoDS_Shell, TopoDS_Solid
+from OCP.BRepTools import BRepTools
+from OCP.Geom2dAdaptor import Geom2dAdaptor_Curve
+from OCP.TopLoc import TopLoc_Location
+from OCP.TopoDS import (
+    TopoDS,
+    TopoDS_Face,
+    TopoDS_Shape,
+    TopoDS_Shell,
+    TopoDS_Solid,
+)
 from reuse_parts import Tree, gearbox, housing, two_bodies
 
 Point = tuple[float, float, float]
@@ -63,6 +76,7 @@ BLENDS = frozenset({"fillet", "chamfer"})
 #: They copy the tools of the feature before them, and do not say so.
 COPIERS = frozenset({"pattern", "mirror"})
 MARGIN_MM = 1e-2
+READS = "reads what changed"
 
 
 # --- What a body is, in bits ---------------------------------------------------
@@ -95,6 +109,42 @@ def face_bits(face: TopoDS_Face) -> FaceBits:
         tuple((surface, edge_bits(TopoDS.Edge_s(e))) for e in children_of(wire))
         for wire in children_of(face)
     )
+
+
+#: How an edge is kept on a face besides its shape: tolerances, and its 2D curve.
+Kept = tuple[Any, ...]
+
+
+def kept_bits(face: TopoDS_Face) -> list[tuple[Coedge, Kept]]:
+    surface = surface_bits(face)
+    out: list[tuple[Coedge, Kept]] = []
+    for wire in children_of(face):
+        for shape in children_of(wire):
+            edge = TopoDS.Edge_s(shape)
+            curve = Geom2dAdaptor_Curve(
+                BRep_Tool.CurveOnSurface_s(edge, face, 0.0, 0.0)
+            )
+            first, last = BRep_Tool.Range_s(edge, face)
+            points = [
+                curve.Value(first + (last - first) * share)
+                for share in (0.0, 0.23, 0.5, 0.81, 1.0)
+            ]
+            kept = (
+                BRep_Tool.Tolerance_s(face),
+                BRep_Tool.Tolerance_s(edge),
+                *(BRep_Tool.Tolerance_s(TopoDS.Vertex_s(v)) for v in children_of(edge)),
+                int(curve.GetType()),
+                *(coordinate for p in points for coordinate in (p.X(), p.Y())),
+            )
+            out.append(((surface, edge_bits(edge)), kept))
+    return out
+
+
+def surface_form(face: TopoDS_Face) -> str:
+    """How OCCT keeps *face*'s surface: its own axes, its place and its tolerance."""
+    text = io.BytesIO()
+    BRepTools.Write_s(_with_wires(face, []), text)
+    return re.sub(r"(?<= )-0(?= )", "0", text.getvalue().decode())
 
 
 def coedges(faces: Iterable[FaceBits]) -> Counter[Coedge]:
@@ -193,8 +243,10 @@ class Step:
     kind: str
     faces: list[FaceBits]
     names: list[str | None]
-    #: The bytes OCCT stores of each face: tolerances and pcurves too.
-    stored: dict[FaceBits, str]
+    #: Of every face new or changed since the step before.
+    kept: Counter[tuple[Coedge, Kept]]
+    #: Of every surface of the body.
+    forms: dict[SurfaceBits, set[str]]
     answers: list[Answer]
     report: dict[str, Any]
     changed_a_body: bool
@@ -287,6 +339,13 @@ def _request(tree: Tree) -> EvaluateTreeRequest:
     return EvaluateTreeRequest.model_validate(tree)
 
 
+def _forms(faces: Sequence[TopoDS_Face]) -> dict[SurfaceBits, set[str]]:
+    forms: dict[SurfaceBits, set[str]] = defaultdict(set)
+    for face in faces:
+        forms[surface_bits(face)].add(surface_form(face))
+    return forms
+
+
 def watched(tree: Tree, before: Build | None = None, *, keep: bool = False) -> Build:
     """*tree* built from nothing. With *before*, the build of the tree before the
     edit, each step also asks :func:`still_found` first."""
@@ -317,11 +376,13 @@ def watched(tree: Tree, before: Build | None = None, *, keep: bool = False) -> B
             kind=item.feature.type,
             faces=bits,
             names=[n for key in state.bodies for n in state.body_face_names(key)],
-            stored={
-                b: hashlib.sha256(write_shapes([f])).hexdigest()
+            kept=Counter(
+                k
                 for b, f in zip(bits, live, strict=True)
                 if b not in seen
-            },
+                for k in kept_bits(f)
+            ),
+            forms=_forms(live),
             answers=watch.answers,
             report=results[-1].model_dump(mode="json"),
             changed_a_body={k: id(b) for k, b in state.bodies.items()} != bodies,
@@ -497,7 +558,8 @@ def judge(tree: Tree, before: Build, after: Build, edited: int) -> list[Verdict]
         a0, b0 = before.steps[at - 1], after.steps[at - 1]
         if at > edited:
             verdicts.append(_judge(at, a, b, a0, b0, features, places, moved, failing))
-            if not verdicts[-1].same:
+            # A sketch on a plane that moved reports the same: its plane is not said.
+            if not verdicts[-1].same or verdicts[-1].why == READS:
                 moved.add(at)
         failing = failing or a.report["status"] != b.report["status"]
     return verdicts
@@ -518,7 +580,7 @@ def _judge(
     if failing:
         why = "an earlier feature failed or came back"
     elif set(_reads(features[at]["feature"]["params"], places)) & moved:
-        why = "reads what changed"
+        why = READS
     elif a.kind in COPIERS and at - 1 in moved:
         why = "copies what changed"
     elif a0.active != b0.active:
@@ -541,6 +603,9 @@ def _judge(
         places_changed = changed_places(a0.faces, b0.faces)
         if any(_meet(p, z) for p in places_changed for z in zones):
             why = "near what changed"
+        hosts = {c[0] for c in touched if c[0] in a0.forms}
+        if any(a0.forms[h] != b0.forms.get(h) for h in hosts):
+            why = why or "on a surface kept another way"
     same_report = a.report == b.report
     if not a.changed_a_body and not b.changed_a_body:
         return Verdict(at, a.kind, not why, same_report, why=why)
@@ -552,15 +617,20 @@ def _judge(
         a.kind,
         not why,
         same,
-        stored=all(a.stored.get(f) == b.stored.get(f) for f in whole),
+        stored=_brought(a, came) == _brought(b, came_b),
         names=all(_name(a, f) == _name(b, f) for f in whole),
         report=same_report,
         why=why,
     )
 
 
+def _brought(step: Step, came: Counter[Coedge]) -> Counter[tuple[Coedge, Kept]]:
+    return Counter({k: n for k, n in step.kept.items() if k[0] in came})
+
+
 def _resolved(step: Step) -> list[Any]:
-    return [(x.kind, x.tier, x.bits) for x in step.answers]
+    """Each answer once: after a failure the evidence pass no longer asks first."""
+    return list(dict.fromkeys((x.kind, x.tier, x.bits) for x in step.answers))
 
 
 def _name(step: Step, face: FaceBits) -> str | None:
@@ -651,8 +721,12 @@ def sweep(edits: int, seed: int) -> int:
                 count["reuse, but not the same " + "/".join(bad)] += 1
                 wrong += 1
                 print("WRONG", name, at, what, v, _difference(built[name], after, v.at))
+                if not v.stored:
+                    _show_stored(built[name].steps[v.at], after.steps[v.at])
             elif v.same and not v.report:
                 count["built, same bits, another report"] += 1
+                more = _difference(built[name], after, v.at)
+                print("report", name, at, what, v, more)
         if number % 30 == 29:
             print(f"  {number + 1} edits, {wrong} wrong", flush=True)
     for name, count in total.items():
@@ -660,6 +734,15 @@ def sweep(edits: int, seed: int) -> int:
         for key, value in sorted(count.items()):
             print(f"  {value:6d} {key}")
     return wrong
+
+
+def _show_stored(before: Step, after: Step) -> None:
+    only = list((before.kept - after.kept).items())
+    others = {k[0]: k[1] for k in after.kept - before.kept}
+    for (coedge, kept), _ in only:
+        if coedge in others:
+            pairs = zip(kept, others[coedge], strict=False)
+            print("   ", coedge[1][0], [p for p in pairs if p[0] != p[1]][:4])
 
 
 def _difference(before: Build, after: Build, at: int) -> str:
@@ -777,8 +860,21 @@ def jump(
         )
         wires = children_of(faces[i])
         wires[holes[0]] = children_of(donors[donor])[wire_at]
+        _hand_over(wires[holes[0]], donors[donor], faces[i])
         made[i] = _with_wires(faces[i], wires)
     return _solid(made)
+
+
+def _hand_over(wire: TopoDS_Shape, donor: TopoDS_Face, host: TopoDS_Face) -> None:
+    """Give *wire*'s edges on *host* the 2D curves they have on *donor*, the same
+    plane as another object. Without them OCCT projects the edges again, and the
+    last digit of a radius changes."""
+    builder, place = BRep_Builder(), TopLoc_Location()
+    surface = BRep_Tool.Surface_s(host, place)
+    for shape in children_of(wire):
+        edge = TopoDS.Edge_s(shape)
+        curve = BRep_Tool.CurveOnSurface_s(edge, donor, 0.0, 0.0)
+        builder.UpdateEdge(edge, curve, surface, place, BRep_Tool.Tolerance_s(edge))
 
 
 def _solid(faces: Sequence[TopoDS_Face]) -> Solid:
@@ -795,6 +891,12 @@ def _solid(faces: Sequence[TopoDS_Face]) -> Solid:
 def _as_published(body: Any) -> Any:
     """What the last ladder rung does to a body: two copies."""
     return fork_shapes([fork_shapes([body]).shapes[0]]).shapes[0]
+
+
+def _unsigned(step: bytes) -> bytes:
+    """*step* with ``-0.`` written ``0.``: some operations, a fillet among them,
+    rewrite one as the other in faces they do not touch."""
+    return re.sub(rb"(?<=[(,])-0\.(?=[,)])", b"0.", step)
 
 
 def jumped() -> None:
@@ -835,14 +937,93 @@ def jumped() -> None:
         write_shapes([a]) == write_shapes([b])
         for a, b in zip(faces_of(ours.wrapped), faces_of(theirs.wrapped), strict=True)
     ]
+    ours_step, cold_step = export_step_bytes(ours), export_step_bytes(theirs)
     print(
         f"  as the cold body: surfaces and edges {mine == cold_bits}, measured "
         f"{measured == cold.result.properties}, faces stored alike "
         f"{sum(stored)} of {len(stored)}, whole body stored alike "
         f"{write_shapes([ours.wrapped]) == write_shapes([theirs.wrapped])}, STEP "
-        f"{export_step_bytes(ours) == export_step_bytes(theirs)}, published mesh "
+        f"{ours_step == cold_step}, but for the sign of zero "
+        f"{_unsigned(ours_step) == _unsigned(cold_step)}, published mesh "
         f"{glb == cold.glb}"
     )
+
+
+# --- Memory -----------------------------------------------------------------------
+
+
+class _Heap(ctypes.Structure):
+    """glibc's ``mallinfo2``."""
+
+    _fields_ = [
+        (name, ctypes.c_size_t)
+        for name in (
+            *("arena", "ordblks", "smblks", "hblks", "hblkhd"),
+            *("usmblks", "fsmblks", "uordblks", "fordblks", "keepcost"),
+        )
+    ]
+
+
+def _in_use() -> int:
+    gc.collect()
+    ask = ctypes.CDLL(None).mallinfo2
+    ask.restype = _Heap
+    heap = ask()
+    return heap.uordblks + heap.hblkhd
+
+
+def memory() -> None:
+    """The heap that keeping every feature's new and changed faces takes, beyond what
+    the finished part takes, and what the part's own checkpoints take."""
+    for name, tree in (("tray", housing(200)), ("gearbox", gearbox())):
+        for whole in (True, False):
+            faces, kept, cached = _keeping(tree, whole=whole)
+            print(
+                f"{name}, {'whole faces' if whole else 'only their new wires'}: "
+                f"{faces} faces, {kept / 1e6:.1f} MB; the cached build itself "
+                f"{cached / 1e6:.1f} MB",
+                flush=True,
+            )
+
+
+def _keeping(tree: Tree, *, whole: bool) -> tuple[int, int, int]:
+    held: list[TopoDS_Face] = []
+    last: set[FaceBits] = set()
+    dispatch = tree_module._dispatch_one
+
+    def one(item: Any, state: Any, *rest: Any) -> bool:
+        clean = dispatch(item, state, *rest)
+        live = [f for b in state.bodies.values() for f in faces_of(b.wrapped)]
+        bits = [face_bits(f) for f in live]
+        fresh = [f for f, b in zip(live, bits, strict=True) if b not in last]
+        held.extend(fresh if whole else [_changed_only(f, last) for f in fresh])
+        last.clear()
+        last.update(bits)
+        return clean
+
+    reset_rebuild_cache()
+    tree_module._dispatch_one = one
+    try:
+        evaluation = evaluate_tree(_request(tree))
+    finally:
+        tree_module._dispatch_one = dispatch
+    last.clear()
+    with_cache = _in_use()
+    reset_rebuild_cache()
+    del evaluation
+    kept, faces = _in_use(), len(held)
+    held.clear()
+    return faces, kept - _in_use(), with_cache - kept
+
+
+def _changed_only(face: TopoDS_Face, before: set[FaceBits]) -> TopoDS_Face:
+    """*face* without the wires a face of the body before had on the same surface."""
+    surface = surface_bits(face)
+    known = {wire for f in before if f and f[0][0][0] == surface for wire in f}
+    bits = face_bits(face)
+    wires = [w for w, b in zip(children_of(face), bits, strict=True) if b not in known]
+    copied = fork_shapes([Face(_with_wires(face, wires))]).shapes[0]
+    return TopoDS.Face_s(copied.wrapped)
 
 
 def main() -> int:
@@ -851,6 +1032,8 @@ def main() -> int:
         times()
     elif task == "jump":
         jumped()
+    elif task == "memory":
+        memory()
     else:
         edits = int(sys.argv[2]) if len(sys.argv) > 2 else 300
         seed = int(sys.argv[3]) if len(sys.argv) > 3 else 20261231
