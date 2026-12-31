@@ -638,6 +638,22 @@
       "AssemblyCreate": {
         "description": "Create an assembly owned by the calling user (design \u00a71.2).",
         "properties": {
+          "decimal_places": {
+            "anyOf": [
+              {
+                "maximum": 8.0,
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "const": "auto",
+                "type": "string"
+              }
+            ],
+            "default": "auto",
+            "description": "How many decimals values are shown with; 'auto' is as many as the unit needs. Display metadata only: values keep their full precision.",
+            "title": "Decimal Places"
+          },
           "folder_id": {
             "anyOf": [
               {
@@ -650,6 +666,21 @@
             ],
             "description": "File it into this folder on creation, or null (the default) to leave it unfiled at the root of its drawer. Present so filing inside a folder is ONE call: a create-then-move pair could fail between the two and leave the document somewhere the user did not put it. Must be the caller's own folder OF THIS DOCUMENT'S KIND.",
             "title": "Folder Id"
+          },
+          "fraction_denominator": {
+            "default": 16,
+            "description": "The finest fraction shown, as in the nearest 1/16.",
+            "enum": [
+              2,
+              4,
+              8,
+              16,
+              32,
+              64,
+              128
+            ],
+            "title": "Fraction Denominator",
+            "type": "integer"
           },
           "length_unit": {
             "default": "mm",
@@ -669,6 +700,26 @@
             "maxLength": 200,
             "minLength": 1,
             "title": "Name",
+            "type": "string"
+          },
+          "significant_digits": {
+            "default": 4,
+            "description": "How many digits 'significant' shows.",
+            "maximum": 8.0,
+            "minimum": 2.0,
+            "title": "Significant Digits",
+            "type": "integer"
+          },
+          "size_display": {
+            "default": "decimals",
+            "description": "How sizes are written: with 'decimals' (`decimal_places`), as 'fractions' of an inch, in feet and inches ('feet_fractions'), or to a number of 'significant' digits. A metric document shows decimals in place of fractions. Display metadata only: values keep their full precision.",
+            "enum": [
+              "decimals",
+              "fractions",
+              "feet_fractions",
+              "significant"
+            ],
+            "title": "Size Display",
             "type": "string"
           }
         },
@@ -830,6 +881,21 @@
             "description": "The folder this document is filed in, or null when it is UNFILED (at the root of its drawer). Null is a real state, not a missing value \u2014 see loft_wire.folders. Changed only by the document's `/move` route, which is not a document edit: it moves neither the concurrency counter nor `updated_at`.",
             "title": "Folder Id"
           },
+          "fraction_denominator": {
+            "default": 16,
+            "description": "The finest fraction shown, as in the nearest 1/16.",
+            "enum": [
+              2,
+              4,
+              8,
+              16,
+              32,
+              64,
+              128
+            ],
+            "title": "Fraction Denominator",
+            "type": "integer"
+          },
           "id": {
             "format": "uuid",
             "title": "Id",
@@ -868,6 +934,26 @@
             "description": "Owning user id (gateway-verified)",
             "format": "uuid",
             "title": "Owner Id",
+            "type": "string"
+          },
+          "significant_digits": {
+            "default": 4,
+            "description": "How many digits 'significant' shows.",
+            "maximum": 8.0,
+            "minimum": 2.0,
+            "title": "Significant Digits",
+            "type": "integer"
+          },
+          "size_display": {
+            "default": "decimals",
+            "description": "How sizes are written: with 'decimals' (`decimal_places`), as 'fractions' of an inch, in feet and inches ('feet_fractions'), or to a number of 'significant' digits. A metric document shows decimals in place of fractions. Display metadata only: values keep their full precision.",
+            "enum": [
+              "decimals",
+              "fractions",
+              "feet_fractions",
+              "significant"
+            ],
+            "title": "Size Display",
             "type": "string"
           },
           "updated_at": {
@@ -931,6 +1017,27 @@
             "title": "Expected Version",
             "type": "integer"
           },
+          "fraction_denominator": {
+            "anyOf": [
+              {
+                "enum": [
+                  2,
+                  4,
+                  8,
+                  16,
+                  32,
+                  64,
+                  128
+                ],
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The finest fraction shown, as in the nearest 1/16.",
+            "title": "Fraction Denominator"
+          },
           "length_unit": {
             "anyOf": [
               {
@@ -982,6 +1089,38 @@
             ],
             "description": "New assembly name",
             "title": "Name"
+          },
+          "significant_digits": {
+            "anyOf": [
+              {
+                "maximum": 8.0,
+                "minimum": 2.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "How many digits 'significant' shows.",
+            "title": "Significant Digits"
+          },
+          "size_display": {
+            "anyOf": [
+              {
+                "enum": [
+                  "decimals",
+                  "fractions",
+                  "feet_fractions",
+                  "significant"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "How sizes are written: with 'decimals' (`decimal_places`), as 'fractions' of an inch, in feet and inches ('feet_fractions'), or to a number of 'significant' digits. A metric document shows decimals in place of fractions. Display metadata only: values keep their full precision.",
+            "title": "Size Display"
           }
         },
         "required": [
@@ -10555,6 +10694,20 @@
             "title": "Features",
             "type": "array"
           },
+          "fraction_denominator": {
+            "default": 16,
+            "enum": [
+              2,
+              4,
+              8,
+              16,
+              32,
+              64,
+              128
+            ],
+            "title": "Fraction Denominator",
+            "type": "integer"
+          },
           "length_unit": {
             "default": "mm",
             "enum": [
@@ -10626,6 +10779,24 @@
               }
             ],
             "title": "Rollback Feature Id"
+          },
+          "significant_digits": {
+            "default": 4,
+            "maximum": 8.0,
+            "minimum": 2.0,
+            "title": "Significant Digits",
+            "type": "integer"
+          },
+          "size_display": {
+            "default": "decimals",
+            "enum": [
+              "decimals",
+              "fractions",
+              "feet_fractions",
+              "significant"
+            ],
+            "title": "Size Display",
+            "type": "string"
           }
         },
         "required": [
@@ -12371,6 +12542,22 @@
       "PartCreate": {
         "description": "Create a part owned by the calling user.",
         "properties": {
+          "decimal_places": {
+            "anyOf": [
+              {
+                "maximum": 8.0,
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "const": "auto",
+                "type": "string"
+              }
+            ],
+            "default": "auto",
+            "description": "How many decimals values are shown with; 'auto' is as many as the unit needs. Display metadata only: values keep their full precision.",
+            "title": "Decimal Places"
+          },
           "folder_id": {
             "anyOf": [
               {
@@ -12383,6 +12570,21 @@
             ],
             "description": "File it into this folder on creation, or null (the default) to leave it unfiled at the root of its drawer. Present so filing inside a folder is ONE call: a create-then-move pair could fail between the two and leave the document somewhere the user did not put it. Must be the caller's own folder OF THIS DOCUMENT'S KIND.",
             "title": "Folder Id"
+          },
+          "fraction_denominator": {
+            "default": 16,
+            "description": "The finest fraction shown, as in the nearest 1/16.",
+            "enum": [
+              2,
+              4,
+              8,
+              16,
+              32,
+              64,
+              128
+            ],
+            "title": "Fraction Denominator",
+            "type": "integer"
           },
           "length_unit": {
             "default": "mm",
@@ -12402,6 +12604,26 @@
             "maxLength": 200,
             "minLength": 1,
             "title": "Name",
+            "type": "string"
+          },
+          "significant_digits": {
+            "default": 4,
+            "description": "How many digits 'significant' shows.",
+            "maximum": 8.0,
+            "minimum": 2.0,
+            "title": "Significant Digits",
+            "type": "integer"
+          },
+          "size_display": {
+            "default": "decimals",
+            "description": "How sizes are written: with 'decimals' (`decimal_places`), as 'fractions' of an inch, in feet and inches ('feet_fractions'), or to a number of 'significant' digits. A metric document shows decimals in place of fractions. Display metadata only: values keep their full precision.",
+            "enum": [
+              "decimals",
+              "fractions",
+              "feet_fractions",
+              "significant"
+            ],
+            "title": "Size Display",
             "type": "string"
           }
         },
@@ -12712,6 +12934,21 @@
             "description": "The folder this document is filed in, or null when it is UNFILED (at the root of its drawer). Null is a real state, not a missing value \u2014 see loft_wire.folders. Changed only by the document's `/move` route, which is not a document edit: it moves neither the concurrency counter nor `updated_at`.",
             "title": "Folder Id"
           },
+          "fraction_denominator": {
+            "default": 16,
+            "description": "The finest fraction shown, as in the nearest 1/16.",
+            "enum": [
+              2,
+              4,
+              8,
+              16,
+              32,
+              64,
+              128
+            ],
+            "title": "Fraction Denominator",
+            "type": "integer"
+          },
           "id": {
             "format": "uuid",
             "title": "Id",
@@ -12795,6 +13032,26 @@
             "description": "Owning user id (gateway-verified)",
             "format": "uuid",
             "title": "Owner Id",
+            "type": "string"
+          },
+          "significant_digits": {
+            "default": 4,
+            "description": "How many digits 'significant' shows.",
+            "maximum": 8.0,
+            "minimum": 2.0,
+            "title": "Significant Digits",
+            "type": "integer"
+          },
+          "size_display": {
+            "default": "decimals",
+            "description": "How sizes are written: with 'decimals' (`decimal_places`), as 'fractions' of an inch, in feet and inches ('feet_fractions'), or to a number of 'significant' digits. A metric document shows decimals in place of fractions. Display metadata only: values keep their full precision.",
+            "enum": [
+              "decimals",
+              "fractions",
+              "feet_fractions",
+              "significant"
+            ],
+            "title": "Size Display",
             "type": "string"
           },
           "tree_version": {
@@ -12901,6 +13158,27 @@
             "description": "Replace the part's WHOLE set of face appearances (APPEARANCE-PER-FACE): one finish and color per face, which overrides its body's. Omitted/null leaves them untouched; an empty list clears them. Display metadata only, like `appearances`.",
             "title": "Face Appearances"
           },
+          "fraction_denominator": {
+            "anyOf": [
+              {
+                "enum": [
+                  2,
+                  4,
+                  8,
+                  16,
+                  32,
+                  64,
+                  128
+                ],
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The finest fraction shown, as in the nearest 1/16.",
+            "title": "Fraction Denominator"
+          },
           "length_unit": {
             "anyOf": [
               {
@@ -12963,6 +13241,38 @@
             ],
             "description": "New part name",
             "title": "Name"
+          },
+          "significant_digits": {
+            "anyOf": [
+              {
+                "maximum": 8.0,
+                "minimum": 2.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "How many digits 'significant' shows.",
+            "title": "Significant Digits"
+          },
+          "size_display": {
+            "anyOf": [
+              {
+                "enum": [
+                  "decimals",
+                  "fractions",
+                  "feet_fractions",
+                  "significant"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "How sizes are written: with 'decimals' (`decimal_places`), as 'fractions' of an inch, in feet and inches ('feet_fractions'), or to a number of 'significant' digits. A metric document shows decimals in place of fractions. Display metadata only: values keep their full precision.",
+            "title": "Size Display"
           }
         },
         "required": [
@@ -19324,6 +19634,54 @@
             "title": "Invert Zoom",
             "type": "boolean"
           },
+          "new_document_decimal_places": {
+            "anyOf": [
+              {
+                "maximum": 8.0,
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "const": "auto",
+                "type": "string"
+              }
+            ],
+            "default": "auto",
+            "title": "New Document Decimal Places"
+          },
+          "new_document_fraction_denominator": {
+            "default": 16,
+            "enum": [
+              2,
+              4,
+              8,
+              16,
+              32,
+              64,
+              128
+            ],
+            "title": "New Document Fraction Denominator",
+            "type": "integer"
+          },
+          "new_document_significant_digits": {
+            "default": 4,
+            "maximum": 8.0,
+            "minimum": 2.0,
+            "title": "New Document Significant Digits",
+            "type": "integer"
+          },
+          "new_document_size_display": {
+            "default": "decimals",
+            "description": "How new documents write sizes.",
+            "enum": [
+              "decimals",
+              "fractions",
+              "feet_fractions",
+              "significant"
+            ],
+            "title": "New Document Size Display",
+            "type": "string"
+          },
           "new_document_unit": {
             "default": "mm",
             "description": "The length unit new parts and assemblies are made in.",
@@ -19446,6 +19804,73 @@
               }
             ],
             "title": "Invert Zoom"
+          },
+          "new_document_decimal_places": {
+            "anyOf": [
+              {
+                "maximum": 8.0,
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "const": "auto",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "New Document Decimal Places"
+          },
+          "new_document_fraction_denominator": {
+            "anyOf": [
+              {
+                "enum": [
+                  2,
+                  4,
+                  8,
+                  16,
+                  32,
+                  64,
+                  128
+                ],
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "New Document Fraction Denominator"
+          },
+          "new_document_significant_digits": {
+            "anyOf": [
+              {
+                "maximum": 8.0,
+                "minimum": 2.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "New Document Significant Digits"
+          },
+          "new_document_size_display": {
+            "anyOf": [
+              {
+                "enum": [
+                  "decimals",
+                  "fractions",
+                  "feet_fractions",
+                  "significant"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "New Document Size Display"
           },
           "new_document_unit": {
             "anyOf": [

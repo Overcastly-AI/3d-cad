@@ -5,7 +5,7 @@
  * client (CLAUDE.md DRY rule); this only assembles refs the pick UI already
  * produced (the SAME signatures sketch-on-face / edge-pick emit).
  */
-import { formatLength, type LengthUnit } from "@loft/design";
+import { type NumberFormat, formatLength, type LengthUnit } from "@loft/design";
 
 import type { Mate } from "../api/assemblies";
 import { isJoint, jointDetail, jointLabels } from "./joints";
@@ -133,13 +133,18 @@ export function mateNamesById(
  * in the document `unit` (canonical mm → display), or the signed degrees of an
  * angle mate (angles are always degrees). `null` for non-parametric mates.
  */
-export function mateDetail(mate: Mate, unit: LengthUnit): string | null {
-  if (mate.type === "distance") return formatLength(mate.distance_mm, unit);
+export function mateDetail(
+  mate: Mate,
+  unit: LengthUnit,
+  places?: NumberFormat,
+): string | null {
+  if (mate.type === "distance")
+    return formatLength(mate.distance_mm, unit, { decimalPlaces: places });
   if (mate.type === "angle") {
     const deg = Object.is(mate.angle_deg, -0) ? 0 : mate.angle_deg;
     return `${deg}°`;
   }
-  if (mate.type === "joint") return jointDetail(mate, unit);
+  if (mate.type === "joint") return jointDetail(mate, unit, places);
   return null;
 }
 

@@ -4,6 +4,7 @@
  * it most. The rest of what can be done is in its right-click menu.
  */
 import {
+  readoutUnit,
   areaUnitLabel,
   Button,
   formatMass,
@@ -30,7 +31,7 @@ import {
 import { type PartBuild, waitingReason } from "../../features/partBuild";
 import { usePartBrowserStore } from "../../features/partBrowserStore";
 import { featureLinks, type PartSubject } from "../../features/partSubject";
-import { formatArea, formatLength } from "../../lib/format";
+import { exactLengths, formatArea, formatLength } from "../../lib/format";
 import { isCustomRow } from "../../features/customFeature";
 import {
   BODY_AFFECTING_FEATURE_TYPES,
@@ -324,7 +325,8 @@ function FaceCard({
       {radius === undefined ? null : (
         <PanelRow
           label={rounded ? "Radius" : "Diameter"}
-          unit={unit}
+          unit={readoutUnit(unit, places)}
+          title={exactLengths([rounded ? radius : 2 * radius], unit, places)}
           data-testid="selected-size"
         >
           {formatLength(rounded ? radius : 2 * radius, unit, places)}

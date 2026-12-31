@@ -14,6 +14,7 @@ import {
   DEFAULT_PREFERENCES,
   usePreferencesStore,
 } from "../settings/preferences";
+import { newDocumentSettings } from "../settings/newDocument";
 import { SettingsSheet } from "./SettingsSheet";
 
 describe("SettingsSheet", () => {
@@ -27,6 +28,22 @@ describe("SettingsSheet", () => {
       target: { value: "in" },
     });
     expect(usePreferencesStore.getState().new_document_unit).toBe("in");
+  });
+
+  it("stores how new documents show sizes, and stamps it on one", () => {
+    render(<SettingsSheet />);
+    const pick = (testId: string, value: string) =>
+      fireEvent.change(screen.getByTestId(testId), { target: { value } });
+    pick("settings-new-document-unit", "in");
+    pick("settings-new-document-size-display-select", "fractions");
+    pick("settings-new-document-fraction-select", "32");
+    expect(newDocumentSettings(usePreferencesStore.getState())).toEqual({
+      length_unit: "in",
+      size_display: "fractions",
+      decimal_places: "auto",
+      fraction_denominator: 32,
+      significant_digits: 4,
+    });
   });
 
   it("flips the scroll direction — the row CAD muscle memory needs", () => {

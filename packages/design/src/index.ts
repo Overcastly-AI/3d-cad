@@ -1,3 +1,20 @@
+export {
+  FRACTION_DENOMINATORS,
+  type FractionDenominator,
+  type FractionFormat,
+  fractionText,
+  isFractions,
+  isInches,
+  isRounded,
+  type NumberFormat,
+  numberFormatOf,
+  readoutUnit,
+  SIGNIFICANT_DIGITS,
+  significantText,
+  type SizeDisplay,
+  type SizeDisplaySettings,
+  valueFormat,
+} from "./numberFormat";
 export * from "./tokens";
 export {
   areaUnitLabel,

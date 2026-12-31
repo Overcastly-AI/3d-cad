@@ -59,7 +59,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from documents import db, history
-from documents.db_document_settings import stored_places
+from documents.db_document_settings import size_display_of, stored_places
 from documents.expansion import check_budget
 from documents.features import (
     commit_with_tree,
@@ -275,6 +275,7 @@ async def _version_state(
         "length_unit": tree.length_unit,
         "mass_unit": tree.mass_unit,
         "decimal_places": stored_places(tree.decimal_places),
+        **size_display_of(tree),
         "rollback_feature_id": (
             str(tree.rollback_feature_id)
             if tree.rollback_feature_id is not None

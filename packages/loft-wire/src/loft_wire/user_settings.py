@@ -9,7 +9,17 @@ from typing import Literal
 
 from pydantic import BaseModel, Field, StrictBool
 
-from loft_wire.units import DEFAULT_LENGTH_UNIT, LengthUnit
+from loft_wire.units import (
+    DEFAULT_FRACTION_DENOMINATOR,
+    DEFAULT_LENGTH_UNIT,
+    DEFAULT_SIGNIFICANT_DIGITS,
+    DEFAULT_SIZE_DISPLAY,
+    DecimalPlaces,
+    FractionDenominator,
+    LengthUnit,
+    SignificantDigits,
+    SizeDisplay,
+)
 
 ViewSpeed = Literal["slow", "standard", "fast"]
 
@@ -21,6 +31,14 @@ class UserSettings(BaseModel):
         default=DEFAULT_LENGTH_UNIT,
         description="The length unit new parts and assemblies are made in.",
     )
+    new_document_size_display: SizeDisplay = Field(
+        default=DEFAULT_SIZE_DISPLAY, description="How new documents write sizes."
+    )
+    new_document_decimal_places: DecimalPlaces = "auto"
+    new_document_fraction_denominator: FractionDenominator = (
+        DEFAULT_FRACTION_DENOMINATOR
+    )
+    new_document_significant_digits: SignificantDigits = DEFAULT_SIGNIFICANT_DIGITS
     invert_zoom: StrictBool = Field(
         default=False, description="The wheel zooms the other way."
     )
@@ -47,6 +65,10 @@ class UserSettingsUpdate(BaseModel):
     """The settings to change; one left out or null stays as it is."""
 
     new_document_unit: LengthUnit | None = None
+    new_document_size_display: SizeDisplay | None = None
+    new_document_decimal_places: DecimalPlaces | None = None
+    new_document_fraction_denominator: FractionDenominator | None = None
+    new_document_significant_digits: SignificantDigits | None = None
     invert_zoom: StrictBool | None = None
     orbit_speed: ViewSpeed | None = None
     pan_speed: ViewSpeed | None = None

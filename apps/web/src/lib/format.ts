@@ -1,11 +1,16 @@
 /** Readout formatting for the title block — unit-aware, tabular-friendly. */
 import {
-  type DecimalPlaces,
+  fractionText,
   fromMm,
   fromMmArea,
   fromMmVolume,
+  isFractions,
+  isRounded,
   type LengthUnit,
   MM_PER_UNIT,
+  type NumberFormat,
+  significantText,
+  valueFormat,
 } from "@loft/design";
 
 import type { Vec3 } from "../api/tessellate";
@@ -27,14 +32,12 @@ function fractionDigits(unit: LengthUnit): number {
 const numberFormats = new Map<number, Intl.NumberFormat>();
 
 /**
- * A grouped value: at the decimals the document sets, zeros kept, or trimmed
- * at the `unit`'s own readout precision.
+ * A grouped value: at the decimals or digits the document sets, zeros kept, or
+ * trimmed at the `unit`'s own readout precision.
  */
-function formatIn(
-  value: number,
-  unit: LengthUnit,
-  places: DecimalPlaces = "auto",
-): string {
+function formatIn(value: number, unit: LengthUnit, as?: NumberFormat): string {
+  const places = valueFormat(as);
+  if (typeof places === "object") return significantText(value, places, true);
   const fixed = places !== "auto";
   const digits = fixed ? places : fractionDigits(unit);
   const key = fixed ? digits : -1 - digits;
@@ -69,7 +72,7 @@ export function formatCount(value: number): string {
 export function formatVolume(
   mm3: number,
   unit: LengthUnit,
-  places?: DecimalPlaces,
+  places?: NumberFormat,
 ): string {
   return formatIn(fromMmVolume(mm3, unit), unit, places);
 }
@@ -89,10 +92,13 @@ export function formatVolume(
 export function formatOverlapVolume(
   mm3: number,
   unit: LengthUnit,
-  places: DecimalPlaces = "auto",
+  places: NumberFormat = "auto",
 ): string {
   const value = fromMmVolume(mm3, unit);
-  const floor = 10 ** -(places === "auto" ? fractionDigits(unit) : places);
+  const as = valueFormat(places);
+  // Significant digits never round a value away.
+  if (typeof as === "object") return formatVolume(mm3, unit, as);
+  const floor = 10 ** -(as === "auto" ? fractionDigits(unit) : as);
   if (value > 0 && value < floor) return value.toExponential(1);
   return formatVolume(mm3, unit, places);
 }
@@ -101,7 +107,7 @@ export function formatOverlapVolume(
 export function formatArea(
   mm2: number,
   unit: LengthUnit,
-  places?: DecimalPlaces,
+  places?: NumberFormat,
 ): string {
   return formatIn(fromMmArea(mm2, unit), unit, places);
 }
@@ -110,20 +116,50 @@ export function formatArea(
 export function formatLength(
   mm: number,
   unit: LengthUnit,
-  places?: DecimalPlaces,
+  places?: NumberFormat,
 ): string {
-  return formatIn(fromMm(mm, unit), unit, places);
+  return isFractions(places)
+    ? fractionText(fromMm(mm, "in"), places)
+    : formatIn(fromMm(mm, unit), unit, places);
 }
+
+/**
+ * The exact value of lengths the document's format rounds, for a tooltip:
+ * undefined when what is written is the whole of it.
+ */
+export function exactLengths(
+  mm: readonly number[],
+  unit: LengthUnit,
+  as: NumberFormat,
+): string | undefined {
+  const values = mm.map((one) => fromMm(one, unit));
+  if (!values.some((value) => isRounded(value, unit, as))) return undefined;
+  const exact = values.map((value) => String(Number(value.toFixed(6)) || 0));
+  return `${exact.join(", ")} ${unit}`;
+}
+
+/** {@link exactLengths} of a point. */
+export const exactVec3 = (
+  { x, y, z }: { x: number; y: number; z: number },
+  unit: LengthUnit,
+  as: NumberFormat,
+): string | undefined => exactLengths([x, y, z], unit, as);
+
+/** {@link exactLengths} of a box's size. */
+export const exactExtents = (
+  { min, max }: { min: Vec3; max: Vec3 },
+  unit: LengthUnit,
+  as: NumberFormat,
+): string | undefined =>
+  exactLengths([max.x - min.x, max.y - min.y, max.z - min.z], unit, as);
 
 /** "10, 20, 30" — compact vector readout, each component in the document unit. */
 export function formatVec3(
   v: Vec3,
   unit: LengthUnit = "mm",
-  places?: DecimalPlaces,
+  places?: NumberFormat,
 ): string {
-  return [v.x, v.y, v.z]
-    .map((c) => formatIn(fromMm(c, unit), unit, places))
-    .join(", ");
+  return [v.x, v.y, v.z].map((c) => formatLength(c, unit, places)).join(", ");
 }
 
 /** "10 × 20 × 30" — extents readout, each span in the document unit. */
@@ -131,10 +167,10 @@ export function formatExtents(
   min: Vec3,
   max: Vec3,
   unit: LengthUnit = "mm",
-  places?: DecimalPlaces,
+  places?: NumberFormat,
 ): string {
   return [max.x - min.x, max.y - min.y, max.z - min.z]
-    .map((d) => formatIn(fromMm(d, unit), unit, places))
+    .map((d) => formatLength(d, unit, places))
     .join(" × ");
 }
 
@@ -148,9 +184,13 @@ export function formatExtents(
 export function formatDro(
   valueMm: number | null,
   unit: LengthUnit,
-  places: DecimalPlaces = "auto",
+  places: NumberFormat = "auto",
 ): string {
   if (valueMm === null) return "—";
+  if (typeof places === "object") {
+    const text = formatLength(valueMm, unit, places);
+    return /^~?-/.test(text) ? text : `+${text}`;
+  }
   const value = fromMm(valueMm, unit);
   const own = fractionDigits(unit);
   // More than this does not fit the cell.

@@ -52,6 +52,8 @@ import {
   type EdgeAnchor,
 } from "./edgeAnchor";
 import { Segments } from "./overlaySegments";
+import { useReadoutUnits } from "../units/documentUnit";
+import { withLengths } from "./gaugeText";
 import { ParametricGauge } from "./ParametricGauge";
 
 export interface FilletGaugeProps {
@@ -71,6 +73,7 @@ export function FilletGauge({
   unit,
   onRadiusChange,
 }: FilletGaugeProps) {
+  const { places } = useReadoutUnits();
   const seat = anchors.at(-1) ?? null;
   // MEMOISED on the seat and the unit, never on the radius: the track is the
   // gauge's geometry and arithmetic, and rebuilding it on every pointer move
@@ -78,8 +81,11 @@ export function FilletGauge({
   // render-loop allocation the viewport rules forbid, and the reason
   // `ExtrudeDragHandle` memoises its own.
   const track = useMemo(
-    () => (seat === null ? null : edgeGaugeTrack(seat, unit)),
-    [seat, unit],
+    () =>
+      seat === null
+        ? null
+        : withLengths(edgeGaugeTrack(seat, unit), unit, places),
+    [seat, unit, places],
   );
   // The preview DOES depend on the radius — that is the whole point of the
   // item. Keyed on the anchor list so a second pick redraws without touching

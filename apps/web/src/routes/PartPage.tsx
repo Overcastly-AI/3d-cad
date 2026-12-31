@@ -686,7 +686,6 @@ export function PartPage() {
   // ...and Enter is OK from any focus, as Escape is Cancel (benchmark item 13).
   useEditorEnter(mode === "off" && editor !== null);
   const pickSessions = usePickSessions({
-    lengthUnit,
     editor,
     holePreview,
     datumBasisById,

@@ -122,6 +122,9 @@ def test_create_part_returns_full_dto(client: TestClient) -> None:
         "length_unit",
         "mass_unit",
         "decimal_places",
+        "size_display",
+        "fraction_denominator",
+        "significant_digits",
         # What the part is made of (docs/design/materials.md) — always present,
         # empty until assigned, because mass is derived from it.
         "materials",

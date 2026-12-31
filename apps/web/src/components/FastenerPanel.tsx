@@ -35,7 +35,7 @@ import {
   type PickedHole,
 } from "../assembly/fasteners";
 import type { Misfit } from "../assembly/fastenerRecess";
-import { useDocumentLengthUnit } from "../units/documentUnit";
+import { useReadoutUnits } from "../units/documentUnit";
 import { EditorCard } from "./EditorCard";
 import { Section } from "./PatternPanel";
 
@@ -227,7 +227,7 @@ export function FastenerPanel({
   onSubmit,
   onCancel,
 }: FastenerPanelProps) {
-  const unit = useDocumentLengthUnit();
+  const { unit, places } = useReadoutUnits();
   const set = (patch: Partial<FastenerForm>) => onChange({ ...form, ...patch });
   const kind = plan?.spec.kind ?? form.kind;
   const type = catalog?.types.find((t) => t.kind === kind);
@@ -556,7 +556,11 @@ export function FastenerPanel({
                           reading.takes === "tight" ? "text-flag" : "text-gauge"
                         }`}
                       >
-                        Ø{formatLength(reading.bore, unit)} ·{" "}
+                        Ø
+                        {formatLength(reading.bore, unit, {
+                          decimalPlaces: places,
+                        })}{" "}
+                        ·{" "}
                         {plan === null ? "" : holeNote(reading, plan.spec.size)}
                       </span>
                     </span>

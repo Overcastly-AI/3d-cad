@@ -15,6 +15,14 @@
  */
 import type { components } from "@loft/ts-client/gateway";
 
+import {
+  fractionText,
+  isFractions,
+  type NumberFormat,
+  significantText,
+  valueFormat,
+} from "./numberFormat";
+
 /** The document display unit — single source: the generated contract. */
 export type LengthUnit = components["schemas"]["PartResponse"]["length_unit"];
 
@@ -159,8 +167,22 @@ interface LengthParts {
   unit: LengthUnit;
 }
 
-/** Split an entry into its parts, or null when it is not a length. */
-function lengthParts(input: string, unit: LengthUnit): LengthParts | null {
+/** Whether `11-15/32` is a size a tape has: less than one, over a power of two. */
+function isTapeFraction(text: string): boolean {
+  const [, , over, under] = MIXED_RE.exec(text) ?? [];
+  const den = Number(under);
+  return Number(over) < den && Number.isInteger(Math.log2(den));
+}
+
+/**
+ * Split an entry into its parts, or null when it is not a length. `shape` asks
+ * only whether it is written like one, for text still being typed.
+ */
+function lengthParts(
+  input: string,
+  unit: LengthUnit,
+  shape = false,
+): LengthParts | null {
   const trimmed = input.trim();
   if (trimmed === "") return null;
   const match = LENGTH_RE.exec(trimmed);
@@ -187,6 +209,8 @@ function lengthParts(input: string, unit: LengthUnit): LengthParts | null {
   // not a length here; the field then refuses it as ambiguous (RESEARCH §29).
   if (value !== null && HYPHEN_MIXED_RE.test(value)) {
     if (unitFor !== "in" && unitFor !== "ft") return null;
+    // `11-10/3` is on no tape, so it more likely subtracts: ambiguous too.
+    if (!shape && feet === null && !isTapeFraction(value)) return null;
   }
   return { negative: match[1] === "-", feet, value, unit: unitFor };
 }
@@ -202,7 +226,8 @@ function lengthParts(input: string, unit: LengthUnit): LengthParts | null {
  * inches, `5' 6-1/2"` is 66.5 in and `-3/4` is minus three quarters. The
  * hyphenated `11-15/32` (no spaces round the hyphen) is a mixed number only
  * when it reads in inches or feet (the unit, a `"`/`in`/`ft` suffix, or a
- * feet part): in a metric reading it is not a length, and the field refuses
+ * feet part) and the fraction is one a tape has (proper, over a power of
+ * two): otherwise, and in a metric reading it is not a length, and the field refuses
  * it as ambiguous. `11 - 15/32` is never a length, so it reaches the
  * expression language as the subtraction it reads as.
  *
@@ -341,7 +366,9 @@ export function isPartialLength(input: string): boolean {
   if (
     unfinished &&
     // Shape only: read as inches, where every carpenter form is a length.
-    ["1", "/1", "1/1"].some((end) => parseLength(trimmed + end, "in") !== null)
+    ["1", "/1", "1/1"].some(
+      (end) => lengthParts(trimmed + end, "in", true) !== null,
+    )
   ) {
     return true;
   }
@@ -366,8 +393,6 @@ export const DECIMAL_PLACES: readonly DecimalPlaces[] = [
   4,
   5,
   6,
-  7,
-  8,
 ];
 
 /** A value at the decimals a document asks for, zeros kept: `10.00`. */
@@ -379,21 +404,24 @@ export function fixedDecimal(value: number, places: number): string {
 
 /** Options for {@link formatLength}. */
 export interface FormatLengthOptions {
-  /** The document's decimals, for a readout; never for text that is edited. */
-  decimalPlaces?: DecimalPlaces;
+  /** How the document writes sizes, for a readout; never for text that is
+   * edited. A fraction carries its marks, so it takes no unit. */
+  decimalPlaces?: NumberFormat;
   /** Max digits after the decimal point before trailing zeros are trimmed. */
   maxFractionDigits?: number;
   /** Append the unit suffix (`"2 in"`); false yields the bare number (`"2"`). */
   unitSuffix?: boolean;
 }
 
-/** Trailing-zero-trimmed decimal string, unless the document sets its decimals;
- * normalises `-0` to `0`. */
+/** Trailing-zero-trimmed decimal string, unless the document says how many
+ * digits; normalises `-0` to `0`. */
 function trimDecimal(
   value: number,
   maxFractionDigits: number,
-  places: DecimalPlaces = "auto",
+  format?: NumberFormat,
 ): string {
+  const places = valueFormat(format);
+  if (typeof places === "object") return significantText(value, places);
   if (places !== "auto") return fixedDecimal(value, places);
   const rounded = Number(value.toFixed(maxFractionDigits));
   const normalised = Object.is(rounded, -0) ? 0 : rounded;
@@ -410,6 +438,9 @@ export function formatLength(
   opts: FormatLengthOptions = {},
 ): string {
   const { maxFractionDigits = 4, unitSuffix = true, decimalPlaces } = opts;
+  if (isFractions(decimalPlaces)) {
+    return fractionText(fromMm(mm, "in"), decimalPlaces);
+  }
   const text = trimDecimal(fromMm(mm, unit), maxFractionDigits, decimalPlaces);
   return unitSuffix ? `${text} ${unit}` : text;
 }
@@ -511,7 +542,7 @@ export function fromGrams(grams: number, unit: MassUnit): number {
 export interface FormatMassOptions {
   /** The document's mass unit and decimals. */
   massUnit?: MassUnitChoice;
-  decimalPlaces?: DecimalPlaces;
+  decimalPlaces?: NumberFormat;
   /** Max digits after the decimal point before trailing zeros are trimmed. */
   maxFractionDigits?: number;
   /** Append the unit suffix (`"27 g"`); false yields the bare number (`"27"`). */

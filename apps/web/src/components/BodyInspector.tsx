@@ -7,10 +7,10 @@
  * properties, and there is only a mass row, once `mass_g` exists.
  */
 import {
+  readoutUnit,
   areaUnitLabel,
   Disclosure,
   formatMass,
-  lengthUnitLabel,
   massUnitFor,
   Panel,
   PanelRow,
@@ -23,6 +23,8 @@ import { massState, propertiesEyebrow } from "../features/materials";
 import { usePanelFolds } from "../features/panelFolds";
 import { bodyStatusReadout, type PartBuild } from "../features/partBuild";
 import {
+  exactVec3,
+  exactExtents,
   formatArea,
   formatCount,
   formatExtents,
@@ -126,7 +128,9 @@ function WholePart({
   // Stored values are millimeters and grams; they convert here, and the mass
   // unit follows the document's length unit (materials.md §5).
   const { unit, massUnit, places } = useReadoutUnits();
-  const length = lengthUnitLabel(unit);
+  const length = readoutUnit(unit, places);
+  const exact = (at: Parameters<typeof exactVec3>[0]) =>
+    exactVec3(at, unit, places);
   const { open, setOpen } = usePanelFolds();
   const mass = massState(props?.mass_g, material.rows);
   const centerOfMass = props?.center_of_mass ?? null;
@@ -150,7 +154,14 @@ function WholePart({
           </BigNumber>
         ) : null}
         <NumbersMissing build={build} />
-        <PanelRow label="Size" unit={length} data-testid="prop-extents">
+        <PanelRow
+          label="Size"
+          unit={length}
+          title={
+            props ? exactExtents(props.bounding_box, unit, places) : undefined
+          }
+          data-testid="prop-extents"
+        >
           {props
             ? formatExtents(
                 props.bounding_box.min,
@@ -190,18 +201,34 @@ function WholePart({
           <PanelRow
             label="Center of mass"
             unit={length}
+            title={exact(centerOfMass)}
             data-testid="prop-center-of-mass"
           >
             {formatVec3(centerOfMass, unit, places)}
           </PanelRow>
         ) : null}
-        <PanelRow label="Centroid" unit={length} data-testid="prop-centroid">
+        <PanelRow
+          label="Centroid"
+          unit={length}
+          title={props ? exact(props.centroid) : undefined}
+          data-testid="prop-centroid"
+        >
           {props ? formatVec3(props.centroid, unit, places) : EM}
         </PanelRow>
-        <PanelRow label="Min corner" unit={length} data-testid="prop-bbox-min">
+        <PanelRow
+          label="Min corner"
+          unit={length}
+          title={props ? exact(props.bounding_box.min) : undefined}
+          data-testid="prop-bbox-min"
+        >
           {props ? formatVec3(props.bounding_box.min, unit, places) : EM}
         </PanelRow>
-        <PanelRow label="Max corner" unit={length} data-testid="prop-bbox-max">
+        <PanelRow
+          label="Max corner"
+          unit={length}
+          title={props ? exact(props.bounding_box.max) : undefined}
+          data-testid="prop-bbox-max"
+        >
           {props ? formatVec3(props.bounding_box.max, unit, places) : EM}
         </PanelRow>
         <PanelRow label="Faces" data-testid="prop-faces">

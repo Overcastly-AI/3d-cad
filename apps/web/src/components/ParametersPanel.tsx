@@ -15,6 +15,8 @@
  * Presentational: the table state and the writes live in
  * `routes/part/usePartParameters.ts`, the rules in `features/parameters.ts`.
  */
+import { useReadoutUnits } from "../units/documentUnit";
+import { exactLengths } from "../lib/format";
 import {
   Button,
   GridCellInput,
@@ -94,6 +96,7 @@ export function ParametersPanel({
   onRetry,
   onClose,
 }: ParametersPanelProps) {
+  const { places } = useReadoutUnits();
   const errorId = useId();
   const locked = blockedReason !== undefined;
   const empty = rows !== undefined && rows.length === 0;
@@ -342,7 +345,9 @@ export function ParametersPanel({
                       title={
                         pending
                           ? "Evaluated when the table is saved"
-                          : undefined
+                          : row.unit === "length" && row.value !== null
+                            ? exactLengths([row.value], documentUnit, places)
+                            : undefined
                       }
                       className={
                         "truncate px-1.5 py-1 text-right font-data text-xs tabular-nums " +
@@ -355,6 +360,7 @@ export function ParametersPanel({
                             row.value,
                             row.unit,
                             documentUnit,
+                            places,
                           )}
                     </td>
                     <td>

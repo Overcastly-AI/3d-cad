@@ -97,6 +97,9 @@ from loft_wire.units import (
     DecimalPlaces,
     LengthUnit,
     MassUnit,
+    NewDocumentDisplay,
+    SizeDisplayChoice,
+    SizeDisplayUpdate,
     decimal_places_of,
 )
 
@@ -256,7 +259,7 @@ IDENTITY_PLACEMENT = Placement(position=Vec3(x=0.0, y=0.0, z=0.0))
 # feature-tree.md §1.2 pattern applied to an assembly's `doc_version`).
 
 
-class AssemblyCreate(BaseModel):
+class AssemblyCreate(NewDocumentDisplay):
     """Create an assembly owned by the calling user (design §1.2)."""
 
     name: AssemblyName = Field(
@@ -278,7 +281,7 @@ class AssemblyCreate(BaseModel):
     )
 
 
-class AssemblyUpdate(BaseModel):
+class AssemblyUpdate(SizeDisplayUpdate):
     """Rename and/or re-unit an assembly. Bumps ``doc_version`` (any mutation
     bumps — §1.2).
 
@@ -475,7 +478,7 @@ class MateResponse(BaseModel):
     mate: Mate
 
 
-class AssemblyResponse(BaseModel):
+class AssemblyResponse(SizeDisplayChoice):
     """An assembly as stored — identity, ownership, and its concurrency token.
 
     Mirrors :class:`~loft_wire.parts.PartResponse` plus the ``doc_version``

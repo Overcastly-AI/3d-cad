@@ -44,7 +44,12 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from documents import history
 from documents.db import Assembly, Drawing, Feature, Instance, Part, Sheet, View
-from documents.db_document_settings import stored_places
+from documents.db_document_settings import (
+    SIZE_DISPLAY,
+    size_display_changes,
+    size_display_of,
+    stored_places,
+)
 from documents.filing import resolve_destination
 
 _logger = get_logger("documents.parts")
@@ -332,6 +337,8 @@ async def create_part(
         name=request.name,
         folder_id=request.folder_id,
         length_unit=request.length_unit,
+        decimal_places=stored_places(request.decimal_places),
+        **size_display_of(request),
     )
     session.add(part)
     try:
@@ -388,6 +395,7 @@ def _header_changes(part: Part, request: PartUpdate) -> dict[str, Any]:
         places = stored_places(request.decimal_places)
         if places != part.decimal_places:
             changes["decimal_places"] = places
+    changes.update(size_display_changes(request, part))
     if request.materials is not None:
         new = request.materials.model_dump(mode="json")
         old = part.materials or EMPTY_MATERIAL_ASSIGNMENT.model_dump(mode="json")
@@ -440,6 +448,7 @@ async def update_part(
         and request.length_unit is None
         and request.mass_unit is None
         and request.decimal_places is None
+        and all(getattr(request, name) is None for name in SIZE_DISPLAY)
         and request.materials is None
         and request.body_names is None
         and request.appearances is None
@@ -447,7 +456,8 @@ async def update_part(
     ):
         raise ValidationApiError(
             "Provide at least one of name, length_unit, mass_unit, "
-            "decimal_places, materials, body_names, appearances or face_appearances.",
+            "decimal_places, size_display, fraction_denominator, significant_digits, "
+            "materials, body_names, appearances or face_appearances.",
             code="empty_part_update",
         )
     part = await get_owned_part(session, owner_id, part_id, for_update=True)

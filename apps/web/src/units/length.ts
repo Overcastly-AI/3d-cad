@@ -154,13 +154,13 @@ export function formatFieldHint(
  * The echo a length NUMBER written in carpenter notation gets (`11-15/32` →
  * `= 11.46875 in`), as Fusion echoes a formula, so a mis-typed fraction shows
  * before it is committed; null for a plain decimal, which echoes itself.
- * Six fraction digits carry every 1/64 exactly.
+ * Seven fraction digits carry every 1/128 exactly.
  */
 export function carpenterHint(text: string, unit: LengthUnit): string | null {
   if (!isCarpenterLength(text, unit)) return null;
   const mm = parseLength(text, unit);
   if (mm === null) return null;
-  return `= ${formatLength(mm, unit, { maxFractionDigits: 6 })}`;
+  return `= ${formatLength(mm, unit, { maxFractionDigits: 7 })}`;
 }
 
 /**

@@ -1,5 +1,11 @@
 /** The menu on the document's name, and its rename field. */
-import type { DecimalPlaces, LengthUnit, MassUnitChoice } from "@loft/design";
+import type {
+  DecimalPlaces,
+  FractionDenominator,
+  SizeDisplay,
+  LengthUnit,
+  MassUnitChoice,
+} from "@loft/design";
 import { act, fireEvent, render, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 
@@ -69,7 +75,12 @@ describe("DocumentSettingsDialog", () => {
     const settings = {
       length: setting<LengthUnit>("mm", "Not saved."),
       mass: setting<MassUnitChoice>("auto"),
-      places: setting<DecimalPlaces>("auto"),
+      sizes: {
+        size_display: setting<SizeDisplay>("decimals"),
+        decimal_places: setting<DecimalPlaces>("auto"),
+        fraction_denominator: setting<FractionDenominator>(16),
+        significant_digits: setting(4),
+      },
     };
     const onClose = vi.fn();
     render(
@@ -90,8 +101,47 @@ describe("DocumentSettingsDialog", () => {
     expect(settings.mass.choose).toHaveBeenCalledWith("oz");
     pick("Decimal places", "3");
     pick("Decimal places", "0");
-    expect(settings.places.choose.mock.calls).toEqual([[3], [0]]);
+    expect(settings.sizes.decimal_places.choose.mock.calls).toEqual([[3], [0]]);
     fireEvent.keyDown(select, { key: "Escape" });
     expect(onClose).toHaveBeenCalledOnce();
+  });
+
+  it("offers fractions in an inch document only, and keeps the choice", () => {
+    const setting = <T,>(value: T) => ({
+      value,
+      busy: false,
+      error: null,
+      choose: vi.fn<(value: T) => void>(),
+    });
+    const settings = (unit: LengthUnit) => ({
+      length: setting(unit),
+      mass: setting<MassUnitChoice>("auto"),
+      sizes: {
+        size_display: setting<SizeDisplay>("feet_fractions"),
+        decimal_places: setting<DecimalPlaces>(3),
+        fraction_denominator: setting<FractionDenominator>(16),
+        significant_digits: setting(4),
+      },
+    });
+    const dialog = (unit: LengthUnit) => (
+      <DocumentSettingsDialog
+        documentName="Bracket"
+        settings={settings(unit)}
+        onClose={vi.fn()}
+      />
+    );
+    const { rerender } = render(dialog("in"));
+    const display = screen.getByLabelText("Show sizes as");
+    expect(display).toHaveValue("feet_fractions");
+    expect(screen.getByLabelText("To the nearest")).toHaveValue("16");
+    expect(screen.getByTestId("document-size-example")).toHaveTextContent(
+      `63.46875 in is shown as ~5' 3 1/2"`,
+    );
+    rerender(dialog("mm"));
+    expect(display).toHaveValue("decimals");
+    expect(screen.queryByRole("option", { name: /Fractions/ })).toBeNull();
+    expect(screen.getByLabelText("Decimal places")).toHaveValue("3");
+    rerender(dialog("in"));
+    expect(display).toHaveValue("feet_fractions");
   });
 });

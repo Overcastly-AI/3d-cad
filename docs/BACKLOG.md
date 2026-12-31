@@ -803,6 +803,7 @@ without work.
 
 ### Drawings
 
+- DRAWING-FRACTIONS: a drawing dimension has decimals only; fractional and feet-and-inches dimensions, with a fractional tolerance, are a later slice.
 - DIM-AUTO-PLACE: no control returns a moved dimension to automatic placement.
 - DIM-DIRECTION-IMPOSSIBLE: Direction offers choices that cannot work; hide them.
 - DIM-TOL-DIGITS: a tolerance at automatic precision prints extra digits (116.61904 ±0.1).
@@ -872,7 +873,6 @@ without work.
 ### Buildings
 
 - BUILD QA (QA-B7), closed and kept for their IDs: B7-HOUSE-STRETCH and ROOF-GABLE-WALLS (BUILDING-OUTLINE), B7-OFFSET-FROM-START (OPENING-FROM-END), B7-OPENING-UNITS-PRICE and B7-OPENING-SIZES (OPENING-UNITS), ROOF-HIP-TAIL (roof 1.2.0), ROOF-HIP-SHEATHING-NOTCH (roof 1.5.0; golden `b3-outline-hip-sheathed`).
-- B7-MIXED-FRACTION: "11 15/32" is refused and "11-15/32" subtracts, so a framer's notation can silently give a wrong size.
 - B7-TAILS-THROUGH-OSB: tails of stored 1.0-1.3 roofs pass through the wall's OSB; since 1.5.0 they are warned and offered an update (ROOF-THROUGH-SHEATHING-UPDATE).
 - ROOF-TYPED-THROUGH-OSB: a typed roof picks no walls, so it keeps the warning (ROOF-BEARING-WALLS).
 - B7-TREE-STATUS-DASH: seen once: two solved rows showed "—" instead of OK.

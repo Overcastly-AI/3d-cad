@@ -43,7 +43,7 @@ import {
   type AssemblySolve,
 } from "../features/assemblySolve";
 import { missingMaterialNotice } from "../features/materials";
-import { formatCount, formatVec3 } from "../lib/format";
+import { exactVec3, formatCount, formatVec3 } from "../lib/format";
 import { useReadoutUnits } from "../units/documentUnit";
 import { usePanelFolds } from "../features/panelFolds";
 import { BigNumber, CARD_NOTE, PanelHead } from "./inspector/pieces";
@@ -195,6 +195,7 @@ export function AssemblyInspector({
         <PanelRow
           label="Size"
           unit={readout.lengthUnit}
+          title={readout.exactExtents}
           data-testid="assembly-extents"
         >
           {readout.extents}
@@ -228,6 +229,7 @@ export function AssemblyInspector({
           <PanelRow
             label="Center of mass"
             unit={readout.lengthUnit}
+            title={exactVec3(centreOfMass, unit, places)}
             data-testid="assembly-center-of-mass"
           >
             {formatVec3(centreOfMass, unit, places)}
@@ -236,6 +238,7 @@ export function AssemblyInspector({
         <PanelRow
           label="Centroid"
           unit={readout.lengthUnit}
+          title={readout.exactCentroid}
           data-testid="assembly-centroid"
         >
           {readout.centroid}

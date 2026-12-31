@@ -11,7 +11,10 @@
  * shows its distance between the chain and its copy; clicking it re-opens the
  * panel on that offset (distance and side), and a sick offset wears a hazard.
  */
+import { carpenterHint } from "../units/length";
+import { exactLengths } from "../lib/format";
 import {
+  readoutUnit,
   HazardIcon,
   lengthUnitLabel,
   NumberField,
@@ -32,7 +35,7 @@ import {
 
 import { offsetChain, SketchEditError } from "../api/sketchEdit";
 import { useCommandEnter, useValueTyping } from "../lib/commandKeys";
-import { formatDimensionMm } from "../sketch/constraints";
+import { formatSketchLength } from "../sketch/constraints";
 import { entityAnchor, entitySegmentPositions } from "../sketch/geometry";
 import {
   commitOffset,
@@ -49,7 +52,11 @@ import { planeToWorld, type PlaneBasis } from "../sketch/plane";
 import { isProjected } from "../sketch/project";
 import { useSketchStore } from "../sketch/store";
 import type { SketchEntity } from "../sketch/tools";
-import { useDocumentLengthUnit, useHeldUnit } from "../units/documentUnit";
+import {
+  useReadoutUnits,
+  useDocumentLengthUnit,
+  useHeldUnit,
+} from "../units/documentUnit";
 import { storedLengthInput, storedLengthMm } from "../features/storedNumber";
 import { InkSegments } from "./sketchInk";
 
@@ -240,6 +247,7 @@ function OffsetPanel({ basis }: { basis: PlaneBasis }) {
               label="Offset"
               unit={lengthUnitLabel(unit)}
               value={text}
+              hint={carpenterHint(text, unit)}
               error={valid ? null : "Enter a distance above 0."}
               onChange={(event) => setText(event.target.value)}
               onKeyDown={onKeyDown}
@@ -351,6 +359,8 @@ async function build(
 
 /** Each committed offset's distance, and a hazard when it is sick. */
 function OffsetLabels({ basis }: { basis: PlaneBasis }) {
+  const { unit, places } = useReadoutUnits();
+  const shown = (mm: number) => formatSketchLength(mm, unit, places);
   const entities = useSketchStore((state) => state.entities);
   const constraints = useSketchStore((state) => state.constraints);
   const draft = useSketchStore((state) => state.offsetDraft);
@@ -380,7 +390,8 @@ function OffsetLabels({ basis }: { basis: PlaneBasis }) {
                 tone={sick === undefined ? "accent" : "flag"}
                 data-testid={`offset-glyph-${index}`}
                 data-kind="offset"
-                aria-label={`Offset ${formatDimensionMm(constraint.value_mm)} mm — edit`}
+                aria-label={`Offset ${`${shown(constraint.value_mm)} ${readoutUnit(unit, places)}`.trim()} — edit`}
+                title={exactLengths([constraint.value_mm], unit, places)}
                 onClick={() =>
                   useSketchStore.setState({
                     offsetDraft: { target: first, edit: index },
@@ -389,7 +400,7 @@ function OffsetLabels({ basis }: { basis: PlaneBasis }) {
                   })
                 }
               >
-                {formatDimensionMm(constraint.value_mm)}
+                {shown(constraint.value_mm)}
               </SketchGlyph>
               {sick === undefined ? null : (
                 <span

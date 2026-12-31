@@ -9,11 +9,11 @@
  * instead (SKETCH-OVERDEFINE): what is wrong together, and which to make
  * driven or delete.
  */
-import { Button, lengthUnitLabel } from "@loft/design";
+import { Button, readoutUnit } from "@loft/design";
 import { useEffect, useRef, useState } from "react";
 
 import { formatLength } from "../lib/format";
-import { useDocumentLengthUnit } from "../units/documentUnit";
+import { useReadoutUnits } from "../units/documentUnit";
 import {
   formatDegrees,
   makeDriven,
@@ -69,7 +69,7 @@ function OverDefinedCard({ over }: { over: OverDefinition }) {
   const undo = useSketchStore((state) => state.undo);
   const dismiss = useOverDefinedStore((state) => state.dismiss);
   const setPointed = useOverDefinedStore((state) => state.setPointed);
-  const unit = useDocumentLengthUnit();
+  const { unit, places } = useReadoutUnits();
   const actions = useRef<HTMLDivElement>(null);
   const { revision } = over;
 
@@ -87,7 +87,9 @@ function OverDefinedCard({ over }: { over: OverDefinition }) {
       ? null
       : member.unit === "deg"
         ? formatDegrees(member.value)
-        : `${formatLength(member.value, unit)} ${lengthUnitLabel(unit)}`;
+        : [formatLength(member.value, unit, places), readoutUnit(unit, places)]
+            .join(" ")
+            .trim();
   const named = (member: OverDefinedMember): string =>
     [member.noun, reading(member)].filter(Boolean).join(" ");
 

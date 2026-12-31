@@ -48,8 +48,8 @@ import {
   toggleSelected,
 } from "../features/sketch3d";
 import { useSketch3DStore } from "../features/sketch3dStore";
-import { parsePositiveLengthMm } from "../units/length";
-import { useDocumentLengthUnit } from "../units/documentUnit";
+import { carpenterHint, parsePositiveLengthMm } from "../units/length";
+import { useReadoutUnits } from "../units/documentUnit";
 import { EditorCard } from "./EditorCard";
 
 export interface Sketch3DEditorProps {
@@ -78,7 +78,7 @@ export function Sketch3DEditor({
   error,
   rebuildError = null,
 }: Sketch3DEditorProps) {
-  const unit = useDocumentLengthUnit();
+  const { unit, places } = useReadoutUnits();
   const open = useSketch3DStore((s) => s.open);
   const close = useSketch3DStore((s) => s.close);
   const update = useSketch3DStore((s) => s.update);
@@ -193,6 +193,7 @@ export function Sketch3DEditor({
                 label={axis.toUpperCase()}
                 unit={lengthUnitLabel(unit)}
                 value={cells[index]}
+                hint={carpenterHint(cells[index] ?? "", unit)}
                 data-testid={`sketch3d-${axis}`}
                 aria-label={`Point ${axis.toUpperCase()}`}
                 onKeyDown={onEntryKey}
@@ -257,7 +258,10 @@ export function Sketch3DEditor({
                   >
                     {p.id} (
                     {AXES.map((a) =>
-                      formatLength(at[a], unit, { unitSuffix: false }),
+                      formatLength(at[a], unit, {
+                        unitSuffix: false,
+                        decimalPlaces: places,
+                      }),
                     ).join(", ")}
                     ){label ? ` · ${label}` : ""}
                   </button>
@@ -366,6 +370,7 @@ export function Sketch3DEditor({
               label={relations.points !== null ? "Distance" : "Length"}
               unit={lengthUnitLabel(unit)}
               value={dimension}
+              hint={carpenterHint(dimension, unit)}
               data-testid="sketch3d-dimension"
               aria-label="Dimension value"
               onChange={(e) => setDimension(e.currentTarget.value)}
@@ -396,7 +401,7 @@ export function Sketch3DEditor({
                   className="flex-1 px-2 font-body text-xs text-mist"
                   data-testid={`sketch3d-constraint-${index}`}
                 >
-                  {constraintLabel(c, unit)}
+                  {constraintLabel(c, unit, places)}
                 </span>
                 <button
                   type="button"

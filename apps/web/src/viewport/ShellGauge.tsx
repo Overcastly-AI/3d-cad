@@ -42,7 +42,7 @@ import { viewport } from "@loft/design/tokens";
 import { useThree } from "@react-three/fiber";
 import { useEffect, useMemo } from "react";
 
-import { useDocumentLengthUnit } from "../units/documentUnit";
+import { useReadoutUnits } from "../units/documentUnit";
 import {
   COARSE_STEP_FACTOR,
   DEPTH_EPSILON_MM,
@@ -57,6 +57,7 @@ import {
   type ShellAnchor,
 } from "./faceAnchor";
 import { HighlightLines } from "./overlaySegments";
+import { withLengths } from "./gaugeText";
 import { ParametricGauge } from "./ParametricGauge";
 import { useViewportPickStamp } from "./pickStamp";
 
@@ -95,7 +96,7 @@ export function shellTrack(seat: GaugeSeat, unit: LengthUnit): GaugeTrack {
 }
 
 export function ShellGauge({ anchor, thicknessMm, onChange }: ShellGaugeProps) {
-  const unit = useDocumentLengthUnit();
+  const { unit, places } = useReadoutUnits();
   const invalidate = useThree((state) => state.invalidate);
 
   // MEMOISED, and load-bearing rather than tidy: the stop set and the drawn
@@ -103,8 +104,8 @@ export function ShellGauge({ anchor, thicknessMm, onChange }: ShellGaugeProps) {
   // both on every frame of a drag — the allocation in the render loop the
   // viewport rules forbid.
   const track = useMemo(
-    () => shellTrack(anchor.seat, unit),
-    [anchor.seat, unit],
+    () => withLengths(shellTrack(anchor.seat, unit), unit, places),
+    [anchor.seat, unit, places],
   );
   const outline = useMemo(
     () => insetOutline(anchor, thicknessMm),
