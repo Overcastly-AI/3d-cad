@@ -129,9 +129,13 @@ import {
   type GaugeCell,
   type LengthTrack,
   tagWidth,
-  trackInput,
+  openedCell,
+  revertTyped,
+  isUnread,
+  isWrong,
   trackStep,
-  trackTyped,
+  typeText,
+  type TypingState,
 } from "./gaugeText";
 import { gaugePose, projectedSpineLength, spineLength } from "./gaugePose";
 import {
@@ -251,12 +255,6 @@ function toVector3(v: Vec3): Vector3 {
  * has to be able to see that the stops are off, or they will keep testing it.
  */
 const LADDER_FREE_DIM = 0.4;
-
-interface TypingState {
-  /** 0 = the primary cell, 1 = the companion. */
-  cell: 0 | 1;
-  text: string;
-}
 
 /** What every grab carries, whichever mode it is in. */
 interface Grab {
@@ -799,23 +797,18 @@ export function ParametricGauge({
   );
 
   /**
-   * Open a cell with `seed` in it, or with the cell's own value when the caller
-   * has nothing to seed (the `Tab` route). The NUMBER DOES NOT MOVE ON SCREEN:
+   * Open a cell on its own value. The NUMBER DOES NOT MOVE ON SCREEN:
    * `DimensionTagCell` renders readout and input at the same place in the same
    * face, so this reads as "the readout became typeable" rather than as a field
    * appearing, and that is the whole point of reusing the cell.
    */
   const openCell = useCallback(
-    (cell: 0 | 1, seed: string | null) => {
+    (cell: 0 | 1) => {
       const target = cells[cell];
       if (target === undefined) return;
       focusPending.current = true;
-      const next: TypingState = {
-        cell,
-        text: seed ?? trackInput(target.track, target.value),
-      };
-      typingRef.current = next;
-      setTyping(next);
+      typingRef.current = openedCell(cell, target);
+      setTyping(typingRef.current);
     },
     [cells],
   );
@@ -881,8 +874,8 @@ export function ParametricGauge({
           // (the second press went to the grip, which has no use for it, and
           // vanished). The sketcher's promise is "type a digit and it goes in
           // the cell"; half of a two-digit number is not that promise.
-          if (open === null) openCell(0, event.key);
-          else onCellInput(open.text + event.key, open.cell);
+          if (open === null) openCell(0);
+          onCellInput((open?.text ?? "") + event.key, open?.cell ?? 0);
         },
     // CAPTURE, for the same reason `ProposalNote` uses it: this has to run
     // before a bubble listener that claims the same key. Plain
@@ -920,7 +913,9 @@ export function ParametricGauge({
       if (from !== null) ask(track.clamp(from));
       return true;
     }
-    if (typingRef.current !== null) {
+    const open = typingRef.current;
+    if (open !== null) {
+      revertTyped(cells[open.cell] as GaugeCell, open);
       closeCell(true);
       return true;
     }
@@ -931,11 +926,20 @@ export function ParametricGauge({
     // `CancelHandler` in lib/modalGate.ts). An Escape pressed inside that task
     // used to be spent here doing nothing, and the command stayed open.
     return false;
-  }, [ask, closeCell, finishDrag, track]);
+  }, [ask, cells, closeCell, finishDrag, track]);
 
   useCancelKey("drag", grabbed || typing !== null ? revertInnermost : null, {
     whileTyping: true,
   });
+
+  /** Enter, from the grip or a cell. Text that is no value is not accepted. */
+  const submitTyped = useCallback(() => {
+    const open = typingRef.current;
+    const target = open === null ? undefined : cells[open.cell];
+    if (open !== null && target && isUnread(target.track, open.text)) return;
+    closeCell(false);
+    requestSubmit();
+  }, [cells, closeCell, requestSubmit]);
 
   const onKeyDown = useCallback(
     (event: ReactKeyboardEvent<HTMLDivElement>) => {
@@ -947,7 +951,7 @@ export function ParametricGauge({
       // commit path, the editor's own, driven from a third place.
       if (event.key === "Enter") {
         event.preventDefault();
-        requestSubmit();
+        submitTyped();
         return;
       }
       // Tab is the KEYBOARD ROUTE TO PRECISION and it is one key. It used to go
@@ -963,7 +967,7 @@ export function ParametricGauge({
       // simply moves on from a gauge that has nowhere to put it.
       if (event.key === "Tab" && !event.shiftKey && tag !== "none") {
         event.preventDefault();
-        openCell(0, null);
+        openCell(0);
         return;
       }
       const next = track.nudge(readBase(), event.key, event.shiftKey);
@@ -972,7 +976,7 @@ export function ParametricGauge({
       event.stopPropagation();
       ask(next);
     },
-    [ask, openCell, readBase, requestSubmit, tag, track],
+    [ask, openCell, readBase, submitTyped, tag, track],
   );
 
   const onCellKeyDown = useCallback(
@@ -981,13 +985,7 @@ export function ParametricGauge({
       // through the same single path the grip uses.
       if (event.key === "Enter") {
         event.preventDefault();
-        // Half a fraction (`11 15/`) is not a size: the last one still stands.
-        const typed = typingRef.current?.text ?? "";
-        const track = cells[cell]?.track;
-        if (track && typed !== "" && trackTyped(track, typed) === null) return;
-        typingRef.current = null;
-        setTyping(null);
-        requestSubmit();
+        submitTyped();
         return;
       }
       if (event.key === "Tab") {
@@ -1000,7 +998,7 @@ export function ParametricGauge({
         }
         if (next < cells.length) {
           event.preventDefault();
-          openCell(next as 0 | 1, null);
+          openCell(next as 0 | 1);
           return;
         }
         // Past the last cell: let the browser have it, so the gauge is not a
@@ -1008,22 +1006,16 @@ export function ParametricGauge({
         closeCell(false);
       }
     },
-    [cells, closeCell, openCell, requestSubmit],
+    [cells.length, closeCell, openCell, submitTyped],
   );
 
   const onCellInput = useCallback(
     (text: string, cell: 0 | 1) => {
-      const next: TypingState = { cell, text };
-      typingRef.current = next;
-      setTyping(next);
       const target = cells[cell];
       if (target === undefined) return;
-      const parsed = trackTyped(target.track, text);
-      if (parsed === null) return;
-      // A TYPED VALUE IS NEVER SNAPPED — that is the whole reason the fallback
-      // exists. Clamped, because a value the owning form would refuse is the
-      // dead end the flow rule's fourth test forbids.
-      target.onChange(target.track.clamp(parsed));
+      const open = typingRef.current ?? openedCell(cell, target);
+      typingRef.current = typeText(target, open, text);
+      setTyping(typingRef.current);
     },
     [cells],
   );
@@ -1209,6 +1201,7 @@ export function ParametricGauge({
       label: cell.tagLabel,
       width: tagWidth(typing.text),
       hint: cell.track.length?.echo(typing.text),
+      "aria-invalid": isWrong(cell.track, typing.text),
       // UNCONTROLLED: the BROWSER owns the text, and `typingRef` is the only
       // copy code reads. There is deliberately no `value` prop here.
       //

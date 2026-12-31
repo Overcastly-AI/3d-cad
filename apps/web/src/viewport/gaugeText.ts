@@ -7,6 +7,7 @@ import {
   formatLength,
   type GaugeTrack,
   isFractions,
+  isPartialLength,
   type LengthUnit,
   type NumberFormat,
 } from "@loft/design";
@@ -68,9 +69,72 @@ export const trackInput = (track: LengthTrack, value: number): string =>
 /** What typed text comes to, or null while it is no value. */
 export function trackTyped(track: LengthTrack, text: string): number | null {
   if (track.length !== undefined) return track.length.parse(text);
-  const value = Number.parseFloat(text);
-  return Number.isFinite(value) ? value : null;
+  // The whole text or nothing: `22 1/2` read by its start would be 22.
+  const [, sign, decimal, whole = "0", over, under] =
+    NUMBER_RE.exec(text.trim()) ?? [];
+  if (sign === undefined) return null;
+  const value =
+    decimal === undefined
+      ? Number(whole) + Number(over) / Number(under)
+      : Number(decimal);
+  if (!Number.isFinite(value)) return null;
+  return sign === "-" ? -value : value;
 }
+
+/** `22.5`, `22 1/2` or `3/4`, with or without the degree sign. */
+const NUMBER_RE =
+  /^([+-]?)(?:(\d+\.?\d*|\.\d+)|(?:(\d+)[ \t]+)?(\d+)\/(\d+))(?:[ \t]*(?:°|deg))?$/;
+
+/** The text in an open cell. */
+export interface TypingState {
+  /** 0 = the primary cell, 1 = the companion. */
+  cell: 0 | 1;
+  text: string;
+  /** The value the cell opened on: what unreadable text leaves standing. */
+  from: number;
+  /** The owner has been given a value typed here. */
+  asked: boolean;
+}
+
+/** *target*'s cell as it opens, on its own value in full. */
+export const openedCell = (
+  cell: 0 | 1,
+  { track, value }: GaugeCell,
+): TypingState => ({
+  cell,
+  text: trackInput(track, value),
+  from: value,
+  asked: false,
+});
+
+/** Give up what was typed: the owner has the value the cell opened on again. */
+export function revertTyped(target: GaugeCell, open: TypingState): void {
+  if (open.asked) target.onChange(open.from);
+}
+
+/**
+ * The cell now reads *text*. What the owner holds always follows from it: its
+ * value, never snapped but clamped to what the form takes, or the value the
+ * cell opened on. So no OK can save the `1` of an unreadable `1-10/3`.
+ */
+export function typeText(
+  target: GaugeCell,
+  open: TypingState,
+  text: string,
+): TypingState {
+  const typed = trackTyped(target.track, text);
+  if (typed === null) revertTyped(target, open);
+  else target.onChange(target.track.clamp(typed));
+  return { ...open, text, asked: typed !== null };
+}
+
+/** Whether *text* is no value: Enter does nothing. An empty cell gives up. */
+export const isUnread = (track: LengthTrack, text: string): boolean =>
+  text !== "" && trackTyped(track, text) === null;
+
+/** Unread, and not merely unfinished: said on the cell. */
+export const isWrong = (track: LengthTrack, text: string): boolean =>
+  isUnread(track, text) && !isPartialLength(text);
 
 /** A tag cell's width in characters: its usual five, or what the text takes. */
 export const tagWidth = (text: string): number => Math.max(5, text.length);
