@@ -594,9 +594,9 @@ def test_nonrectangular_base_is_unfold_star_error() -> None:
     from geometry.kernel.faces import face_signature_dto
     from geometry.sheet_metal.resolve import FlangeFaceRecord
     from geometry.sheet_metal.unfold import (
-        UnfoldStarError,
         _base_frame,  # pyright: ignore[reportPrivateUsage]
     )
+    from geometry.sheet_metal.unfold_errors import UnfoldStarError
 
     solid = extrude(RegularPolygon(radius=20.0, side_count=3), amount=2.0)
     tri = max(
@@ -625,9 +625,9 @@ def test_split_base_moving_no_base_match_is_unfold_star_error() -> None:
     from build123d import Box
     from geometry.sheet_metal.resolve import FlangeFaceRecord
     from geometry.sheet_metal.unfold import (
-        UnfoldStarError,
         _split_base_moving,  # pyright: ignore[reportPrivateUsage]
     )
+    from geometry.sheet_metal.unfold_errors import UnfoldStarError
     from loft_wire.features import PlanarFaceSignature
     from loft_wire.geometry import Vec3
 
