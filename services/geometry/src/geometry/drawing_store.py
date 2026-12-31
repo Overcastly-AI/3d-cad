@@ -61,7 +61,9 @@ DRAWING_ARTIFACT_STORE_CAPACITY = 64
 #: refused.
 #: 8: an edited dimension no longer turns a short sketch edge round.
 #: 9: picks no longer loosen edges: the last digits of a drawn line can differ.
-ARTIFACT_REVISION = 9
+#: 10: a picked face is the one its name says, so a part whose hole or sketch had
+#: jumped to another face is drawn again.
+ARTIFACT_REVISION = 10
 
 
 def drawing_artifact_key(request: ComposeDrawingRequest) -> str:
