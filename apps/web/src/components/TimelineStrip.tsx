@@ -77,6 +77,8 @@ export interface TimelineStripProps {
     moves: FeatureMoves,
   ) => void;
   onReorder?: (order: string[]) => Promise<FeatureOrderRefusal | null>;
+  /** A dragged mark, or the stop, stays where it is, and why. */
+  onNotMoved?: (message: string) => void;
 }
 
 export function TimelineStrip(props: TimelineStripProps) {
@@ -102,6 +104,7 @@ function Strip({
   previewing = false,
   onChipContextMenu,
   onReorder,
+  onNotMoved,
 }: TimelineStripProps) {
   const held = busy || previewing;
   const features = tree?.features ?? NONE;
@@ -130,7 +133,7 @@ function Strip({
   );
   const { slot, dragging, travel, slotRef, stop } = useTravelStop({
     committed,
-    count,
+    rows,
     busy,
     held,
     way: names.way,
@@ -141,6 +144,7 @@ function Strip({
         ),
       [features, rows, onMoveRollback],
     ),
+    onNotMoved,
   });
   const atEnd = slot >= count - 1;
 
@@ -177,6 +181,7 @@ function Strip({
       keyMoved.current = false;
       requestAnimationFrame(() => markRefs.current.get(id)?.focus());
     },
+    onNotMoved,
     axis: "x",
   });
   const { dropping, refused } = reorder;

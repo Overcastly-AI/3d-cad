@@ -326,7 +326,7 @@ export function PartPage() {
   });
   const { features, sketchProfiles, closedProfiles, bodies, specFromPlaneRef } =
     featureCatalog;
-  const editorSeat = useEditorSeat({ setEditorState, features });
+  const editorSeat = useEditorSeat({ editor, setEditorState, features });
   const editorFormulas = useEditorFormulas({
     partId,
     treeVersion,
@@ -339,7 +339,7 @@ export function PartPage() {
     setSelectedFeatureId,
     patternScopeSeed,
     scopedFeatureIds,
-    setEditorSaving,
+    setSavingEditor,
     setEditorError,
     rollbackBusy,
     setRollbackBusy,
@@ -704,13 +704,17 @@ export function PartPage() {
     editor,
     features,
     setSelectedFeatureId,
-    setEditorSaving,
+    setSavingEditor,
     setEditorError,
     setEditor,
     refreshTreeAndBody,
     beginTreeWrite,
     endTreeWrite,
     noteWrittenTreeVersion,
+    onClosedFailure: useCallback(
+      (message: string) => setTreeActionError(message),
+      [],
+    ),
   });
   // PLUGIN-UI: the Build group's tools and the custom-feature card.
   const { catalog: pluginCatalog } = usePluginCatalog();
@@ -1443,6 +1447,7 @@ export function PartPage() {
           busy={rollbackBusy || historyStep !== null}
           onChipContextMenu={openTreeMenu}
           onReorder={treeActions.reorderTree}
+          onNotMoved={setTreeActionError}
         />
       </div>
       {/* Right-click menus (UI-REVIEW #10) — one primitive, two surfaces. */}

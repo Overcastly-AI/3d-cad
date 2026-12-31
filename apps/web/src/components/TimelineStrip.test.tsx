@@ -12,7 +12,7 @@
  * `features/rollback.test.ts`.
  */
 import { fireEvent, render, screen, within } from "@testing-library/react";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 
 import type {
   EvaluateTreeResult,
@@ -128,6 +128,7 @@ interface Options {
   previewing?: boolean;
   loading?: boolean;
   onReorder?: (order: string[]) => Promise<null>;
+  onNotMoved?: (message: string) => void;
 }
 
 function renderStrip(options: Options = {}) {
@@ -151,6 +152,7 @@ function renderStrip(options: Options = {}) {
     busy: options.busy ?? false,
     previewing: options.previewing ?? false,
     onChipContextMenu,
+    onNotMoved: options.onNotMoved ?? vi.fn(),
     ...(options.onReorder === undefined
       ? {}
       : { onReorder: options.onReorder }),
@@ -594,5 +596,94 @@ describe("TimelineStrip — room", () => {
     usePreferencesStore.setState({ show_timeline: false });
     renderStrip();
     expect(screen.queryByTestId("timeline-strip")).toBeNull();
+  });
+});
+
+/** Coming back to the tab reads the part again, in the middle of a drag. */
+describe("TimelineStrip — the list changes under a drag", () => {
+  beforeAll(() => {
+    Element.prototype.setPointerCapture ??= () => undefined;
+  });
+  const [a, b, c, d] = ["a", "b", "c", "d"].map((id) =>
+    fillet(id, id.toUpperCase()),
+  ) as [FeatureResponse, FeatureResponse, FeatureResponse, FeatureResponse];
+  const added = fillet("new", "NEW");
+  const again = (features: FeatureResponse[]) => ({
+    tree: { ...tree(features), tree_version: 2 },
+  });
+  /** Mark and gap *at* take the 100 px from 100 *at*. */
+  const layOut = (element: Element | null | undefined, at: number) =>
+    vi.spyOn(element as Element, "getBoundingClientRect").mockReturnValue({
+      left: at * 100,
+      right: at * 100 + 100,
+      width: 100,
+      top: 0,
+      bottom: 40,
+      height: 40,
+    } as DOMRect);
+
+  function dragMark(then: FeatureResponse[]) {
+    const onReorder = vi.fn().mockResolvedValue(null);
+    const onNotMoved = vi.fn();
+    const { rerender } = renderStrip({
+      features: [a, b, c, d],
+      onReorder,
+      onNotMoved,
+    });
+    [0, 1, 2, 3].forEach((at) =>
+      layOut(screen.getByTestId(`timeline-chip-${at}`), at),
+    );
+    const held = screen.getByTestId("timeline-chip-2");
+    fireEvent.pointerDown(held, { button: 0, pointerId: 1, clientX: 250 });
+    fireEvent.pointerMove(held, { pointerId: 1, clientX: 150 });
+    rerender(again(then));
+    fireEvent.pointerUp(held, { pointerId: 1 });
+    return { onReorder, onNotMoved };
+  }
+
+  it("moves the mark that was picked up", () => {
+    const { onReorder } = dragMark([added, a, b, c, d]);
+    expect(onReorder).toHaveBeenCalledWith(["new", "a", "c", "b", "d"]);
+  });
+
+  it("says so when the mark is gone", () => {
+    const { onReorder, onNotMoved } = dragMark([a, b, d]);
+    expect(onReorder).not.toHaveBeenCalled();
+    expect(onNotMoved).toHaveBeenCalledExactlyOnceWith(
+      "C was not moved. It is no longer there.",
+    );
+  });
+
+  /** Drag the stop from the end to after B. */
+  function dragStop(then: FeatureResponse[]) {
+    const onNotMoved = vi.fn();
+    const { rerender, onMoveRollback } = renderStrip({
+      features: [a, b, c, d],
+      onNotMoved,
+    });
+    [0, 1, 2, 3].forEach((at) =>
+      layOut(screen.getByTestId(`rollback-slot-${at}`).parentElement, at),
+    );
+    fireEvent.pointerDown(screen.getByRole("slider"), { button: 0 });
+    fireEvent(window, new MouseEvent("pointermove", { clientX: 150 }));
+    expect(screen.getByTestId("timeline-position")).toHaveTextContent("2 of 4");
+    rerender(again(then));
+    fireEvent(window, new MouseEvent("pointerup"));
+    return { onMoveRollback, onNotMoved };
+  }
+
+  it("rolls back to the feature the stop was dropped after", () => {
+    const { onMoveRollback, onNotMoved } = dragStop([added, a, b, c, d]);
+    expect(onMoveRollback).toHaveBeenCalledExactlyOnceWith("b");
+    expect(onNotMoved).not.toHaveBeenCalled();
+  });
+
+  it("leaves the stop and says so when that feature is gone", () => {
+    const { onMoveRollback, onNotMoved } = dragStop([a, c, d]);
+    expect(onMoveRollback).not.toHaveBeenCalled();
+    expect(onNotMoved).toHaveBeenCalledExactlyOnceWith(
+      "The stop was not moved. B, where you dropped it, is no longer there.",
+    );
+    expect(screen.getByTestId("timeline-position")).toHaveTextContent("3 of 3");
   });
 });

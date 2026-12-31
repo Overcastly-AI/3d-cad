@@ -2,7 +2,14 @@
  * PartBrowser: what each row says, its menu, its keys, and moving a feature.
  * The rows are read by their accessible names, as a screen reader reads them.
  */
-import { act, fireEvent, render, screen, within } from "@testing-library/react";
+import {
+  cleanup,
+  act,
+  fireEvent,
+  render,
+  screen,
+  within,
+} from "@testing-library/react";
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type {
@@ -1014,6 +1021,85 @@ describe("PartBrowser reorder", () => {
     );
     fireEvent.pointerUp(grip, { pointerId: 1 });
     expect(onReorder).not.toHaveBeenCalled();
+  });
+
+  // Coming back to the tab reads the part again, in the middle of a drag.
+  describe("when the list changes under a drag", () => {
+    const [a, b, c, d] = ["a", "b", "c", "d"].map((id) =>
+      fillet(id, id.toUpperCase()),
+    ) as [FeatureResponse, FeatureResponse, FeatureResponse, FeatureResponse];
+    const added = fillet("new", "NEW");
+    /** Drag C to row *to* of A B C D, read *then* instead, and drop. */
+    function dragC(to: number, then: FeatureResponse[]) {
+      const onReorder = vi.fn().mockResolvedValue(null);
+      const onNotMoved = vi.fn();
+      const { update } = renderPanel([a, b, c, d], undefined, {
+        onReorder,
+        onNotMoved,
+      });
+      layOutRows();
+      const held = screen.getByTestId("feature-select-2");
+      fireEvent.pointerDown(held, {
+        button: 0,
+        pointerId: 1,
+        clientY: midOf(2),
+      });
+      fireEvent.pointerMove(held, { pointerId: 1, clientY: midOf(to) });
+      update({ tree: { ...tree(then), tree_version: 2 } });
+      fireEvent.pointerUp(held, { pointerId: 1 });
+      return { order: onReorder.mock.calls[0]?.[0], onReorder, onNotMoved };
+    }
+
+    it("moves the feature that was picked up, to where it was aimed", () => {
+      expect(dragC(1, [added, a, b, c, d]).order).toEqual([
+        "new",
+        "a",
+        "c",
+        "b",
+        "d",
+      ]);
+    });
+
+    it("keeps to the side of the target it was aimed at", () => {
+      // C was to go before B, which another window has put after it since.
+      expect(dragC(1, [a, c, d, b]).order).toEqual(["a", "d", "c", "b"]);
+      cleanup();
+      // C was to go after D, which is above it now.
+      expect(dragC(3, [d, a, b, c]).order).toEqual(["d", "c", "a", "b"]);
+    });
+
+    it("drops wherever the pointer is let go", () => {
+      const onReorder = vi.fn().mockResolvedValue(null);
+      renderPanel([a, b, c, d], undefined, { onReorder });
+      layOutRows();
+      const held = screen.getByTestId("feature-select-2");
+      const at = (row: number) => ({ pointerId: 1, clientY: midOf(row) });
+      fireEvent.pointerDown(held, { button: 0, ...at(2) });
+      fireEvent.pointerMove(held, at(1));
+      fireEvent.pointerUp(document.body, { pointerId: 1 });
+      expect(onReorder).toHaveBeenCalledExactlyOnceWith(["a", "c", "b", "d"]);
+      expect(screen.queryByTestId("reorder-seat")).toBeNull();
+    });
+
+    it("sends nothing when it is there already", () => {
+      const { onReorder, onNotMoved } = dragC(1, [a, c, b, d]);
+      expect(onReorder).not.toHaveBeenCalled();
+      expect(onNotMoved).not.toHaveBeenCalled();
+    });
+
+    it.each([
+      ["picked up", [a, b, d], "C was not moved. It is no longer there."],
+      [
+        "dropped on",
+        [a, c, d],
+        "C was not moved. B, where you dropped it, is no longer there.",
+      ],
+    ])("says so when the feature %s is gone", (_, then, message) => {
+      const { onReorder, onNotMoved } = dragC(1, then);
+      expect(onReorder).not.toHaveBeenCalled();
+      expect(onNotMoved).toHaveBeenCalledExactlyOnceWith(message);
+      expect(screen.queryByTestId("reorder-seat")).toBeNull();
+    });
   });
 
   it("Escape abandons the drag — nothing sent, nothing seated", () => {

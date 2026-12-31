@@ -52,10 +52,12 @@ export interface RefusedPlace {
 /** Movement (px) that turns a press into a drag. */
 const DRAG_THRESHOLD = 4;
 
+/** By id: the part can be read again in mid-drag, and every row may move. */
 interface Drag {
-  readonly featureId: string;
-  readonly from: number;
-  readonly to: number;
+  readonly feature: FeatureResponse;
+  readonly target: FeatureResponse;
+  /** The side of the target it was aimed at. */
+  readonly after: boolean;
 }
 
 export function useRowReorder({
@@ -68,6 +70,7 @@ export function useRowReorder({
   onReorder,
   rowElement,
   onMoved,
+  onNotMoved,
   axis = "y",
 }: {
   features: readonly FeatureResponse[];
@@ -81,6 +84,8 @@ export function useRowReorder({
   rowElement: (featureId: string) => HTMLElement | null;
   /** The tree took the move: keep the keyboard on the row that moved. */
   onMoved: (featureId: string) => void;
+  /** The move was dropped because a feature it needs is gone: tell the user. */
+  onNotMoved: ((message: string) => void) | undefined;
   /** Which way the build order runs: down the browser, along the timeline. */
   axis?: "x" | "y";
 }) {
@@ -89,7 +94,7 @@ export function useRowReorder({
   const [refused, setRefused] = useState<RefusedPlace | null>(null);
   const [busy, setBusy] = useState(false);
   /** A press that has not moved far enough to be a drag. */
-  const press = useRef<{ from: number; at: number } | null>(null);
+  const press = useRef<{ featureId: string; at: number } | null>(null);
   /** The click that ends a drag is not a selection. */
   const dragged = useRef(false);
   const enabled = onReorder !== undefined && seats.length > 1;
@@ -184,6 +189,27 @@ export function useRowReorder({
     [seats],
   );
 
+  /** Where the drag would land in the list as it is now, or null. */
+  const landing = (of: Drag): { from: number; to: number } | null => {
+    const from = seatOf(of.feature.id);
+    const at = seatOf(of.target.id);
+    if (from === -1 || at === -1) return null;
+    // Going down lands after the row, going up before it: on the other side it
+    // is the row next to it.
+    const to =
+      from === at || at > from === of.after ? at : of.after ? at + 1 : at - 1;
+    return { from, to };
+  };
+
+  // The row that was picked up is gone, and the end of the drag with it.
+  const lost = drag !== null && seatOf(drag.feature.id) === -1;
+  useEffect(() => {
+    if (drag === null || !lost) return;
+    press.current = null;
+    setDrag(null);
+    onNotMoved?.(`${drag.feature.name} was not moved. It is no longer there.`);
+  }, [drag, lost, onNotMoved]);
+
   /** One place up or down. A sketch under a feature moves with it, so not. */
   const nudge = useCallback(
     (featureId: string, delta: -1 | 1) => {
@@ -259,46 +285,70 @@ export function useRowReorder({
       (event.target as Element).closest("button, input") !== null
     )
       return;
-    const from = seatOf(featureId);
-    if (from === -1) return;
+    if (seatOf(featureId) === -1) return;
     event.currentTarget.setPointerCapture?.(event.pointerId);
-    press.current = { from, at: along(event) };
+    press.current = { featureId, at: along(event) };
   };
   const move = (event: ReactPointerEvent<HTMLElement>) => {
     if (press.current === null) return;
-    const { from, at } = press.current;
+    const { featureId, at } = press.current;
     if (drag === null && Math.abs(along(event) - at) < DRAG_THRESHOLD) return;
     dragged.current = true;
+    const from = seatOf(featureId);
+    if (from === -1) return;
     const to = seatAt(along(event), from);
-    const featureId = seats[from]?.feature.id;
-    if (featureId !== undefined && drag?.to !== to) {
+    const feature = seats[from]?.feature;
+    const target = seats[to]?.feature;
+    if (feature === undefined || target === undefined) return;
+    const after = to > from;
+    if (drag?.target.id !== target.id || drag.after !== after) {
       setRefused(null);
-      setDrag({ featureId, from, to });
+      setDrag({ feature, target, after });
     }
   };
   const end = () => {
+    // The row and the window both hear the release.
+    if (press.current === null) return;
     press.current = null;
     if (drag === null) return;
     setDrag(null);
-    attempt(drag.from, drag.to);
+    const place = landing(drag);
+    if (place !== null) attempt(place.from, place.to);
+    else if (!lost)
+      onNotMoved?.(
+        `${drag.feature.name} was not moved. ${drag.target.name}, where you dropped it, is no longer there.`,
+      );
   };
   const cancel = () => {
     press.current = null;
     setDrag(null);
   };
 
+  // A row the new list puts elsewhere loses the pointer it had captured, and
+  // the release can then be anywhere.
+  const endNow = useRef(end);
+  endNow.current = end;
+  const dragging = drag !== null;
+  useEffect(() => {
+    if (!dragging) return;
+    const released = () => endNow.current();
+    window.addEventListener("pointerup", released);
+    return () => window.removeEventListener("pointerup", released);
+  }, [dragging]);
+
+  const place = drag === null ? null : landing(drag);
   const dropping =
-    drag === null || drag.from === drag.to
+    drag === null || place === null || place.from === place.to
       ? null
       : {
-          targetId: seats[drag.to]?.feature.id ?? "",
-          after: drag.to > drag.from,
-          conflict: conflictAt(drag.from, drag.to),
+          targetId: drag.target.id,
+          after: drag.after,
+          conflict: conflictAt(place.from, place.to),
         };
 
   return {
     enabled,
-    draggingId: drag?.featureId ?? null,
+    draggingId: drag?.feature.id ?? null,
     dropping,
     refused,
     dismissRefusal: () => setRefused(null),

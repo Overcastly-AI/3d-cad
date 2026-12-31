@@ -53,7 +53,8 @@ beforeEach(async () => {
     editor: { kind: "extrude", mode: "edit", featureId: "f" } as never,
     features: [extrude(20)],
     setSelectedFeatureId: vi.fn(),
-    setEditorSaving: vi.fn(),
+    setSavingEditor: vi.fn(),
+    onClosedFailure: vi.fn(),
     setEditorError,
     setEditor,
     // The re-read fails: the window keeps what it had.
