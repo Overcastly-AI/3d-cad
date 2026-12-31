@@ -63,7 +63,8 @@ DRAWING_ARTIFACT_STORE_CAPACITY = 64
 #: 9: picks no longer loosen edges: the last digits of a drawn line can differ.
 #: 10: a picked face is the one its name says, so a part whose hole or sketch had
 #: jumped to another face is drawn again.
-ARTIFACT_REVISION = 10
+#: 11: the same for faces of sweeps, twists and extrudes trimmed at a face.
+ARTIFACT_REVISION = 11
 
 
 def drawing_artifact_key(request: ComposeDrawingRequest) -> str:

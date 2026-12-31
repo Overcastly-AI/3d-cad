@@ -401,6 +401,15 @@ subshape or nothing (`subshape_unresolved`). A split piece's qualifier
 
 - Revolve and loft sides are named from the profile edge's sketch entity
   (`side:<id>:<span>` past two loft sections).
+- A sweep's side is `side:<profile curve>:<path curve>`, read from OCCT's own
+  history. Sides in one plane are one face, named after the path curve drawn first,
+  and it answers to the others. The cap on the profile is `start`, whichever way
+  the path is drawn, and the other is `end`. If the profile stands part-way along
+  the path neither cap is on it, so each is `cap:<path curve>:<a|b>`, the end of
+  that curve. (_Rejected:_ `start` as the path's first point: OCCT may walk the
+  path either way, and the caps would trade names.)
+- A twist, and an extrude ended on a tilted or curved face, have the names of the
+  straight extrude or sweep, so turning either on or off keeps every pick.
 - A pattern copy is `<pattern>:i<k>:<source face>`, a mirror image
   `<mirror>:m:<source face>`.
 - Each piece of a split face is `<name>/<digest of its neighbors' names>`,
