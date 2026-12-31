@@ -322,3 +322,28 @@ def test_a_repeated_view_id_is_refused() -> None:
     raw["layout"]["views"][4]["view_id"] = raw["layout"]["views"][3]["view_id"]
     with pytest.raises(ValueError, match="repeats a projection"):
         _compose(raw)
+
+
+def test_the_title_block_follows_the_parts_own_copy_until_it_is_typed() -> None:
+    """Nothing on a sheet keeps an older material but what was typed there."""
+    raw = _raw()
+
+    def own(name: str, text: str) -> dict[str, Any]:
+        held = {
+            "id": str(UUID(int=44)),
+            "name": name,
+            "density_text": text,
+            "density_unit": "g/cm3",
+            "density_kg_m3": float(text) * 1000,
+            "look": "aluminum_machined",
+        }
+        return {"default_material": f"custom:{UUID(int=44)}", "custom": [held]}
+
+    # 8 429.2 mm3 of it: 40 x 25 x 10 less two bores of 10 mm.
+    for name, text, mass in (("Bar", "2.7", "22.8 g"), ("Bar 2", "5.4", "45.5 g")):
+        raw["part_materials"] = own(name, text)
+        sheet = _compose(raw)
+        assert (_cell(sheet, "material"), _cell(sheet, "mass")) == (name, mass)
+    raw["layout"]["title_block"].update(material="Bar", mass="22.8 g")
+    sheet = _compose(raw)
+    assert (_cell(sheet, "material"), _cell(sheet, "mass")) == ("Bar", "22.8 g")

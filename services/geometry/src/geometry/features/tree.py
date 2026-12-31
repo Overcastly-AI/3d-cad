@@ -37,7 +37,7 @@ from loft_wire.features import (
 )
 from loft_wire.geometry import MeshStats, ShapeProperties
 from loft_wire.materials import (
-    MaterialKey,
+    MaterialRef,
     density_kg_m3,
     resolve_body_material,
 )
@@ -403,12 +403,14 @@ class _PublishedArtifacts:
     ``/evaluate``, each of which used to pay its own full rebuild (docs/PERF.md)
     — skips the re-measure and the re-tessellation too, not just the rebuild.
     Reused ONLY when the resume consumed zero further features AND the resolved
-    per-body material is unchanged, because that is exactly the input the
+    per-body density is unchanged, because that is exactly the input the
     measurement (and therefore ``mass_g``) depends on; everything else these
     values derive from is already pinned by the prefix key.
     """
 
-    body_materials: dict[uuid.UUID, MaterialKey | None]
+    #: The densities, not only the names: a part's own copy of a material keeps
+    #: its name when its density is updated.
+    body_densities: dict[uuid.UUID, float | None]
     body_measures: dict[uuid.UUID, ShapeProperties]
     properties: ShapeProperties
     shape: BodyShape
@@ -520,7 +522,7 @@ def rebuild_cache_stats() -> CacheStats:
 
 
 def _published_artifacts(
-    body_materials: dict[uuid.UUID, MaterialKey | None],
+    body_densities: dict[uuid.UUID, float | None],
     body_measures: dict[uuid.UUID, ShapeProperties],
     properties: ShapeProperties | None,
     shape: BodyShape | None,
@@ -536,7 +538,7 @@ def _published_artifacts(
     if shape is None or properties is None or glb is None or mesh is None:
         return None
     return _PublishedArtifacts(
-        body_materials=body_materials,
+        body_densities=body_densities,
         body_measures=body_measures,
         properties=properties,
         shape=shape,
@@ -1353,9 +1355,13 @@ def _evaluate_tree(
     # Material per body (docs/design/materials.md §2): the per-body override if
     # the request carries one, else the document default, else None = "nobody has
     # said what this is made of", which is reported as no mass at all.
-    body_materials: dict[uuid.UUID, MaterialKey | None] = {
+    body_materials: dict[uuid.UUID, MaterialRef | None] = {
         base_id: resolve_body_material(request.materials, base_id)
         for base_id in state.bodies
+    }
+    body_densities = {
+        base_id: density_kg_m3(material, request.materials)
+        for base_id, material in body_materials.items()
     }
     body_measures: dict[uuid.UUID, ShapeProperties] = {}
     reused_nbytes: int | None = None
@@ -1363,7 +1369,7 @@ def _evaluate_tree(
         state.bodies
         and not body_invalidated
         and unchanged is not None
-        and unchanged.body_materials == body_materials
+        and unchanged.body_densities == body_densities
     ):
         # The same tree, again, made of the same stuff: this IS the previous
         # call's answer, reused byte-for-byte rather than re-derived (a re-measure
@@ -1395,7 +1401,7 @@ def _evaluate_tree(
         # part's mass is then None: absent, never zero.
         for base_id, body in state.bodies.items():
             body_measures[base_id] = measure_shape(
-                body, density_kg_m3=density_kg_m3(body_materials[base_id])
+                body, density_kg_m3=body_densities[base_id]
             )
         measured = list(body_measures.values())
         # ONE body — which may itself be a multi-lump Compound (a disjoint
@@ -1477,7 +1483,7 @@ def _evaluate_tree(
                 last_good_feature_id=last_good_feature_id,
                 suppressed_ids=frozenset(suppressed_ids),
                 artifacts=_published_artifacts(
-                    body_materials, body_measures, properties, shape, glb, mesh
+                    body_densities, body_measures, properties, shape, glb, mesh
                 ),
                 nbytes=reused_nbytes,
             ),

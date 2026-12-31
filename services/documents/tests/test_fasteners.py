@@ -110,10 +110,11 @@ def test_one_insert_fills_every_hole_from_one_part(client: TestClient) -> None:
     part = _get(client, f"/parts/{body['part_id']}")
     assert part["name"] == "ISO 4762 M6 x 20"
     assert part["materials"]["default_material"] == "steel_fastener"
-    folders = {
-        f["id"]: f["name"] for f in _get(client, "/folders?kind=part")["folders"]
-    }
-    assert folders[part["folder_id"]] == "Fasteners"
+    # It belongs to the assembly: the parts list and its folders stay as they were.
+    assert part["folder_id"] is None
+    assert [row["id"] for row in body["graph"]["own_parts"]] == [body["part_id"]]
+    assert [row["name"] for row in _get(client, "/parts")["parts"]] == ["Plate"]
+    assert _get(client, "/folders?kind=part")["folders"] == []
 
     graph = body["graph"]
     assert graph["doc_version"] == 2
@@ -144,7 +145,7 @@ def test_the_same_size_reuses_the_part_and_another_makes_one(
 ) -> None:
     assembly, plate = _plate(client)
     first = _insert(client, assembly, [_rim(plate, 0.0)])
-    # Renamed and moved to another material, it is still this screw.
+    # Renamed, it is still this screw; its one component is renamed with it.
     _json(
         client.patch(
             f"/api/v1/parts/{first['part_id']}",
@@ -155,7 +156,11 @@ def test_the_same_size_reuses_the_part_and_another_makes_one(
     )
     again = _insert(client, assembly, [_rim(plate, 20.0)])
     assert (again["part_id"], again["part_created"]) == (first["part_id"], False)
-    assert again["graph"]["instances"][-1]["name"] == "Our M6 screw <1>"
+    assert [row["name"] for row in again["graph"]["instances"]] == [
+        "Plate <1>",
+        "Our M6 screw <1>",
+        "Our M6 screw <2>",
+    ]
 
     longer = _insert(
         client, assembly, [_rim(plate, 40.0)], {**CAP_SCREW, "length_mm": 25.0}
@@ -606,6 +611,44 @@ def test_a_resized_stack_keeps_its_instances_pattern_and_joints(
     )
     for part in ("instances", "mates", "patterns"):
         assert undone[part] == before[part]
+
+
+def test_a_linked_screw_is_changed_in_the_design_and_never_in_its_file(
+    client: TestClient,
+) -> None:
+    """A screw placed from a file, as every one was before designs owned theirs: another
+    size is a part of the design's own, and the file stays as it is."""
+    first, plate = _plate(client)
+    made = _insert(client, first, [_rim(plate, 0.0)])["part_id"]
+    screw = _post(client, f"/parts/{made}/duplicate", {}, 201)["id"]
+    assembly = _post(client, "/assemblies", {"name": "Older"}, 201)["id"]
+    ids = [
+        _post(
+            client,
+            f"/assemblies/{assembly}/instances",
+            {
+                "expected_version": n,
+                "ref_document_id": screw,
+                "ref_document_kind": "part",
+                "name": f"ISO 4762 M6 x 20 <{n + 1}>",
+            },
+            201,
+        )["instance"]["id"]
+        for n in range(2)
+    ]
+
+    def file() -> list[Any]:
+        return [_get(client, f"/parts/{screw}{at}") for at in ("", "/features")]
+
+    before = file()
+    graph = _edit(client, assembly, [{"instance_id": ids[0]}], M8)["graph"]
+    changed, kept = (row["ref_document_id"] for row in graph["instances"])
+    assert (kept, file()) == (screw, before)
+    assert [row["id"] for row in graph["own_parts"]] == [changed]
+    # And back again: the file's screw is still in the design, so it is that one.
+    graph = _edit(client, assembly, [{"instance_id": ids[0]}], CAP_SCREW)["graph"]
+    assert [row["ref_document_id"] for row in graph["instances"]] == [screw, screw]
+    assert file() == before
 
 
 def test_a_drawings_item_numbers_survive_an_edit(client: TestClient) -> None:

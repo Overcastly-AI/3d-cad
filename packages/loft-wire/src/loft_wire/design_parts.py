@@ -33,3 +33,28 @@ class ComponentCreate(BaseModel):
         description="What to call the part. Absent: the next free 'Part 1', "
         "'Part 2' of the design.",
     )
+
+
+class PartSaveOut(BaseModel):
+    """``POST /assemblies/{id}/parts/{part_id}/save-out``: one of the design's own
+    parts becomes a part of its own, and the design shows it linked."""
+
+    expected_version: int = Field(
+        ge=0, description="Optimistic-concurrency guard (design §1.2)"
+    )
+    name: PartName = Field(
+        description="What to call it. A name taken in the folder is refused (409 "
+        "`part_name_taken`)"
+    )
+    folder_id: uuid.UUID | None = Field(
+        default=None, description="The parts folder to file it in; null is unfiled"
+    )
+
+
+class PartCopyHere(BaseModel):
+    """``POST /assemblies/{id}/parts/{part_id}/copy-here``: the design gets its own
+    copy of a linked part, and every component that showed the part shows the copy."""
+
+    expected_version: int = Field(
+        ge=0, description="Optimistic-concurrency guard (design §1.2)"
+    )

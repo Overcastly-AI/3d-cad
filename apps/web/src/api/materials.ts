@@ -14,7 +14,10 @@ import type { PartResponse } from "./parts";
 
 /** One library material: key, display name, density (kg/m³). */
 export type Material = components["schemas"]["Material"];
-/** The closed material vocabulary — an unknown key is a boundary error. */
+/** The closed library vocabulary. */
+export type LibraryMaterialKey = Material["key"];
+/** What a body can be made of: a library key, or `custom:<id>` for a material
+ * of the user's own, copied into the part's `custom` list. */
 export type MaterialKey =
   components["schemas"]["BodyMaterialAssignment"]["material"];
 /** A part's whole assignment: one document default + per-body overrides. */
@@ -28,24 +31,6 @@ export type BodyMaterialAssignment =
  * has no material instead of going quiet when the part total is null (§3).
  */
 export type BodyLumpInfo = components["schemas"]["BodyLumpInfo"];
-
-/**
- * A compile-time proof that the library entry and the assignment agree on the
- * key literal. They reach the client through different schemas
- * (`Material.key` from the library response, `BodyMaterialAssignment.material`
- * from the PATCH body), so a divergence would otherwise surface as the picker
- * offering a key the PATCH rejects — at runtime, on a user. This fails `tsc`
- * instead.
- */
-type MutuallyAssignable<A, B> = [A] extends [B]
-  ? [B] extends [A]
-    ? true
-    : false
-  : false;
-export const MATERIAL_KEYS_AGREE: MutuallyAssignable<
-  MaterialKey,
-  Material["key"]
-> = true;
 
 /**
  * The built-in library, served by the gateway (`b8e491f` added the proxy twin

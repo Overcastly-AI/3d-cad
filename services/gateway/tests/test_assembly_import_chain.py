@@ -429,8 +429,9 @@ def test_chain_name_collision_is_409_leaving_no_orphan_documents(
             assert _error_code(second) == "assembly_name_taken"
 
             parts = await chain.client.get("/api/v1/parts", headers=headers)
-            assert len(parts.json()["parts"]) == 2  # only the first import's parts
+            assert parts.json()["parts"] == []  # they belong to the assembly
             assemblies = await chain.client.get("/api/v1/assemblies", headers=headers)
-            assert len(assemblies.json()["assemblies"]) == 1
+            [only] = assemblies.json()["assemblies"]  # the first import's
+            assert (only["component_count"], only["linked_count"]) == (3, 0)
 
     asyncio.run(scenario())

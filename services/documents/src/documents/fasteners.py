@@ -3,16 +3,17 @@
 ``GET /api/v1/fasteners`` serves the table, ``POST /api/v1/fasteners/preview``
 expands one fastener without storing anything, and
 ``POST /api/v1/assemblies/{id}/fasteners`` puts one in each picked hole: it
-finds the owner's part of that size or makes it, and adds an instance and a
+finds the design's part of that size or makes it, and adds an instance and a
 rigid joint per hole, all in one transaction and one undo step. A part is made
 once per size, so the parts list counts every screw of a size on one line. A
 stack (FASTENER-STACKS, RESEARCH §38) does the same for its washers and nut,
 marks their joints as one stack, and may be repeated at every hole like the
 picked one by a hole-driven pattern of all its members.
 
-New parts are filed in a "Fasteners" folder of the parts drawer, as Toolbox
-keeps its parts out of the way of yours. Undoing an insert leaves the part
-there for the next one, and it can be deleted like any other.
+A new part belongs to the design (docs/design/one-file): a design with screws in
+it is one file. One the design already has of that size is used again, its own or
+one linked from the parts list, so what older designs hold goes on being counted
+together. Undoing an insert leaves the part with the design for the next one.
 """
 
 import uuid
@@ -51,7 +52,7 @@ from loft_wire.materials import MaterialAssignment
 from loft_wire.signatures import EdgeSignature
 from py_kit import ConflictError, ValidationApiError, get_logger
 from py_kit.db import SessionDep
-from sqlalchemy import select
+from sqlalchemy import or_, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -60,7 +61,6 @@ from documents.assemblies import (
     ensure_fresh,
     ensure_mate_members,
     graph_response,
-    serialize_owner_writes,
 )
 from documents.assembly_history import (
     ASSEMBLY_HISTORY,
@@ -72,6 +72,7 @@ from documents.custom_features import prepare_custom_write
 from documents.expansion import off_loop
 from documents.fastener_rows import fastener_features, fasteners_of
 from documents.occurrences import reject_oversize
+from documents.own_parts import placed_own_parts
 from documents.parts import Principal, get_owned_assembly
 from documents.pattern_rows import require_pattern_room, validate_pattern
 from documents.step_import import unique_name
@@ -80,8 +81,6 @@ _logger = get_logger("documents.fasteners")
 
 router = APIRouter(prefix="/api/v1", tags=["fasteners"])
 
-#: The parts-drawer folder new library parts are filed in.
-FASTENER_FOLDER = "Fasteners"
 #: What a library fastener is made of (its part's default, which the user may
 #: change like any part's).
 FASTENER_MATERIALS = MaterialAssignment(default_material="steel_fastener")
@@ -114,12 +113,12 @@ def _feature(
     return prepare_custom_write(part, envelope, feature_id, 0, [])
 
 
-def _new_part(owner_id: uuid.UUID, name: str, folder_id: uuid.UUID | None) -> db.Part:
+def _new_part(owner_id: uuid.UUID, name: str, design_id: uuid.UUID | None) -> db.Part:
     return db.Part(
         id=uuid.uuid4(),
         owner_id=owner_id,
         name=name,
-        folder_id=folder_id,
+        design_id=design_id,
         materials=FASTENER_MATERIALS.model_dump(mode="json"),
         parameters=[],
         tree_version=1,
@@ -153,16 +152,23 @@ async def preview_fastener(
 
 
 async def _existing_part(
-    session: AsyncSession, owner_id: uuid.UUID, fastener: FastenerSpec
+    session: AsyncSession, assembly: db.Assembly, fastener: FastenerSpec
 ) -> db.Part | None:
-    """The owner's oldest part that is exactly this fastener, and will stay so:
-    one whose size follows a formula is this size only for now."""
+    """The part of the design that is exactly this fastener, and will stay so: one
+    whose size follows a formula is this size only for now. One that is placed before
+    one kept for undo, then the oldest."""
+    placed = select(db.Instance.ref_document_id).where(
+        db.Instance.assembly_id == assembly.id,
+        db.Instance.ref_document_kind == "part",
+    )
     rows = (
         await session.scalars(
             fastener_features()
             .join(db.Part, db.Part.id == db.Feature.part_id)
-            # Never one that belongs to a design: it goes when that design does.
-            .where(db.Part.owner_id == owner_id, db.Part.design_id.is_(None))
+            .where(
+                db.Part.owner_id == assembly.owner_id,
+                or_(db.Part.id.in_(placed), db.Part.design_id == assembly.id),
+            )
         )
     ).all()
     same = [
@@ -179,40 +185,17 @@ async def _existing_part(
     return await session.scalar(
         select(db.Part)
         .where(db.Part.id.in_(same))
-        .order_by(db.Part.created_at, db.Part.id)
+        .order_by(db.Part.id.not_in(placed), db.Part.created_at, db.Part.id)
         .limit(1)
     )
 
 
-async def _folder(session: AsyncSession, owner_id: uuid.UUID) -> db.Folder:
-    folder = await session.scalar(
-        select(db.Folder).where(
-            db.Folder.owner_id == owner_id,
-            db.Folder.kind == "part",
-            db.Folder.parent_id.is_(None),
-            db.Folder.name == FASTENER_FOLDER,
-        )
-    )
-    if folder is None:
-        folder = db.Folder(
-            id=uuid.uuid4(), owner_id=owner_id, kind="part", name=FASTENER_FOLDER
-        )
-        session.add(folder)
-        await session.flush()
-    return folder
-
-
 async def _make_part(
-    session: AsyncSession, owner_id: uuid.UUID, fastener: FastenerSpec
+    session: AsyncSession, assembly: db.Assembly, fastener: FastenerSpec
 ) -> db.Part:
-    folder = await _folder(session, owner_id)
-    taken = await session.scalars(
-        select(db.Part.name).where(
-            db.Part.owner_id == owner_id, db.Part.folder_id == folder.id
-        )
-    )
+    taken = {part.name for part in await placed_own_parts(session, assembly.id)}
     name = designation(fastener)
-    part = _new_part(owner_id, unique_name(name, set(taken)), folder.id)
+    part = _new_part(assembly.owner_id, unique_name(name, taken), assembly.id)
     feature_id = uuid.uuid4()
     envelope = await off_loop(_feature, part, feature_id, fastener)
     session.add(part)
@@ -231,15 +214,15 @@ async def _make_part(
     return part
 
 
-async def library_part(
-    session: AsyncSession, owner_id: uuid.UUID, fastener: FastenerSpec
+async def design_fastener(
+    session: AsyncSession, assembly: db.Assembly, fastener: FastenerSpec
 ) -> tuple[db.Part, bool]:
-    """The owner's part that is *fastener*, and whether it was made just now.
-    Call it under :func:`serialize_owner_writes`: it is read-then-write."""
-    found = await _existing_part(session, owner_id, fastener)
+    """The design's part that is *fastener*, and whether it was made just now. The
+    caller holds the design, so two at once cannot each make one."""
+    found = await _existing_part(session, assembly, fastener)
     if found is not None:
         return found, False
-    return await _make_part(session, owner_id, fastener), True
+    return await _make_part(session, assembly, fastener), True
 
 
 def reject_over_limit(
@@ -314,9 +297,6 @@ async def insert_fasteners(
     """Put a fastener, or a stack of them, in each hole, seated on its faces."""
     assembly = await get_owned_assembly(session, owner_id, assembly_id, for_update=True)
     ensure_fresh(assembly, request.expected_version)
-    # Find-or-create is read-then-write: one insert per owner at a time, so two
-    # at once cannot each make the same part.
-    await serialize_owner_writes(session, owner_id)
     pre_op = await ASSEMBLY_HISTORY.baseline_state(session, assembly)
     instances = list(await ordered_instances(session, assembly_id))
     mates = await ordered_mates(session, assembly_id)
@@ -332,7 +312,7 @@ async def insert_fasteners(
         parts: dict[FastenerRole, db.Part] = {}
         created = False
         for member in members:
-            part, made = await library_part(session, owner_id, member.fastener)
+            part, made = await design_fastener(session, assembly, member.fastener)
             created = created or (made and member.role == "screw")
             parts[member.role] = part
 

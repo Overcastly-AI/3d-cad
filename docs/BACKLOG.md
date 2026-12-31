@@ -380,10 +380,10 @@ without work.
 
 ### Interface and picking
 
-- MIN-CORNER-MINUS-ZERO: the part panel's Min corner can read "-0, -50, -0".
 - QUEUED-OK-ESCAPE: Escape after an OK that is still waiting for an earlier save does not cancel it; the edit is saved.
 - QUEUED-OK-TAB-CLOSE: closing the tab while an OK waits loses that edit without a warning (no `beforeunload`).
 - UNDO-NOTICE-WORDS: after the first of two waiting undos ran and the second was dropped, the notice says nothing was undone.
+- COPY-HERE-SUB: "Make a copy here" copies a linked part, not a linked sub-assembly (docs/design/one-file, slice 2).
 - PART-UNDO-SECOND-PRESS: on a part, a second Ctrl+Z pressed while the first is still being saved is dropped; the assembly page now queues it (read in the code, not tested).
 - SOLVING-STUCK-ONCE: once, on an overloaded machine, one part request had no answer for about 29 s and the assembly panel stayed on "Solving..."; not seen again in three repeats.
 - PICK-HIDDEN-MARKS: Draft and Fillet mark hidden faces, but a click there takes the face in front (BENCH-3).
@@ -470,6 +470,7 @@ without work.
 
 ### Appearance
 
+- FOLDER-DELETE-RACE: deleting a folder while a part is made in it or saved out to it can answer 500 (nothing is lost), or say the name is taken.
 - APPEARANCE-FACE-COPIES: a body copied by a mirror or pattern starts uncolored; Fusion's take the seed's colors.
 - APPEARANCE-JOINED-WALL: a face joined from two features takes the older one's name, so its color can follow the older feature.
 - APPEARANCE-UNNAMED-FACES: the color of a face with no name is kept but not shown once its feature moves.

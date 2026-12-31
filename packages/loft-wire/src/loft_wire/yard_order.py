@@ -14,7 +14,13 @@ one function, so they cannot disagree.
 import csv
 import io
 
-from loft_wire.cut_list import EACH_ITEMS, SYSTEM_LABELS, CutListLine, CutListResponse
+from loft_wire.cut_list import (
+    EACH_ITEMS,
+    SYSTEM_LABELS,
+    CutListLine,
+    CutListResponse,
+    line_material_name,
+)
 from loft_wire.cut_list_csv import (
     csv_text,
     format_cents,
@@ -25,7 +31,6 @@ from loft_wire.cut_list_csv import (
 from loft_wire.drawing_house import YARD_ORDER_COLUMNS, YardOrder, YardOrderLine
 from loft_wire.feet_inches import feet_inches
 from loft_wire.incomplete import pieces_missing_line
-from loft_wire.materials import MATERIALS_BY_KEY
 from loft_wire.names import is_unsafe_name_char
 from loft_wire.omitted_occurrences import OmittedOccurrences
 from loft_wire.stock import splice_label
@@ -113,11 +118,7 @@ def yard_order(cut_list: CutListResponse) -> YardOrder:
                 qty=qty,
                 size=size,
                 length=length,
-                material=(
-                    ""
-                    if line.material is None
-                    else MATERIALS_BY_KEY[line.material].name
-                ),
+                material=line_material_name(line),
                 price="" if cents is None else format_money(cents, cut_list.currency),
                 price_cents=cents,
             )

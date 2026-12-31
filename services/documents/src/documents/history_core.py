@@ -97,6 +97,9 @@ class DocumentHistory[DocT: HistoryDocument]:
     apply_state: Callable[[AsyncSession, DocT, dict[str, Any]], Awaitable[None]]
     #: ``(document_id, seq, state) -> snapshot row`` constructor.
     make_snapshot: Callable[[uuid.UUID, int, dict[str, Any]], DeclarativeBase]
+    #: Keys of a snapshot that say what the STEP to it did beyond the document's own
+    #: rows (:meth:`record`'s *note*), so ``serialize`` does not produce them.
+    note_keys: tuple[str, ...] = ()
 
     async def _bounds(
         self, session: AsyncSession, document_id: uuid.UUID
@@ -112,6 +115,26 @@ class DocumentHistory[DocT: HistoryDocument]:
         if floor is None or top is None:
             return None
         return int(floor), int(top)
+
+    async def _state_at(
+        self, session: AsyncSession, document_id: uuid.UUID, seq: int
+    ) -> dict[str, Any] | None:
+        """The snapshot *seq* holds, or None when there is none."""
+        return (
+            await session.execute(
+                select(self.state).where(self.scope_id == document_id, self.seq == seq)
+            )
+        ).scalar_one_or_none()
+
+    async def note_of_step(
+        self, session: AsyncSession, document: DocT, direction: Direction
+    ) -> dict[str, Any]:
+        """The note of the step :meth:`restore_adjacent` has just gone over (empty
+        for most, and for every step recorded before there were notes)."""
+        assert document.history_cursor is not None
+        seq = document.history_cursor + (1 if direction == "undo" else 0)
+        state = await self._state_at(session, document.id, seq) or {}
+        return {k: v for k, v in state.items() if k in self.note_keys}
 
     async def _sizes(self, session: AsyncSession, document_id: uuid.UUID) -> list[int]:
         """The snapshots' stored sizes in bytes, newest first. Postgres answers
@@ -153,7 +176,11 @@ class DocumentHistory[DocT: HistoryDocument]:
         return await self.serialize(session, document)
 
     async def record(
-        self, session: AsyncSession, document: DocT, baseline: dict[str, Any] | None
+        self,
+        session: AsyncSession,
+        document: DocT,
+        baseline: dict[str, Any] | None,
+        note: dict[str, Any] | None = None,
     ) -> None:
         """Append the post-op state and advance the cursor (same transaction).
 
@@ -162,7 +189,8 @@ class DocumentHistory[DocT: HistoryDocument]:
         recorded mutation, truncate any redo tail (``seq > cursor`` — the
         standard linear-history rule; a fresh edit while undone drops redo),
         append the resulting state at ``cursor + 1``, prune the ring past
-        :func:`steps_kept`.
+        :func:`steps_kept`. *note* is kept with the state, for whoever undoes or
+        redoes the step (:meth:`note_of_step`).
         """
         if document.history_cursor is None:
             if baseline is None:  # pragma: no cover - programming error, fail loud
@@ -179,7 +207,7 @@ class DocumentHistory[DocT: HistoryDocument]:
                 self.scope_id == document.id, self.seq > cursor
             )
         )
-        state = await self.serialize(session, document)
+        state = {**await self.serialize(session, document), **(note or {})}
         new_cursor = cursor + 1
         session.add(self.make_snapshot(document.id, new_cursor, state))
         document.history_cursor = new_cursor
@@ -220,6 +248,10 @@ class DocumentHistory[DocT: HistoryDocument]:
         if document.history_cursor is None:
             return False
         state = await self.serialize(session, document)
+        if self.note_keys:
+            before = await self._state_at(session, document.id, document.history_cursor)
+            kept = {k: v for k, v in (before or {}).items() if k in self.note_keys}
+            state |= kept
         await session.execute(
             sa.update(self.snapshot_model)
             .where(self.scope_id == document.id, self.seq == document.history_cursor)
@@ -242,13 +274,7 @@ class DocumentHistory[DocT: HistoryDocument]:
         if document.history_cursor is None:
             return False
         target_seq = document.history_cursor + (1 if direction == "redo" else -1)
-        state = (
-            await session.execute(
-                select(self.state).where(
-                    self.scope_id == document.id, self.seq == target_seq
-                )
-            )
-        ).scalar_one_or_none()
+        state = await self._state_at(session, document.id, target_seq)
         if state is None:
             return False
         await self.apply_state(session, document, state)

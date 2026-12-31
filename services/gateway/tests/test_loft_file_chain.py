@@ -323,7 +323,7 @@ def test_refusals_create_nothing(tmp_path: Path) -> None:
 
             newer = dict(members)
             manifest = json.loads(newer["manifest.json"])
-            manifest["format_version"] = "2.0"
+            manifest["format_version"] = "3.0"
             newer["manifest.json"] = canonical_json(manifest)
             response = await _import(client, _rezip(newer))
             assert response.status_code == 422, response.text

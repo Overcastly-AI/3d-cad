@@ -7,11 +7,13 @@ The B1 acceptance (measured bodies against buildings.md) is
 import uuid
 
 import pytest
+from loft_wire.custom_materials import CustomMaterial, custom_key
 from loft_wire.cut_list import (
     BodyExtent,
     BodyExtentsResult,
     CutListMember,
     CutListMissing,
+    CutListPiece,
     classify_body,
     cut_list_response,
     part_pieces,
@@ -26,6 +28,7 @@ from loft_wire.cut_list_csv import (
 from loft_wire.lumber import LUMBER_PROFILES, stock_lengths_ft
 from loft_wire.materials import BodyMaterialAssignment, MaterialAssignment
 from loft_wire.plugins import MemberMetadata
+from loft_wire.yard_order import yard_order
 from pydantic import ValidationError
 
 IN = 25.4
@@ -206,6 +209,40 @@ def test_material_override_beats_metadata_beats_default() -> None:
         == "southern_pine_pt"
     )
     assert classify_body(c, None, materials).material == "spf_lumber"
+
+
+def test_a_material_of_the_users_own_is_listed_by_the_parts_own_name() -> None:
+    """Two parts of an assembly hold copies from before and after a rename."""
+
+    def pieces(name: str) -> list[CutListPiece]:
+        body = _body(30, 20, 10)
+        copy = CustomMaterial(
+            id=uuid.UUID(int=44),
+            name=name,
+            density_text="2.81",
+            density_unit="g/cm3",
+            density_kg_m3=2810.0,
+            look="aluminum_machined",
+        )
+        return part_pieces(
+            BodyExtentsResult(part_id=uuid.uuid4(), tree_version=1, bodies=[body]),
+            [],
+            MaterialAssignment(default_material=custom_key(copy.id), custom=[copy]),
+        )
+
+    listed = cut_list_response(
+        document_id=uuid.uuid4(),
+        document_kind="assembly",
+        name="Jig",
+        length_unit="mm",
+        pieces=[*pieces("Bar"), *pieces("Bar stock"), *pieces("Bar")],
+    )
+    assert [(line.material_name, line.quantity) for line in listed.lines] == [
+        ("Bar", 2),
+        ("Bar stock", 1),
+    ]
+    assert ",Bar stock," in cut_list_csv(listed)
+    assert [line.material for line in yard_order(listed).lines] == ["Bar", "Bar stock"]
 
 
 def test_lines_group_by_member_profile_material_and_length_in_first_order() -> None:
