@@ -122,6 +122,7 @@ import {
 } from "three";
 
 import { useCommandActionStore } from "../features/commandActions";
+import { isTypingTarget } from "../lib/isTypingTarget";
 import { useCancelKey, useGlobalKeys } from "../lib/modalGate";
 import { attachBand } from "./gaugeBands";
 import { claimGaugeDigit } from "./gaugeDigits";
@@ -775,61 +776,16 @@ export function ParametricGauge({
     typing,
     typingRef,
     typedField,
-    cellRefs,
-    focusPending,
+    keyWhileOpening,
+    tabOn,
+    attachCell,
+    leaveCell,
     openCell,
     closeCell,
     typeInCell,
     revertCell,
     refused,
   } = useGaugeCell(gaugeId, cells, gripRef);
-
-  /**
-   * CONTRACT α — the digit handoff is a WINDOW listener, and it goes through
-   * `modalGate`, never through a raw `window.addEventListener`.
-   *
-   * The sketcher already promises "type a digit anywhere and it goes in the
-   * first cell" from the instant a shape is placed (`drawDimensionKeys`), and
-   * FLOW-A1 paid for making that true down to the 27 ms mark. The gauge
-   * discarded digits until this item. Everything that is NOT a value character
-   * falls through untouched — the gauge must not swallow the keyboard, or the
-   * command band's advertised keys quietly stop working, which is the mistake
-   * FLOW-A1 explicitly rejected.
-   */
-  useGlobalKeys(
-    `gauge-digits:${gaugeId}`,
-    tag === "none"
-      ? null
-      : (event: KeyboardEvent) => {
-          const open = typingRef.current;
-          // A refused cell can be open without the caret; a digit starts afresh.
-          const appends = open !== null && focusPending.current;
-          if (!claimGaugeDigit(event, gripRef.current, appends)) return;
-          // APPEND rather than re-open when the cell is already up. Reaching
-          // here with a cell open means the CARET HAS NOT ARRIVED YET: drei
-          // `Html` commits its children in a separate React root, so between
-          // the digit that opens the cell and the focus landing there is a
-          // window of a frame or two in which the input exists and does not
-          // have the keyboard. `useGlobalKeys` bails on a typing target, so
-          // once focus IS in the cell this listener never runs and the input
-          // handles its own characters.
-          //
-          // Both failure modes were MEASURED by typing `18` at normal speed:
-          // gating on the STATE gave `8` (the second press re-opened the cell
-          // and threw the first character away), and returning early gave `1`
-          // (the second press went to the grip, which has no use for it, and
-          // vanished). The sketcher's promise is "type a digit and it goes in
-          // the cell"; half of a two-digit number is not that promise.
-          if (!appends && !openCell(0)) return;
-          typeInCell((appends ? open.text : "") + event.key, open?.cell ?? 0);
-        },
-    // CAPTURE, for the same reason `ProposalNote` uses it: this has to run
-    // before a bubble listener that claims the same key. Plain
-    // `stopPropagation`, never `stopImmediatePropagation` — the gate's own
-    // shield and its leak alarm are registered on this target in this phase and
-    // are diagnostics we want to keep hearing from.
-    { capture: true },
-  );
 
   /**
    * CONTRACT γ — `Escape` undoes the INNERMOST thing you are doing, and it is
@@ -884,6 +840,37 @@ export function ParametricGauge({
     requestSubmit();
   }, [closeCell, refused, requestSubmit, typingRef]);
 
+  /**
+   * CONTRACT α — the digit handoff is a WINDOW listener, and it goes through
+   * `modalGate`, never through a raw `window.addEventListener`.
+   *
+   * The sketcher already promises "type a digit anywhere and it goes in the
+   * first cell" from the instant a shape is placed (`drawDimensionKeys`), and
+   * FLOW-A1 paid for making that true down to the 27 ms mark. The gauge
+   * discarded digits until this item. Everything that is NOT a value character
+   * falls through untouched — the gauge must not swallow the keyboard, or the
+   * command band's advertised keys quietly stop working, which is the mistake
+   * FLOW-A1 explicitly rejected.
+   */
+  useGlobalKeys(
+    `gauge-digits:${gaugeId}`,
+    tag === "none"
+      ? null
+      : (event: KeyboardEvent) => {
+          if (keyWhileOpening(event, submitTyped)) return;
+          if (isTypingTarget(event.target)) return;
+          if (!claimGaugeDigit(event, gripRef.current)) return;
+          if (openCell(0)) typeInCell(event.key, 0);
+        },
+    // CAPTURE, for the same reason `ProposalNote` uses it: this has to run
+    // before a bubble listener that claims the same key. Plain
+    // `stopPropagation`, never `stopImmediatePropagation` — the gate's own
+    // shield and its leak alarm are registered on this target in this phase and
+    // are diagnostics we want to keep hearing from.
+    // WHILE TYPING, because the cell Tab has just left is still an input.
+    { capture: true, whileTyping: true },
+  );
+
   const onKeyDown = useCallback(
     (event: ReactKeyboardEvent<HTMLDivElement>) => {
       // The band promises "OK · ENTER" while a command is open, and after a
@@ -922,7 +909,7 @@ export function ParametricGauge({
   );
 
   const onCellKeyDown = useCallback(
-    (event: ReactKeyboardEvent<HTMLInputElement>, cell: 0 | 1) => {
+    (event: ReactKeyboardEvent<HTMLInputElement>) => {
       // ONE MEANING, ALWAYS: Enter accepts what is in front of you and commits,
       // through the same single path the grip uses.
       if (event.key === "Enter") {
@@ -931,26 +918,10 @@ export function ParametricGauge({
         return;
       }
       if (event.key === "Tab") {
-        // It stays, marked, and the browser moves the keyboard on.
-        if (refused()) return;
-        const back = event.shiftKey;
-        const next = back ? cell - 1 : cell + 1;
-        if (next < 0) {
-          event.preventDefault();
-          closeCell(true);
-          return;
-        }
-        if (next < cells.length) {
-          event.preventDefault();
-          openCell(next as 0 | 1);
-          return;
-        }
-        // Past the last cell: let the browser have it, so the gauge is not a
-        // focus trap.
-        closeCell(false);
+        if (tabOn(event.shiftKey)) event.preventDefault();
       }
     },
-    [cells.length, closeCell, openCell, refused, submitTyped],
+    [submitTyped, tabOn],
   );
 
   // The arrow can leave the view for a long value (`400` on a 20 mm cube). The
@@ -1159,32 +1130,14 @@ export function ParametricGauge({
       // listener, never after a keystroke the input handled itself. That is
       // why a stale commit cannot rewind the text.
       "aria-label": `${label} value`,
-      ref: (node: HTMLInputElement | null) => {
-        cellRefs.current[i] = node;
-        if (node === null) return;
-        const want = typingRef.current;
-        if (want !== null && want.cell === i && node.value !== want.text) {
-          node.value = want.text;
-          const end = want.text.length;
-          node.setSelectionRange(end, end);
-        }
-        if (!focusPending.current) return;
-        focusPending.current = false;
-        node.focus();
-        // Caret AFTER what was typed, so the character that opened the cell is
-        // the first one in it rather than the one you overtype.
-        const end = node.value.length;
-        node.setSelectionRange(end, end);
-      },
+      ref: (node: HTMLInputElement | null) => attachCell(node, i),
       onChange: (event: ChangeEvent<HTMLInputElement>) => {
         typeInCell(event.target.value, i);
       },
       onKeyDown: (event: ReactKeyboardEvent<HTMLInputElement>) => {
-        onCellKeyDown(event, i);
+        onCellKeyDown(event);
       },
-      onBlur: () => {
-        if (!refused()) closeCell(false);
-      },
+      onBlur: () => leaveCell(i),
     };
   };
 
