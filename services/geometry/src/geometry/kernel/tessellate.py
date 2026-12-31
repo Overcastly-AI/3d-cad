@@ -58,6 +58,7 @@ from numpy.typing import NDArray
 
 from geometry.kernel.twist import mesh_helicoidal_faces
 from geometry.kernel.types import BodyShape
+from geometry.kernel.zero_sign import unsign_json_bounds, unsign_zeros
 from geometry.schemas import DEFAULT_ANGULAR_DEFLECTION, MeshStats
 
 #: Max angle (rad) between adjacent tessellation segments. Fixed service-wide
@@ -166,8 +167,36 @@ def tessellate_glb(
             raise RuntimeError("glTF export failed")
         glb = target.read_bytes()
 
-    glb = fuse_faces(glb)
+    glb = fuse_faces(unsigned_zeros(glb))
     return glb, glb_stats(glb)
+
+
+def unsigned_zeros(glb: bytes) -> bytes:
+    """*glb* with every ``-0.0`` written ``0.0`` (:mod:`geometry.kernel.zero_sign`):
+    the vertex data and the accessors' bounds. Same length, same everything else."""
+    document, blob = _split_glb(glb)
+    data = bytearray(blob)
+    for accessor in document.get("accessors", []):
+        if int(accessor["componentType"]) != _FLOAT or "bufferView" not in accessor:
+            continue
+        view = document["bufferViews"][int(accessor["bufferView"])]
+        width = _TYPE_COMPONENTS[accessor["type"]]
+        unsign_zeros(
+            np.ndarray(
+                (int(accessor["count"]), width),
+                dtype="<f4",
+                buffer=data,
+                offset=int(view.get("byteOffset", 0))
+                + int(accessor.get("byteOffset", 0)),
+                strides=(int(view.get("byteStride", 0)) or 4 * width, 4),
+            )
+        )
+    json_end = _GLB_HEADER.size + _GLB_CHUNK_HEADER.size
+    json_end += _GLB_CHUNK_HEADER.unpack_from(glb, _GLB_HEADER.size)[0]
+    data_start = json_end + _GLB_CHUNK_HEADER.size
+    return b"".join(
+        (unsign_json_bounds(glb[:json_end]), glb[json_end:data_start], bytes(data))
+    )
 
 
 def fuse_faces(glb: bytes) -> bytes:
