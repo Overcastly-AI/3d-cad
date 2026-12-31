@@ -103,7 +103,7 @@ function partFileRows(
       key: "copy-here",
       label: `Make a copy here${part.count > 1 ? ` (${part.count} components)` : ""}`,
       description: "Edits here leave the original alone",
-      icon: <LinkIcon />,
+      icon: <NewComponentIcon />,
       onSelect: part.copyHere,
       "data-testid": `${prefix}-ctx-copy-here`,
       ...waits,
