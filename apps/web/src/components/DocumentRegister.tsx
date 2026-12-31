@@ -25,6 +25,7 @@ import type {
 import { validatePartName } from "../lib/partName";
 import { KEY_FILTER, KEY_NEW_DOCUMENT } from "../shortcuts/registry";
 import { DocumentRegisterRow } from "./DocumentRegisterRow";
+import { RuledLines, RuledRemainder } from "./RegisterRuling";
 import { RegisterFolderRow } from "./RegisterFolderRow";
 import {
   DEFAULT_SORT,
@@ -282,6 +283,11 @@ export interface DocumentRegisterProps<T extends RegisterDocument> {
    * (a part's `tree_version`, a drawing's `updated_at`). Absent = no picture.
    */
   thumbnail?: (document: T) => ReactNode;
+  /** What the document holds, said after its name: "2 components, 1 linked". */
+  holds?: (document: T) => string | null;
+  /** What deleting it takes along, read when the question opens; null when
+   *  nothing but the document itself goes. */
+  deleteTakes?: (document: T) => Promise<string | null>;
   /**
    * Create + invalidate (+ navigate, for parts). Rejects with a field error.
    * `folderId` is the folder the register is standing in, so a document named
@@ -354,6 +360,8 @@ export function DocumentRegister<T extends RegisterDocument>({
   error,
   openLink,
   thumbnail,
+  holds,
+  deleteTakes,
   onCreate,
   onRename,
   onDuplicate,
@@ -577,6 +585,8 @@ export function DocumentRegister<T extends RegisterDocument>({
               onSort={setSort}
               openLink={openLink}
               thumbnail={thumbnail}
+              holds={holds}
+              deleteTakes={deleteTakes}
               onRename={onRename}
               onDuplicate={onDuplicate}
               onDelete={onDelete}
@@ -597,7 +607,7 @@ export function DocumentRegister<T extends RegisterDocument>({
                 folderName={path[path.length - 1]?.name ?? null}
               />
             ) : null}
-            <RuledRemainder />
+            <RuledRemainder gutter={COLUMN.gutter} />
           </div>
           {/* The next line of the register, now PINNED to the drawer's bottom
               rule. It is the same control it always was and it reads the same
@@ -950,6 +960,8 @@ function RegisterTable<T extends RegisterDocument>({
   onSort,
   openLink,
   thumbnail,
+  holds,
+  deleteTakes,
   onRename,
   onDuplicate,
   onDelete,
@@ -969,6 +981,8 @@ function RegisterTable<T extends RegisterDocument>({
   onSort: (sort: RegisterSort) => void;
   openLink: DocumentRegisterProps<T>["openLink"];
   thumbnail?: DocumentRegisterProps<T>["thumbnail"];
+  holds?: DocumentRegisterProps<T>["holds"];
+  deleteTakes?: DocumentRegisterProps<T>["deleteTakes"];
   onRename: (document: T, name: string) => Promise<void>;
   onDuplicate: (document: T) => Promise<void>;
   onDelete: (document: T) => Promise<void>;
@@ -1052,6 +1066,8 @@ function RegisterTable<T extends RegisterDocument>({
             showHealth={showHealth}
             openLink={openLink}
             thumbnail={thumbnail}
+            holds={holds}
+            deleteTakes={deleteTakes}
             onRename={onRename}
             onDuplicate={onDuplicate}
             onDelete={onDelete}
@@ -1290,52 +1306,6 @@ function ScribeLine({
           </button>
         )}
       </div>
-    </div>
-  );
-}
-
-/**
- * The unfiled lines of the drawer, ruled at the row rhythm and running to the
- * bottom of the frame. A log book's blank lines: it is the register's ground,
- * not a control, so it is `aria-hidden` and never focusable — the same standing
- * the sheet grid behind the page has. It exists because a register that stops
- * a third of the way down the frame reads as a card on a web page, and one that
- * runs to the edge reads as the drawer it is.
- */
-function RuledRemainder() {
-  return (
-    // `basis-0 min-h-0`: the blank lines fill what the filed rows LEAVE and
-    // nothing more. Before REGISTER-2 they were 24 real lines at the end of the
-    // page scroll, so a full drawer paid ~960 px of empty ruling for a flourish
-    // that only exists to keep a SHORT drawer from reading as a card in a void.
-    <div
-      className="flex min-h-0 shrink grow basis-0 overflow-hidden"
-      aria-hidden="true"
-      data-testid="register-ruled-remainder"
-    >
-      {/* The scribed margin runs the whole height of the drawer, not just past
-          the filed rows — one straight left rule from header to frame edge. */}
-      <div
-        className={`${COLUMN.gutter} shrink-0 border-l-2 border-transparent bg-carbide`}
-      />
-      <RuledLines />
-    </div>
-  );
-}
-
-/**
- * Enough blank lines to reach the bottom of a tall frame; the container clips
- * the rest, so this is a ceiling rather than a layout constant to keep in sync.
- */
-const RULED_LINES = 24;
-
-/** The blank lines themselves, at the filed rows' exact 41px rhythm. */
-function RuledLines() {
-  return (
-    <div className="grow overflow-hidden" aria-hidden="true">
-      {Array.from({ length: RULED_LINES }, (_, index) => (
-        <div key={index} className="h-10 border-b border-hairline/40" />
-      ))}
     </div>
   );
 }

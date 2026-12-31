@@ -29,16 +29,8 @@ import {
   type MeasurePick,
 } from "../measure/geometry";
 import { useMeasureStore } from "../measure/store";
+import { HudSeat } from "./HudLane";
 import { useReadoutUnits } from "../units/documentUnit";
-
-/**
- * The seat: the bottom-centre HUD lane (`layout.hudLaneBottom`), which clears
- * the view rail. One anchor for all three states of this instrument — before
- * 2026-07-30 this was `bottom-16`, a step the closed spacing scale does not
- * have, so the panel fell back to STATIC and rendered at the TOP of the frame,
- * under the command band and behind its own tooltip.
- */
-const SEAT = "absolute bottom-hud-lane left-1/2 -translate-x-1/2";
 
 /** One title-block cell: tracked eyebrow over a data-face value. */
 function Cell({
@@ -143,20 +135,18 @@ export function MeasureReadout() {
   const error = overlayError ?? measureError;
   if (error !== null) {
     return (
-      <Panel
-        aria-label="Measurement"
-        data-testid="measure-readout"
-        className={SEAT}
-      >
-        {header}
-        <p
-          role="alert"
-          data-testid="measure-error"
-          className="max-w-sm px-3 py-2 font-body text-xs text-flag"
-        >
-          {error}
-        </p>
-      </Panel>
+      <HudSeat at="measure">
+        <Panel aria-label="Measurement" data-testid="measure-readout">
+          {header}
+          <p
+            role="alert"
+            data-testid="measure-error"
+            className="max-w-sm px-3 py-2 font-body text-xs text-flag"
+          >
+            {error}
+          </p>
+        </Panel>
+      </HudSeat>
     );
   }
 
@@ -178,99 +168,95 @@ export function MeasureReadout() {
     // offsets when there is a centre reading, else the kernel's own.
     const delta = centre?.delta ?? result.delta;
     return (
-      <Panel
-        aria-label="Measurement"
-        data-testid="measure-readout"
-        className={SEAT}
-      >
-        {header}
-        <dl
-          className="grid grid-cols-[auto_1fr] items-baseline gap-x-2 px-3 pb-1 pt-1.5"
-          data-testid="measure-targets"
-        >
-          <dt className="font-display text-2xs uppercase tracking-[0.18em] text-gauge">
-            From
-          </dt>
-          <dd
-            className="font-body text-2xs tabular-nums text-mist"
-            data-testid="measure-target-a"
+      <HudSeat at="measure">
+        <Panel aria-label="Measurement" data-testid="measure-readout">
+          {header}
+          <dl
+            className="grid grid-cols-[auto_1fr] items-baseline gap-x-2 px-3 pb-1 pt-1.5"
+            data-testid="measure-targets"
           >
-            {describePick(a, overlay, unit, places)}
-          </dd>
-          <dt className="font-display text-2xs uppercase tracking-[0.18em] text-gauge">
-            To
-          </dt>
-          <dd
-            className="font-body text-2xs tabular-nums text-mist"
-            data-testid="measure-target-b"
-          >
-            {describePick(b, overlay, unit, places)}
-          </dd>
-        </dl>
-        <div className="grid grid-flow-col auto-cols-auto divide-x divide-hairline border-t border-hairline">
-          {centre !== null ? (
+            <dt className="font-display text-2xs uppercase tracking-[0.18em] text-gauge">
+              From
+            </dt>
+            <dd
+              className="font-body text-2xs tabular-nums text-mist"
+              data-testid="measure-target-a"
+            >
+              {describePick(a, overlay, unit, places)}
+            </dd>
+            <dt className="font-display text-2xs uppercase tracking-[0.18em] text-gauge">
+              To
+            </dt>
+            <dd
+              className="font-body text-2xs tabular-nums text-mist"
+              data-testid="measure-target-b"
+            >
+              {describePick(b, overlay, unit, places)}
+            </dd>
+          </dl>
+          <div className="grid grid-flow-col auto-cols-auto divide-x divide-hairline border-t border-hairline">
+            {centre !== null ? (
+              <Cell
+                eyebrow={centreReadingLabel(centre)}
+                value={len(centre.distance)}
+                exact={exact(centre.distance)}
+                tone="brass"
+                testid="measure-readout-centre"
+                wide
+              />
+            ) : (
+              minimum
+            )}
             <Cell
-              eyebrow={centreReadingLabel(centre)}
-              value={len(centre.distance)}
-              exact={exact(centre.distance)}
-              tone="brass"
-              testid="measure-readout-centre"
-              wide
+              eyebrow="Δx"
+              value={len(delta.x)}
+              exact={exact(delta.x)}
+              testid="measure-readout-dx"
             />
-          ) : (
-            minimum
-          )}
-          <Cell
-            eyebrow="Δx"
-            value={len(delta.x)}
-            exact={exact(delta.x)}
-            testid="measure-readout-dx"
-          />
-          <Cell
-            eyebrow="Δy"
-            value={len(delta.y)}
-            exact={exact(delta.y)}
-            testid="measure-readout-dy"
-          />
-          <Cell
-            eyebrow="Δz"
-            value={len(delta.z)}
-            exact={exact(delta.z)}
-            testid="measure-readout-dz"
-          />
-          {result.angle_deg !== null && result.angle_deg !== undefined ? (
             <Cell
-              eyebrow="Angle"
-              value={formatAngleDeg(result.angle_deg)}
-              testid="measure-readout-angle"
+              eyebrow="Δy"
+              value={len(delta.y)}
+              exact={exact(delta.y)}
+              testid="measure-readout-dy"
             />
-          ) : null}
-          {centre !== null ? minimum : null}
-        </div>
-      </Panel>
+            <Cell
+              eyebrow="Δz"
+              value={len(delta.z)}
+              exact={exact(delta.z)}
+              testid="measure-readout-dz"
+            />
+            {result.angle_deg !== null && result.angle_deg !== undefined ? (
+              <Cell
+                eyebrow="Angle"
+                value={formatAngleDeg(result.angle_deg)}
+                testid="measure-readout-angle"
+              />
+            ) : null}
+            {centre !== null ? minimum : null}
+          </div>
+        </Panel>
+      </HudSeat>
     );
   }
 
   // Prompt — an invitation to act (the empty state).
   return (
-    <Panel
-      aria-label="Measurement"
-      data-testid="measure-readout"
-      className={SEAT}
-    >
-      {header}
-      <div className="px-3 py-2" data-testid="measure-prompt">
-        <span className="block font-body text-xs text-mist">
-          {picks.length === 0
-            ? "Pick a point or edge"
-            : "Pick the second point or edge"}
-        </span>
-        {picks.length === 1 ? (
-          <span className="mt-0.5 block font-body text-2xs text-gauge">
-            {describePick(picks[0]!, overlay, unit, places)}
+    <HudSeat at="measure">
+      <Panel aria-label="Measurement" data-testid="measure-readout">
+        {header}
+        <div className="px-3 py-2" data-testid="measure-prompt">
+          <span className="block font-body text-xs text-mist">
+            {picks.length === 0
+              ? "Pick a point or edge"
+              : "Pick the second point or edge"}
           </span>
-        ) : null}
-      </div>
-    </Panel>
+          {picks.length === 1 ? (
+            <span className="mt-0.5 block font-body text-2xs text-gauge">
+              {describePick(picks[0]!, overlay, unit, places)}
+            </span>
+          ) : null}
+        </div>
+      </Panel>
+    </HudSeat>
   );
 }

@@ -227,6 +227,11 @@ UI-RIGHT-PANEL (5), UI-SELECT-FACE (6).
       part with a custom material opens right in another account and from `.loft`.
 - [ ] **MATERIALS-TARGET** (after it): with the picker open, a click on a body in the
       view makes it the target, and a swatch can be dragged onto a body or face.
+- [ ] **DRAWING-RELEASED-COPY** (before 1.0): a sheet is redrawn from the part
+      each time, so revision A changes when the part or its material does. Issuing
+      a revision should keep that sheet and its files as issued, as a shop and an
+      inspector rely on. Check first what a part version already keeps. _Accept:_
+      issue A, change the part, open A: the same PDF, byte for byte.
 - [ ] **ONE-FILE** (founder: "assemblies from a single open file", as Fusion): a
       design holds several parts, each drawn in place beside the others, saved,
       versioned, copied and exported as one file; parts from elsewhere can still
@@ -375,7 +380,6 @@ without work.
 
 ### Interface and picking
 
-- MIN-CORNER-MINUS-ZERO: the part panel's Min corner can read "-0, -50, -0".
 - QUEUED-OK-ESCAPE: Escape after an OK that is still waiting for an earlier save does not cancel it; the edit is saved.
 - QUEUED-OK-TAB-CLOSE: closing the tab while an OK waits loses that edit without a warning (no `beforeunload`).
 - UNDO-NOTICE-WORDS: after the first of two waiting undos ran and the second was dropped, the notice says nothing was undone.
@@ -780,6 +784,11 @@ without work.
 
 ### Assemblies
 
+- ONE-FILE: an own part whose component was deleted is kept until its design is, even once no undo step needs it. Nobody sees it; clear these with design versions (slice 5), which also need such rows.
+- ONE-FILE: renaming an own part that two or more components show leaves their names as they are.
+- ONE-FILE: two own parts of one design may share a name, so the bill of materials can show two equal lines.
+- ONE-FILE: with a component that has no solid yet in the design, the right panel's Combined properties still says "Without the part that did not build".
+- ONE-FILE: the header of an own part says "Parts" and leads to the Parts list, which does not have it; it should name the design.
 - ASM-CONE-FACE-ORIGIN: a conical face offers no axis; its rims do.
 - ASM-PATTERN-CYL-AXIS: a component pattern's axis still needs an edge.
 - ASM-PATTERN-COPY-PICK: a joint picked on a feature pattern's copy breaks when the spacing changes.
@@ -827,6 +836,7 @@ without work.
 - JOINT-CARD-OVERLAP: the joint card overlaps the inspector's DOF text.
 - JOINT-ESC-INFLIGHT: Esc while OK is saving closes the dialog but still creates the joint.
 - JOINT-DRAG-BUSY: a drag released during the previous save is dropped.
+- VIEW-DRAG-BUSY: a drawing view pressed while the sheet's last change is saving (about 0.1 s) does not drag, and nothing says so.
 - JOINT-DRAG-REFRESH-ERR: a failed refresh after a good drag reports "could not be driven".
 - JOINT-HANDLE-RMB: a right or middle press on a jointed part does nothing.
 - JOINT-REDUNDANT-DRIVEN: two identical driven joints read under-constrained, not redundant.

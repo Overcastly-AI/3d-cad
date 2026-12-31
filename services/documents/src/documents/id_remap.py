@@ -47,6 +47,22 @@ class Overrides(NamedTuple):
     face_appearances: list[dict[str, Any]] | None
 
 
+class Elsewhere(NamedTuple):
+    """Occurrences inside a linked sub-assembly, which a copy shows as they were:
+    what is said of one of them is rewritten with *mapping* instead, which leaves
+    the ids of the copied parts out."""
+
+    occurrences: frozenset[str]
+    mapping: Mapping[str, str]
+
+    def is_about(self, entries: Mapping[str, Any]) -> bool:
+        """Whether a link or a joint's end names one of them."""
+        return any(
+            isinstance(named := entries.get(key), str) and named in self.occurrences
+            for key in ("occurrence_id", "instance_id")
+        )
+
+
 def _is_topo_key(key: str) -> bool:
     return key == "topo_name" or key.endswith("_topo_name")
 
@@ -59,7 +75,11 @@ def _topo_name(name: str, mapping: Mapping[str, str], keep_digests: bool) -> str
 
 
 def remap_ids(
-    value: Any, mapping: Mapping[str, str], *, keep_digests: bool = True
+    value: Any,
+    mapping: Mapping[str, str],
+    *,
+    keep_digests: bool = True,
+    elsewhere: Elsewhere | None = None,
 ) -> Any:
     """Rewrite every id of *mapping* inside a JSON params payload to its new id.
 
@@ -81,17 +101,21 @@ def remap_ids(
     COPY, which remembers the ids they were made with. For *mapping* onto a part
     that is not a copy pass ``keep_digests=False``: a name with a digest is then
     dropped, and the pick resolves by its geometry.
+
+    What names an occurrence of *elsewhere* is rewritten with its mapping.
     """
     if isinstance(value, str):
         return mapping.get(value, value)
     if isinstance(value, list):
         return [
-            remap_ids(item, mapping, keep_digests=keep_digests)
+            remap_ids(item, mapping, keep_digests=keep_digests, elsewhere=elsewhere)
             for item in cast(list[Any], value)
         ]
     if not isinstance(value, dict):
         return value
     entries = cast(dict[str, Any], value)
+    if elsewhere is not None and elsewhere.is_about(entries):
+        return remap_ids(value, elsewhere.mapping, keep_digests=keep_digests)
     out: dict[str, Any] = {}
     for key, item in entries.items():
         if key in _TEXT_KEYS:
@@ -108,12 +132,14 @@ def remap_ids(
             out[key] = {
                 name: given
                 if isinstance(given, str)
-                else remap_ids(given, mapping, keep_digests=keep_digests)
+                else remap_ids(
+                    given, mapping, keep_digests=keep_digests, elsewhere=elsewhere
+                )
                 for name, given in cast(dict[str, Any], item).items()
             }
         else:
             out[mapping.get(key, key)] = remap_ids(
-                item, mapping, keep_digests=keep_digests
+                item, mapping, keep_digests=keep_digests, elsewhere=elsewhere
             )
     return out
 

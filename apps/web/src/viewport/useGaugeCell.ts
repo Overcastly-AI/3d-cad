@@ -246,11 +246,11 @@ export function useGaugeCell(
       else if (event.key === "Backspace")
         typeInCell(text.slice(0, -1), open.cell);
       else if (event.key === "Enter") submit();
-      else if (event.key === "Tab") tabOn(event.shiftKey);
       // An arrow would step the value under the text just typed.
-      else if (!/^(Arrow|Page|Home$|End$|Delete$)/.test(event.key))
+      else if (!/^(Tab|Arrow|Page|Home$|End$|Delete$)/.test(event.key))
         return false;
-      event.preventDefault();
+      // Tab past the last size is the browser's, to move the keyboard on.
+      if (event.key !== "Tab" || tabOn(event.shiftKey)) event.preventDefault();
       event.stopPropagation();
       return true;
     },

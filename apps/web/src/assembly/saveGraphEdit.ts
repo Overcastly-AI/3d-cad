@@ -19,7 +19,10 @@ import { holdsSent } from "../lib/saveOver";
 
 /** What the edits read of an assembly. */
 export type GraphPart = Partial<
-  Pick<AssemblyGraphResponse, "instances" | "mates" | "patterns" | "mirrors">
+  Pick<
+    AssemblyGraphResponse,
+    "instances" | "mates" | "patterns" | "mirrors" | "own_parts"
+  >
 > & { doc_version: number };
 
 export type GraphEdit = EditOf<GraphPart>;
@@ -190,6 +193,14 @@ export const addToGraph = <T, R>(
 /** The components of an assembly, as things one can be added to. */
 export const componentRows = (graph: GraphPart) =>
   (graph.instances ?? []).map((row) => ({ id: row.id, object: row }));
+
+/** Those whose part belongs to the assembly itself. */
+export const ownComponentRows = (graph: GraphPart) => {
+  const own = new Set(graph.own_parts?.map((part) => part.id));
+  return componentRows(graph).filter((row) =>
+    own.has(row.object.ref_document_id),
+  );
+};
 
 export const mateRows = (graph: GraphPart) =>
   (graph.mates ?? []).map((row) => ({ id: row.id, object: row.mate }));

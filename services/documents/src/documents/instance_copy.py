@@ -21,13 +21,10 @@ Split from :mod:`documents.assemblies` to keep that module under the
 file-size ratchet. No kernel import (CLAUDE.md boundaries).
 """
 
-import re
 import uuid
-from collections.abc import Iterable
 
 from fastapi import APIRouter, status
 from loft_wire.assemblies import (
-    INSTANCE_NAME_MAX_LENGTH,
     MAX_ASSEMBLY_INSTANCES,
     InstanceCopy,
     InstanceMutationResponse,
@@ -41,47 +38,13 @@ from py_kit.db import SessionDep
 from documents import db
 from documents.assemblies import ensure_fresh, get_instance
 from documents.assembly_history import ASSEMBLY_HISTORY, ordered_instances
+from documents.component_names import copy_instance_name
 from documents.occurrences import reject_oversize
 from documents.parts import Principal, get_owned_assembly, referenced_document_exists
 
 _logger = get_logger("documents.instance_copy")
 
 router = APIRouter(prefix="/api/v1/assemblies", tags=["assemblies"])
-
-#: ``"<base> <n>"``. The count is capped at nine digits so a pathological
-#: name can never push the next number past the name length bound.
-_NUMBERED = re.compile(r"^(?P<base>.+?) <(?P<n>[1-9][0-9]{0,8})>$", re.DOTALL)
-
-
-def copy_instance_name(
-    source: str, taken: Iterable[str], max_length: int = INSTANCE_NAME_MAX_LENGTH
-) -> str:
-    """The Fusion-style name for a copy of an instance called *source*.
-
-    The base is *source* without its ``<n>`` suffix; the number is one past
-    the highest ``<n>`` any instance of the assembly already has for that base
-    (an unnumbered instance named exactly the base counts as ``<1>``). The
-    base is shortened if the result would pass *max_length*, and the number
-    keeps climbing until the name is free.
-    """
-    match = _NUMBERED.match(source)
-    base = match.group("base") if match else source
-    names = set(taken)
-    highest = 0
-    for name in names:
-        if name == base:
-            highest = max(highest, 1)
-            continue
-        numbered = _NUMBERED.match(name)
-        if numbered is not None and numbered.group("base") == base:
-            highest = max(highest, int(numbered.group("n")))
-    number = highest + 1
-    while True:
-        suffix = f" <{number}>"
-        candidate = base[: max_length - len(suffix)].rstrip() + suffix
-        if candidate not in names:
-            return candidate
-        number += 1
 
 
 def offset_placement(

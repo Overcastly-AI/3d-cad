@@ -10,7 +10,7 @@ from typing import Any
 
 import pytest
 from documents import instance_copy
-from documents.instance_copy import copy_instance_name
+from documents.component_names import copy_instance_name
 from documents.main import DocumentsSettings, build_app
 from fastapi.testclient import TestClient
 from loft_wire.parts import PRINCIPAL_HEADER

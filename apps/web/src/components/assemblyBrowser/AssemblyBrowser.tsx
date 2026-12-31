@@ -38,7 +38,11 @@ import {
   mirrorTitle,
   mirrorWarning,
 } from "../../assembly/mirrors";
-import { type FailedPart, partNameOf } from "../../assembly/partFailures";
+import {
+  type FailedPart,
+  partNameOf,
+  type Unmade,
+} from "../../assembly/partFailures";
 import { patternSeedNames, patternTitle } from "../../assembly/patterns";
 import type { SubFaultNote } from "../../assembly/subFaults";
 import type { JointProbe } from "../../assembly/useJointDrive";
@@ -72,7 +76,13 @@ import { useReveal, useTreeFocus } from "../partBrowser/useTreeFocus";
 import { ShortScrewNote } from "../ShortScrewNote";
 import { SubFaultNotes } from "../SubFaultNote";
 import { type MenuPlace, useMenuPress } from "../useMenuPress";
-import { type ComponentFacts, ComponentRow, CopiesRow, MateRow } from "./rows";
+import {
+  type ComponentFacts,
+  ComponentRow,
+  CopiesRow,
+  MateRow,
+  sameWord,
+} from "./rows";
 import { insideTree } from "./insideTree";
 import { litThing } from "./litThing";
 
@@ -136,6 +146,10 @@ export interface AssemblyBrowserProps {
   jointsFailed: boolean;
   /** The components that can still move. */
   freedoms: Freedoms;
+  /** The parts of the assembly itself; what is not one of them is linked. */
+  ownParts: ReadonlySet<string>;
+  /** The parts with no solid yet, by document, and the word for each. */
+  unmade: ReadonlyMap<string, Unmade>;
   outOfDate: ReadonlySet<string>;
   clashing: ReadonlySet<string>;
   unverified: ReadonlySet<string>;
@@ -243,6 +257,8 @@ export function AssemblyBrowser(props: AssemblyBrowserProps) {
     jointProbes,
     jointsFailed,
     freedoms,
+    ownParts,
+    unmade,
     outOfDate,
     clashing,
     unverified,
@@ -312,6 +328,10 @@ export function AssemblyBrowser(props: AssemblyBrowserProps) {
         0,
       );
     return {
+      // Where every part is linked there is nothing to tell apart.
+      linked:
+        ownParts.size > 0 && of.every((i) => !ownParts.has(i.ref_document_id)),
+      unmade: sameWord(of.map((i) => unmade.get(i.ref_document_id))),
       grounded: howMany(of, (i) => i.grounded),
       loose: howMany(of, (i) => freedoms.has(i.id)),
       moves: movesText(of, freedoms),
@@ -352,6 +372,7 @@ export function AssemblyBrowser(props: AssemblyBrowserProps) {
     isOpen: (key) => opened.get(key) ?? false,
     modeOf: modeInside,
     failedByComponent,
+    unmade,
     clashing: props.clashingInside,
     picked: pickedRow,
     rowState: (key) => rowState(key),

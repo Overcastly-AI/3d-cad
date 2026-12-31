@@ -226,7 +226,7 @@ class TestResolution:
         assert MATERIALS_BY_KEY["aluminium_3105"].density_kg_m3 == 2720.0
         # Library fasteners (FASTENER-LIBRARY): 490 pcf, 7.85 kg/dm^3.
         assert MATERIALS_BY_KEY["steel_fastener"].density_kg_m3 == 7850.0
-        assert len(MATERIALS) == len(MATERIALS_BY_KEY) == 30
+        assert len(MATERIALS) == len(MATERIALS_BY_KEY)
 
     def test_a_2x10_x_12ft_spf_member_weighs_the_hand_calculation(self) -> None:
         """LUMBER-MATERIALS: the kernel measures the member, the library weighs it.

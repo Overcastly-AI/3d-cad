@@ -64,6 +64,8 @@ export interface ContextComponent {
   partId: string;
   name: string;
   meshId: string | null;
+  /** Drawn from the reflected mesh: a mirror's opposite-hand copy. */
+  oppositeHand: boolean;
   /** Its solved pose in the HOST part's frame. */
   placement: Placement;
   /** Its part's feature prefix, for the pick overlay. */
@@ -127,6 +129,7 @@ export function contextOf(
       partId: partIdOfKey(leaf.part_key),
       name: leaf.name ?? "Part",
       meshId: row.part_mesh_glb_id ?? null,
+      oppositeHand: row.mirror?.opposite_hand === true,
       placement: composePlacement(toHost, row.placement),
       features: leaf.features,
     });

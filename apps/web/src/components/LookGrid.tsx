@@ -75,6 +75,8 @@ export interface LookGridProps<K extends string> {
   onEscape: () => void;
   /** What is said when there is nothing to list. */
   empty: string;
+  /** What is said when *query* finds nothing, when there is more to say. */
+  missing?: (query: string) => string | null;
   children?: ReactNode;
 }
 
@@ -89,6 +91,7 @@ export function LookGrid<K extends string>({
   onPick,
   onEscape,
   empty,
+  missing,
   children,
 }: LookGridProps<K>) {
   const [query, setQuery] = useState("");
@@ -244,7 +247,9 @@ export function LookGrid<K extends string>({
           ))}
           {groups.length === 0 ? (
             <p className="py-3 font-body text-xs text-gauge" role="status">
-              {items.length === 0 ? empty : `Nothing matches “${query}”.`}
+              {items.length === 0
+                ? empty
+                : (missing?.(query) ?? `Nothing matches “${query}”.`)}
             </p>
           ) : null}
         </div>
