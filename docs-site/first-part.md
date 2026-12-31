@@ -82,7 +82,7 @@ built again on top of it.
 
 ## Keep it
 
-Loft has already saved the part. To use it elsewhere, click **Export** at the top
+Loft has already saved the part. To use it elsewhere, click **Output** at the top
 right and choose **STEP** for other CAD programs and machine shops, or **STL** or
 **3MF** for 3D printing. To keep a copy that any Loft can edit, click the part's
 name at the top and choose **Save a .loft copy**.

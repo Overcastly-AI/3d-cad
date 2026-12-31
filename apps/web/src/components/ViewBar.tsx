@@ -22,6 +22,7 @@ import {
   viewShortcut,
   useViewCommandStore,
 } from "../viewport/viewCommands";
+import { UnitWord } from "./UnitWord";
 
 /**
  * The projection cell — the rail's one WORD, and deliberately a word.
@@ -164,6 +165,7 @@ export function ViewBar() {
         onClick={toggleProjection}
       />
       <DisplayStyleButton />
+      <UnitWord />
     </div>
   );
 }

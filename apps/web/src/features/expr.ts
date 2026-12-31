@@ -507,7 +507,8 @@ export function evaluateExpression(
  * ones) round the hyphen: `11-15/32`, `11 -15/32`. Spaced evenly (`11 - 15/32`)
  * it is subtraction and is not matched.
  */
-const MIXED_HYPHEN_RE = /(?<![\w.])(\d+)(\s*)-(\s*)(\d+)\/(\d+)(?![\w.])/g;
+const MIXED_HYPHEN_RE =
+  /(?<![\w.]|\/\s*)(\d+)(\s*)-(\s*)(\d+)\/(\d+)(?![\w.])/g;
 
 /**
  * Why a length FORMULA typed now is ambiguous, or null (RESEARCH §29).
@@ -516,7 +517,8 @@ const MIXED_HYPHEN_RE = /(?<![\w.])(\d+)(\s*)-(\s*)(\d+)\/(\d+)(?![\w.])/g;
  * reads it as 11 − 15/32. A whole entry in that form never gets here (it is a
  * length, `parseLength`); inside a larger formula (`2*11-15/32`), or with a
  * space on one side only (`11 -15/32`), either reading is plausible, so the
- * field refuses it rather than guess. Applied only to text typed in this
+ * field refuses it rather than guess. A number that ends a fraction is no whole
+ * inch, so `1/2-1/4` subtracts. Applied only to text typed in this
  * session: a stored formula keeps the meaning the server gave it.
  */
 export function mixedNumberAmbiguity(

@@ -16,6 +16,7 @@ import {
 } from "../settings/preferences";
 import { newDocumentSettings } from "../settings/newDocument";
 import { SettingsSheet } from "./SettingsSheet";
+import { UnitsSheet } from "./UnitsSheet";
 
 describe("SettingsSheet", () => {
   beforeEach(() => {
@@ -23,7 +24,7 @@ describe("SettingsSheet", () => {
   });
 
   it("stores the unit that new documents will be created in", () => {
-    render(<SettingsSheet />);
+    render(<UnitsSheet />);
     fireEvent.change(screen.getByTestId("settings-new-document-unit"), {
       target: { value: "in" },
     });
@@ -31,7 +32,7 @@ describe("SettingsSheet", () => {
   });
 
   it("stores how new documents show sizes, and stamps it on one", () => {
-    render(<SettingsSheet />);
+    render(<UnitsSheet />);
     const pick = (testId: string, value: string) =>
       fireEvent.change(screen.getByTestId(testId), { target: { value } });
     pick("settings-new-document-unit", "in");
@@ -81,6 +82,21 @@ describe("SettingsSheet", () => {
       DEFAULT_PREFERENCES.orbit_speed,
     );
     expect(screen.getByTestId("settings-reset")).toBeDisabled();
+  });
+
+  it("restores one page and leaves the other as it is", () => {
+    usePreferencesStore.getState().set("orbit_speed", "fast");
+    usePreferencesStore.getState().set("new_document_unit", "in");
+    const { unmount } = render(<UnitsSheet />);
+    fireEvent.click(screen.getByTestId("settings-reset"));
+    expect(usePreferencesStore.getState().new_document_unit).toBe("mm");
+    expect(usePreferencesStore.getState().orbit_speed).toBe("fast");
+    unmount();
+    usePreferencesStore.getState().set("new_document_unit", "in");
+    render(<SettingsSheet />);
+    fireEvent.click(screen.getByTestId("settings-reset"));
+    expect(usePreferencesStore.getState().orbit_speed).toBe("standard");
+    expect(usePreferencesStore.getState().new_document_unit).toBe("in");
   });
 
   it("says whose settings these are and where they live", () => {

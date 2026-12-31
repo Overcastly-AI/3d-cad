@@ -93,6 +93,13 @@ describe("length fields read carpenter notation", () => {
     expect(typedFormulaError("2*11-15/32", "angle", "in")).toBeNull();
   });
 
+  it("subtracts after a fraction, which is no whole number of inches", () => {
+    expect(fieldInches("1/2-1/4")).toBeCloseTo(0.25 / IN, 12);
+    expect(mixedNumberAmbiguity("wall/2-1/4", "in")).toBeNull();
+    expect(mixedNumberAmbiguity("3/12 -1/4", "in")).toBeNull();
+    expect(mixedNumberAmbiguity("1/2+11-1/4", "in")).not.toBeNull();
+  });
+
   it("echoes a carpenter entry so a typo shows before commit", () => {
     expect(carpenterHint("11-15/32", "in")).toBe("= 11.46875 in");
     expect(carpenterHint(`5' 6-1/2"`, "mm")).toBe("= 1689.1 mm");

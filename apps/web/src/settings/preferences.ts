@@ -68,7 +68,7 @@ export const DEFAULT_PREFERENCES: Preferences = {
   show_timeline: true,
 };
 
-const PREFERENCE_KEYS = Object.keys(
+export const PREFERENCE_KEYS = Object.keys(
   DEFAULT_PREFERENCES,
 ) as (keyof Preferences)[];
 
@@ -197,8 +197,8 @@ export interface PreferencesState extends Preferences, Known {
   error: string | null;
   /** Change one setting. It applies at once and is saved by `accountSettings`. */
   set: <K extends keyof Preferences>(key: K, value: Preferences[K]) => void;
-  /** Back to the shipped defaults. */
-  reset: () => void;
+  /** Back to the shipped defaults: these, or all of them. */
+  reset: (keys?: readonly (keyof Preferences)[]) => void;
   /** Show the settings of another user, as far as this browser knows them. */
   open: (owner: string | null) => void;
   /** What the account has now. A change it does not have yet stays on top. */
@@ -287,7 +287,12 @@ export function createPreferencesStore(
     return {
       ...known(owner),
       set: (key, value) => change({ [key]: value }),
-      reset: () => change(DEFAULT_PREFERENCES),
+      reset: (keys = PREFERENCE_KEYS) =>
+        change(
+          Object.fromEntries(
+            keys.map((key) => [key, DEFAULT_PREFERENCES[key]]),
+          ) as Partial<Preferences>,
+        ),
       open: (who) => {
         if (who !== get().owner) set(known(who));
       },

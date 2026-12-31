@@ -212,11 +212,18 @@ test("a fraction can be typed in the field and on the gauge", async ({
   );
   await page.keyboard.press("Enter");
   await inches().toBeCloseTo(2.75, 9);
+
+  // One digit is a whole entry.
+  await (await showFeature(page, 1)).dblclick();
+  await page.getByRole("slider", { name: "Extrude depth" }).focus();
+  await page.keyboard.press("3");
+  await page.keyboard.press("Enter");
+  await inches().toBeCloseTo(3, 9);
 });
 
 test("a new part starts the way the user's settings say", async ({ page }) => {
   await seedSession(page);
-  await page.goto("/settings");
+  await page.goto("/settings/units");
   const set = (id: string, value: string) =>
     page.getByTestId(`settings-new-document-${id}`).selectOption(value);
   await set("unit", "in");

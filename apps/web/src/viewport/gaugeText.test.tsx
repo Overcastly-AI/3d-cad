@@ -1,9 +1,8 @@
 import { linearTrack } from "@loft/design";
-
-import { claimGaugeDigit } from "./gaugeDigits";
 import { describe, expect, it } from "vitest";
 
-import { trackInput, trackStep, trackTyped, withLengths } from "./gaugeText";
+import { claimGaugeDigit } from "./gaugeDigits";
+import { trackStep, withLengths } from "./gaugeText";
 
 const bare = linearTrack(
   {
@@ -27,24 +26,10 @@ const sixteenths = {
 describe("a gauge's text in an inch document", () => {
   const track = withLengths(bare, "in", sixteenths);
 
-  it("reads a typed number as inches, and a fraction whole", () => {
-    // It read `2` as 2 mm and `11 15/32` as 11 mm, under a tag that said in.
-    expect(trackTyped(track, "2")).toBeCloseTo(50.8, 9);
-    expect(trackTyped(track, "11 15/32")).toBeCloseTo(11.46875 * 25.4, 9);
-    expect(trackTyped(track, "11 15/")).toBeNull();
-    expect(track.length?.echo("11 15/32")).toBe("= 11.46875 in");
-  });
-
-  it("shows the document's fraction and opens on the full number", () => {
+  it("shows the document's fraction, and the keys' step exactly", () => {
     const mm = 11.46875 * 25.4;
     expect(track.format(mm, { unitSuffix: false })).toBe(`~11 1/2"`);
-    expect(trackInput(track, mm)).toBe("11.46875");
     expect(trackStep(track, 0.254)).toBe("0.01 in");
-  });
-
-  it("leaves a count or an angle as it was", () => {
-    expect(trackTyped(bare, "12")).toBe(12);
-    expect(trackTyped(bare, "-")).toBeNull();
   });
 });
 

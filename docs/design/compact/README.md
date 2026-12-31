@@ -51,6 +51,6 @@ The Units button is gone. The unit is the last word of the view bar (`mm`), alwa
 ## Files to change, in this order
 
 1. **Drawer (built):** new `components/OutputDrawer.tsx` from `header/ExportMenu.tsx`, `header/PartExportMenu.tsx`, `ExportConfirm.tsx` and the controls of `RenderStage.tsx`; remove `header/RenderButton.tsx`; `viewport/render/renderOpen.ts`, `usePicture.ts` (size of the docked view); `PartHeader`, `AssemblyHeader`, `DrawingHeader`; `PartSidePanels`; `shortcuts/registry.ts`. Five e2e specs press the old buttons.
-2. **Units:** `header/DocumentSettingsDialog.tsx`, `SettingsPage.tsx`, `ViewBar.tsx`.
+2. **Units (built; "You" is Settings > Units, a page of its own, and the word is in a sketch too):** `header/DocumentSettingsDialog.tsx`, `SettingsPage.tsx`, `ViewBar.tsx`.
 3. **One row:** `packages/design` `tokens.ts` (`layout`), `CommandBand`, `ToolGroup`; `TopBar`, `Breadcrumb`, `CreateStrip`, `SketchStrip`, `AssemblyCommandBand`, `DrawingCommandBand`.
 4. **Panels:** `layout.inspectorWidth` split in two (feature editors keep 320), `partBrowser/`, `inspector/`, `BodyInspector`, `FloatingPanel`.

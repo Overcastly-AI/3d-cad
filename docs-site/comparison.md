@@ -9,32 +9,43 @@ description: How Loft, an open-source CAD program that you host yourself, differ
 
 ## Side by side
 
-|                   | Loft                         | FreeCAD                            | Onshape                                |
-| ----------------- | ---------------------------- | ---------------------------------- | -------------------------------------- |
-| License           | Open source, MIT             | Open source                        | Commercial, with a free plan           |
-| Runs in           | A web browser                | A program on Windows, macOS, Linux | A web browser                          |
-| Your files are on | Your own computer or server  | Your own computer                  | Onshape's servers                      |
-| Private designs   | Yes                          | Yes                                | On paid plans; free designs are public |
-| Several accounts  | Yes, on one server           | No accounts                        | Yes                                    |
-| CAM               | No                           | Yes                                | Yes                                    |
-| Simulation        | No                           | Yes, finite elements               | Yes                                    |
-| Freeform surfaces | No                           | Yes                                | Yes                                    |
-| Sheet metal       | Built in                     | With an add-on                     | Built in                               |
-| Version history   | Named versions of parts      | Files that you manage              | Versions, branches and merging         |
-| Scripting         | Python, from outside the app | Python, inside the app             | FeatureScript, and a web API           |
+|                   | Loft                 | FreeCAD                    | Onshape                                         |
+| ----------------- | -------------------- | -------------------------- | ----------------------------------------------- |
+| License           | Open source, MIT     | Open source, LGPL          | Commercial                                      |
+| Price             | Free                 | Free                       | Free for public work; from $1,500 a user a year |
+| Runs in           | A web browser        | Windows, macOS and Linux   | A web browser                                   |
+| CAM               | No                   | Yes                        | From the Professional plan up                   |
+| Simulation        | No                   | Finite elements            | From the Professional plan up: static and modal |
+| Freeform surfaces | No                   | Yes                        | Yes                                             |
+| Sheet metal       | Built in             | With an add-on             | Built in                                        |
+| Scripting         | Python, from outside | Python, inside the program | FeatureScript, and a REST API                   |
+
+Read on December 31, 2026, from FreeCAD's [home](https://www.freecad.org/),
+[features](https://www.freecad.org/features/),
+[download](https://www.freecad.org/download/) and
+[add-ons](https://www.freecad.org/download/addons/) pages, and Onshape's
+[plans](https://www.onshape.com/en/pricing), [platform](https://www.onshape.com/en/platform)
+and [CAM Studio](https://www.onshape.com/en/features/cam-studio) pages. The prices are
+Onshape's own, in US dollars.
+
+Fusion 360 and SolidWorks are not in the table, because we could not read enough of
+their makers' pages that day to fill it.
 
 ## Where each is better
 
-**FreeCAD** does more. It opens many more kinds of file, IGES among them, and
-has CAM and finite element analysis. It needs no server. Choose it if you want an
-open-source program for more of the job, on one computer.
+**FreeCAD** does more. It opens many more kinds of file, IGES among them, and has
+CAM and finite element analysis. Choose it if you want an open-source program for
+more of the job, on one computer.
 
 **Onshape** is the closest to Loft in how you use it, and is well ahead of it. Teams
-can work on branches of a design and merge them. Choose it if the cloud and its
-price, or public designs, suit you.
+can [branch a design and merge the results](https://www.onshape.com/en/features/branch-merge-cad).
+Your designs are kept on Onshape's servers, and on the free plan they are public.
+Choose it if that, or the price, suits you.
 
-**Fusion 360 and SolidWorks** are the ones to use when your living depends on it
-today, or when your customers send you their files.
+**SolidWorks** has parts, assemblies, drawings, sheet metal and framing, and
+[a family of products](https://www.solidworks.com/) around them for simulation, data
+management and manufacturing. Choose it, or **Fusion 360**, when your living depends
+on your CAD today.
 
 **Loft** is the one to choose when CAD must run in a browser and the designs must
 stay on your own machine, or when you want to read and change the code. It is
