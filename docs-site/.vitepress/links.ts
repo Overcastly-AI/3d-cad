@@ -15,6 +15,7 @@ const PAGES: Record<string, string> = {
   "docs/QUICKSTART.md": "/install",
   "docs/QUICKSTART.md#your-first-part": "/first-part",
   "docs/TRY-LOFT.md": "/first-part",
+  "packages/loft-script/README.md": "/python",
 };
 
 function resolve(href: string, page: string): string {
