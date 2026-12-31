@@ -6,7 +6,12 @@ import {
   SCREENSHOT_DIR,
   seedSession,
 } from "./support";
-import { expectFeatureSays, featureRow, showFeature } from "./partBrowser";
+import {
+  expectFeatureSays,
+  featureRow,
+  showFeature,
+  rollTo,
+} from "./partBrowser";
 
 /**
  * Sheet-metal AUTHORING UI, batch 2 — CLOSED HEM + CORNER RELIEF made
@@ -874,7 +879,7 @@ test("model a tray with a relieved corner by clicking: two edge flanges → corn
   // EDIT-MODE GUARD: roll back past the second flange so the relief's stored
   // Bend B ref no longer resolves. Re-opening the editor must show an explicit
   // guard — never silently display the wrong flange — and submit stays off.
-  await page.getByTestId("rollback-slot-2").click();
+  await rollTo(page, 2);
   await expect(featureRow(page, 3)).toHaveAttribute(
     "data-rolled-back",
     "true",
@@ -896,7 +901,7 @@ test("model a tray with a relieved corner by clicking: two edge flanges → corn
   await page.getByTestId("corner-relief-cancel").click();
   await expect(page.getByTestId("corner-relief-editor")).toBeHidden();
   // Roll forward to the tip so the flat pattern develops the full tray.
-  await page.getByTestId("rollback-slot-4").click();
+  await rollTo(page, 4);
   await expect(featureRow(page, 4)).not.toHaveAttribute(
     "data-rolled-back",
     "true",

@@ -19,6 +19,7 @@ import {
   spacing,
   target,
   viewCube,
+  viewport,
   zLayer,
 } from "./tokens";
 
@@ -56,6 +57,8 @@ export const loftPreset = {
       paper: drawing.paper,
       "paper-edge": drawing.paperEdge,
       ink: drawing.ink,
+      // Material taken off: the blue of a cut in the view, on the timeline.
+      cut: viewport.blendPreview.concave,
       "ink-label": drawing.label,
     },
     fontFamily: {
@@ -239,6 +242,12 @@ export const loftPreset = {
             "border-radius": "0",
           },
           "&::-webkit-scrollbar-thumb:hover": { background: color.gauge },
+        },
+        // What is held back, not built: fine hatching, seamless across
+        // neighbors whose width is a multiple of 8.
+        ".hatch-held": {
+          "background-image": `linear-gradient(135deg, transparent 46%, ${color.hairline} 46% 54%, transparent 54%)`,
+          "background-size": "8px 8px",
         },
       });
     }),

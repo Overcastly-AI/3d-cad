@@ -286,7 +286,7 @@ async function seedEnclosure(
   await expect(page.getByTestId("chamfer-editor")).toHaveCount(0);
   await expect(page.getByTestId("feature-row")).toHaveCount(5);
   await waitSolved(page);
-  await expect(page.getByTestId("timeline-position")).toHaveText("4 of 4");
+  await expect(page.getByTestId("timeline-position")).toHaveText("4 steps");
   fx.tipFaces = await drawnFaces(page);
   return fx;
 }
@@ -297,7 +297,7 @@ async function seedEnclosure(
  * never stood in for the full evaluation.
  */
 async function expectWholeBody(page: Page, fx: Fixture): Promise<void> {
-  await expect(page.getByTestId("timeline-position")).toHaveText("4 of 4", {
+  await expect(page.getByTestId("timeline-position")).toHaveText("4 steps", {
     timeout: 30_000,
   });
   await expect(page.getByTestId("viewport")).toHaveAttribute(
@@ -425,7 +425,7 @@ test("editing a fillet rolls back to its input body; a re-pick saves and everyth
   );
   await page.keyboard.press("Escape");
   await expect(page.getByTestId("chamfer-editor")).toHaveCount(0);
-  await expect(page.getByTestId("timeline-position")).toHaveText("4 of 4", {
+  await expect(page.getByTestId("timeline-position")).toHaveText("4 steps", {
     timeout: 30_000,
   });
 });
@@ -481,7 +481,7 @@ test("Cancel on a fillet edit restores its picks exactly and puts the timeline b
   await expect(mark(page, OUTER_BACK)).toHaveAttribute("aria-pressed", "false");
   await page.keyboard.press("Escape");
   await expect(page.getByTestId("fillet-editor")).toHaveCount(0);
-  await expect(page.getByTestId("timeline-position")).toHaveText("4 of 4", {
+  await expect(page.getByTestId("timeline-position")).toHaveText("4 steps", {
     timeout: 30_000,
   });
 });
@@ -494,7 +494,7 @@ test("editing a shell rolls back to its input body and shows its open face picke
   const shellParams = JSON.stringify(
     (await readTree(page, fx)).features[2]?.feature.params,
   );
-  await expect(page.getByTestId("timeline-position")).toHaveText("2 of 2");
+  await expect(page.getByTestId("timeline-position")).toHaveText("2 steps");
 
   await (await showFeature(page, 2)).dblclick();
   await expect(page.getByTestId("shell-editor")).toBeVisible();
@@ -508,7 +508,7 @@ test("editing a shell rolls back to its input body and shows its open face picke
 
   await page.getByTestId("shell-cancel").click();
   await expect(page.getByTestId("shell-editor")).toHaveCount(0);
-  await expect(page.getByTestId("timeline-position")).toHaveText("2 of 2", {
+  await expect(page.getByTestId("timeline-position")).toHaveText("2 steps", {
     timeout: 30_000,
   });
   const tree = await readTree(page, fx);
@@ -598,7 +598,7 @@ test("a reload mid-edit leaves the part whole: the stored stop and a drawing sti
   const after = await readTree(page, fx);
   expect(after.rollback_feature_id).toBeNull();
   expect(after.tree_version).toBe(stored.tree_version);
-  await expect(page.getByTestId("timeline-position")).toHaveText("4 of 4");
+  await expect(page.getByTestId("timeline-position")).toHaveText("4 steps");
   // What everything downstream reads is the whole part, fillet included.
   const evaluated = await evaluate(page, fx);
   expect(evaluated.statuses).toEqual(["ok", "ok", "ok", "ok", "ok"]);
