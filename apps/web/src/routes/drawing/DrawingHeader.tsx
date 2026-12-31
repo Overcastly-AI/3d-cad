@@ -30,7 +30,7 @@ const SHEET_FORMATS: readonly OutputFormat[] = [
   {
     format: "dxf",
     label: "DXF",
-    description: "Other CAD and cutting machines",
+    description: "CAD and cutting machines",
     icon,
     shortcut: "D",
   },
