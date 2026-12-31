@@ -77,6 +77,11 @@ export function moveBlocker(instance: InstanceResponse | null): string | null {
 const blocked = (reason: string | null): Partial<ContextMenuItem> =>
   reason === null ? {} : { disabled: true, disabledReason: reason };
 
+export const SAVE_OUT = "Save as its own part";
+/** It takes every component of the part, so it says how many. */
+export const copyHereLabel = (count: number) =>
+  `Make a copy here${count > 1 ? ` (${count} components)` : ""}`;
+
 /** "Save as its own part", or "Make a copy here" for a linked one. Both take
  * every component of the part, so the copy says how many. */
 function partFileRows(
@@ -89,7 +94,7 @@ function partFileRows(
     return [
       {
         key: "save-out",
-        label: "Save as its own part",
+        label: SAVE_OUT,
         description: "Then other assemblies can link it",
         icon: <ExportIcon />,
         onSelect: part.saveOut,
@@ -101,7 +106,7 @@ function partFileRows(
   return [
     {
       key: "copy-here",
-      label: `Make a copy here${part.count > 1 ? ` (${part.count} components)` : ""}`,
+      label: copyHereLabel(part.count),
       description: "Edits here leave the original alone",
       icon: <NewComponentIcon />,
       onSelect: part.copyHere,

@@ -6,7 +6,9 @@ import {
   readoutUnit,
   Button,
   ExpandIcon,
+  ExportIcon,
   FastenerIcon,
+  NewComponentIcon,
   PanelRow,
   RenameIcon,
   SegmentedControl,
@@ -19,7 +21,11 @@ import type {
   Placement,
 } from "../../api/assemblies";
 import { fetchMaterials, type MaterialAssignment } from "../../api/materials";
-import type { ComponentActions } from "../../assembly/assemblyMenus";
+import {
+  type ComponentActions,
+  copyHereLabel,
+  SAVE_OUT,
+} from "../../assembly/assemblyMenus";
 import type { FeatureTreeResponse } from "../../api/parts";
 import { componentNumbers } from "../../assembly/componentNumbers";
 import { useMadeOf } from "../../assembly/useMadeOf";
@@ -137,6 +143,26 @@ export function ComponentCard({
           >
             <FastenerIcon size={14} />
             Edit fastener
+          </Button>
+        )}
+        {actions.partFile?.saveOut === undefined ? null : (
+          <Button
+            onClick={actions.partFile.saveOut}
+            disabled={state.busy}
+            data-testid="selected-save-out"
+          >
+            <ExportIcon size={14} />
+            {SAVE_OUT}
+          </Button>
+        )}
+        {actions.partFile?.copyHere === undefined ? null : (
+          <Button
+            onClick={actions.partFile.copyHere}
+            disabled={state.busy}
+            data-testid="selected-copy-here"
+          >
+            <NewComponentIcon size={14} />
+            {copyHereLabel(actions.partFile.count)}
           </Button>
         )}
       </div>

@@ -119,9 +119,16 @@ test("a part is saved out of an assembly, stays out once it is used elsewhere, a
   await expect(page.getByTestId("instance-context-menu")).toContainText(
     "Linked",
   );
-  const copyHere = page.getByTestId("instance-ctx-copy-here");
-  await expect(copyHere).toContainText("Make a copy here (2 components)");
-  await copyHere.click();
+  await expect(page.getByTestId("instance-ctx-copy-here")).toContainText(
+    "Make a copy here (2 components)",
+  );
+  await page.keyboard.press("Escape");
+  // The right panel has it for the selected component.
+  await row(page, /<2>/).click();
+  await page
+    .getByTestId("selected-component")
+    .getByRole("button", { name: "Make a copy here (2 components)" })
+    .click();
   await expect(row(page, /^Hinge leaf, 2 of them(?!.*linked)/)).toBeVisible();
   const copied = await graphOf(hinge);
   const [copy] = copied.own_parts ?? [];
