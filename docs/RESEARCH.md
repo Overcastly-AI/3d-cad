@@ -689,8 +689,8 @@ Nothing in the service uses it.
 - **The published bytes can be equal.** Putting the edited hole into the finished
   tray gave the cold build's mesh byte for byte, once the hole's edges were given
   their 2D curves on the new face. Without that OCCT projects them again and a last
-  digit changes. STEP differs only in the sign of zero: a fillet rewrites `-0.` as
-  `0.` in faces it does not touch. Writing STEP without the sign settles it.
+  digit changes. STEP differed only in the sign of zero: a fillet rewrites `-0.` as
+  `0.` in faces it does not touch.
 - **Memory** to keep every feature's faces: 10 MB for the tray, 1 MB for the
   gearbox; the cached builds take 17 and 2.4 MB.
 - **Meshing only the changed faces** saves 0.2 to 0.3 s of 0.9: the two large faces
@@ -703,7 +703,7 @@ next build. Each build goes on from the last carried one and is compared with a 
 one: mesh, STEP, tolerances, 2D curves, names, report, and every few steps a hole on
 a face picked then.
 
-- **40 chains, 567 edits, none wrong** (348 carried something, 3,046 features in
+- **40 chains, 567 edits, none wrong** (349 carried something, 3,021 features in
   all; four parts; undo, redo, suppress, reorder,
   a feature that breaks and heals, a restarted worker, lost checkpoints). The rule
   that passed 300 single edits did not pass chains. It lacked: the whole reach of a
@@ -714,11 +714,35 @@ a face picked then.
   121 of 123 features carried. The gearbox's first boss: 1.87 instead of 2.61,
   because only 14 of its features can be put on another body by whole holes. The
   first build pays about 1 s more on the tray for taking notes.
-- **Two things in today's code have to change with it.** The sign of zero that a
-  fillet rewrites reaches the mesh too, so the mesh writer has to drop it as well as
-  the STEP writer. And looking for a pick raises the tolerances of the faces looked
-  at (`faces.py::_region_of_wire` hands OCCT the body's own wire), so a build that
-  does not look again differs. The chains do both in the benchmark only.
+- **Three allowances the chains made**, all now in the service, so the chains
+  compare the bytes themselves:
+  1. The sign of zero was ignored in the mesh. Now `kernel/zero_sign.py` writes
+     every zero without one.
+  2. The same in STEP. It is taken out of the writer's entities, not of its text,
+     because OCCT breaks long lines by their length.
+  3. Looking for a pick worked on a copy. OCCT raises the tolerance of every edge of
+     the wire it is given to the loosest one, and `faces.py::_region_of_wire` gave it
+     the body's own. Now it gives a copy, taken on the face's surface.
+
+  The first runs copied the wire wrongly and got no region at all, cold or carried,
+  so they never matched a pick by a face's outline. The numbers above are from the
+  run after that, on the service's own code and with no allowance.
+- **Ten inputs a feature has that its parameters do not name.** Each was found by a
+  wrong build, or by reading for the next one. Expect an eleventh: the rule alone may
+  not decide what leaves Loft.
+  1. The feature before a pattern or mirror, which it copies; a whole-body one copies
+     everything.
+  2. The plane under a sketch.
+  3. The size of the body, which sets a drill's length. It is now rounded up to a
+     power of two, so only a body that passes one counts.
+  4. The whole reach of a tool, not only what it changed.
+  5. Whether the body is one shell or hollow.
+  6. Whether the body is tidy (sound wires, nothing to merge, no offset faces). With
+     4 and 5 this decides the short or the long way, and so the order of the faces.
+  7. The body that is active afterwards.
+  8. Picks that found nothing on the active body, and the names of the faces picked.
+  9. The names of repeated cuts (`BodyNames.copies`).
+  10. Tolerances near the tool, raised in place by an earlier feature.
 
 ## 16. Shell corners: sharp by default, rounded where stored
 

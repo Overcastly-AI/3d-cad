@@ -15,7 +15,6 @@ import json
 import os
 import random
 import re
-import struct
 import sys
 import time
 from collections import Counter
@@ -23,39 +22,23 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
-import numpy as np
-from build123d import Face, Wire
 from geometry.features import tree as tree_module
 from geometry.features.tree import TreeEvaluation, evaluate_tree
-from geometry.kernel import faces as faces_module
 from geometry.kernel.export import export_step_bytes
 from geometry.kernel.healing import body_is_valid
 from geometry.kernel.local_boolean import faces_of
 from geometry.rebuild_cache import PrefixCache
 from loft_wire.features import EvaluateTreeRequest
-from OCP.BRepBuilderAPI import BRepBuilderAPI_Copy
 from reuse_carry import Carrier
 from reuse_later_features import (
     _median,
     _scaled,
-    _unsigned,
     face_bits,
     kept_bits,
     random_edit,
     surface_form,
 )
 from reuse_parts import Tree, gearbox, half, housing, two_bodies
-
-
-def _region_of_a_copy(wire: Wire) -> Face | None:
-    """What :func:`geometry.kernel.faces._region_of_wire` gives, and the wire left as
-    it is. ``Face(wire)`` raises the tolerances of the wire's edges, so LOOKING for a
-    pick changes every face looked at, and a carried feature does not look again."""
-    return _region_of_wire(Wire(BRepBuilderAPI_Copy(wire.wrapped, True, False).Shape()))
-
-
-_region_of_wire = faces_module._region_of_wire
-faces_module._region_of_wire = _region_of_a_copy
 
 
 def _request(tree: Tree) -> EvaluateTreeRequest:
@@ -74,24 +57,6 @@ def cold(tree: Tree) -> TreeEvaluation:
         return evaluate_tree(_request(tree))
     finally:
         tree_module._REBUILD_CACHE = held
-
-
-def _unsigned_mesh(glb: bytes | None) -> Any:
-    """*glb* with ``-0.0`` as ``0.0``: a fillet rewrites one as the other in the faces
-    it does not touch, and that reaches a few coordinates of the mesh."""
-    if glb is None:
-        return None
-    size = struct.unpack("<I", glb[12:16])[0]
-    told, data = json.loads(glb[20 : 20 + size]), glb[28 + size :]
-    values: list[bytes] = []
-    for one in told["accessors"]:
-        view = told["bufferViews"][one["bufferView"]]
-        start = view.get("byteOffset", 0) + one.get("byteOffset", 0)
-        kind = {5126: "<f4", 5125: "<u4", 5123: "<u2"}[one["componentType"]]
-        width = {"SCALAR": 1, "VEC2": 2, "VEC3": 3, "VEC4": 4}[one["type"]]
-        read = np.frombuffer(data, kind, one["count"] * width, start)
-        values.append((read + read.dtype.type(0)).tobytes())
-    return told, values
 
 
 def _named(made: TreeEvaluation) -> Any:
@@ -118,7 +83,7 @@ def _parts(made: TreeEvaluation) -> dict[str, Callable[[], Any]]:
 
     report = made.result.model_dump(mode="json", exclude={"mesh_glb_id"})
     return {
-        "mesh": lambda: _unsigned_mesh(made.glb),
+        "mesh": lambda: made.glb,
         "report": lambda: report,
         "surfaces and edges": lambda: [face_bits(f) for f in faces()],
         "tolerances and 2D curves": lambda: [kept_bits(f) for f in faces()],
@@ -132,9 +97,7 @@ def _parts(made: TreeEvaluation) -> dict[str, Callable[[], Any]]:
             str(k): repr(v) for k, v in made.ref_outcomes.items()
         },
         "kind of body": lambda: [type(b).__name__ for b in made.bodies.values()],
-        "step": lambda: (
-            None if made.body is None else _unsigned(export_step_bytes(made.body))
-        ),
+        "step": lambda: None if made.body is None else export_step_bytes(made.body),
     }
 
 
