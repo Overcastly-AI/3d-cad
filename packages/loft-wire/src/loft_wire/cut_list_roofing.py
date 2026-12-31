@@ -105,11 +105,11 @@ def roofing_key(piece: cl.CutListPiece) -> tuple[object, ...]:
     """The group of a roofing or nested piece: an area item by its
     allowance too; a nested piece by system, member, profile and material."""
     if piece.roofing is not None:
-        key: tuple[object, ...] = ("roofing", piece.roofing, piece.material)
+        key: tuple[object, ...] = ("roofing", piece.roofing, piece.made_of)
         if piece.roof_area_mm2 is not None:
             key += (piece.waste_percent,)
         return key
-    return ("nested", piece.system, piece.member, piece.profile, piece.material)
+    return ("nested", piece.system, piece.member, piece.profile, piece.made_of)
 
 
 def nest_on_stock(lengths_in: Sequence[float], stock_in: float) -> int:

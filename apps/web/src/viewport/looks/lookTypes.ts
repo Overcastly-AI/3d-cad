@@ -7,7 +7,7 @@ import {
 } from "@loft/design/looks";
 import type { Look, LookKey } from "@loft/design/looks";
 
-import type { MaterialKey } from "../../api/materials";
+import type { LibraryMaterialKey, MaterialKey } from "../../api/materials";
 import type { AppearanceFinish } from "../../api/parts";
 
 export interface DrawnLook {
@@ -29,7 +29,8 @@ export interface StoredLook {
 }
 
 // Both fail the typecheck when a material or a finish has no look.
-const OF_MATERIAL: Readonly<Record<MaterialKey, LookKey>> = materialLooks;
+const OF_MATERIAL: Readonly<Record<LibraryMaterialKey, LookKey>> =
+  materialLooks;
 const OF_FINISH: Readonly<Record<AppearanceFinish, LookKey>> = finishLooks;
 
 export const lookOf = (drawn: DrawnLook): Look => looks[drawn.look];
@@ -39,7 +40,9 @@ export const isClear = (drawn: DrawnLook): boolean =>
 
 /** The look a material gives a body that has no appearance of its own. */
 export function materialLook(material: MaterialKey | null): DrawnLook {
-  const look = material === null ? "unassigned" : OF_MATERIAL[material];
+  const look =
+    (OF_MATERIAL as Readonly<Record<string, LookKey>>)[material ?? ""] ??
+    "unassigned";
   return { look, color: looks[look].color, turned: false };
 }
 

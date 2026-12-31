@@ -248,7 +248,9 @@ export function PartBrowserRail({
   const allBodies = bodies.map((body) => body.baseFeatureId);
   const { rows: materialRows, library } = materialPanel.materialControls;
   const materialNames = useMemo(() => {
-    const names = new Map(library.map((one) => [one.key, one.name]));
+    const names = new Map<string, string>(
+      library.map((one) => [one.key, one.name]),
+    );
     return new Map(
       materialRows.flatMap(({ baseFeatureId, material }) => {
         const name = material === null ? undefined : names.get(material);

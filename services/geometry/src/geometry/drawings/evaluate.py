@@ -54,8 +54,8 @@ from loft_wire.features import (
 )
 from loft_wire.incomplete import incomplete_part
 from loft_wire.materials import (
-    MATERIALS_BY_KEY,
     MaterialAssignment,
+    material_of,
     resolve_body_material,
 )
 
@@ -430,10 +430,10 @@ def _part_mass(
         return None, None
     names: list[str] = []
     for body in evaluation.bodies:
-        key = resolve_body_material(materials, body)
-        if key is None:
+        material = material_of(materials, resolve_body_material(materials, body))
+        if material is None:
             return None, None
-        name = MATERIALS_BY_KEY[key].name
+        name = material.name
         if name not in names:
             names.append(name)
     properties = evaluation.result.properties
