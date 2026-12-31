@@ -300,8 +300,7 @@ test.describe("REACH-2 QA — the scope has to survive the SECOND edit", () => {
   test("re-open a feature-scoped pattern, change the count, and the scope holds", async ({
     page,
   }) => {
-    // Two edits, a reload and five volume checks: 57 to 90 s on a busy machine,
-    // over the usual 60 s without anything being wrong.
+    // Slow, not stuck: 57 to 90 s on a busy machine, with nothing wrong.
     test.setTimeout(120_000);
     const account = await seedSession(page);
     const part = await createPartViaApi(
@@ -310,7 +309,6 @@ test.describe("REACH-2 QA — the scope has to survive the SECOND edit", () => {
       "Scope round trip",
     );
     await page.goto(`/parts/${part.id}`);
-
     await buildPlate(page);
     const drilled = await drillOffCentreHole(page);
     await addFillet(page);
@@ -348,8 +346,7 @@ test.describe("REACH-2 QA — the scope has to survive the SECOND edit", () => {
     // ---- THE CASE UNDER TEST: open it again and change ONE number. ------
     await (await showFeature(page, 4)).dblclick();
     await expect(page.getByTestId("pattern-editor")).toBeVisible();
-    // The persisted scope must be what the row reads back — a form that opens
-    // on `This body` would silently author the legacy reading on submit.
+    // Opening on `This body` would silently save the legacy scope on submit.
     await expect(page.getByTestId("pattern-scope-features")).toHaveAttribute(
       "aria-pressed",
       "true",
