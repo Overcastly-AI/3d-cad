@@ -221,10 +221,10 @@ export function AssemblyCommandBand(props: AssemblyCommandBandProps) {
             onClick={fastener.onToggle}
           />
         ) : null}
+        {/* Known by their icons, so the names of the rest fit at 1280. */}
         <ToolButton
           icon={<MoveIcon />}
           label="Move"
-          showLabel
           shortcut="M"
           active={moveActive}
           disabled={!moveActive && moveBlocker !== null}
@@ -235,7 +235,6 @@ export function AssemblyCommandBand(props: AssemblyCommandBandProps) {
         <ToolButton
           icon={<DuplicateIcon />}
           label="Copy"
-          showLabel
           shortcut={formatChord(CHORD_COPY_INSTANCE)}
           disabled={copyBlocker !== null}
           caption={copyBlocker ?? undefined}

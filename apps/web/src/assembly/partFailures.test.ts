@@ -14,6 +14,7 @@ import {
   incompleteParts,
   failuresByComponent,
   partNameOf,
+  undrawnParts,
 } from "./partFailures";
 
 const ERROR = {
@@ -69,6 +70,21 @@ describe("partNameOf", () => {
   it("drops the instance ordinal", () => {
     expect(partNameOf("Crank arm <12>")).toBe("Crank arm");
     expect(partNameOf("Bracket")).toBe("Bracket");
+  });
+});
+
+describe("undrawnParts", () => {
+  it("are the assembly's own with no features, once those are read", () => {
+    const tree = (n: number) =>
+      ({ features: Array.from({ length: n }) }) as never;
+    const trees = new Map([
+      ["new", tree(0)],
+      ["drawn", tree(2)],
+      ["linked", tree(0)],
+    ]);
+    const own = new Set(["new", "drawn", "unread"]);
+    expect([...undrawnParts(own, trees)]).toEqual(["new"]);
+    expect(undrawnParts(own, undefined).size).toBe(0);
   });
 });
 

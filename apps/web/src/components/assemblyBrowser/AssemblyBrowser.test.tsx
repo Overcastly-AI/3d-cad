@@ -72,6 +72,7 @@ function show(more: Partial<AssemblyBrowserProps> = {}) {
     jointsFailed: false,
     freedoms: new Map(),
     ownParts: new Set(),
+    undrawn: new Set(),
     componentOf: (id) => id,
     inner: NO_INNER_PARTS,
     innerMissing: null,
@@ -133,6 +134,11 @@ describe("AssemblyBrowser", () => {
       "Linked: it has a file of its own",
     );
     expect(screen.queryByTestId("instance-linked-base")).toBeNull();
+  });
+
+  it("says a new component is empty, and no more than that", () => {
+    show({ ownParts: new Set(["Base"]), undrawn: new Set(["Base"]) });
+    expect(row("Base, empty, grounded")).toHaveTextContent("Empty");
   });
 
   it("tells copies apart when each has its own row", () => {

@@ -44,7 +44,7 @@ export function InContextBanner({
       data-testid="in-context-banner"
       data-loading={session?.loading === true ? "true" : "false"}
       data-links={statuses.length}
-      className="pointer-events-auto absolute bottom-3 left-1/2 z-10 flex max-w-[36rem] -translate-x-1/2 flex-col gap-1 rounded-sm border border-brass/60 bg-anvil/95 px-3 py-2"
+      className="pointer-events-auto absolute bottom-hud-lane left-1/2 z-hud flex max-w-[36rem] -translate-x-1/2 flex-col gap-1 rounded-sm border border-brass/60 bg-anvil/95 px-3 py-2"
     >
       <div className="flex items-center gap-3">
         <span className="font-display text-2xs uppercase tracking-[0.18em] text-brass">

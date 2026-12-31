@@ -60,6 +60,7 @@ import { usePatternPickStore } from "../assembly/patternStore";
 import {
   failedDocumentIds,
   failedParts,
+  undrawnParts,
   failuresByComponent,
   incompleteParts,
 } from "../assembly/partFailures";
@@ -1043,7 +1044,13 @@ export function AssemblyPage() {
   // it can, so the file is writable but misplaced: "Partial", named, `-partial`
   // in the filename, and one confirm before it writes (QA 2026-10-10).
   // A part that failed to build is in no file at all: Partial, named, asked.
-  const failed = failedParts(solve.failedRows, evaluateRequest);
+  const undrawn = useMemo(
+    () => undrawnParts(ownParts, partTrees),
+    [ownParts, partTrees],
+  );
+  const failed = failedParts(solve.failedRows, evaluateRequest).filter(
+    ({ partDocumentId }) => !undrawn.has(partDocumentId ?? ""),
+  );
   const subFaults = subFaultNotes(solve.subFaults, evaluateRequest);
   const lacking = incompleteParts(solve.incompleteRows, evaluateRequest);
   const brokenByComponent = failuresByComponent([...failed, ...lacking]);
@@ -1365,6 +1372,7 @@ export function AssemblyPage() {
             partTrees={partTrees}
             partNames={partNames}
             ownParts={ownParts}
+            undrawn={undrawn}
             partMaterials={partMaterials}
             subStamp={subs.stamp}
             clashing={treeClashIds.measured}

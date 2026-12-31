@@ -460,8 +460,8 @@ describe("DocumentRegister — the name is the column that identifies (REGISTER-
     fireEvent.click(rowVerb("part-delete"));
     expect(screen.getByTestId("part-delete-confirm")).toBeDisabled();
     await act(async () => read("Its part Leaf goes with it."));
-    expect(screen.getByTestId("part-delete-takes")).toHaveTextContent(
-      "Its part Leaf goes with it.",
+    expect(screen.getByTestId("part-row")).toHaveTextContent(
+      "rev C? Its part Leaf goes with it. This cannot be undone.",
     );
     expect(screen.getByTestId("part-delete-confirm")).toBeEnabled();
   });

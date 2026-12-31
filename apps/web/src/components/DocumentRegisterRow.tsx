@@ -218,7 +218,7 @@ export function DocumentRegisterRow<T extends RegisterDocument>({
         <td colSpan={dataSpan} className="px-3 py-2">
           {blockedBy === null ? (
             <span className="font-body text-sm text-mist">
-              Delete <span className="font-data text-flag">{entry.name}</span>?
+              Delete <span className="font-data text-flag">{entry.name}</span>?{" "}
               {takes ? (
                 <span data-testid={`${idSingular}-delete-takes`}>{takes} </span>
               ) : null}

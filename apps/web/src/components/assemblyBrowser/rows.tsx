@@ -62,6 +62,8 @@ const NAMED = new Set<ComponentKind>([
 export interface ComponentFacts {
   /** Its document is one of its own, not part of this assembly. */
   linked: boolean;
+  /** Nothing is drawn in it yet. */
+  empty: boolean;
   /** All of them; "some" when a shared row stands for a mixture. */
   grounded: "all" | "some" | "none";
   /** Under-constrained: it can still move, on a joint it was given or freely. */
@@ -95,6 +97,7 @@ export const ComponentRow = memo(function ComponentRow({
   renaming = false,
   inside = false,
   linked,
+  empty,
   grounded,
   loose,
   moves,
@@ -127,6 +130,7 @@ export const ComponentRow = memo(function ComponentRow({
   const said = [
     counted ? `${copies} of them` : "",
     NAMED.has(kind) ? "" : kind,
+    empty ? "empty" : "",
     linked ? "linked" : "",
     some(grounded, "grounded"),
     some(loose, "under-constrained"),
@@ -161,6 +165,7 @@ export const ComponentRow = memo(function ComponentRow({
       end={
         <>
           {someHidden > 0 ? <Word>{someHidden} hidden</Word> : null}
+          {empty ? <Word>Empty</Word> : null}
           {outOfDate === null ? null : (
             <Word>{outOfDate === "updating" ? "Updating" : "Out of date"}</Word>
           )}
