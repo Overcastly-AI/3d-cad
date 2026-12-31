@@ -22,7 +22,11 @@ from geometry.kernel.cylinder_axis import (
     resolve_cylinder_faces,
 )
 from geometry.kernel.edges import annotated_edge_signatures, resolve_edge_durable
-from geometry.kernel.faces import SubshapeUnresolvedError, resolve_faces
+from geometry.kernel.faces import (
+    SubshapeUnresolvedError,
+    face_signature_dto,
+    resolve_faces,
+)
 from geometry.kernel.naming import FaceName
 from loft_wire.signatures import PlanarFaceSignature
 
@@ -100,6 +104,34 @@ def test_a_face_that_has_the_name_comes_before_one_that_had_it() -> None:
     assert names.count(A_TOP) == 1
     (found,) = resolve_faces(built.body, [pick], face_names=names)
     assert pytest.approx(0.0) == found.center().Z
+
+
+def test_another_piece_does_not_answer_for_the_one_that_had_the_name() -> None:
+    """The side y 10 of a low slab, a tall block on its end flush with that side, and
+    a third block in front that splits it: the upper piece is the tall block's alone.
+    Saved under the slab's name and resized, it is not the slab's own piece."""
+
+    def built(x: float) -> TreeEvaluation:
+        return evaluate(
+            [
+                *_solid(1, _rect(0, 10, 45, 45), 5.0),
+                *_solid(3, _rect(x, 10, 55, 55), 25.0),
+                *_solid(5, _rect(20, 0, 50, 15), 20.0),
+            ]
+        )
+
+    drawn = built(30.0)
+    assert drawn.body is not None
+    (face, name) = next(
+        (f, n)
+        for f, n in zip(drawn.body.faces(), drawn.face_names(), strict=True)
+        if getattr(n, "former", None) is not None and abs(f.center().Y - 10) < 1e-9
+    )
+    pick = face_signature_dto(face, name.former)  # pyright: ignore[reportOptionalMemberAccess, reportAttributeAccessIssue]
+    assert pick is not None
+    assert _top_x(drawn, pick) == round(face.center().X, 6)
+    with pytest.raises(SubshapeUnresolvedError):
+        _top_x(built(40.0), pick)
 
 
 def test_a_cylinder_wall_joined_from_two_is_treated_alike() -> None:

@@ -16,6 +16,7 @@ each cap is ``cap:<path entity>:<a|b>``, the end of the path curve it closes.
 """
 
 # pyright: reportUnknownMemberType=false
+# pyright: reportUnknownArgumentType=false
 
 import uuid
 from collections.abc import Sequence
@@ -26,6 +27,7 @@ from loft_wire.sketch import SketchEntity
 from geometry.features.naming_hooks import curve_ids, entity_ids, prism_names
 from geometry.kernel.extrude import entity_edges
 from geometry.kernel.extrude_until import UntilSolid
+from geometry.kernel.face_overlap import Region
 from geometry.kernel.name_transfer import RawName, names_onto
 from geometry.kernel.naming import FaceName, NameHook, OpHistory, face_name
 from geometry.kernel.sweep_closed import path_ends
@@ -105,10 +107,13 @@ def _whole_sides(
     first = whole if several and str(name) in pieces else str(name)
     out = list(hook)
     names = _all_names(name) | {whole}
-    regions = dict(getattr(name, "regions", {}))
-    if regions:
-        # The whole side stands for every part of the face that came of it.
-        regions[whole] = tuple(f for n in pieces for f in regions.get(n, ()))
+    regions: dict[str, tuple[Region, ...]] = {}
+    if isinstance(name, FaceName):
+        regions.update(name.regions)
+    if not regions:
+        regions[str(name)] = (Region.kept(made.wrapped),)
+    # The whole side stands for every part of the face that came of it.
+    regions[whole] = tuple(part for n in pieces for part in regions.get(n, ()))
     out[mine[0]] = (made, FaceName(first, names - {first}, regions))
     return out
 

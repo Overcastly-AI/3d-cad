@@ -1065,14 +1065,17 @@ def may_be(names: Sequence[str | None], position: int, name: str | None) -> bool
     """Whether the face at *position* may stand for a reference stored as
     *name* (the strict tier's name check, JOINT-STRICT-WRONG-HOLE): the body
     cannot name it, it answers to *name*, or it has *name*'s base and no OTHER
-    face answers to *name* exactly (then that other face is the picked one)."""
+    face answers to *name* exactly, or did until its first part was cut away (then
+    that other face is the picked one)."""
     held = names[position]
     if held is None or name is None or _answers_to(held, name):
         return True
     if not same_face_base(held, name):
         return False
     return not any(
-        _answers_to(other, name) for p, other in enumerate(names) if p != position
+        _answers_to(other, name) or getattr(other, "former", None) == name
+        for p, other in enumerate(names)
+        if p != position
     )
 
 

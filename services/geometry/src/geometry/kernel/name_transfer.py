@@ -19,7 +19,7 @@ from dataclasses import dataclass
 
 from build123d import Face
 
-from geometry.kernel.face_overlap import box_of, kept_copy, samples_inside
+from geometry.kernel.face_overlap import Region, lies_in
 from geometry.kernel.naming import FaceName
 from geometry.kernel.types import BodyShape
 
@@ -34,16 +34,6 @@ class RawName:
     rank: tuple[int, ...] = ()
 
 
-def _shares_region(raw: Face, made: Face) -> bool:
-    """Whether the two faces lie on one surface and overlap: a point strictly
-    inside one is on the other. Measured, not read from the surfaces' numbers: the
-    legs of a path give one plane that differs in the last digits."""
-    if raw.geom_type != made.geom_type:
-        return False
-    a, b = raw.wrapped, made.wrapped
-    return samples_inside(a, b, all_on=True) or samples_inside(b, a, all_on=True)
-
-
 def names_onto(
     solid: BodyShape, raw: Sequence[RawName], rest: str | None = None
 ) -> list[tuple[Face, str | None]]:
@@ -55,27 +45,29 @@ def names_onto(
     """
     faces = solid.faces()
     found: list[set[tuple[tuple[int, ...], str]]] = [set() for _ in faces]
-    regions: list[dict[str, list[Face]]] = [{} for _ in faces]
+    regions: list[dict[str, list[Region]]] = [{} for _ in faces]
     reached: set[int] = set()
     known: dict[int, list[int]] = {}
     for index, face in enumerate(faces):
         known.setdefault(hash(face.wrapped), []).append(index)
-    boxes = [box_of(face.wrapped) for face in faces]
+    made = [Region(face.wrapped) for face in faces]
     for claim in raw:
         shape = claim.face.wrapped
         hits = {i for i in known.get(hash(shape), ()) if faces[i].is_same(claim.face)}
+        part = Region(shape)
         if not hits:
-            box = box_of(shape)
             hits = {
                 i
                 for i, face in enumerate(faces)
-                if not box.IsOut(boxes[i]) and _shares_region(claim.face, face)
+                if claim.face.geom_type == face.geom_type
+                and not part.box.IsOut(made[i].box)
+                and (lies_in(part, made[i]) or lies_in(made[i], part))
             }
         reached |= hits
         if claim.name is not None:
             for index in hits:
                 found[index].add((claim.rank, claim.name))
-                regions[index].setdefault(claim.name, []).append(claim.face)
+                regions[index].setdefault(claim.name, []).append(part)
     new = [index for index in range(len(faces)) if index not in reached]
     end = rest if len(new) == 1 else None
     out: list[tuple[Face, str | None]] = []
@@ -89,7 +81,7 @@ def names_onto(
             out.append((face, names[0]))
             continue
         stood = {
-            name: tuple(kept_copy(part.wrapped) for part in parts)
+            name: tuple(Region.kept(part.face) for part in parts)
             for name, parts in regions[index].items()
         }
         out.append((face, FaceName(names[0], others, stood)))

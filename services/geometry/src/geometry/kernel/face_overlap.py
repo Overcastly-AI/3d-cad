@@ -24,6 +24,7 @@ from OCP.BRepTopAdaptor import BRepTopAdaptor_FClass2d
 from OCP.gp import gp_Pnt2d
 from OCP.GProp import GProp_GProps
 from OCP.ShapeAnalysis import ShapeAnalysis_Surface
+from OCP.Standard import Standard_Failure
 from OCP.TopAbs import TopAbs_IN
 from OCP.TopoDS import TopoDS, TopoDS_Shape
 from OCP.TopTools import TopTools_ListOfShape
@@ -85,14 +86,81 @@ def interior_points(
     return []
 
 
-def overlap(a: TopoDS_Shape, b: TopoDS_Shape) -> bool:
-    """Whether faces *a* and *b*, on ONE surface, share area. Neither is
-    changed. If the kernel cannot tell, they do not: a name is kept only on
-    proof."""
-    if not near_any(a, [b]):
+class Region:
+    """A face to compare with others on its surface. What it takes (its box, sample
+    points inside it, its classifier) is made once, when first asked for: a joined
+    face is compared with the region of every one of its names after each operation
+    on it, and 200 pads in a row have 200."""
+
+    __slots__ = ("_box", "_placed", "_points", "face")
+
+    def __init__(self, face: TopoDS_Shape) -> None:
+        self.face = face
+        self._box: Bnd_Box | None = None
+        self._points: list[object] | None = None
+        self._placed: tuple[ShapeAnalysis_Surface, BRepTopAdaptor_FClass2d] | None
+        self._placed = None
+
+    @classmethod
+    def kept(cls, face: TopoDS_Shape) -> "Region":
+        """*face* on its own: later operations may rewrite the original in place."""
+        return cls(BRepBuilderAPI_Copy(face).Shape())
+
+    @property
+    def box(self) -> Bnd_Box:
+        if self._box is None:
+            self._box = box_of(self.face)
+        return self._box
+
+    @property
+    def points(self) -> list[object]:
+        if self._points is None:
+            self._points = interior_points(TopoDS.Face_s(self.face), 9, spread=True)
+        return self._points
+
+    def has(self, point: object) -> bool | None:
+        """Whether *point* is strictly inside this face; ``None`` when it is not on
+        its surface at all."""
+        # Not BRepClass_FaceClassifier with a 3D point: on a curved face it takes
+        # the nearest point of the PATCH, and calls a point on the far side of a
+        # cylinder inside. The point is placed on the whole surface first.
+        if self._placed is None:
+            face = TopoDS.Face_s(self.face)
+            self._placed = (
+                ShapeAnalysis_Surface(BRep_Tool.Surface_s(face)),
+                BRepTopAdaptor_FClass2d(face, CLASSIFY_TOL),
+            )
+        surface, inside = self._placed
+        at = surface.ValueOfUV(point, CLASSIFY_TOL)
+        if surface.Gap() > CLASSIFY_TOL:
+            return None
+        return inside.Perform(at, True) == TopAbs_IN
+
+
+def overlap(a: Region, b: Region) -> bool:
+    """Whether faces *a* and *b*, on ONE surface, share area. Neither is changed.
+    If the kernel cannot tell, or fails, they do not: a name is kept only on proof,
+    and no rebuild stops for it."""
+    try:
+        if a.box.IsOut(b.box):
+            return False
+        if any(b.has(p) for p in a.points) or any(a.has(p) for p in b.points):
+            return True
+        return _shared_area(a.face, b.face) > _AREA_TOL_MM2
+    except (Standard_Failure, RuntimeError):
         return False
-    if samples_inside(a, b) or samples_inside(b, a):
-        return True
+
+
+def lies_in(a: Region, b: Region) -> bool:
+    """Whether *a*, not known to share a surface with *b*, does so and overlaps it:
+    every sample of *a* is on *b*'s surface and one is inside *b*. Measured, not read
+    from the surfaces' numbers: the legs of a path give one plane that differs in the
+    last digits."""
+    found = [b.has(point) for point in a.points]
+    return None not in found and any(found)
+
+
+def _shared_area(a: TopoDS_Shape, b: TopoDS_Shape) -> float:
     common = BRepAlgoAPI_Common()
     arguments, tools = TopTools_ListOfShape(), TopTools_ListOfShape()
     arguments.Append(a)
@@ -102,36 +170,7 @@ def overlap(a: TopoDS_Shape, b: TopoDS_Shape) -> bool:
     common.SetNonDestructive(True)
     common.Build()
     if not common.IsDone() or common.Shape().IsNull():
-        return False
+        return 0.0
     properties = GProp_GProps()
     BRepGProp.SurfaceProperties_s(common.Shape(), properties)
-    return abs(properties.Mass()) > _AREA_TOL_MM2
-
-
-def samples_inside(
-    face: TopoDS_Shape, other: TopoDS_Shape, *, all_on: bool = False
-) -> bool:
-    """Whether a point strictly inside *face* is inside *other*. With *all_on*, for
-    faces not known to share a surface, every sample must lie on *other*'s too."""
-    # Not BRepClass_FaceClassifier with a 3D point: on a curved face it takes the
-    # nearest point of the PATCH, and calls a point on the far side of a cylinder
-    # inside. The point is placed on the whole surface instead, then classified.
-    target = TopoDS.Face_s(other)
-    surface = ShapeAnalysis_Surface(BRep_Tool.Surface_s(target))
-    inside = BRepTopAdaptor_FClass2d(target, CLASSIFY_TOL)
-    hit = False
-    for point in interior_points(TopoDS.Face_s(face), 9, spread=True):
-        at = surface.ValueOfUV(point, CLASSIFY_TOL)
-        if surface.Gap() > CLASSIFY_TOL:
-            if all_on:
-                return False
-        elif inside.Perform(at, True) == TopAbs_IN:
-            if not all_on:
-                return True
-            hit = True
-    return hit
-
-
-def kept_copy(face: TopoDS_Shape) -> TopoDS_Shape:
-    """*face* on its own: later operations may rewrite the original in place."""
-    return BRepBuilderAPI_Copy(face).Shape()
+    return abs(properties.Mass())

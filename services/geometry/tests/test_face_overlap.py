@@ -4,7 +4,8 @@ The names of a joined face rest on this (`geometry.kernel.naming`), so it must b
 right where samples miss (a sliver) and where faces only touch.
 """
 # pyright: reportUnknownMemberType=false, reportUnknownVariableType=false
-# pyright: reportUnknownArgumentType=false
+# pyright: reportUnknownArgumentType=false, reportMissingTypeStubs=false
+# pyright: reportAttributeAccessIssue=false
 
 from __future__ import annotations
 
@@ -22,7 +23,9 @@ from build123d import (
     Torus,
     Wire,
 )
-from geometry.kernel.face_overlap import kept_copy, overlap
+from geometry.kernel import face_overlap
+from geometry.kernel.face_overlap import Region, overlap
+from OCP.Standard import Standard_Failure
 
 
 def _plate(x0: float, y0: float, x1: float, y1: float) -> Face:
@@ -36,8 +39,10 @@ def _curved(part: object, kind: GeomType) -> Face:
 
 
 def _both(a: Face, b: Face) -> bool:
-    got = overlap(a.wrapped, b.wrapped)
-    assert got == overlap(b.wrapped, a.wrapped), "the order must not matter"
+    got = overlap(Region(a.wrapped), Region(b.wrapped))
+    assert got == overlap(Region(b.wrapped), Region(a.wrapped)), (
+        "the order must not matter"
+    )
     return got
 
 
@@ -108,5 +113,16 @@ def test_free_form_walls() -> None:
 def test_neither_face_is_changed() -> None:
     a, b = _plate(0, 0, 10, 8), _plate(9.99, 7.9, 20, 16)
     before = [(f.area, len(f.edges()), f.bounding_box().max.X) for f in (a, b)]
-    assert overlap(a.wrapped, kept_copy(b.wrapped))
+    assert overlap(Region(a.wrapped), Region.kept(b.wrapped))
     assert before == [(f.area, len(f.edges()), f.bounding_box().max.X) for f in (a, b)]
+
+
+def test_a_failure_in_the_kernel_is_no_overlap(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The name is dropped; the rebuild goes on."""
+
+    def fails(*_: object) -> float:
+        raise Standard_Failure("the boolean failed")
+
+    monkeypatch.setattr(face_overlap, "_shared_area", fails)
+    a, b = _plate(0, 0, 10, 8), _plate(9.99, 7.9, 20, 16)
+    assert not overlap(Region(a.wrapped), Region(b.wrapped))
