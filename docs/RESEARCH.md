@@ -71,12 +71,15 @@ Rules the solver keeps:
 - **An edited dimension never turns an edge round unless it has to
   (SOLVE-STEP-FLIP).** A big step (50 -> 60) could put a 1 mm edge on its other
   side with every constraint true. When a solve reverses an edge
-  (`geometry.sketch.orientation`), the changed dimensions are walked from the
-  drawn values in small steps instead, and that answer is used if it reverses
-  fewer edges and still satisfies everything. A solve that reverses nothing is
-  untouched. The over-defined check never walks, because it only asks whether
+  (`geometry.sketch.dimension_walk`), the changed dimensions are walked from the
+  drawn values in steps instead, and that answer is used if it reverses fewer
+  edges and still satisfies everything. The first step is shorter than the
+  shortest reversed edge, the next aims at the end from where the first points,
+  and only a step that fails or reverses an edge is halved. The number of solves
+  is capped, never the time. A solve that reverses nothing is untouched. The over-defined check never walks, because it only asks whether
   subsets solve (one check took 95 s). _Rejected:_ always walking, which is
-  slower and gains nothing where no edge reversed.
+  slower and gains nothing where no edge reversed; even steps throughout, which
+  took 4 s on a seven-line sketch.
 - **Every constraint is verified against the shipped geometry** by an
   independent residual (`geometry.sketch.residual`). planegcs's own status is
   not evidence. A violated constraint is `sketch_conflicting`, and the input is

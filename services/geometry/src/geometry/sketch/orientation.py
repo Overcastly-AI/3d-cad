@@ -10,35 +10,19 @@ inside the block, and every constraint held exactly.
 
 So when a solve reverses an edge, the edited dimensions are WALKED from the
 values they have on the drawn geometry to the ones asked for
-(:func:`dimension_path`), each solve starting from the last. That is what
-dragging the dimension does, and it follows the branch the author drew.
+(:mod:`geometry.sketch.dimension_walk`).
 """
 
-import itertools
 import math
 
-from geometry.sketch.angles import AngleFrame
-from geometry.sketch.expression import measure_angle, measure_dimension
 from geometry.sketch.projected import entity_point_names
 from geometry.sketch.readouts import SATISFIED_TOL_MM
 from geometry.sketch.schemas import (
-    AngleConstraint,
-    DimensionConstraint,
     SketchArc,
     SketchCircle,
-    SketchConstraint,
     SketchEntity,
     SketchLine,
 )
-from geometry.sketch.solver import SketchDefinitionError
-
-#: The most an angle dimension turns in one step of a walk. Well short of the
-#: quarter turn past which "which way does it run" stops having an answer.
-MAX_TURN_DEG = 15.0
-
-#: The most steps in one walk, so a hair-thin edge cannot make an edit slow.
-#: Past it the steps are longer than the edge; the answer is still checked.
-MAX_STEPS = 1000
 
 
 def directions(entities: list[SketchEntity]) -> dict[str, tuple[float, float]]:
@@ -88,60 +72,3 @@ def stays_put(entity: SketchEntity, drawn: SketchEntity) -> bool:
         not (isinstance(entity, SketchCircle) and isinstance(drawn, SketchCircle))
         or abs(entity.radius - drawn.radius) <= SATISFIED_TOL_MM
     )
-
-
-def dimension_path(
-    constraints: list[SketchConstraint],
-    drawn: list[SketchEntity],
-    reversed_: list[str],
-    driving_values: dict[int, float],
-    frames: dict[int, AngleFrame],
-    max_steps: int,
-) -> list[dict[int, float]]:
-    """Dimension values from the ``drawn`` ones to ``driving_values``, in steps.
-
-    No step moves a length by more than the shortest reversed edge is long, so a
-    step cannot jump over it, until ``max_steps`` or :data:`MAX_STEPS` caps the
-    cost. Empty when there is nothing to walk: no edge is reversed, no dimension
-    differs from the geometry, or the budget leaves no room for a step between.
-    """
-    if not reversed_:
-        return []
-    by_id = {entity.id: entity for entity in drawn}
-    start: dict[int, float] = {}
-    turn = travel = 0.0
-    for index, constraint in enumerate(constraints):
-        target = driving_values.get(index)
-        if target is None or not isinstance(constraint, DimensionConstraint):
-            continue
-        try:
-            if isinstance(constraint, AngleConstraint):
-                value = measure_angle(constraint, by_id, frames.get(index))
-                turn = max(turn, abs(target - value))
-            else:
-                value = measure_dimension(constraint, by_id)
-                if value * target <= 0.0:
-                    continue  # a signed side: never walked through zero
-                travel = max(travel, abs(target - value))
-        except SketchDefinitionError:
-            continue  # not measurable as drawn: it takes its value at once
-        start[index] = value
-    senses = directions(drawn)
-    shortest = min(math.hypot(*senses[entity_id]) for entity_id in reversed_)
-    steps = min(
-        MAX_STEPS,
-        max_steps,
-        math.ceil(max(travel / shortest, turn / MAX_TURN_DEG, 0.0)),
-    )
-    if steps < 2:
-        return []
-    path = [
-        {
-            index: start[index] + (target - start[index]) * step / steps
-            if index in start
-            else target
-            for index, target in driving_values.items()
-        }
-        for step in range(1, steps)
-    ]
-    return list(itertools.chain(path, [driving_values]))

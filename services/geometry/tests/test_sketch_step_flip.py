@@ -12,7 +12,7 @@ import math
 from typing import Any
 
 import pytest
-from geometry.sketch import orientation, overdefined
+from geometry.sketch import dimension_walk, overdefined
 from geometry.sketch.planegcs_solver import (
     PlanegcsSketchSolver,
     _GcsBuild,  # pyright: ignore[reportPrivateUsage]
@@ -142,10 +142,8 @@ def test_an_edge_the_constraints_turn_round_still_turns() -> None:
     )
 
 
-def test_a_hair_thin_edge_does_not_make_the_walk_long(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    """A 0.001 mm step would ask for 8 000 solves without the cap."""
+def _solves(monkeypatch: pytest.MonkeyPatch, sketch: SketchDefinition) -> int:
+    """How many solves the walk of ``sketch`` takes."""
     builds = 0
     build = _GcsBuild.solved_from
 
@@ -155,8 +153,25 @@ def test_a_hair_thin_edge_does_not_make_the_walk_long(
         return build(*args)
 
     monkeypatch.setattr(_GcsBuild, "solved_from", counted)
-    SOLVER.solve(_port(34.0, step=0.001))
-    assert builds <= orientation.MAX_STEPS + 2
+    SOLVER.solve(sketch)
+    return builds
+
+
+@pytest.mark.parametrize("depth", [34, 60, 250])
+@pytest.mark.parametrize("step", [0.2, 1.0])
+def test_the_walk_takes_long_steps_where_they_hold(
+    monkeypatch: pytest.MonkeyPatch, depth: float, step: float
+) -> None:
+    """Even steps of ``step`` would be 8 to 1 120 solves: seconds on each rebuild."""
+    assert _solves(monkeypatch, _port(depth, step=step)) <= 6
+
+
+def test_a_hair_thin_edge_does_not_make_the_walk_long(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A 0.001 mm step would ask for 8 000 solves without the cap."""
+    solves = _solves(monkeypatch, _port(34.0, step=0.001))
+    assert solves <= dimension_walk.MAX_SOLVES + 2
 
 
 def test_the_over_defined_check_does_not_walk(monkeypatch: pytest.MonkeyPatch) -> None:

@@ -151,11 +151,12 @@ from geometry.sketch.degenerate import (
     shippable_arc_points as _shippable_arc_points,
 )
 from geometry.sketch.degenerate import shippable_radius as _shippable_radius
+from geometry.sketch.dimension_walk import walked
 from geometry.sketch.expression import evaluate_driving_dimensions
 from geometry.sketch.fit_points import referenced_fit_points
 from geometry.sketch.fitted_spline import with_fit_names
 from geometry.sketch.offset_chain import solve_with_offsets
-from geometry.sketch.orientation import dimension_path, reversed_ids, stays_put
+from geometry.sketch.orientation import reversed_ids, stays_put
 from geometry.sketch.point_distance import (
     add_point_dimension,
     allocate_aux,
@@ -459,13 +460,7 @@ def _restarted_without_the_collapse(
         for entity in sketch.entities  # input order — deterministic
     ]
     retry = system.solved_from(start, driving_values)
-    if retry is None:
-        return None
-    if violated_constraints(
-        sketch, retry.read_back(), driving_values, retry.angle_frames
-    ):
-        return None
-    return retry
+    return None if retry is None or retry.violated() else retry
 
 
 def _turns_geometry_inside_out(
@@ -563,6 +558,8 @@ class _GcsBuild:
         #: settle's own anchors are all fixed, so this tuple is complete for the
         #: life of the build even though :meth:`settle` keeps allocating.
         self._free_params: tuple[int, ...] = self._free_param_ids()
+        #: The part of the ladder's budget a settle has: a walk settles twice.
+        self.settle_share = 1
         #: Did the plain solve actually satisfy the caller's constraints?
         #: Set by :meth:`settle`; see :meth:`_pins_already_hold` for why the
         #: no-solve acceptance path may not be taken without it.
@@ -590,42 +587,41 @@ class _GcsBuild:
         return SETTLE_WORK_UNITS // max(1, free**2)
 
     def walked_without_reversals(self) -> "_GcsBuild | None":
-        """This sketch solved in small steps, if that turns fewer edges round.
+        """This sketch solved in steps, if that turns fewer edges round.
 
-        The solver may reverse a short edge when a dimension beside it changes by
-        much more than its length (SOLVE-STEP-FLIP, :mod:`geometry.sketch.orientation`).
+        A long edit may reverse a short edge (:mod:`geometry.sketch.dimension_walk`).
         The first step is settled and the rest keep what it held, so what the edit
         does not name stays where it was drawn; one settle at the end would flip
         the same edge. Some reversals are asked for, so the walk is kept only when
         it satisfies every constraint with strictly fewer; otherwise the first
         solve stands, bit for bit.
         """
-        drawn = entities = self.sketch.entities
-        turned = reversed_ids(self.read_back(), drawn)
-        path = dimension_path(
-            self.sketch.constraints,
-            drawn,
-            turned,
-            self.driving_values,
-            self.angle_frames,
-            self._ladder_budget(),
-        )
-        for values in path:
-            step = self.solved_from(entities, values)
-            if step is None:
-                return None
-            entities = step.settle_like(entities, first=entities is drawn)
-            if len(reversed_ids(entities, drawn)) >= len(turned):
-                return None
-        if not path:
+        drawn = self.sketch.entities
+
+        def solve(
+            start: list[SketchEntity],
+            values: dict[int, float],
+            last: list[SketchEntity],
+        ) -> list[SketchEntity] | None:
+            step = self.solved_from(start, values)
+            return step and step.settle_like(last, first=last is drawn)
+
+        aim = (self.driving_values, self.angle_frames)
+        entities = walked(self.sketch, self.read_back(), *aim, solve)
+        if entities is None:
             return None
         # A build of its own: a settled one still carries its pins.
-        walked = self.solved_from(entities, self.driving_values)
-        if walked is None or violated_constraints(
-            self.sketch, walked.read_back(), self.driving_values, walked.angle_frames
-        ):
+        final = self.solved_from(entities, self.driving_values)
+        if final is None or final.violated():
             return None
-        return walked
+        final.settle_share = 2
+        return final
+
+    def violated(self) -> bool:
+        """Does the solved geometry break a constraint?"""
+        sketch, values = self.sketch, self.driving_values
+        shipped = self.read_back()
+        return bool(violated_constraints(sketch, shipped, values, self.angle_frames))
 
     def solved_from(
         self, start: list[SketchEntity], values: dict[int, float]
@@ -1484,12 +1480,16 @@ class _GcsBuild:
         self, last: list[SketchEntity], *, first: bool
     ) -> list[SketchEntity]:
         """:meth:`settle` for one step of a walk: hold what ``last`` held, at once."""
+        plain = self.read_back()
+        if not first and reversed_ids(plain, last):
+            return plain  # the walk refuses it: nothing to hold
         if not self.gcs.diagnose().dof:
-            return self.read_back()
+            return plain
         pairs = zip(last, self.sketch.entities, strict=True)
         held = [author for entity, author in pairs if stays_put(entity, author)]
-        plain = self.read_back()
+        self._baseline_holds = self._constraints_satisfied([])
         if first or (held and not self._try_hold_placement(held)):
+            self.settle_share = 4
             return self.settle()
         return self._refinement_or(self.read_back(), plain)
 
@@ -1636,7 +1636,7 @@ class _GcsBuild:
         # case is refused from the input residual, with no solver involved), and
         # it is the whole settle in one solve for every rebuild that is not
         # reacting to an edit, at every size.
-        self._trial_solves_left = 1 + self._ladder_budget()
+        self._trial_solves_left = 1 + self._ladder_budget() // self.settle_share
         if self._try_hold_everything():
             return self._refinement_or(self.read_back(), baseline)
         deferred: list[tuple[tuple[str, str], tuple[float, float]]] = []
