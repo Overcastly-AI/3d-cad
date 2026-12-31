@@ -61,7 +61,7 @@ the boundary honest.
 
 import math
 import re
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Iterator, Sequence
 from contextvars import ContextVar
 from dataclasses import dataclass
 from functools import cached_property
@@ -965,7 +965,11 @@ def match_face_records_tiered(
       the exact name (:func:`may_be`);
     * among the faces left, a strict hit stands, then the ONE face that answers to
       the name, wherever it is, then the geometric tiers, which choose between the
-      pieces of a split face or find a face the body cannot name;
+      pieces of a split face or find a face the body cannot name. They run over
+      EVERY face, and a face without a name counts only where nothing named
+      differently fits as well or fitted before: it must not win because the others
+      were struck out (a mirrored or patterned copy of a pocket whose neighbor was
+      deleted). So such a face is found only where the shape alone finds it too;
     * a face picked whole that is in pieces now, none of them recognizable by its
       shape, is those pieces: one resolves, several are ambiguous;
     * otherwise the face is gone, and the feature says so.
@@ -1011,13 +1015,25 @@ def _tiered(
         return strict, "exact"
     if named is not None:
         return [named], "named"
-    allowed = [p for p in range(len(signatures)) if may_be(names, p, name)]
-    found = _geometric_matches(signatures, allowed, record, target)
-    if not found and name is not None and base_face_name(name) == name:
-        pieces = [p for p in allowed if names[p] is not None]
+    allowed = frozenset(p for p in range(len(signatures)) if may_be(names, p, name))
+    doubtful: list[int] = []
+    for found in _geometric_tiers(signatures, record, target):
+        kept = [p for p in found if p in allowed]
+        if any(names[p] is not None for p in kept) or (
+            kept and len(kept) == len(found) and not doubtful
+        ):
+            return kept, "durable"
+        # Without a name of its own, a face is only the last one standing here: the
+        # shape fits another face as well, and the picked one may be gone.
+        doubtful = doubtful or (found if kept else [])
+        if found and not kept:
+            unnamed = [p for p in allowed if names[p] is None]
+            allowed = allowed.difference(unnamed)
+    if name is not None and base_face_name(name) == name:
+        pieces = sorted(p for p in allowed if names[p] is not None)
         if pieces:
             return pieces, "named"
-    return found, "durable"
+    return doubtful, "durable"
 
 
 def named_match(
@@ -1115,23 +1131,17 @@ def _answers_to(held: str | None, name: str) -> bool:
     return held == name or name in getattr(held, "aliases", frozenset[str]())
 
 
-def _geometric_matches(
+def _geometric_tiers(
     signatures: Sequence[PlanarFaceSignature],
-    allowed: Sequence[int],
     record: Callable[[int], PlanarFaceRecord],
     target: PlanarFaceSignature,
-) -> list[int]:
-    """Tiers 2-4 of :func:`match_face_records` among the *allowed* positions, each
-    only on an empty result from the one above."""
-    coplanar = [p for p in allowed if coplanar_signatures_match(signatures[p], target)]
-    if coplanar:
-        return coplanar
-    translated = [
-        p for p in allowed if translated_signatures_match(signatures[p], target)
+) -> Iterator[list[int]]:
+    """Tiers 2-4 of :func:`match_face_records`, each worked out when asked for."""
+    yield [p for p, s in enumerate(signatures) if coplanar_signatures_match(s, target)]
+    yield [
+        p for p, s in enumerate(signatures) if translated_signatures_match(s, target)
     ]
-    if translated:
-        return translated
-    return [p for p in allowed if enclosing_face_match(record(p), target)]
+    yield [p for p in range(len(signatures)) if enclosing_face_match(record(p), target)]
 
 
 def _anchored_plane(plane: Plane, target: PlanarFaceSignature) -> Plane:

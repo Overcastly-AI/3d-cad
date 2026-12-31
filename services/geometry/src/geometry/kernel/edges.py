@@ -942,22 +942,30 @@ def _match_edge_records(
         return geometric, tier
     names = _record_names(body, records, face_names)
     by_index = {r.index: n for r, n in zip(records, names, strict=True)}
-    geometric = [r for r in geometric if by_index[r.index] in (None, name)]
+    fits = geometric
+    geometric = [r for r in fits if by_index[r.index] in (None, name)]
+    known = any(by_index[r.index] == name for r in geometric)
     if face_names is not None:
         # An edge can be unnamed though its two faces are named (they meet along
         # several edges): then the faces say whether it can be the picked one.
         pairs = _face_pairs(body, [r.edge for r in geometric], face_names)
+        agree = [pair is None or edge_names_agree(name, pair) for pair in pairs]
+        known = known or any(
+            pair is not None and ok for pair, ok in zip(pairs, agree, strict=True)
+        )
         geometric = [
             r
-            for r, pair in zip(geometric, pairs, strict=True)
-            if by_index[r.index] is not None
-            or pair is None
-            or edge_names_agree(name, pair)
+            for r, ok in zip(geometric, agree, strict=True)
+            if ok or by_index[r.index] is not None
         ]
     named = [r for r, n in zip(records, names, strict=True) if n == name]
     held = {r.index for r in named}
     if named and (not geometric or any(r.index in held for r in geometric)):
         return named, "named"
+    if geometric and not known and len(geometric) < len(fits):
+        # Only an edge the body cannot name is left of several that fit: the picked
+        # one may be gone, so the shape does not decide (as for a face).
+        return fits, tier
     return geometric, tier
 
 
