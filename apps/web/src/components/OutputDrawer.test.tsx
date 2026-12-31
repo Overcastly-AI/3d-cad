@@ -135,6 +135,23 @@ describe("the Output drawer", () => {
     expect(button()).toHaveFocus();
   });
 
+  it("writes one file at a time, and one for a double-click", async () => {
+    const exporter = exporterFor("bracket");
+    renderOutput({ exporter });
+    fireEvent.click(button());
+    // In one batch, as presses that come before the button is held.
+    act(() => {
+      screen.getByTestId("x-export-stl").click();
+      main().click();
+    });
+    await waitFor(() => expect(downloadBlob).toHaveBeenCalledTimes(1));
+    fireEvent.click(screen.getByTestId("x-export-stl"), { detail: 2 });
+    await act(async () => {});
+    expect(exporter).toHaveBeenCalledTimes(1);
+    fireEvent.click(main());
+    await waitFor(() => expect(exporter).toHaveBeenCalledTimes(2));
+  });
+
   it("takes Ctrl+E from the browser, and no other chord", () => {
     renderOutput();
     expect(chord({ shiftKey: true })).toBe(true);

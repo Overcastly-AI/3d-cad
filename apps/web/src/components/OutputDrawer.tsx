@@ -18,6 +18,7 @@ import {
 import {
   type KeyboardEvent as ReactKeyboardEvent,
   type ReactNode,
+  type MouseEvent as ReactMouseEvent,
   useEffect,
   useRef,
 } from "react";
@@ -140,8 +141,9 @@ export function Output({
   const again = formats.find(({ format }) => format === last);
   const first = again ?? formats[0];
   const held = blocked || busy;
-  const write = (format: string) => {
-    if (!held) onExport(format);
+  const write = (format: string, event: ReactMouseEvent) => {
+    // The second click of a double-click is not a second file.
+    if (!held && event.detail < 2) onExport(format);
   };
 
   useGlobalKeys(
@@ -317,7 +319,7 @@ export function Output({
                     aria-disabled={held || undefined}
                     aria-describedby={note === null ? undefined : noticeId}
                     data-testid={`${testIdPrefix}-again`}
-                    onClick={() => write(first.format)}
+                    onClick={(event) => write(first.format, event)}
                     className={cx(
                       "mt-2 min-h-target w-full",
                       held && "cursor-not-allowed opacity-50 hover:bg-brass",
@@ -373,7 +375,7 @@ export function Output({
                           aria-description={description}
                           aria-disabled={held || undefined}
                           data-testid={`${testIdPrefix}-${format}`}
-                          onClick={() => write(format)}
+                          onClick={(event) => write(format, event)}
                           className={cx(
                             "flex w-full items-center gap-2.5 px-3 py-1 text-left font-body text-sm",
                             "focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brass",

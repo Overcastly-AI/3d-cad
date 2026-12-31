@@ -5,7 +5,7 @@
  */
 import { GlbIcon, StepIcon, StlIcon, ThreeMfIcon } from "@loft/design";
 import type { ReactNode } from "react";
-import { useCallback, useState } from "react";
+import { useCallback, useRef, useState } from "react";
 import { create } from "zustand";
 
 import {
@@ -148,8 +148,12 @@ export function useExportAction(
   const [armedFormat, setArmed] = useState<ExportFormat | null>(null);
   const [failure, setFailure] = useState<string | null>(null);
 
+  // Not `busy`, which a second press can come before.
+  const running = useRef(false);
   const run = useCallback(
     async (format: ExportFormat) => {
+      if (running.current) return;
+      running.current = true;
       setBusy(format);
       setFailure(null);
       try {
@@ -160,6 +164,7 @@ export function useExportAction(
         const code = error instanceof ExportRefusedError ? error.code : null;
         setFailure(exportFailureCopy(format, code));
       } finally {
+        running.current = false;
         setBusy(null);
       }
     },
