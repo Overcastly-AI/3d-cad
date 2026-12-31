@@ -4,7 +4,7 @@
  * (the DRY rule applied to chrome; extracted from the two verbatim copies UR3
  * left in the page bodies).
  *
- * TWO REGISTERS, because two different things can stop a step and only one of
+ * THREE REGISTERS, because different things can stop a step and only one of
  * them is a failure.
  *
  *  · `failed` — the server refused and the document is unchanged. Red, an
@@ -21,6 +21,9 @@
  *    So this register is not an error and must not wear error red; it is a
  *    status, and its whole job is to answer "did my key do anything?".
  *
+ *  · `kept` — the step ran, but for one thing it could not take back, which the
+ *    message names ("Leaf A stays its own part"). Said once, as a status.
+ *
  * A boundary no-op still renders nothing, correctly: the echoed document
  * carries fresh `can_undo`/`can_redo`, so the button disables itself and the
  * chrome has already answered the question.
@@ -28,7 +31,7 @@
 import type { HistoryStep } from "../lib/undoRedoShortcut";
 
 /** Which register the HUD is in — see the note above. */
-export type HistoryNoticeTone = "failed" | "resynced";
+export type HistoryNoticeTone = "failed" | "resynced" | "kept";
 
 /**
  * A history step that did not land: which direction, why, and in which
@@ -68,27 +71,35 @@ export function HistoryErrorAlert({
   onDismiss: () => void;
 }) {
   if (error === null) return null;
-  const resynced = error.tone === "resynced";
+  const { tone = "failed" } = error;
+  const quiet = tone !== "failed";
   const verb = error.step === "undo" ? "Undo" : "Redo";
   return (
     <div
       // `alert` for a failure (it interrupts — the write did not happen);
       // `status` for a resync, which is polite because nothing was lost and
       // the user is mid-gesture.
-      role={resynced ? "status" : "alert"}
+      role={quiet ? "status" : "alert"}
       // The failure keeps its original hook, so every spec that watches for a
       // failed step keeps watching exactly the same node.
-      data-testid={resynced ? "history-resynced" : "history-error"}
+      data-testid={
+        {
+          failed: "history-error",
+          resynced: "history-resynced",
+          kept: "history-kept",
+        }[tone]
+      }
       className={`absolute bottom-3 left-3 max-w-sm rounded-sm border bg-anvil px-3 py-2 ${
-        resynced ? "border-hairline" : "border-flag"
+        quiet ? "border-hairline" : "border-flag"
       }`}
     >
       <span
         className={`block font-display text-2xs uppercase tracking-[0.18em] ${
-          resynced ? "text-gauge" : "text-flag"
+          quiet ? "text-gauge" : "text-flag"
         }`}
       >
-        {resynced ? `${verb} did not run` : `${verb} failed`}
+        {verb}{" "}
+        {{ failed: "failed", resynced: "did not run", kept: "done" }[tone]}
       </span>
       <span className="mt-1 block font-body text-xs text-mist">
         {error.message}

@@ -472,7 +472,7 @@ export function AssemblyBrowserRail(props: AssemblyBrowserRailProps) {
         const alike = members.every(
           (i) => i.ref_document_id === one.ref_document_id,
         );
-        const { open } = menus.component(one).actions;
+        const { open, partFile } = menus.component(one).actions;
         return copiesMenu({
           name: thing.name,
           count: ids.length,
@@ -503,6 +503,7 @@ export function AssemblyBrowserRail(props: AssemblyBrowserRailProps) {
                   run: open,
                 }
               : null,
+          partFile: alike ? partFile : null,
           toggleVisibility: () => view.toggleSeveral(ids),
           isolate: () => view.isolate(ids),
           setVisibility: (mode) => view.setModeOfSeveral(ids, mode),

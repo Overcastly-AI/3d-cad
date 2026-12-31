@@ -15,6 +15,7 @@ import {
   type ContextMenuSection,
   DuplicateIcon,
   ExpandIcon,
+  ExportIcon,
   EyeGhostIcon,
   EyeIcon,
   EyeOffIcon,
@@ -54,6 +55,7 @@ import {
 import type { VisibilityMode } from "../viewport/instanceVisibility";
 import type { Projection } from "../viewport/viewCommands";
 import type { InnerRow } from "./innerParts";
+import type { PartFileActions } from "./usePartMoves";
 
 export interface AssemblyMenu {
   heading?: ContextMenuHeading | undefined;
@@ -75,6 +77,40 @@ export function moveBlocker(instance: InstanceResponse | null): string | null {
 const blocked = (reason: string | null): Partial<ContextMenuItem> =>
   reason === null ? {} : { disabled: true, disabledReason: reason };
 
+/** "Save as its own part", or "Make a copy here" for a linked one. Both take
+ * every component of the part, so the copy says how many. */
+function partFileRows(
+  part: PartFileActions | null | undefined,
+  prefix: string,
+  busy: boolean,
+): ContextMenuItem[] {
+  const waits = blocked(busy ? WAITING : null);
+  if (part?.saveOut !== undefined)
+    return [
+      {
+        key: "save-out",
+        label: "Save as its own part",
+        description: "Then other assemblies can link it",
+        icon: <ExportIcon />,
+        onSelect: part.saveOut,
+        "data-testid": `${prefix}-ctx-save-out`,
+        ...waits,
+      },
+    ];
+  if (part?.copyHere === undefined) return [];
+  return [
+    {
+      key: "copy-here",
+      label: `Make a copy here${part.count > 1 ? ` (${part.count} components)` : ""}`,
+      description: "Edits here leave the original alone",
+      icon: <LinkIcon />,
+      onSelect: part.copyHere,
+      "data-testid": `${prefix}-ctx-copy-here`,
+      ...waits,
+    },
+  ];
+}
+
 /** The component's verbs, already bound to it. */
 export interface ComponentActions {
   /** A part; a sub-assembly is opened to edit its parts. */
@@ -95,6 +131,8 @@ export interface ComponentActions {
   pattern: () => void;
   mirror: () => void;
   remove: () => void;
+  /** Its part, across the line between this assembly and the files. */
+  partFile?: PartFileActions | null;
   /** A sub-assembly in the 3D view: the part of it that was pointed at. */
   selectInside?: { name: string; run: () => void } | undefined;
 }
@@ -240,6 +278,12 @@ export function componentMenu(
   );
   const rest = (items: ContextMenuItem[]) =>
     items.filter((item) => item !== repeated);
+  const file = partFileRows(actions.partFile, "instance", state.busy);
+  // Ten rows at most (right-click.md): a row brought up from More, or the part
+  // pointed at, leaves no place for it.
+  const full =
+    selectInside !== undefined ||
+    (repeated !== undefined && others.includes(repeated));
   return {
     heading: {
       label: instance.name,
@@ -265,7 +309,14 @@ export function componentMenu(
       },
       { key: "edit", items: edit },
       { key: "place", items: rest(place) },
-      { key: "view", items: [...view, ...moreRow(rest(others), <MoreIcon />)] },
+      {
+        key: "view",
+        items: [
+          ...view,
+          ...(full ? [] : file),
+          ...moreRow([...rest(others), ...(full ? file : [])], <MoreIcon />),
+        ],
+      },
       {
         key: "remove",
         items: row("remove", "Remove", <CloseIcon />, actions.remove, {
@@ -358,6 +409,8 @@ export interface CopiesMenuInput {
   remove: () => void;
   /** Their part; null for the fasteners, which are of several. */
   open: { label: string; run: () => void } | null;
+  /** Null when they are of several parts. */
+  partFile?: PartFileActions | null;
   toggleVisibility: () => void;
   isolate: () => void;
   setVisibility: (mode: VisibilityMode) => void;
@@ -401,6 +454,7 @@ export function copiesMenu(input: CopiesMenuInput): AssemblyMenu {
                   "data-testid": "copies-ctx-open",
                 },
               ]),
+          ...partFileRows(input.partFile, "copies", input.busy),
         ],
       },
       {

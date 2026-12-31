@@ -13,6 +13,7 @@ import {
   jointMenu,
   openCommandMenu,
 } from "./assemblyMenus";
+import type { PartFileActions } from "./usePartMoves";
 
 const plate = {
   id: "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa",
@@ -37,6 +38,7 @@ function component(
   instance: InstanceResponse = plate,
   over: Partial<ComponentMenuState> = {},
   fastener = false,
+  partFile: PartFileActions | null = null,
 ) {
   const actions = {
     ...(fastener
@@ -54,6 +56,7 @@ function component(
     pattern: vi.fn(),
     mirror: vi.fn(),
     remove: vi.fn(),
+    partFile,
   };
   const menu = componentMenu(
     instance,
@@ -105,6 +108,35 @@ describe("componentMenu", () => {
       const { menu } = component(plate, { last, anyHidden: true });
       expect(keysOf(menu)[0]).toBe("repeat");
       expect(keysOf(menu).length).toBeLessThanOrEqual(10);
+    }
+  });
+
+  it("saves an own part as a file, and copies a linked one with a count", () => {
+    const saveOut = vi.fn();
+    const own = component(plate, { own: true }, false, { count: 2, saveOut });
+    expect(keysOf(own.menu).slice(-3)).toEqual(["save-out", "more", "remove"]);
+    own.rows.get("save-out")?.onSelect();
+    expect(saveOut).toHaveBeenCalledOnce();
+
+    const copyHere = vi.fn();
+    const label = (count: number) =>
+      component(plate, {}, false, { count, copyHere }).rows.get("copy-here")
+        ?.label;
+    expect(label(1)).toBe("Make a copy here");
+    expect(label(4)).toBe("Make a copy here (4 components)");
+    expect(
+      component(plate, { busy: true }, false, { count: 1, copyHere }).rows.get(
+        "copy-here",
+      )?.disabled,
+    ).toBe(true);
+    // Still ten rows with one brought up from More: it goes down there.
+    for (const last of ["move", "mate-joint"]) {
+      const { menu, rows } = component(plate, { last }, false, {
+        count: 1,
+        copyHere,
+      });
+      expect(keysOf(menu).length).toBeLessThanOrEqual(10);
+      expect(rows.has("copy-here")).toBe(true);
     }
   });
 
@@ -312,6 +344,14 @@ describe("copiesMenu", () => {
     ]);
     items[1]?.onSelect?.();
     expect(input.ground).toHaveBeenCalledWith(true);
+  });
+
+  it("moves their part across the line, when they are of one", () => {
+    const partFile = { count: 5, copyHere: vi.fn() };
+    // One of the five stands apart, under another name: it is taken too.
+    expect(copies({ partFile }).labels).toContain(
+      "Make a copy here (5 components)",
+    );
   });
 
   it("offers both ways for a mixture, and waits for a write", () => {

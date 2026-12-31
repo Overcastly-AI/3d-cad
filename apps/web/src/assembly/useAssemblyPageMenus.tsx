@@ -27,6 +27,7 @@ import type { FastenersApi } from "./useFasteners";
 import type { JointDialogApi } from "./useJointDialog";
 import type { JointDriveApi } from "./useJointDrive";
 import type { Mirrors } from "./useMirrors";
+import type { PartMoves } from "./usePartMoves";
 import type { Patterns } from "./usePatterns";
 
 export interface AssemblyPageMenusInput extends Pick<
@@ -66,6 +67,7 @@ export interface AssemblyPageMenusInput extends Pick<
   fasteners: FastenersApi;
   patterns: Patterns;
   mirrors: Mirrors;
+  partMoves: PartMoves;
   startMove: (instance: InstanceResponse) => void;
   copyComponent: (instance: InstanceResponse) => void;
   /** Puts the tree's name field on it. */
@@ -232,6 +234,7 @@ export function useAssemblyPageMenus(page: AssemblyPageMenusInput) {
         pattern: () => page.patterns.createFrom(id),
         mirror: () => page.mirrors.createFrom(id),
         remove: () => void page.remove(instance),
+        partFile: page.partMoves.of(instance),
         ...(pointed === null
           ? {}
           : {

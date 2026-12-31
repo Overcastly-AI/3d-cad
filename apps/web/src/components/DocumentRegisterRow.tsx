@@ -15,8 +15,8 @@ import { type FormEvent, useEffect, useRef, useState } from "react";
 
 import {
   type FolderResponse,
+  folderOptions,
   folderPathLabel,
-  UNFILED_LABEL,
 } from "../api/folders";
 import {
   DocumentHasDependentsError,
@@ -583,17 +583,7 @@ function MoveField<T extends RegisterDocument>({
 
   useEffect(() => selectRef.current?.focus(), []);
 
-  const options = [
-    { value: "", label: UNFILED_LABEL },
-    // Sorted by the path a human reads, so a nested folder sits under its
-    // parent rather than wherever the server's name order happened to put it.
-    ...[...folders]
-      .map((folder) => ({
-        value: folder.id,
-        label: folderPathLabel(folders, folder.id),
-      }))
-      .sort((a, b) => a.label.localeCompare(b.label)),
-  ];
+  const options = folderOptions(folders);
 
   const submit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
