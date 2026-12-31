@@ -236,6 +236,7 @@ export function FilletEditor({
               kind="length"
               pointer="/radius_mm"
               data-testid="fillet-radius"
+              gauge="fillet-radius"
               autoFocus
               value={form.radiusInput}
               error={radiusError(form.radiusInput, unit)}

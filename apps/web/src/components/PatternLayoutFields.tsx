@@ -83,6 +83,7 @@ export function PatternDirectionFields({
           second ? "/pattern/direction_2/spacing_mm" : "/pattern/spacing_mm"
         }
         data-testid={`${id}-spacing`}
+        gauge={second ? undefined : "pattern-spacing-gauge"}
         value={spacing}
         error={spacingError(spacing, unit, distanceType)}
         onValueChange={(v) =>

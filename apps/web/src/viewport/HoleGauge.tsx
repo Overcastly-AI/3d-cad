@@ -208,13 +208,11 @@ export function HoleGauge({
         ? undefined
         : {
             tagLabel: "D",
+            field: "hole-depth-gauge",
             value: depthMm,
-            onChange: onDepthChange,
             track: depthTrack,
-            min: MIN_HOLE_MM,
-            max: MAX_HOLE_MM,
           },
-    [depthMm, onDepthChange, depthTrack],
+    [depthMm, depthTrack],
   );
 
   return (
