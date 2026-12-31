@@ -217,7 +217,10 @@ describe("TimelineStrip — the hazard on the chip", () => {
     expect(chip.getAttribute("aria-label")).toContain(
       "1 projected edge no longer exists",
     );
-    expect(chip.getAttribute("title")).toContain("Sketch2:");
+    fireEvent.pointerEnter(chip, { pointerType: "mouse" });
+    expect(screen.getByTestId("timeline-card").textContent).toContain(
+      "1 projected edge no longer exists",
+    );
   });
 
   it("leaves a healthy sketch chip alone", () => {

@@ -1442,6 +1442,7 @@ export function PartPage() {
           // before the feature: a display of the preview, never a stored move.
           tree={displayTree}
           previewing={displayTree !== tree.data}
+          stepKeys={mode === "off" && editor === null}
           evaluation={evaluation.data}
           selectedFeatureId={selectedFeatureId}
           scopedFeatureIds={scopedFeatureIds ?? undefined}

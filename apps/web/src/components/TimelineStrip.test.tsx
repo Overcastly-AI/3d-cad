@@ -1,17 +1,17 @@
 /**
- * TimelineStrip — the bottom machine way (UI-W1).
+ * TimelineStrip — the bottom strip.
  *
  * What is pinned here is everything that a screenshot cannot see and Playwright
  * pays 40 seconds to reach: the SLOT WIRING (which `rollback_feature_id` each
  * control writes — get it off by one and the build silently loses a feature),
- * the solid/dashed encoding boundary, the keyboard contract on the travel stop,
+ * the built/held boundary, the keyboard contract on the travel stop,
  * the optimistic-then-honest stop position, and the per-state chip treatment.
  *
  * Drag itself is a Playwright concern (jsdom has no layout, so measured slot
  * anchors are meaningless here); its math is `nearestSlotIndex`, unit-tested in
  * `features/rollback.test.ts`.
  */
-import { fireEvent, render, screen, within } from "@testing-library/react";
+import { act, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 
 import type {
@@ -126,6 +126,7 @@ interface Options {
   selectedFeatureId?: string | null;
   busy?: boolean;
   previewing?: boolean;
+  stepKeys?: boolean;
   loading?: boolean;
   onReorder?: (order: string[]) => Promise<null>;
   onNotMoved?: (message: string) => void;
@@ -151,6 +152,7 @@ function renderStrip(options: Options = {}) {
     onMoveRollback,
     busy: options.busy ?? false,
     previewing: options.previewing ?? false,
+    stepKeys: options.stepKeys ?? true,
     onChipContextMenu,
     onNotMoved: options.onNotMoved ?? vi.fn(),
     ...(options.onReorder === undefined
@@ -171,18 +173,33 @@ function renderStrip(options: Options = {}) {
 }
 
 describe("TimelineStrip — the way", () => {
-  it("draws one chip per feature, in build order, with its name", () => {
+  it("draws one icon per feature, in build order, that says its name", () => {
     renderStrip();
-    const chips = [0, 1, 2].map((i) =>
-      screen.getByTestId(`timeline-chip-${i}`),
-    );
-    expect(chips[0]).toHaveTextContent("Sketch1");
-    expect(chips[1]).toHaveTextContent("Extrude1");
-    expect(chips[2]).toHaveTextContent("Fillet1");
-    // Each chip carries a real verb glyph (the shared VERB_GLYPHS map).
-    for (const chip of chips) {
+    const names = [/^Sketch1 — /, /^Extrude1 — /, /^Fillet1 — /];
+    names.forEach((name, i) => {
+      const chip = screen.getByTestId(`timeline-chip-${i}`);
+      expect(chip).toHaveAccessibleName(name);
+      // Each carries a real verb glyph (the shared VERB_GLYPHS map).
       expect(chip.querySelector("svg")).not.toBeNull();
-    }
+    });
+  });
+
+  it("says what a step does by a line and a color, and in words", () => {
+    const cut = extrude("c", "Bore");
+    if (cut.feature.type === "extrude") cut.feature.params.operation = "cut";
+    renderStrip({ features: [extrude("a", "Base"), cut, fillet("f", "Edge")] });
+    const line = (i: number) =>
+      screen
+        .getByTestId(`timeline-chip-${i}`)
+        .querySelector("[data-line]")
+        ?.getAttribute("data-line") ?? null;
+    expect([0, 1, 2].map(line)).toEqual(["adds", "removes", null]);
+    expect(screen.getByTestId("timeline-chip-1").className).toContain(
+      "text-cut",
+    );
+    expect(screen.getByTestId("timeline-chip-1")).toHaveAccessibleName(
+      /removes material/,
+    );
   });
 
   it("reads the stop position against the build size", () => {
@@ -205,34 +222,18 @@ describe("TimelineStrip — the way", () => {
     );
   });
 
-  it("dashes the chips past the stop and keeps the travelled ones solid", () => {
+  it("hatches the steps past the stop, and stands between the two", () => {
     renderStrip({ rollbackFeatureId: "f2" });
-    expect(screen.getByTestId("timeline-chip-1").className).toContain(
-      "border-solid",
-    );
-    expect(screen.getByTestId("timeline-chip-2").className).toContain(
-      "border-dashed",
-    );
+    const built = screen.getByTestId("timeline-chip-1");
+    const held = screen.getByTestId("timeline-chip-2");
+    expect(built.className).not.toContain("hatch-held");
+    expect(held.className).toContain("hatch-held");
+    const stop = screen.getByTestId("timeline-stop");
+    expect(built.nextElementSibling).toBe(stop);
+    expect(stop.nextElementSibling).toBe(held);
   });
 
-  it("puts the solid→dashed seam of the way exactly under the stop", () => {
-    // Stop after Extrude1 (slot 1): the way is solid up to the stop's centre and
-    // dashed from there on — the drafting "not present" convention.
-    renderStrip({ rollbackFeatureId: "f2" });
-    const halves = (slotIndex: number): string[] => {
-      const slot = screen.getByTestId(
-        `rollback-slot-${slotIndex}`,
-      ).parentElement;
-      return [...(slot?.querySelectorAll("span") ?? [])].map((s) =>
-        s.className.includes("border-dashed") ? "dashed" : "solid",
-      );
-    };
-    expect(halves(0)).toEqual(["solid", "solid"]);
-    expect(halves(1)).toEqual(["solid", "dashed"]);
-    expect(halves(2)).toEqual(["dashed", "dashed"]);
-  });
-
-  it("says so in the accessible name, not only in the border", () => {
+  it("says so in the accessible name, not only in the hatching", () => {
     renderStrip({ rollbackFeatureId: "f2" });
     expect(screen.getByTestId("timeline-chip-2")).toHaveAccessibleName(
       /not built/i,
@@ -267,15 +268,11 @@ describe("TimelineStrip — the way", () => {
       evaluation: evaluated({ f1: "ok", f2: "error", f3: "suppressed" }),
     });
     const errored = screen.getByTestId("timeline-chip-1");
-    expect(errored.className).toContain("border-flag");
-    expect(errored.querySelector("svg")?.getAttribute("class")).toContain(
-      "text-flag",
-    );
+    expect(errored.querySelector("[data-line=failed]")).not.toBeNull();
+    expect(errored.className).toContain("text-flag");
     const suppressed = screen.getByTestId("timeline-chip-2");
     expect(suppressed).toHaveAttribute("data-suppressed", "true");
-    expect(within(suppressed).getByText("Fillet1").className).toContain(
-      "line-through",
-    );
+    expect(suppressed).toHaveAccessibleName(/suppressed/);
   });
 
   it("invites the first feature when the part is empty", () => {
@@ -378,22 +375,21 @@ describe("TimelineStrip — the travel stop", () => {
 
   it("LOOKS held too — no grab cursor, and every gate names the in-flight move", () => {
     // UI-REVIEW P2-D: the stop kept `cursor: ew-resize`, full opacity and its
-    // brass hover while `aria-disabled`, the slots took the NATIVE disabled
-    // attribute, and TO TIP still captioned "Include all". Three controls
-    // advertising an action that was being silently swallowed.
+    // brass hover while `aria-disabled`: controls advertising an action that
+    // was being silently swallowed.
     const { onMoveRollback } = renderStrip({ busy: true });
     const stop = screen.getByTestId("timeline-stop");
     expect(stop.className).not.toContain("cursor-ew-resize");
     expect(stop.className).not.toContain("hover:text-brass-hover");
 
-    const slot = screen.getByTestId("rollback-slot-0");
-    expectGated(slot);
-    fireEvent.click(slot);
+    for (const id of ["to-start", "back", "forward", "to-tip"]) {
+      const button = screen.getByTestId(`timeline-${id}`);
+      expectGated(button);
+      expect(button).toHaveAttribute("title", "Moving the stop…");
+      fireEvent.click(button);
+    }
+    fireEvent.keyDown(window, { key: "[" });
     expect(onMoveRollback).not.toHaveBeenCalled();
-
-    expect(screen.getByTestId("timeline-to-tip")).toHaveTextContent(
-      "Moving the stop…",
-    );
   });
 
   it("holds while an edit previews its input body, and says why", () => {
@@ -408,19 +404,21 @@ describe("TimelineStrip — the travel stop", () => {
     expect(stop).toHaveAttribute("aria-disabled", "true");
     expect(stop).toHaveAttribute("data-previewing", "true");
     fireEvent.keyDown(stop, { key: "End" });
-    const slot = screen.getByTestId("rollback-slot-0");
-    expectGated(slot);
-    fireEvent.click(slot);
+    fireEvent.click(screen.getByTestId("timeline-back"));
     fireEvent.click(screen.getByTestId("timeline-to-tip"));
+    fireEvent.keyDown(window, { key: "[" });
     expect(onMoveRollback).not.toHaveBeenCalled();
-    expect(screen.getByTestId("timeline-to-tip")).toHaveTextContent(
+    expect(screen.getByTestId("timeline-to-tip")).toHaveAttribute(
+      "title",
       "Finish the edit first",
     );
   });
 
   it("shows the new position immediately, then snaps back if the write fails", () => {
     const { rerender } = renderStrip();
-    expect(screen.getByTestId("timeline-position")).toHaveTextContent("3 of 3");
+    expect(screen.getByTestId("timeline-position")).toHaveTextContent(
+      "3 steps",
+    );
     fireEvent.keyDown(screen.getByTestId("timeline-stop"), { key: "Home" });
     // Optimistic: the stop is where the user put it before the server answers.
     expect(screen.getByTestId("timeline-position")).toHaveTextContent("1 of 3");
@@ -429,27 +427,53 @@ describe("TimelineStrip — the travel stop", () => {
     // The write settled and the tree did NOT move (a rejected move) → the strip
     // must tell the truth rather than keep claiming the rollback.
     rerender({ busy: false });
-    expect(screen.getByTestId("timeline-position")).toHaveTextContent("3 of 3");
+    expect(screen.getByTestId("timeline-position")).toHaveTextContent(
+      "3 steps",
+    );
   });
 });
 
-describe("TimelineStrip — slots and the escape hatch", () => {
-  it("clicking a slot on the way rolls the build back to after that op", () => {
-    const { onMoveRollback } = renderStrip();
-    fireEvent.click(screen.getByTestId("rollback-slot-0"));
-    expect(onMoveRollback).toHaveBeenCalledWith("f1");
+describe("TimelineStrip — the step buttons and keys", () => {
+  it("step the stop one at a time, and to either end", () => {
+    const { onMoveRollback } = renderStrip({ rollbackFeatureId: "f2" });
+    const press = (id: string) =>
+      fireEvent.click(screen.getByTestId(`timeline-${id}`));
+    press("back");
+    expect(onMoveRollback).toHaveBeenLastCalledWith("f1");
+    press("to-start");
+    expect(onMoveRollback).toHaveBeenLastCalledWith("f1");
   });
 
-  it("marks the occupied slot active and inert (the stop is already there)", () => {
-    // Gated the product's way — `aria-disabled`, still in the a11y tree — not
-    // the native attribute that made it a disabled trap (UI-REVIEW P2-D).
-    renderStrip({ rollbackFeatureId: "f2" });
-    const active = screen.getByTestId("rollback-slot-1");
-    expect(active).toHaveAttribute("data-active", "true");
-    expectGated(active);
-    expect(screen.getByTestId("rollback-slot-0")).not.toHaveAttribute(
-      "data-active",
-    );
+  it("say why they are off at the first step", () => {
+    const { onMoveRollback } = renderStrip({ rollbackFeatureId: "f1" });
+    for (const id of ["to-start", "back"]) {
+      const button = screen.getByTestId(`timeline-${id}`);
+      expectGated(button);
+      expect(button).toHaveAttribute("title", "Only the first step is built");
+      fireEvent.click(button);
+    }
+    expect(onMoveRollback).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByTestId("timeline-forward"));
+    expect(onMoveRollback).toHaveBeenCalledWith("f2");
+  });
+
+  it.each([
+    ["[", false, "f1"],
+    ["]", false, null],
+    ["{", true, "f1"],
+    ["}", true, null],
+  ])("%s rolls the build from anywhere in the part", (key, shiftKey, to) => {
+    const { onMoveRollback } = renderStrip({ rollbackFeatureId: "f2" });
+    fireEvent.keyDown(window, { key, shiftKey });
+    expect(onMoveRollback).toHaveBeenCalledExactlyOnceWith(to);
+  });
+
+  it("leave the keys alone in a sketch or a command, and with Ctrl", () => {
+    const { onMoveRollback, rerender } = renderStrip();
+    fireEvent.keyDown(window, { key: "[", ctrlKey: true });
+    rerender({ stepKeys: false });
+    fireEvent.keyDown(window, { key: "[" });
+    expect(onMoveRollback).not.toHaveBeenCalled();
   });
 
   it("TO TIP is the escape hatch, and is honestly gated once it is taken", () => {
@@ -479,7 +503,9 @@ describe("TimelineStrip — a sketch under its feature", () => {
   it("has no mark of its own, and selecting it marks the feature", () => {
     renderStrip({ features: NESTED, selectedFeatureId: "s2" });
     expect(screen.getAllByTestId(/^timeline-chip-/)).toHaveLength(2);
-    expect(screen.getByTestId("timeline-position")).toHaveTextContent("2 of 2");
+    expect(screen.getByTestId("timeline-position")).toHaveTextContent(
+      "2 steps",
+    );
     expect(screen.getByTestId("timeline-chip-3")).toHaveAttribute(
       "aria-pressed",
       "true",
@@ -565,31 +591,55 @@ describe("TimelineStrip — the marks by keyboard", () => {
   });
 });
 
-describe("TimelineStrip — room", () => {
-  afterEach(() => {
-    vi.restoreAllMocks();
-    usePreferencesStore.setState({ show_timeline: true });
-  });
-  const measure = (names: number, way: number) => {
-    vi.spyOn(HTMLElement.prototype, "offsetWidth", "get").mockReturnValue(
-      names,
-    );
-    vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockReturnValue(way);
-  };
+describe("TimelineStrip — the card", () => {
+  const card = () => screen.queryByTestId("timeline-card");
+  const mark = (i: number) => screen.getByTestId(`timeline-chip-${i}`);
 
-  it("shows names while they fit, then icons that still say them", () => {
-    measure(900, 1000);
-    const { unmount } = renderStrip();
-    expect(screen.getByText("Extrude1")).toBeInTheDocument();
-    unmount();
-    measure(1001, 1000);
+  it("says what a step is while the pointer is on it", () => {
     renderStrip();
-    expect(screen.queryByText("Extrude1")).toBeNull();
-    const mark = screen.getByTestId("timeline-chip-1");
-    expect(mark).toHaveAttribute("title", "Extrude1");
-    expect(mark).toHaveAccessibleName(/^Extrude1 — /);
-    expect(screen.queryByTestId("rollback-slot-0")).toBeNull();
-    expect(screen.getByTestId("timeline-stop")).toBeInTheDocument();
+    expect(card()).toBeNull();
+    fireEvent.pointerEnter(mark(1), { pointerType: "mouse" });
+    expect(card()).toHaveTextContent("Extrude1Extrude 10 mm, addStep 2 of 3");
+    fireEvent.pointerLeave(mark(1));
+    expect(card()).toBeNull();
+  });
+
+  it("gives the reason a step failed, and says what is held back", () => {
+    renderStrip({
+      rollbackFeatureId: "f2",
+      evaluation: evaluated({ f1: "ok", f2: "error" }),
+    });
+    fireEvent.pointerEnter(mark(1), { pointerType: "mouse" });
+    expect(card()?.querySelector(".text-flag")).toHaveTextContent("no");
+    fireEvent.pointerEnter(mark(2), { pointerType: "mouse" });
+    expect(card()).toHaveTextContent("Not built: past the stop");
+  });
+
+  it("comes with the keyboard, not with a finger, whose tap edits", () => {
+    renderStrip();
+    fireEvent.pointerEnter(mark(1), { pointerType: "touch" });
+    expect(card()).toBeNull();
+    fireEvent.keyDown(document.body, { key: "Tab" });
+    act(() => mark(1).focus());
+    expect(card()).toHaveTextContent("Extrude1");
+    act(() => mark(1).blur());
+    expect(card()).toBeNull();
+  });
+});
+
+describe("TimelineStrip — room", () => {
+  afterEach(() => usePreferencesStore.setState({ show_timeline: true }));
+
+  it("brings the selected step into view, and a wheel runs along it", () => {
+    const into = vi.fn();
+    Element.prototype.scrollIntoView = into;
+    const { rerender } = renderStrip();
+    into.mockClear();
+    rerender({ selectedFeatureId: "f1" });
+    expect(into.mock.contexts).toEqual([screen.getByTestId("timeline-chip-0")]);
+    const way = screen.getByTestId("timeline-way");
+    fireEvent.wheel(way, { deltaY: 120 });
+    expect(way.scrollLeft).toBe(120);
   });
 
   it("is gone when it is switched off in Settings", () => {
@@ -611,7 +661,7 @@ describe("TimelineStrip — the list changes under a drag", () => {
   const again = (features: FeatureResponse[]) => ({
     tree: { ...tree(features), tree_version: 2 },
   });
-  /** Mark and gap *at* take the 100 px from 100 *at*. */
+  /** Mark *at* takes the 100 px from 100 *at*. */
   const layOut = (element: Element | null | undefined, at: number) =>
     vi.spyOn(element as Element, "getBoundingClientRect").mockReturnValue({
       left: at * 100,
@@ -662,10 +712,17 @@ describe("TimelineStrip — the list changes under a drag", () => {
       onNotMoved,
     });
     [0, 1, 2, 3].forEach((at) =>
-      layOut(screen.getByTestId(`rollback-slot-${at}`).parentElement, at),
+      layOut(screen.getByTestId(`timeline-chip-${at}`), at),
     );
-    fireEvent.pointerDown(screen.getByRole("slider"), { button: 0 });
-    fireEvent(window, new MouseEvent("pointermove", { clientX: 150 }));
+    const stop = screen.getByRole("slider");
+    layOut(stop, 4);
+    fireEvent.pointerDown(stop, { button: 0, clientX: 450 });
+    // Not yet a drag.
+    fireEvent(window, new MouseEvent("pointermove", { clientX: 448 }));
+    expect(screen.getByTestId("timeline-position")).toHaveTextContent(
+      "4 steps",
+    );
+    fireEvent(window, new MouseEvent("pointermove", { clientX: 190 }));
     expect(screen.getByTestId("timeline-position")).toHaveTextContent("2 of 4");
     rerender(again(then));
     fireEvent(window, new MouseEvent("pointerup"));
@@ -684,6 +741,8 @@ describe("TimelineStrip — the list changes under a drag", () => {
     expect(onNotMoved).toHaveBeenCalledExactlyOnceWith(
       "The stop was not moved. B, where you dropped it, is no longer there.",
     );
-    expect(screen.getByTestId("timeline-position")).toHaveTextContent("3 of 3");
+    expect(screen.getByTestId("timeline-position")).toHaveTextContent(
+      "3 steps",
+    );
   });
 });

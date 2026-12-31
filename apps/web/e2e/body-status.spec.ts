@@ -13,7 +13,7 @@ import {
   seedSession,
   withStableSessionEmail,
 } from "./support";
-import { featureRow } from "./partBrowser";
+import { featureRow, rollTo } from "./partBrowser";
 
 /**
  * WHAT THE WORKSPACE CLAIMS ABOUT THE BODY ON SCREEN — driven against the real
@@ -236,7 +236,7 @@ test.describe("body status honesty — 1440x900", () => {
     await expect(page.getByTestId("part-export-status")).toHaveText("Ready");
 
     // Travel stop after Extrude1 — the fillet is held out of the build.
-    await page.getByTestId("rollback-slot-1").click();
+    await rollTo(page, 1);
     await expect(page.getByTestId("timeline-strip")).not.toHaveAttribute(
       "data-busy",
       "true",
@@ -348,7 +348,7 @@ test.describe("body status honesty — 1366x768", () => {
 
     // Travel-stop state: the strip grows a notice AND the status cell's
     // qualifier wraps — the exact combination that clipped it.
-    await page.getByTestId("rollback-slot-1").click();
+    await rollTo(page, 1);
     await expect(page.getByTestId("timeline-strip")).not.toHaveAttribute(
       "data-busy",
       "true",
