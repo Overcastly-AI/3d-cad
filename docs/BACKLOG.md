@@ -352,6 +352,8 @@ without work.
 
 ### Interface and picking
 
+- PART-UNDO-SECOND-PRESS: on a part, a second Ctrl+Z pressed while the first is still being saved is dropped; the assembly page now queues it (read in the code, not tested).
+- SOLVING-STUCK-ONCE: once, on an overloaded machine, one part request had no answer for about 29 s and the assembly panel stayed on "Solving..."; not seen again in three repeats.
 - SELECT-GAP: after an undo or another window's edit, a clicked face stays lit,
   and tools start from it, until this window has the new tree.
 - FACE-CENTER-TIE: a circle snapped to a face center is not tied to it: it stays
