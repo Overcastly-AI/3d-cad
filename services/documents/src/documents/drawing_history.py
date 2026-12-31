@@ -173,6 +173,7 @@ async def reject_dangling_sources(
         select(views.c.id, views.c.ref_document_id, views.c.ref_document_kind)
         .join(_SHEETS, _SHEETS.c.id == views.c.sheet_id)
         .where(_SHEETS.c.drawing_id == drawing.id)
+        .order_by(views.c.ref_document_id)  # the order a delete locks parts in
     )
     checked: set[uuid.UUID] = set()
     for view_id, ref_id, ref_kind in rows.all():

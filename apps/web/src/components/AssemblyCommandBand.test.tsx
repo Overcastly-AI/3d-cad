@@ -15,6 +15,8 @@ function renderBand(
       historyHold={null}
       onUndo={vi.fn()}
       onRedo={vi.fn()}
+      newComponentBlocker={null}
+      onNewComponent={vi.fn()}
       canAddPart
       onAddPart={vi.fn()}
       moveActive={false}
@@ -32,6 +34,25 @@ function renderBand(
     />,
   );
 }
+
+describe("AssemblyCommandBand: parts", () => {
+  it("makes a new component, first in its group, or says what it waits for", () => {
+    const onNewComponent = vi.fn();
+    const { unmount } = renderBand({ onNewComponent });
+    fireEvent.click(screen.getByRole("button", { name: "New component" }));
+    expect(onNewComponent).toHaveBeenCalledTimes(1);
+    expect(screen.getByRole("button", { name: "Link a part" })).toBeEnabled();
+    unmount();
+    renderBand({
+      newComponentBlocker: "Loading the assembly…",
+      onNewComponent,
+    });
+    const button = screen.getByTestId("new-component");
+    expect(button).toHaveAccessibleDescription("Loading the assembly…");
+    fireEvent.click(button);
+    expect(onNewComponent).toHaveBeenCalledTimes(1);
+  });
+});
 
 describe("AssemblyCommandBand — move", () => {
   it("says why Move is unavailable for a grounded component", () => {

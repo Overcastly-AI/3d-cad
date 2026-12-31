@@ -785,6 +785,11 @@ without work.
 
 ### Assemblies
 
+- ONE-FILE: an own part whose component was deleted is kept until its design is, even once no undo step needs it. Nobody sees it; clear these with design versions (slice 5), which also need such rows.
+- ONE-FILE: renaming an own part that two or more components show leaves their names as they are.
+- ONE-FILE: two own parts of one design may share a name, so the bill of materials can show two equal lines.
+- ONE-FILE: with a component that has no solid yet in the design, the right panel's Combined properties still says "Without the part that did not build".
+- ONE-FILE: the header of an own part says "Parts" and leads to the Parts list, which does not have it; it should name the design.
 - ASM-CONE-FACE-ORIGIN: a conical face offers no axis; its rims do.
 - ASM-PATTERN-CYL-AXIS: a component pattern's axis still needs an edge.
 - ASM-PATTERN-COPY-PICK: a joint picked on a feature pattern's copy breaks when the spacing changes.

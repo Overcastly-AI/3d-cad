@@ -26,6 +26,7 @@ type BandVerb = Extract<
 export const ASSEMBLY_BAND_COMMANDS: Record<BandVerb, AssemblyCommandId> = {
   onUndo: "undo",
   onRedo: "redo",
+  onNewComponent: "new-component",
   onAddPart: "add-part",
   fastener: "fastener",
   onMove: "move",
@@ -86,6 +87,10 @@ export function assemblyCommands(
     band.historyHold !== null ? "waiting for the current edit…" : null;
 
   return commandEntries<AssemblyCommandId>(ASSEMBLY_COMMANDS, {
+    "new-component": {
+      run: band.onNewComponent,
+      unavailable: band.newComponentBlocker,
+    },
     "add-part": {
       run: band.onAddPart,
       unavailable: band.canAddPart ? null : "loading the assembly",

@@ -259,6 +259,11 @@ def apply_resolved(params: Any, item: InContextResolvedItem) -> bool:
     return True
 
 
+def stored_links(params: Any) -> list[dict[str, Any]]:
+    """The in-context links of a sketch's JSON *params*, as stored."""
+    return list(_links_of(params).values())
+
+
 def linked_parts(params: Any) -> set[uuid.UUID]:
     """The part ids a sketch's JSON *params* link to in context."""
     out: set[uuid.UUID] = set()

@@ -7,12 +7,12 @@
 import type { ReactNode } from "react";
 
 import type { InnerParts, InnerRow } from "../../assembly/innerParts";
-import type { FailedPart } from "../../assembly/partFailures";
+import type { FailedPart, Unmade } from "../../assembly/partFailures";
 import type { AssemblyFilter } from "../../features/assemblyBrowserStore";
 import { matchesSearch } from "../../features/partBrowser";
 import type { VisibilityMode } from "../../viewport/instanceVisibility";
 import { Quiet } from "../partBrowser/Quiet";
-import { type ComponentFacts, ComponentRow } from "./rows";
+import { type ComponentFacts, ComponentRow, sameWord } from "./rows";
 
 type Path = readonly string[];
 
@@ -25,6 +25,7 @@ export interface InsideInput {
   isOpen: (key: string) => boolean;
   modeOf: (row: InnerRow) => VisibilityMode;
   failedByComponent: ReadonlyMap<string, readonly FailedPart[]>;
+  unmade: ReadonlyMap<string, Unmade>;
   clashing: {
     measured: ReadonlySet<string>;
     unverifiedOnly: ReadonlySet<string>;
@@ -46,6 +47,7 @@ export function insideTree({
   isOpen,
   modeOf,
   failedByComponent,
+  unmade,
   clashing,
   picked,
   rowState,
@@ -136,6 +138,12 @@ export function insideTree({
           >
             <ComponentRow
               {...rowState(row.key)}
+              linked={false}
+              unmade={sameWord(
+                (row.is === "part" ? [row] : row.parts).map((part) =>
+                  unmade.get(part.documentId),
+                ),
+              )}
               grounded="none"
               loose="none"
               moves={null}
