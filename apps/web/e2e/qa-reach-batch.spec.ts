@@ -300,6 +300,9 @@ test.describe("REACH-2 QA — the scope has to survive the SECOND edit", () => {
   test("re-open a feature-scoped pattern, change the count, and the scope holds", async ({
     page,
   }) => {
+    // Two edits, a reload and five volume checks: 57 to 90 s on a busy machine,
+    // over the usual 60 s without anything being wrong.
+    test.setTimeout(120_000);
     const account = await seedSession(page);
     const part = await createPartViaApi(
       page,
