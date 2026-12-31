@@ -5,6 +5,7 @@ import type { ReactNode } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import type { AssemblyGraphResponse } from "../api/assemblies";
+import { forgetInMemory, noteOwnVersion } from "../api/ownWrites";
 import { useAssemblyHistory } from "./useAssemblyHistory";
 
 const undo = vi.hoisted(() => vi.fn());
@@ -43,7 +44,11 @@ function setup(start: {
   return { hook, onRestored };
 }
 
-afterEach(() => undo.mockReset());
+afterEach(() => {
+  undo.mockReset();
+  sessionStorage.clear();
+  forgetInMemory();
+});
 
 describe("undo in an assembly", () => {
   it("pressed while an edit is being saved, runs once it is, over its version", async () => {
@@ -56,6 +61,7 @@ describe("undo in an assembly", () => {
     act(() => hook.result.current.undo());
     expect(undo).not.toHaveBeenCalled();
     // The rows have changed, but the edit is not done with yet.
+    noteOwnVersion("asm", 8);
     hook.rerender({ graph: graphAt(8), writing: true });
     expect(undo).not.toHaveBeenCalled();
     await act(async () => {
@@ -102,6 +108,65 @@ describe("undo in an assembly", () => {
       ["asm", 7],
       ["asm", 8],
     ]);
+  });
+
+  it("never takes back what another window did after the edit it waited for", async () => {
+    const { hook } = setup({ graph: graphAt(14), writing: true });
+    act(() => hook.result.current.undo());
+    // This window's delete made 15, another window's new part 16.
+    noteOwnVersion("asm", 15);
+    await act(async () => {
+      hook.rerender({ graph: graphAt(16), writing: false });
+      await Promise.resolve();
+    });
+    expect(undo).not.toHaveBeenCalled();
+    expect(hook.result.current.historyError).toMatchObject({
+      step: "undo",
+      tone: "resynced",
+    });
+    // Pressed again, over what is now on screen, it is meant.
+    undo.mockResolvedValue(graphAt(17));
+    await act(async () => {
+      hook.result.current.undo();
+      await Promise.resolve();
+    });
+    expect(undo.mock.calls).toEqual([["asm", 16]]);
+  });
+
+  it("never takes back what another window did between two steps", async () => {
+    let answer: (graph: AssemblyGraphResponse) => void = () => undefined;
+    undo.mockImplementation(() => new Promise((resolve) => (answer = resolve)));
+    const { hook } = setup({ graph: graphAt(7), writing: false });
+    await act(async () => {
+      hook.result.current.undo();
+      hook.result.current.undo();
+      hook.result.current.undo();
+      await Promise.resolve();
+    });
+    // The first step made 8; another window's edit is 9.
+    noteOwnVersion("asm", 8);
+    hook.rerender({ graph: graphAt(9), writing: false });
+    await act(async () => {
+      answer(graphAt(8));
+      await Promise.resolve();
+    });
+    expect(undo.mock.calls).toEqual([["asm", 7]]);
+    expect(hook.result.current.historyError?.tone).toBe("resynced");
+  });
+
+  it("is dropped after a refusal that is told elsewhere, as a setting's is", async () => {
+    for (const after of [7, 8]) {
+      const { hook } = setup({ graph: graphAt(7), writing: true });
+      act(() => hook.result.current.undo());
+      await act(async () => {
+        hook.rerender({ graph: graphAt(after), writing: false });
+        await Promise.resolve();
+      });
+      expect(undo).not.toHaveBeenCalled();
+      expect(hook.result.current.historyError?.tone).toBe(
+        after === 7 ? undefined : "resynced",
+      );
+    }
   });
 
   it("stops at a step that fails, and says so", async () => {

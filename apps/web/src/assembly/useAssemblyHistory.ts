@@ -1,7 +1,9 @@
 /**
  * Undo and redo for an assembly. A step waits its turn: pressed while an edit
  * is still being saved, or an earlier step is on its way, it runs once that is
- * done. Dropping it would leave the user with an edit they took back.
+ * done. Dropping it would leave the user with an edit they took back. It is for
+ * what was on screen, and what this window made of that since: once another
+ * window's edit is on top, it is dropped and the user is told.
  */
 import { useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -12,6 +14,7 @@ import {
   StaleAssemblyVersionError,
   undoAssembly,
 } from "../api/assemblies";
+import { onlyOwnSince } from "../api/ownWrites";
 import {
   historyResyncNotice,
   type HistoryStepError,
@@ -19,7 +22,12 @@ import {
 import { executeHistoryStep, signedInUserId } from "../lib/historyStep";
 import type { HistoryStep } from "../lib/undoRedoShortcut";
 
-const NONE: readonly HistoryStep[] = [];
+interface Waiting {
+  step: HistoryStep;
+  /** The version it was pressed for. */
+  version: number;
+}
+const NONE: readonly Waiting[] = [];
 
 export function useAssemblyHistory({
   assemblyId,
@@ -65,8 +73,15 @@ export function useAssemblyHistory({
           // can_redo). Its version is unchanged, so nothing is solved again.
           adoptNoOp: (g) =>
             queryClient.setQueryData(["assembly", assemblyId], g),
-          onRestored: async () => {
+          onRestored: async (g) => {
             onRestored();
+            // The steps behind it are for what it made.
+            setWaiting((now) =>
+              now.map((next) => ({
+                ...next,
+                version: Math.max(next.version, g.doc_version),
+              })),
+            );
             await refreshGraph();
           },
           isStale: (error) => error instanceof StaleAssemblyVersionError,
@@ -110,16 +125,23 @@ export function useAssemblyHistory({
       sent !== null &&
       (sent.version === version ||
         (writeError !== null && writeError !== sent.error));
-    const [step, ...rest] = waiting;
-    if (step === undefined || historyStep !== null) return;
+    const [next, ...rest] = waiting;
+    if (next === undefined || historyStep !== null) return;
     if (refused || graph === undefined) {
       dropWaiting();
+      return;
+    }
+    const { step } = next;
+    if (!onlyOwnSince(assemblyId, next.version, graph.doc_version)) {
+      dropWaiting();
+      setHistoryError(historyResyncNotice(step, "assembly"));
       return;
     }
     setWaiting(rest);
     if (step === "undo" ? graph.can_undo : graph.can_redo)
       void run(step, graph.doc_version);
   }, [
+    assemblyId,
     writing,
     writeError,
     version,
@@ -132,8 +154,11 @@ export function useAssemblyHistory({
   useEffect(() => dropWaiting, [assemblyId, dropWaiting]);
 
   const press = useCallback(
-    (step: HistoryStep) => setWaiting((now) => [...now, step]),
-    [],
+    (step: HistoryStep) => {
+      if (version === undefined) return;
+      setWaiting((now) => [...now, { step, version }]);
+    },
+    [version],
   );
   return {
     canUndo: graph?.can_undo ?? false,
