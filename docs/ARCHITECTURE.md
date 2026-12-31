@@ -1,6 +1,6 @@
 # Architecture
 
-The system layout at Phase 0. For rationale and design decisions, see
+The system layout. For rationale and design decisions, see
 `docs/RESEARCH.md`.
 
 ## Components
@@ -12,6 +12,7 @@ services/geometry   OCCT workers (OCP + build123d): feature evaluation, tessella
 services/documents  Parts/assemblies, feature trees, versioning (Postgres)
 packages/py-kit     Shared service kit (config, logging, health, errors, queue)
 packages/loft-wire  Pydantic wire types
+packages/loft-script  Public Python API (`import loft`), a client of the gateway
 packages/loft-plugins  Build features (plugins): kernel-free, depend on loft-wire only
 packages/contracts  Generated OpenAPI schemas (pydantic → committed)
 packages/ts-client  Generated TypeScript client (never hand-edited)
@@ -84,12 +85,10 @@ geometry workers.
 The viewport is the hero. Panels and toolbars compose `packages/design`
 primitives (tokens, UI components, fonts) and stay dense and keyboard-first.
 
-**Gauge subsystem** — the direct-manipulation instrument introduced in Wave 3.
-**It is mounted on ONE verb today: extrude.** The remaining verbs still author
-through their editor forms; fillet, chamfer, shell, datum, revolve, draft and
-pattern are in progress, and sweep and loft are deliberately out of scope (their
-parameter sets cannot be expressed by a single track). Three files, split across
-a boundary that is load-bearing:
+**Gauge subsystem** — the direct-manipulation instrument: drag a value in the
+viewport. Extrude, revolve, fillet, chamfer, shell, draft, hole, datum and
+pattern use it. Sweep and loft do not. Three files, split across a boundary that
+is load-bearing:
 
 - **`packages/design/src/gauge.ts`** — pure tuple arithmetic. No `three`, no
   react-three-fiber import: track factories (`linearTrack`, `steppedTrack`,
@@ -109,10 +108,9 @@ chord-versus-polyline defect and the px/mm bias were both invisible to every
 gate in this repo while they lived inside a `useMemo` in the r3f component, and
 both became one-line assertions once the arithmetic moved out.
 
-**Feature editors** — `apps/web/src/components/*Editor.tsx`, seventeen of them:
-BaseFlange, Chamfer, Combine, CornerRelief, Datum, Draft, EdgeFlange, Extrude,
-Fillet, Hem, Hole, Loft, Mirror, Pattern, Revolve, Shell, Sweep. Pattern is one
-editor covering both linear and circular.
+**Feature editors** — `apps/web/src/components/*Editor.tsx`. Pattern is one
+editor for linear and circular, and `PluginFeatureEditor` draws the form of every
+plugin from its manifest.
 
 **Viewport infrastructure** — r3f throughout, including the sketch surface
 (`SketchScene.tsx` is `@react-three/fiber` + drei `Html`, **not** an SVG
@@ -137,11 +135,14 @@ service (`trim`, `extend`, `offset`) are curve edits, distinct from solving.
 
 ## Feature types (services/geometry)
 
-Currently shipped: `Sketch`, `Extrude`, `Revolve`, `Sweep`, `Loft`, `Fillet`,
-`Chamfer`, `Shell`, `Draft`, `LinearPattern`, `CircularPattern`, `Import` (STEP),
-`Boolean` (union/subtract/intersect on multi-lump bodies), `SheetMetalBaseFlange`,
-`SheetMetalEdgeFlange`. Drawings introduce projection types: orthographic views
-(front/top/right/iso), `flat_pattern` (sheet-metal unfolded blank).
+The stored `type` of a feature (`packages/loft-wire/src/loft_wire/features.py`)
+is one of: `datum`, `sketch`, `sketch_3d`, `extrude`, `revolve`, `sweep`, `pipe`,
+`loft`, `rib`, `fillet`, `chamfer`, `shell`, `draft`, `hole`, `pattern`,
+`mirror`, `import` (STEP), `boolean`, `sheet_metal_base_flange`,
+`sheet_metal_edge_flange`, `sheet_metal_hem`, `sheet_metal_corner_relief` and
+`custom`. Drawings introduce projection types: `front`, `top`, `right`, `iso`,
+`section`, `flat_pattern` (the unfolded sheet-metal blank), and the house views
+(`plan`, four `elevation_*`, `materials`).
 A Build feature (`custom`) never reaches geometry: documents expands it into
 base features first (next section).
 
@@ -235,3 +236,13 @@ via directory scan.
 - **Allowed:** MIT/BSD/Apache, LGPL (dynamic linking)
 - **Forbidden:** GPL/AGPL
 - **Kernel:** OCCT is LGPL-2.1 with exception (safe for MIT)
+
+## Self-hosting checks
+
+- **The install path.** `scripts/compose-smoke.sh` (`just compose-smoke`) builds
+  the images, starts the stack, migrates both databases, makes and exports a
+  part through the published gateway port, then loads the web app from its own
+  port. [`deploy-path.yml`](../.github/workflows/deploy-path.yml) runs it.
+- **No internet at run time.** `scripts/check-air-gap.py` fails CI when the
+  running product would fetch something from outside. `deploy-path.yml` runs it
+  on the built web app too.

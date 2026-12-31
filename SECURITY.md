@@ -45,5 +45,5 @@ images yet; only the latest state of the default branch is supported.
   project has not been designed or reviewed for hostile co-tenants.
 - Vulnerability reports about the absence of not-yet-built features are
   appreciated as roadmap validation but will generally be tracked as roadmap
-  items, not advisories. The README's "What does NOT exist yet" section and
+  items, not advisories. The README's "What is missing" section and
   [`docs/ROADMAP.md`](./docs/ROADMAP.md) are the current list.
