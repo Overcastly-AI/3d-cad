@@ -48,6 +48,7 @@ naming rule, and splitting them across three modules would have duplicated both.
 
 import uuid
 from collections.abc import Mapping, Sequence
+from dataclasses import replace
 from typing import Any
 
 from fastapi import APIRouter, status
@@ -63,6 +64,7 @@ from loft_wire.component_mirrors import ComponentMirror, mirror_reference_ids
 from loft_wire.component_patterns import pattern_reference_ids
 from loft_wire.drawings import DRAWING_NAME_MAX_LENGTH, DrawingResponse
 from loft_wire.in_context import stored_links
+from loft_wire.part_copies import PartFamily
 from loft_wire.parts import PART_NAME_MAX_LENGTH, PartResponse
 from loft_wire.workspace import copy_name
 from py_kit import ConflictError, get_logger
@@ -90,6 +92,7 @@ from documents.db_document_settings import DOCUMENT_SETTINGS
 from documents.id_remap import Elsewhere, remap_ids
 from documents.occurrences import OccurrenceWalk, occurrence_remap
 from documents.own_parts import own_parts
+from documents.part_copies import copies_shown, params_onto_shown
 from documents.part_copy import TreeCopy, read_tree, write_tree
 from documents.parts import (
     Principal,
@@ -248,6 +251,14 @@ async def duplicate_assembly(
             held.append(await read_tree(session, part))
         else:
             left.add(part.id)
+    # A link may still name the part a component showed before it got its own copy.
+    family = PartFamily(await copies_shown(session, source, placed))
+    if family:
+        shown = await OccurrenceWalk(session, owner_id).part_of(source.id)
+        held = [
+            replace(tree, params=params_onto_shown(tree, source.id, shown, family))
+            for tree in held
+        ]
     new_part = {tree.source.id: uuid.uuid4() for tree in held}
     for instance in instances:
         session.add(
@@ -309,7 +320,7 @@ async def duplicate_assembly(
         link
         for tree in held
         for feature in tree.features
-        for link in stored_links(feature.params)
+        for link in stored_links(tree.params.get(feature.id, feature.params))
         if link.get("assembly_id") == str(source.id)
     ]
     named |= {uuid.UUID(link[key]) for link in links for key in _LINK_OCCURRENCES}

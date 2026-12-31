@@ -31,7 +31,7 @@ from loft_wire.in_context import (
     InContextResolvedResult,
     InContextResolvedWrite,
     apply_resolved,
-    linked_parts,
+    stored_links,
 )
 from py_kit import ValidationApiError, get_logger
 from py_kit.db import SessionDep
@@ -87,8 +87,43 @@ async def _part_names(
     return {row.id: row.name for row in rows}
 
 
+class _Placed:
+    """``occurrence -> part`` of each assembly links were made in, read once."""
+
+    def __init__(self, session: AsyncSession, owner_id: uuid.UUID) -> None:
+        self._session = session
+        self._owner_id = owner_id
+        self._walk = OccurrenceWalk(session, owner_id)
+        self._parts: dict[uuid.UUID, dict[uuid.UUID, uuid.UUID] | None] = {}
+
+    async def of(self, assembly_id: uuid.UUID) -> dict[uuid.UUID, uuid.UUID] | None:
+        """None for an assembly that is gone, or another user's."""
+        if assembly_id not in self._parts:
+            assembly = await self._session.get(db.Assembly, assembly_id)
+            known = assembly is not None and assembly.owner_id == self._owner_id
+            self._parts[assembly_id] = (
+                await self._walk.part_of(assembly_id) if known else None
+            )
+        return self._parts[assembly_id]
+
+
+async def _targets(params: Any, placed: _Placed) -> set[uuid.UUID]:
+    """The parts a sketch follows: what each link's component shows now, which is a
+    copy of the part the link names once the design has one of its own
+    (:mod:`documents.part_copies`). A component that is gone leaves the part it was."""
+    out: set[uuid.UUID] = set()
+    for link in stored_links(params):
+        assembly_id, occurrence_id, named = (
+            uuid.UUID(str(link[key]))
+            for key in ("assembly_id", "occurrence_id", "part_id")
+        )
+        parts = await placed.of(assembly_id) or {}
+        out.add(parts.get(occurrence_id, named))
+    return out
+
+
 async def _loop_from(
-    session: AsyncSession, start: uuid.UUID, goal: uuid.UUID
+    session: AsyncSession, start: uuid.UUID, goal: uuid.UUID, placed: _Placed
 ) -> list[uuid.UUID] | None:
     """The chain of part ids from *start* to *goal* through stored links, or
     None (breadth first, bounded by :data:`_MAX_PARTS_WALKED`)."""
@@ -102,7 +137,7 @@ async def _loop_from(
         )
         nxt: list[uuid.UUID] = []
         for part_id, params in rows.all():
-            for target in sorted(linked_parts(params)):
+            for target in sorted(await _targets(params, placed)):
                 if target in parent:
                     continue
                 parent[target] = part_id
@@ -142,19 +177,15 @@ async def check_links(
     ]
     if not fresh:
         return
-    walk = OccurrenceWalk(session, owner_id)
-    placed: dict[uuid.UUID, dict[uuid.UUID, uuid.UUID]] = {}
+    placed = _Placed(session, owner_id)
     for link in fresh:
-        if link.assembly_id not in placed:
-            assembly = await session.get(db.Assembly, link.assembly_id)
-            if assembly is None or assembly.owner_id != owner_id:
-                raise _refuse(
-                    "in_context_assembly_unknown",
-                    "The assembly this reference was made in does not exist.",
-                    assembly_id=str(link.assembly_id),
-                )
-            placed[link.assembly_id] = await walk.part_of(link.assembly_id)
-        parts = placed[link.assembly_id]
+        parts = await placed.of(link.assembly_id)
+        if parts is None:
+            raise _refuse(
+                "in_context_assembly_unknown",
+                "The assembly this reference was made in does not exist.",
+                assembly_id=str(link.assembly_id),
+            )
         if parts.get(link.host_occurrence_id) != part.id:
             raise _refuse(
                 "in_context_host_mismatch",
@@ -177,7 +208,7 @@ async def check_links(
         chain = (
             [part.id, part.id]
             if referenced == part.id
-            else await _loop_from(session, referenced, part.id)
+            else await _loop_from(session, referenced, part.id, placed)
         )
         if chain is not None:
             if chain[0] != part.id:

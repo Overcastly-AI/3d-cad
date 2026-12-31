@@ -11,7 +11,8 @@ does and does not carry is stated in :mod:`documents.duplicate`.
 import uuid
 from collections.abc import Mapping, Sequence
 from copy import deepcopy
-from dataclasses import dataclass
+from dataclasses import dataclass, field
+from typing import Any
 
 from loft_wire.face_appearances import remap_face_appearances
 from sqlalchemy import select
@@ -39,6 +40,8 @@ class TreeCopy:
     new_id: Mapping[uuid.UUID, uuid.UUID]
     #: Old id -> new id: every feature, and every member a plugin generated.
     mapping: Mapping[str, str]
+    #: Params to write instead of a feature's stored ones, by feature id.
+    params: Mapping[uuid.UUID, Any] = field(default_factory=dict[uuid.UUID, Any])
 
 
 async def read_tree(session: AsyncSession, source: db.Part) -> TreeCopy:
@@ -114,7 +117,11 @@ async def write_tree(
             name=feature.name,
             type=feature.type,
             param_version=feature.param_version,
-            params=remap_ids(feature.params, mapping, elsewhere=elsewhere),
+            params=remap_ids(
+                held.params.get(feature.id, feature.params),
+                mapping,
+                elsewhere=elsewhere,
+            ),
             suppressed=feature.suppressed,
             # Pointers into params name fields, never feature ids.
             expressions=deepcopy(feature.expressions),

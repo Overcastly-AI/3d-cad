@@ -52,6 +52,7 @@ from documents.instance_copy import router as instance_copy_router
 from documents.loft_file import router as loft_file_router
 from documents.materials import router as materials_router
 from documents.parameters import router as parameters_router
+from documents.part_moves import router as part_moves_router
 from documents.parts import router as parts_router
 from documents.price_book import router as price_book_router
 from documents.ref_backfill import router as ref_backfill_router
@@ -133,6 +134,7 @@ def build_app(settings: DocumentsSettings | None = None) -> FastAPI:
     app.include_router(instance_batch_router)
     app.include_router(instance_copy_router)
     app.include_router(components_router)
+    app.include_router(part_moves_router)
     app.include_router(fasteners_router)
     app.include_router(fastener_edit_router)
     app.include_router(drawings_router)

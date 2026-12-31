@@ -11,7 +11,7 @@ No kernel import (CLAUDE.md boundaries).
 
 import re
 import uuid
-from collections.abc import Iterable, Mapping
+from collections.abc import Iterable, Mapping, Sequence
 
 from loft_wire.assemblies import INSTANCE_NAME_MAX_LENGTH
 from sqlalchemy import select
@@ -114,6 +114,20 @@ async def design_to_rename_in(
     ).scalar_one_or_none()
 
 
+def name_component(
+    instances: Sequence[db.Instance], part_id: uuid.UUID, name: str
+) -> bool:
+    """Name the one component that shows this part *name*, keeping a number; whether
+    it has another name now. Several components of a part keep theirs."""
+    shown = [row for row in instances if row.ref_document_id == part_id]
+    if len(shown) != 1 or base_name(shown[0].name) == name:
+        return False
+    shown[0].name = copy_instance_name(
+        name, (row.name for row in instances if row is not shown[0])
+    )
+    return True
+
+
 async def component_follows(
     session: AsyncSession, design: db.Assembly, part_id: uuid.UUID, name: str
 ) -> None:
@@ -122,12 +136,8 @@ async def component_follows(
     One undo step of the design, which takes the part's name back with it.
     """
     instances = await ordered_instances(session, design.id)
-    shown = [row for row in instances if row.ref_document_id == part_id]
-    if len(shown) != 1 or base_name(shown[0].name) == name:
-        return
     pre_op = await ASSEMBLY_HISTORY.baseline_state(session, design)
-    shown[0].name = copy_instance_name(
-        name, (row.name for row in instances if row is not shown[0])
-    )
+    if not name_component(instances, part_id, name):
+        return
     design.doc_version += 1
     await ASSEMBLY_HISTORY.record(session, design, pre_op)
