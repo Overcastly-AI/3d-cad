@@ -112,6 +112,7 @@ from geometry.kernel.faces import (
     SubshapeUnresolvedError,
     answers_to,
     face_signature_dto,
+    has_former,
     match_face_records_tiered,
     planar_faces,
     same_face_base,
@@ -1027,7 +1028,9 @@ def _strict_agreeing(
         agreement = "same" if pair is None else edge_name_agreement(pair, name)
         if agreement == "same":
             out.append(record)
-        elif agreement == "split_drift":
+        elif agreement == "split_drift" or (
+            pair is not None and _was_called(pair, name)
+        ):
             drifted.append(record)
     if drifted:
         names = edge_names(body, face_names, runs=True)
@@ -1037,6 +1040,18 @@ def _strict_agreeing(
         out += drifted
         out.sort(key=lambda r: r.index)
     return out
+
+
+def _was_called(pair: tuple[str, str], stored: str) -> bool:
+    """Whether *pair*, the faces of an edge that has exactly the stored shape, had
+    *stored*'s names before a part they stood for was cut away
+    (:func:`~geometry.kernel.faces.was_called`)."""
+    names = _stored_pair(stored)
+    return names is not None and _pair_matches(pair, names, _is_or_was)
+
+
+def _is_or_was(held: str, name: str) -> bool:
+    return same_face_base(held, name) or has_former(held, name)
 
 
 #: How a current edge's name compares with a stored one

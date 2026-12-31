@@ -22,6 +22,7 @@ from geometry.kernel.naming import (
     NameHook,
     OpHistory,
     ShapeNames,
+    carried,
     copied_names,
     edge_names,
     face_name,
@@ -238,7 +239,9 @@ def edge_sources(
 ) -> ShapeNames:
     """The *edges* an op is about to consume, with their names. Taken BEFORE
     the op runs: an OCCT op may rewrite a shared subshape of its input in place."""
-    return ShapeNames(edges, edge_names(body, face_names, edges))
+    # What the op makes is named after these: by the names the faces carry.
+    held = [None if name is None else carried(name) for name in face_names]
+    return ShapeNames(edges, edge_names(body, held, edges))
 
 
 def face_sources(body: BodyShape, face_names: Sequence[str | None]) -> ShapeNames:
