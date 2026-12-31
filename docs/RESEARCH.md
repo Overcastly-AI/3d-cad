@@ -380,8 +380,9 @@ A ref without a name resolves by shape alone.
 found by shape won over the name, as "doubt". Two steps that swapped heights then
 moved a sketch, hole, shell, draft or joint to the other step with no error. In
 1,200 random edited parts (truth from a grid, no names) that rule took a wrong
-face 181 times. Name first took none, and nothing that was right became wrong
-(`test_face_refs_follow.py`).
+face 171 times. Name first took one: the picked piece of a split face was gone,
+and the last piece of the same face, on the same plane, answered, as before.
+Nothing that was right became wrong (`test_face_refs_follow.py`).
 
 **A merged face answers to every name it took in.** A top that lands flush with
 another makes one face with one name. The name that would vanish becomes an alias
