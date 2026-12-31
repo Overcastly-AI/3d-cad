@@ -221,6 +221,8 @@ class Delta:
     gone_names: list[Any]
     names: list[Any]
     copies: list[Any] | None
+    #: Whether the body had copies' names before it.
+    had_copies: bool
     #: The entries of the copies' names of the faces that stay, by face number.
     kept_copies: dict[int, Any]
     cut_names: Any
@@ -1158,6 +1160,7 @@ class Carrier:
             [_entry_of(old_names, before.faces[i]) for i in gone_at],
             [_entry_of(names, f) for f in new_faces],
             None if copies is None else [_entry_of(copies, f) for f in new_faces],
+            old_names is not None and old_names.copies is not None,
             {}
             if copies is None
             or (old_names is not None and old_names.copies is not None)
@@ -1209,6 +1212,8 @@ class Carrier:
         infos = self.bits.faces
         names: BodyNames = state.topo_names[body_id]
         now_ids, was_ids = view.ids, old.before[body_id]
+        if (names.copies is not None) != delta.had_copies:
+            return "a repeated cut is before it, or no longer is"
         if len(set(now_ids)) != len(now_ids):
             return "two faces with the same bits"
         # The same faces at the same places, and the changed ones of the same kind.
