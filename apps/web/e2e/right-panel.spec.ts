@@ -223,8 +223,9 @@ test.describe("the right panel by touch at 1280", () => {
     await page.getByTestId("part-details").tap();
     await page.getByTestId("prop-shells").scrollIntoViewIfNeeded();
     await expect(page.getByTestId("prop-shells")).toContainText("1");
-    // The state of the part never scrolls away.
-    await expect(page.getByTestId("body-status")).toBeInViewport();
+    // Nothing is wrong with the part, so its state takes no room.
+    await expect(page.getByTestId("body-status")).toHaveText("Up to date");
+    await expect(page.getByTestId("body-status")).not.toBeInViewport();
     await page.getByTestId("clear-selection").tap();
     await expect(subject(page)).toHaveText("Touch block");
   });

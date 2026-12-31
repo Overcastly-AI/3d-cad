@@ -668,16 +668,22 @@ test.describe("CRAFT-10 — the revolve sweep gauge", () => {
     const bandsBefore = await bands.count();
     expect(bandsBefore).toBeGreaterThan(8);
 
-    // Waypoints, relative to the press: the first shrinks the sweep far enough
-    // to drop the grabbed band, the rest swing back out. All three are clear of
-    // the instrument.
-    // MEASURED, not guessed: with capture held throughout, these three pixels
-    // read 90 / 165 / 225 degrees and 24 / 44 / 60 bands, and `elementFromPoint`
-    // finds no band at any of them. The first is the only quadrant that shrinks
-    // the sweep rather than running it past the zero ray into the 360 clamp —
-    // which is why this is a measured triple and not an arbitrary flourish.
+    // Waypoints: the first shrinks the sweep far enough to drop the grabbed
+    // band, the rest swing back out. All three are clear of the instrument.
+    // The first is read off the drawn arc, so it holds at any size of view: the
+    // arc is 120 degrees, so its center is as far behind the chord's middle as
+    // its apex is before it, and the ray through the apex is 60 degrees.
+    const apex = track[8] as Point;
+    const ends = [track[0] as Point, track[16] as Point] as const;
+    const center = {
+      x: ends[0].x + ends[1].x - apex.x,
+      y: ends[0].y + ends[1].y - apex.y,
+    };
     const away: Point[] = [
-      { x: grab.x + 240, y: grab.y + 80 },
+      {
+        x: center.x + 1.8 * (apex.x - center.x),
+        y: center.y + 1.8 * (apex.y - center.y),
+      },
       { x: grab.x + 140, y: grab.y - 80 },
       { x: grab.x - 140, y: grab.y - 80 },
     ];

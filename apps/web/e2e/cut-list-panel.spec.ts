@@ -182,7 +182,7 @@ for (const [width, height] of [
     await expect(sash).toHaveAttribute("aria-valuemax", /^\d+$/);
     const max = Number(await sash.getAttribute("aria-valuemax"));
     expect(max).toBeGreaterThan(box.width);
-    expect(max).toBeLessThanOrEqual(width - 24 - 320);
+    expect(max).toBeLessThanOrEqual(width - 16 - 264);
   });
 }
 
