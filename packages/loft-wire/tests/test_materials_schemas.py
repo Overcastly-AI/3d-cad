@@ -7,6 +7,8 @@ and a part response never hands a consumer two spellings of "nothing".
 """
 
 import uuid
+from itertools import groupby
+from typing import get_args
 
 import pytest
 from loft_wire.geometry import (
@@ -21,6 +23,8 @@ from loft_wire.materials import (
     MATERIALS_BY_KEY,
     BodyMaterialAssignment,
     MaterialAssignment,
+    MaterialGroup,
+    MaterialKey,
     density_kg_m3,
     mass_g,
     resolve_body_material,
@@ -39,41 +43,49 @@ def test_mass_is_volume_times_density_in_canonical_units() -> None:
     assert mass_g(1000.0, 1000.0) == pytest.approx(1.0, abs=1e-12)
 
 
-def test_the_library_is_closed_and_ordered() -> None:
-    assert [m.key for m in MATERIALS] == [
-        "steel_1018",
-        "stainless_304",
-        "aluminium_6061",
-        "brass_c360",
-        "abs",
-        "pla",
-        "nylon_6",
-        "spf_lumber",
-        "dfl_lumber",
-        "southern_pine_pt",
-        "white_oak",
-        "lvl",
-        "glulam_dfl",
-        "osb",
-        "plywood",
-        "steel_a992",
-        "concrete",
-        "pvc",
-        "glass",
-        "steel_a615",
-        "steel_f1554",
-        "gypsum",
-        "melamine",
-        "xps_foam",
-        "fibre_cement",
-        "western_red_cedar",
-        "asphalt_shingle",
-        "polypropylene",
-        "aluminium_3105",
-        "steel_fastener",
-    ]
-    assert set(MATERIALS_BY_KEY) == {m.key for m in MATERIALS}
-    assert all(m.density_kg_m3 > 0 for m in MATERIALS)
+def test_the_library_is_closed_and_grouped() -> None:
+    assert (
+        set(MATERIALS_BY_KEY)
+        == {m.key for m in MATERIALS}
+        == set(get_args(MaterialKey))
+    )
+    assert len(MATERIALS) == len(MATERIALS_BY_KEY)
+    # Each group is one run, in the order the groups are declared.
+    assert [group for group, _ in groupby(m.group for m in MATERIALS)] == list(
+        get_args(MaterialGroup)
+    )
+    assert len({m.name for m in MATERIALS}) == len(MATERIALS)
+    assert all(m.density_kg_m3 > 0 and m.source for m in MATERIALS)
+
+
+@pytest.mark.parametrize(
+    ("key", "lb_per_in3"),
+    [
+        ("aluminium_2024", 0.100),
+        ("aluminium_5052", 0.097),
+        ("aluminium_7075", 0.101),
+        ("aluminium_a356", 0.097),
+        ("steel_4130", 0.283),
+        ("steel_4140", 0.283),
+        ("stainless_316", 0.286),
+        ("stainless_17_4", 0.282),
+        ("magnesium_az31b", 0.0639),
+        ("titanium_grade_2", 0.163),
+        ("titanium_6al_4v", 0.160),
+    ],
+)
+def test_a_metal_agrees_with_mil_hdbk_5j(key: MaterialKey, lb_per_in3: float) -> None:
+    """A second source for the metals MIL-HDBK-5J tabulates, within 1.1 %."""
+    assert MATERIALS_BY_KEY[key].density_kg_m3 == pytest.approx(
+        lb_per_in3 * 27679.9, rel=0.011
+    )
+
+
+def test_a_7075_bracket_weighs_the_hand_calculation() -> None:
+    """100 x 50 x 10 mm is 50 cm^3; at 2.81 g/cm^3 that is 140.5 g."""
+    assert mass_g(100 * 50 * 10, density_kg_m3("aluminium_7075")) == pytest.approx(
+        140.5
+    )
 
 
 def test_an_unknown_material_cannot_be_expressed() -> None:

@@ -69,6 +69,8 @@ const material: MaterialControls = {
     {
       key: "steel_1018",
       name: "Steel (AISI 1018)",
+      group: "Carbon and alloy steel",
+      construction: false,
       density_kg_m3: 7870,
       source: "",
     },
