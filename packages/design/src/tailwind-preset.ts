@@ -74,6 +74,7 @@ export const loftPreset = {
       height: {
         toolbar: px(layout.toolbarHeight),
         timeline: px(layout.timelineHeight),
+        "timeline-touch": px(layout.timelineTouchHeight),
         /** Square host of the reference cube — see `viewCube.size`. */
         "view-cube": px(viewCube.size),
         /** The indeterminate carriage's bed — see `progress.trackHeight`. */

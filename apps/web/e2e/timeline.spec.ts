@@ -1,11 +1,7 @@
 import { expect, test, type Page } from "./fixtures";
 
 import { createFeature, rectangleSketch, SQUARE_20 } from "./partSeed";
-import {
-  createPartViaApi,
-  SCREENSHOT_DIR,
-  seedSession,
-} from "./support";
+import { createPartViaApi, SCREENSHOT_DIR, seedSession } from "./support";
 import { featureRow, rollTo, showFeature } from "./partBrowser";
 
 /**
@@ -545,7 +541,7 @@ test.describe("the timeline's room and order", () => {
 test.describe("the timeline by finger", () => {
   test.use({ hasTouch: true, viewport: { width: 1280, height: 800 } });
 
-  test("the stop is dragged, a step is tapped, and a held one rolls forward", async ({
+  test("the stop is dragged, a tap edits, and a held step rolls forward", async ({
     page,
   }) => {
     const partId = await seedThreeOpPart(page);
@@ -578,10 +574,12 @@ test.describe("the timeline by finger", () => {
     await expect(position).toHaveText("1 of 2", { timeout: 30_000 });
     await waitForSettled(page);
 
-    // A tap shows the card.
+    // A tap edits, as on the feature's row in the browser.
     const mark = page.getByTestId("timeline-chip-2");
-    await mark.tap();
-    await expect(page.getByTestId("timeline-card")).toContainText("Fillet1");
+    await page.getByTestId("timeline-chip-1").tap();
+    await expect(page.getByTestId("extrude-editor")).toBeVisible();
+    await page.getByTestId("in-command-cancel").tap();
+    await expect(page.getByTestId("extrude-editor")).toHaveCount(0);
 
     // Held for half a second, its menu.
     const box = (await mark.boundingBox())!;

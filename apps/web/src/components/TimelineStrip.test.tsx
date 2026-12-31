@@ -615,12 +615,11 @@ describe("TimelineStrip — the card", () => {
     expect(card()).toHaveTextContent("Not built: past the stop");
   });
 
-  it("comes with a tap, and goes when something else is pressed", () => {
+  it("comes with the keyboard, not with a finger, whose tap edits", () => {
     renderStrip();
     fireEvent.pointerEnter(mark(1), { pointerType: "touch" });
     expect(card()).toBeNull();
-    fireEvent.pointerDown(mark(1), { pointerType: "touch" });
-    fireEvent.pointerLeave(mark(1));
+    fireEvent.keyDown(document.body, { key: "Tab" });
     act(() => mark(1).focus());
     expect(card()).toHaveTextContent("Extrude1");
     act(() => mark(1).blur());

@@ -303,9 +303,8 @@ function Strip({
   // --- THE CARD --------------------------------------------------------------
 
   const [hoveredId, setHoveredId] = useState<string | null>(null);
-  /** The focused mark, where focus was put there by key or by a finger. */
+  /** The focused mark, where a key put the focus there. */
   const [shownId, setShownId] = useState<string | null>(null);
-  const byFinger = useRef(false);
   const pointedId =
     draggingId !== null || dragging ? null : (hoveredId ?? shownId);
   const pointedAt = rows.findIndex(({ feature }) => feature.id === pointedId);
@@ -362,7 +361,7 @@ function Strip({
       data-testid="timeline-strip"
       data-busy={busy || undefined}
       aria-busy={busy || undefined}
-      className="relative flex h-timeline shrink-0 items-stretch border-t border-hairline bg-anvil [@media(pointer:coarse)]:h-target"
+      className="relative flex h-timeline shrink-0 items-stretch border-t border-hairline bg-anvil [@media(pointer:coarse)]:h-timeline-touch"
     >
       <StepButtons slot={slot} count={count} gate={gate} onTravel={travel} />
 
@@ -427,20 +426,17 @@ function Strip({
                         tabIndex={at === tabAt ? 0 : -1}
                         onFocus={(event) => {
                           setFocusedId(feature.id);
-                          if (
-                            byFinger.current ||
-                            event.target.matches(":focus-visible")
-                          )
+                          if (event.target.matches(":focus-visible"))
                             setShownId(feature.id);
                         }}
                         onBlur={() => setShownId(null)}
                         onPointerEnter={(event) => {
+                          // A finger's tap edits, and holding it names it.
                           if (event.pointerType !== "touch")
                             setHoveredId(feature.id);
                         }}
                         onPointerLeave={() => setHoveredId(null)}
                         onPointerDown={(event) => {
-                          byFinger.current = event.pointerType === "touch";
                           keyMoved.current = false;
                           reorder.start(feature.id, event);
                         }}

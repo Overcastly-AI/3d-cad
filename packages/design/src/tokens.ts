@@ -1303,9 +1303,11 @@ export const layout = {
    * fourth would fight all of them.
    *
    * One line of 24 px icons and nothing else (`docs/design/timeline/`,
-   * direction A). A touch screen gets 44, set where the strip is drawn.
+   * direction A). A touch screen gets more, below.
    */
   timelineHeight: 32,
+  /** The same strip where the pointer is a finger. */
+  timelineTouchHeight: 44,
 } as const;
 
 /**
