@@ -87,6 +87,7 @@ import { useSectionClip } from "./sectionView";
 import { faceOrdinalOfTriangle } from "./glbGeometry";
 import { pickAimsOf, type AimBand } from "./pickAim";
 import { PickSurface, usePickSurfaceTarget } from "./pickSurface";
+import { wasDrag } from "./pressGesture";
 import { useEdgeMarkAnchors, type EdgeMarkAnchor } from "./useEdgeMarkAnchors";
 
 /**
@@ -457,6 +458,7 @@ export function EdgeBandLayer({
 
   const handleClick = useCallback(
     (event: ThreeEvent<MouseEvent>) => {
+      if (wasDrag(event.nativeEvent)) return;
       const index = pointerAt(event.pointer.x, event.pointer.y);
       if (index === null) return;
       event.stopPropagation();
@@ -495,6 +497,7 @@ export function EdgeBandLayer({
 
   const handleDoubleClick = useCallback(
     (event: ThreeEvent<MouseEvent>) => {
+      if (wasDrag(event.nativeEvent)) return;
       const index = pointerAt(event.pointer.x, event.pointer.y);
       const ordinal = surfaceOrdinalOf(event);
       if (index !== null) {

@@ -10,7 +10,7 @@ coaxial-ambiguity fixes are exercised here:
    with the first's, so ``find_cylindrical_face`` (axis line + radius) matched BOTH;
    before the fix the second edge flange failed ``edge_flange_failed`` at provenance
    resolution. It now disambiguates by the flange's along-axis SPAN.
-2. FOLD-BACK — ``_check_live_fold_back`` measured live widths PER PROVENANCE with the
+2. FOLD-BACK — ``check_live_fold_back`` measured live widths PER PROVENANCE with the
    centroid-ignoring ``coaxial_cylindrical_face_widths``, which returns EVERY coaxial
    face, so two folds produced ``[wA, wB, wA, wB]`` (count 4) vs developed ``[wA, wB]``
    (count 2) -> a bogus ``UnfoldFoldBackError`` on a valid body. It now measures each
@@ -170,7 +170,7 @@ def test_fold_back_dedup_measures_each_bend_face_once() -> None:
     assert evaluation.body is not None
     sigs = [p.cyl_signature for p in evaluation.bend_provenance]
 
-    # The buggy pattern (what `_check_live_fold_back` used to do): sum per-signature.
+    # The buggy pattern (what `check_live_fold_back` used to do): sum per-signature.
     naive: list[float] = []
     for sig in sigs:
         naive.extend(coaxial_cylindrical_face_widths(evaluation.body, sig))

@@ -15,8 +15,8 @@
   "tolerance_rationale": "Measured first, then set (2026-07-22, build123d 0.11.1 / OCCT 7.9): flat_area residual 2e-12, envelope exact, BA residual 1 ulp. Same 1e-9 ceiling and 1e-6 mm^3 volume tolerance as the founder golden (measured volume residual 2.3e-11).",
   "bend_allowance_mm": 4.178318229274425,
   "flat_area_mm2": 12704.41591146372,
-  "flat_length_mm": 154.17831822927442,
-  "bend_width_mm": 100.0,
+  "flat_length_mm": 100.0,
+  "bend_width_mm": 154.17831822927442,
   "bend_count": 1,
   "bend_angle_deg": 90.0,
   "bend_radius_mm": 2.0,
@@ -29,5 +29,5 @@
   "volume_mm3": 19067.22674240145,
   "volume_tolerance": 1e-6,
   "topology": { "faces": 18, "edges": 48, "shells": 1 },
-  "content_hash": "e32391ba27c47f2de4c10afe6aa05af1b0a52c9a2485620fc73f019dd8629ee4"
+  "content_hash": "0771d2c2d5a5e0f44e0077b8e7b7de4e367cf2a69053aa08eb3ba6d47d9a4b78"
 }
