@@ -27,7 +27,8 @@ import {
 import { DocumentUnitProvider } from "../units/documentUnit";
 import { BodyInspector, BodyStatus } from "./BodyInspector";
 import { partExportBinding } from "../features/partExport";
-import { PartExportMenu } from "./header/PartExportMenu";
+import { OutputDock } from "./OutputDrawer";
+import { PartOutput } from "./header/PartOutput";
 import type { LengthUnit } from "@loft/design";
 import { usePanelFolds } from "../features/panelFolds";
 
@@ -102,7 +103,7 @@ function controls(over: Partial<MaterialControls> = {}): MaterialControls {
 
 /**
  * The readouts and the header's Export, fed by ONE `PartBuild` as in the
- * workspace, with the Export menu open so its sentence is on screen. The
+ * workspace, with the Output drawer open so its sentence is on screen. The
  * honesty this file exists to pin is that the two agree, which is exactly what
  * asserting across the composed pair proves.
  */
@@ -121,7 +122,8 @@ function renderInspector(
         material={material}
       />
       <BodyStatus build={build} />
-      <PartExportMenu partExport={partExportBinding("p1", build)} />
+      <PartOutput partExport={partExportBinding("p1", build)} />
+      <OutputDock />
     </DocumentUnitProvider>,
   );
   fireEvent.click(screen.getByTestId("part-export-button"));

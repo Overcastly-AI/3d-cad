@@ -3,6 +3,7 @@
  * view: Fit and Home in the menu itself, the rest under More.
  */
 import {
+  RenderIcon,
   type ContextMenuItem,
   type ContextMenuSection,
   ViewFitIcon,
@@ -71,3 +72,17 @@ export const filled = (
   sections: readonly ContextMenuSection[],
 ): ContextMenuSection[] =>
   sections.filter((section) => section.items.length > 0);
+
+/** "Render this view", for a part's empty space and an assembly's. */
+export const renderRow = (render: (() => void) | null): ContextMenuItem[] =>
+  render === null
+    ? []
+    : [
+        {
+          key: "render",
+          label: "Render this view",
+          icon: <RenderIcon size={14} />,
+          onSelect: render,
+          "data-testid": "ctx-render",
+        },
+      ];

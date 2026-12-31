@@ -1,7 +1,7 @@
 /**
- * The part's header: its name with the document menu, its unit, and Export.
+ * The part's header: its name with the document menu, its unit, and Output.
  * Everything the right panel's export block held is here: the four formats
- * under Export, Versions and the .loft copy under the name.
+ * under Output, Versions and the .loft copy under the name.
  */
 import { useNavigate } from "@tanstack/react-router";
 import { useCallback, useState } from "react";
@@ -19,9 +19,9 @@ import {
   DocumentSettingsDialog,
   DocumentUnitButton,
 } from "../../components/header/DocumentSettingsDialog";
-import { PartExportMenu } from "../../components/header/PartExportMenu";
-import { RenderButton } from "../../components/header/RenderButton";
+import { PartOutput } from "../../components/header/PartOutput";
 import { TopBar } from "../../components/TopBar";
+import { useOutputHold } from "../../features/output";
 import type { PartExportBinding } from "../../features/partExport";
 import { CHORD_SAVE_VERSION } from "../../shortcuts/registry";
 import type { PartDocument } from "./usePartDocument";
@@ -36,6 +36,7 @@ export function PartHeader({
   versions,
   drawing,
   treeWrites: { freshTreeVersion, settings },
+  onRollToEnd,
 }: {
   partDocument: Pick<
     PartDocument,
@@ -48,6 +49,8 @@ export function PartHeader({
   versions: Pick<PartVersions, "openPanel" | "openSave">;
   drawing: ReturnType<typeof useOpenDrawing>;
   treeWrites: Pick<TreeWrites, "freshTreeVersion" | "settings">;
+  /** Take the travel stop to the end; undefined when it is there. */
+  onRollToEnd: (() => void) | undefined;
 }) {
   const navigate = useNavigate();
   const [settingsOpen, setSettingsOpen] = useState(false);
@@ -60,6 +63,9 @@ export function PartHeader({
       : activeCommand !== null
         ? `Finish ${activeCommand} first`
         : null;
+  useOutputHold(
+    lock ?? (workspaceMode === "Measure" ? "Finish Measure first" : null),
+  );
   const held = lock === null ? {} : { disabled: true, disabledReason: lock };
 
   const rename = useCallback(
@@ -102,10 +108,11 @@ export function PartHeader({
   return (
     <TopBar
       actions={
-        <>
-          <RenderButton />
-          <PartExportMenu partExport={partExport} lock={lock} />
-        </>
+        <PartOutput
+          partExport={partExport}
+          lock={lock}
+          onRollToEnd={onRollToEnd}
+        />
       }
     >
       <Breadcrumb register="parts" mode={workspaceMode}>

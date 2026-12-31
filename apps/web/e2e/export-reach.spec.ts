@@ -3,9 +3,9 @@ import { readFile } from "node:fs/promises";
 import { expect, test, type Page } from "./fixtures";
 import {
   clickExport,
-  closeMenu,
+  closeOutput,
   expectExportNotice,
-  exportButton,
+  outputButton,
   exportRow,
 } from "./header";
 
@@ -71,7 +71,7 @@ test.describe("Export is reachable", () => {
 
     // THE AUDIT'S EXACT PROBE: shut the panel with its own control.
     await page.getByTestId("panel-collapse-inspector").click();
-    await expect(exportButton(page)).toBeInViewport();
+    await expect(outputButton(page)).toBeInViewport();
 
     const downloadPromise = page.waitForEvent("download");
     await clickExport(page, "step");
@@ -90,11 +90,11 @@ test.describe("Export is reachable", () => {
     await expect(page.getByTestId("body-inspector")).toBeVisible({
       timeout: 30_000,
     });
-    // Home, the register, the name, the unit, Render, Export. It was 53 presses
+    // Home, the register, the name, the unit, Output. It was 53 presses
     // from the right panel, then 11 from the end of the ribbon.
     await page.getByTestId("home-link").focus();
-    for (let i = 0; i < 5; i += 1) await page.keyboard.press("Tab");
-    await expect(exportButton(page)).toBeFocused();
+    for (let i = 0; i < 4; i += 1) await page.keyboard.press("Tab");
+    await expect(outputButton(page)).toBeFocused();
   });
 
   test("says why there is no file when there is no body", async ({ page }) => {
@@ -113,8 +113,8 @@ test.describe("Export is reachable", () => {
       { timeout: 30_000 },
     );
     // The button still opens, so the reason is read; the rows do nothing.
-    await expect(exportButton(page)).toBeEnabled();
-    await expect(exportButton(page)).toHaveAccessibleDescription("No body");
+    await expect(outputButton(page)).toBeEnabled();
+    await expect(outputButton(page)).toHaveAccessibleDescription("No body");
     await expectExportNotice(page, "No body");
     await expect(await exportRow(page, "step")).toBeDisabled();
   });
@@ -136,7 +136,7 @@ test.describe("Export is reachable", () => {
 
     // Before any instance exists Export is there, inert, and says why.
     await expect(await exportRow(page, "step")).toBeDisabled();
-    await closeMenu(page);
+    await closeOutput(page);
 
     await page.getByTestId("add-instance").click();
     await page.getByTestId(`add-instance-part-${partId}`).click();

@@ -14,7 +14,7 @@ import {
   type CommandAction,
 } from "../shortcuts/commands";
 import { useShortcutSheetStore } from "../shortcuts/sheetStore";
-import { openRender } from "../viewport/render/renderOpen";
+import { openOutput } from "../features/output";
 import type { MateTool } from "./mateStore";
 
 type BandVerb = Extract<
@@ -115,7 +115,7 @@ export function assemblyCommands(
       extras.exportBlocked,
       useExportRequestStore.getState().ask,
     ),
-    render: { run: openRender },
+    render: { run: () => openOutput("render") },
     ground: onSelected(extras.toggleGrounded, true),
     hide: onSelected(extras.toggleVisibility),
     isolate: onSelected(extras.isolate),

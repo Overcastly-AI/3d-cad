@@ -973,7 +973,7 @@ export const GlbIcon = (p: IconProps) => (
   </Icon>
 );
 
-/** Export: an arrow leaving a tray. The header's one Export button. */
+/** Export: an arrow leaving a tray. The header's Output button. */
 export const ExportIcon = (p: IconProps) => (
   <Icon {...p}>
     <path d="M12 15 V4" />

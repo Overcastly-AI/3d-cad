@@ -58,6 +58,12 @@ const card = (list, i, { x, foot = "", wide = false, bottom = 40 }) => {
   return `<div class="card${wide ? " wide" : ""}" role="tooltip" style="left:${x}px;bottom:${bottom}px"><img src="assets/step-${part}-${n}.png" alt="The part after ${s.name}"><div class="ct2"><b>${s.name}</b><div>${did(s)}</div><div class="${s.dv < 0 ? "minus" : s.dv > 0 ? "" : "dim"}">${effect(s)}</div><div class="dim">Step ${i + 1} of ${list.length}${list === many && folderOf(i) ? `, ${folderOf(i)}` : ""}</div>${foot ? `<div class="foot2">${foot}</div>` : ""}</div></div>`;
 };
 
+/** The same card in words alone: the shape itself is in the view. */
+const words = (i, x) => {
+  const s = many[i];
+  return `<div class="card words" role="tooltip" style="left:${x}px;bottom:40px"><div class="ct2"><b>${s.name}</b><div>${did(s)}</div><div class="${s.dv < 0 ? "minus" : "plus"}">${effect(s)}</div><div class="dim">Step ${i + 1} of ${many.length}, ${folderOf(i)}</div></div></div>`;
+};
+
 // --- frame parts ------------------------------------------------------------
 const issue = "";
 const longPanel = k.panel("Part", "Gearbox housing", [
@@ -192,6 +198,8 @@ const listBar = (at, count) =>
   `<div class="rbar${at === count ? " end" : ""}" role="slider" tabindex="0" aria-label="Built up to" aria-valuenow="${at}"><span class="grip"></span><span>${at === count ? "Built to the end" : `Built to here, ${at} of ${count}`}</span><span class="grow"></span>${at === count ? "" : `<button aria-label="One step back" title="One step back ([)">${k.svg('<path d="M6 15 L12 9 L18 15"/>', 14, 2)}</button><button aria-label="One step forward" title="One step forward (])">${k.svg('<path d="M6 9 L12 15 L18 9"/>', 14, 2)}</button><button aria-label="To the end" title="To the end (Shift+])">${k.svg('<path d="M6 6 L12 12 L18 6 M6 18 H18"/>', 14, 2)}</button>`}</div>`;
 
 const more = `
+.shapes{display:flex;gap:24px;padding:16px 24px} .shapes section{position:relative;width:1100px} .shapes h2{font:600 22px/32px "Hanken Grotesk",sans-serif;margin-bottom:12px} .shapes h2 span{font-weight:400;color:${c.gauge};margin-left:14px} .shapes .view{height:700px;background-size:1100px 700px} .shapes .strip{overflow:hidden}
+.card.words{width:auto;padding:8px 12px} .card .plus{color:${c.brass}}
 .ov{display:flex;gap:24px;padding:20px 24px} .ov>div{width:768px} .ov h2{font:600 22px/32px "Hanken Grotesk",sans-serif;margin-bottom:12px} .ov h2 b{display:inline-block;width:32px;margin-right:12px;text-align:center;background:${c.brass};color:${c.carbide};border-radius:2px} .ov h2 span{font-weight:400;color:${c.gauge};margin-left:12px} .ov img{width:768px;height:480px;border:1px solid ${c.hairline}}
 .zoom{margin-top:16px;width:768px;height:420px;border:1px solid ${c.etch};background-size:1440px 900px}
 .card{position:absolute;z-index:8;display:flex;gap:10px;width:330px;padding:8px;background:${c.anvil};border:1px solid ${c.etch};box-shadow:0 8px 24px ${c.carbide};transform:translateX(-50%)}
@@ -246,6 +254,20 @@ await publish(
     page("B-2-many", "B, no strip: 40 steps, rolled back", `<div class="B">${frame({ header: longTop, plate: "big-tall.jpg", left: longTree(["Cover bolts", "Mounting feet"], listBar(AT, 40)), right: longPanel })}</div>`),
     page("C-1-few", "C, scrubber: 8 steps", small({ time: fewScrub })),
     page("C-2-many", "C, scrubber: 40 steps, pointing at one", long({ time: manyScrub, over: card(many, 12, { x: sx(12), wide: true, bottom: 50 }) + k.pointer(sx(12), 876) })),
+    page(
+      "A-7-shape",
+      "A: resting on a step shows the part before it",
+      `<div class="shapes">${[
+        ["cut", 4, ["Casting"], 302, "Resting on a step that cuts", "The outline is the part before it. Blue is what it cut."],
+        ["add", 19, ["Mounting feet"], 608, "Resting on a step that adds", "The outline is the part before it. Brass is what it added."],
+      ]
+        .map(
+          ([kind, i, open, x, h, note]) =>
+            `<section><h2>${h}<span>${note}</span></h2><div class="view" style="background-image:url(assets/hover-${kind}.png),url(assets/hover-now.jpg)"></div>${longStrip({ open, mark: { [i]: "hot" } })}${words(i, x)}${k.pointer(x - 2, 752)}</section>`,
+        )
+        .join("")}</div>`,
+      [[2272, 830]],
+    ),
     page(
       "overview",
       "All three on the long part",

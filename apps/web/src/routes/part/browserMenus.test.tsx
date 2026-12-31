@@ -252,6 +252,7 @@ describe("one menu system", () => {
       projection: "orthographic",
       sectioning: false,
       showAll: run,
+      renderView: null,
       picker: PICKER,
     };
     const inView = new Map(

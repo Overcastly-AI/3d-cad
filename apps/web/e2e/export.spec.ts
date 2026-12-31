@@ -46,11 +46,12 @@ test.describe("STEP/STL export", () => {
   }) => {
     await waitForModel(page);
 
-    // Keyboard-first: Down opens the menu on STEP, Down again is STL.
-    await page.getByTestId("export-button").focus();
-    await page.keyboard.press("ArrowDown");
-    await expect(page.getByTestId("export-step")).toBeFocused();
-    await page.keyboard.press("ArrowDown");
+    // Keyboard-first: Ctrl+E opens the drawer on STEP; STL is the second row.
+    await page.keyboard.press("Control+e");
+    await expect(page.getByTestId("export-again")).toBeFocused();
+    await page.keyboard.press("Tab");
+    await page.keyboard.press("Tab");
+    await expect(page.getByTestId("export-stl")).toBeFocused();
     const downloadPromise = page.waitForEvent("download");
     await page.keyboard.press("Enter");
     const download = await downloadPromise;

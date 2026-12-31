@@ -85,6 +85,8 @@ export const loftPreset = {
         parameters: px(layout.parametersPanelWidth),
         /** The Cut list view's floor — see `layout.cutListPanelWidth`. */
         "cut-list": px(layout.cutListPanelWidth),
+        /** The Output drawer — see `layout.outputDrawerWidth`. */
+        output: px(layout.outputDrawerWidth),
         editor: px(layout.editorCardWidth),
         /** Caption column of a dense `FieldRow` — see `layout.fieldLabelWidth`. */
         "field-label": px(layout.fieldLabelWidth),

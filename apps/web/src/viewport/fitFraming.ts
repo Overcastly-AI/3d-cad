@@ -349,6 +349,8 @@ export function measureChrome(container: Element): {
   for (const node of scope.querySelectorAll("[data-viewport-chrome]")) {
     const rect = node.getBoundingClientRect();
     if (rect.width <= 0 || rect.height <= 0) continue;
+    // Stepped aside for the Output drawer: it covers nothing.
+    if (getComputedStyle(node).visibility === "hidden") continue;
     obstructions.push({
       x: rect.x - box.x,
       y: rect.y - box.y,
