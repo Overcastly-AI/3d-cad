@@ -162,7 +162,8 @@ test.describe("Assemblies — insert fastener", () => {
     await expect(page.getByTestId("fastener-dialog")).toBeHidden();
     await expect(page.getByTestId("instance-row")).toHaveCount(8);
 
-    // One library part per size, however many inserts used it.
+    // One part per size, however many inserts used it, and it is the design's: the
+    // parts list has the two plates and nothing else.
     const parts = await page.request.get("/api/v1/parts", {
       headers: { Authorization: `Bearer ${token}` },
     });
@@ -171,6 +172,13 @@ test.describe("Assemblies — insert fastener", () => {
     expect(listed.map((p) => p.name).sort()).toEqual([
       "Base plate",
       "Cover plate",
+    ]);
+    const design = (await (
+      await page.request.get(`/api/v1/assemblies/${assemblyId}`, {
+        headers: { Authorization: `Bearer ${token}` },
+      })
+    ).json()) as { own_parts: { name: string }[] };
+    expect(design.own_parts.map((p) => p.name)).toEqual([
       "ISO 4032 M6",
       "ISO 4762 M6 x 30",
     ]);
