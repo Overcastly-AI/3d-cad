@@ -11,12 +11,14 @@ the user thinks is the same defect class as a register showing a stale name):
   feature *ids* are new, and every id reference INSIDE the copied params is
   rewritten to the new ids (:mod:`documents.id_remap`), so the copy is a
   self-contained tree and not one wired back into the original.
-- **An assembly** — the instance list and the mates. NOT the referenced parts:
-  an instance is a reference, so both assemblies point at the same parts, and
-  editing a part still shows up in both. That is the behaviour a user wants (you
-  duplicate an assembly to try a different arrangement of the same parts) and it
-  is the only one that is honest about what an instance is. Mate params are
-  rewritten onto the copied instances.
+- **An assembly** — the instance list, the mates, patterns and mirrors, and the
+  parts that BELONG to it (docs/design/one-file), each a part copy as above under
+  its own name. Editing one leaves the original's alone, and a link between two of
+  them (a sketch following a neighbor's edge) is between the two copies
+  (:func:`_link_mapping`). NOT the linked parts and sub-assemblies: those are
+  documents of their own, so both assemblies show the same ones and an edit to one
+  still shows up in both. An own part whose component was deleted is kept for the
+  original's undo only and is not copied.
 - **A drawing** — its sheets, views, dimensions and annotations. NOT the
   referenced part/assembly, for the same reason as an instance: a view is a
   reference.
@@ -45,8 +47,8 @@ naming rule, and splitting them across three modules would have duplicated both.
 """
 
 import uuid
-from collections.abc import Sequence
-from copy import deepcopy
+from collections.abc import Mapping, Sequence
+from typing import Any
 
 from fastapi import APIRouter, status
 from loft_wire.assemblies import (
@@ -60,7 +62,7 @@ from loft_wire.assemblies import (
 from loft_wire.component_mirrors import ComponentMirror, mirror_reference_ids
 from loft_wire.component_patterns import pattern_reference_ids
 from loft_wire.drawings import DRAWING_NAME_MAX_LENGTH, DrawingResponse
-from loft_wire.face_appearances import remap_face_appearances
+from loft_wire.in_context import stored_links
 from loft_wire.parts import PART_NAME_MAX_LENGTH, PartResponse
 from loft_wire.workspace import copy_name
 from py_kit import ConflictError, get_logger
@@ -78,8 +80,6 @@ from documents.db import (
     AssemblyPattern,
     Dimension,
     Drawing,
-    Feature,
-    FeatureDependency,
     Instance,
     Mate,
     Part,
@@ -87,14 +87,10 @@ from documents.db import (
     View,
 )
 from documents.db_document_settings import DOCUMENT_SETTINGS
-from documents.id_remap import (
-    entry_ids,
-    member_id_mapping,
-    naming_ids_of_copy,
-    portable_overrides,
-    remap_ids,
-)
+from documents.id_remap import remap_ids
 from documents.occurrences import OccurrenceWalk, occurrence_remap
+from documents.own_parts import own_parts
+from documents.part_copy import TreeCopy, read_tree, write_tree
 from documents.parts import (
     Principal,
     get_owned_assembly,
@@ -129,16 +125,17 @@ async def taken_names(
 
     Read inside the same transaction as the insert; the partial unique indexes
     are still the authority, so a concurrent duplicate surfaces as the usual 409
-    rather than silently taking a name.
+    rather than silently taking a name. A design's own parts take none.
     """
-    rows = await session.execute(
-        select(model.name).where(
-            model.owner_id == owner_id,
-            model.folder_id.is_(None)
-            if folder_id is None
-            else model.folder_id == folder_id,
-        )
+    query = select(model.name).where(
+        model.owner_id == owner_id,
+        model.folder_id.is_(None)
+        if folder_id is None
+        else model.folder_id == folder_id,
     )
+    if model is Part or model is Assembly:
+        query = query.where(model.design_id.is_(None))
+    rows = await session.execute(query)
     return set(rows.scalars())
 
 
@@ -155,91 +152,19 @@ async def duplicate_part(
     source = await get_owned_part(session, owner_id, part_id)
     taken = await taken_names(session, Part, owner_id, source.folder_id)
     copy = Part(
+        id=uuid.uuid4(),
         owner_id=owner_id,
         # A copy is filed WHERE ITS SOURCE IS (#WS2): you duplicate a part to
         # compare two variants, and a copy that landed at the root would put the
-        # two of them in different drawers of the same cabinet.
+        # two of them in different drawers of the same cabinet. The copy of a
+        # design's own part is a part of its own, in the list: nothing in the
+        # design places it.
         folder_id=source.folder_id,
         name=copy_name(source.name, taken, max_length=PART_NAME_MAX_LENGTH),
-        **{column: getattr(source, column) for column in DOCUMENT_SETTINGS},
-        # Parameter rows are flat and hold no feature ids: they copy as they are.
-        parameters=[dict(row) for row in source.parameters],
     )
-    session.add(copy)
-    await session.flush()
-
-    features = (
-        (
-            await session.execute(
-                select(Feature)
-                .where(Feature.part_id == source.id)
-                .order_by(Feature.order_index)
-            )
-        )
-        .scalars()
-        .all()
-    )
-    # Mint every new id up front: the params rewrite needs the WHOLE map, since a
-    # feature may reference any earlier feature in the tree.
-    new_id = {feature.id: uuid.uuid4() for feature in features}
-    mapping = {str(old): str(new) for old, new in new_id.items()}
-    # A custom feature's members are named after it: they follow its id.
-    stored = [(feature.id, feature.type, feature.params) for feature in features]
-    mapping |= member_id_mapping(stored, mapping)
-    copy.naming_ids = (
-        naming_ids_of_copy(source.naming_ids, mapping, entry_ids(stored)) or None
-    )
-    # Per-body overrides are keyed by the id of the feature that CREATED the body
-    # (`bodies[].base_feature_id`), so they must follow the new ids or the copy
-    # silently falls back to the default material (and the wrong mass).
-    held = portable_overrides(source, entry_ids(stored))
-    copy.materials = remap_ids(held.materials, mapping)
-    # Body renames are keyed the same way (BODY-NAMES).
-    copy.body_names = remap_ids(held.body_names, mapping)
-    # And so are appearances (APPEARANCE).
-    copy.appearances = remap_ids(held.appearances, mapping)
-    copy.face_appearances = remap_face_appearances(held.face_appearances, mapping)
-    for feature in features:
-        session.add(
-            Feature(
-                id=new_id[feature.id],
-                part_id=copy.id,
-                order_index=feature.order_index,
-                name=feature.name,
-                type=feature.type,
-                param_version=feature.param_version,
-                params=remap_ids(feature.params, mapping),
-                suppressed=feature.suppressed,
-                # Pointers into params name fields, never feature ids.
-                expressions=deepcopy(feature.expressions),
-            )
-        )
-    edges = (
-        (
-            await session.execute(
-                select(FeatureDependency).where(FeatureDependency.part_id == source.id)
-            )
-        )
-        .scalars()
-        .all()
-    )
-    for edge in edges:
-        # Copy the materialized edges rather than re-deriving them: the source
-        # tree's edges are already the validated truth (documents.features
-        # rewrites them on every write), so re-parsing would be a second
-        # implementation of the extraction that could disagree with the first.
-        session.add(
-            FeatureDependency(
-                part_id=copy.id,
-                feature_id=new_id[edge.feature_id],
-                references_feature_id=new_id[edge.references_feature_id],
-            )
-        )
-    if source.rollback_feature_id is not None:
-        # The travel stop is part of where you were, so it travels with the copy.
-        copy.rollback_feature_id = new_id[source.rollback_feature_id]
-
+    held = await read_tree(session, source)
     try:
+        await write_tree(session, held, copy, held.mapping)
         await session.commit()
     except IntegrityError:
         await session.rollback()
@@ -251,22 +176,47 @@ async def duplicate_part(
         "part_duplicated",
         part_id=str(copy.id),
         source_part_id=str(source.id),
-        features=len(features),
+        features=len(held.features),
     )
     return PartResponse.model_validate(copy)
+
+
+#: The components an in-context link names, by occurrence id.
+_LINK_OCCURRENCES = ("host_occurrence_id", "occurrence_id")
+
+
+def _link_mapping(
+    links: Sequence[Mapping[str, Any]], mapping: Mapping[str, str], left: set[uuid.UUID]
+) -> dict[str, str]:
+    """New ids for what the *links* made in the copied design name and *mapping*
+    does not: a component deleted since, and an own part *left* behind with it.
+
+    Such a link is broken in the original ("the component is gone") and stays so
+    in the copy, on its last values. It gets an id that names nothing, so that an
+    undo in the original never makes the copy's link follow the original's part.
+    """
+    gone = {str(part_id) for part_id in left}
+    out: dict[str, str] = {}
+    for link in links:
+        for key in _LINK_OCCURRENCES:
+            if link[key] not in mapping:
+                out.setdefault(link[key], str(uuid.uuid4()))
+        if link["part_id"] in gone:
+            out.setdefault(link["part_id"], str(uuid.uuid4()))
+    return out
 
 
 @assemblies_router.post("/{assembly_id}/duplicate", status_code=status.HTTP_201_CREATED)
 async def duplicate_assembly(
     assembly_id: uuid.UUID, owner_id: Principal, session: SessionDep
 ) -> AssemblyResponse:
-    """Copy an assembly's instances and mates — NOT the parts they name (201).
+    """Copy an assembly with the parts that belong to it (201).
 
-    Both assemblies reference the same parts afterwards; editing one of those
-    parts still shows up in both, which is what an instance IS. See the module
-    docstring.
+    Linked parts are NOT copied: both assemblies show the same ones afterwards,
+    and editing one still shows up in both. See the module docstring. The source
+    and its parts are locked while they are read, so the copy is of one moment.
     """
-    source = await get_owned_assembly(session, owner_id, assembly_id)
+    source = await get_owned_assembly(session, owner_id, assembly_id, for_update=True)
     taken = await taken_names(session, Assembly, owner_id, source.folder_id)
     copy = Assembly(
         owner_id=owner_id,
@@ -290,12 +240,23 @@ async def duplicate_assembly(
     )
     new_id = {instance.id: uuid.uuid4() for instance in instances}
     mapping = {str(old): str(new) for old, new in new_id.items()}
+    placed = {instance.ref_document_id for instance in instances}
+    held: list[TreeCopy] = []
+    left: set[uuid.UUID] = set()
+    for part in await own_parts(session, source.id, for_update=True):
+        if part.id in placed:
+            held.append(await read_tree(session, part))
+        else:
+            left.add(part.id)
+    new_part = {tree.source.id: uuid.uuid4() for tree in held}
     for instance in instances:
         session.add(
             Instance(
                 id=new_id[instance.id],
                 assembly_id=copy.id,
-                ref_document_id=instance.ref_document_id,
+                ref_document_id=new_part.get(
+                    instance.ref_document_id, instance.ref_document_id
+                ),
                 ref_document_kind=instance.ref_document_kind,
                 ref_pinned_version=instance.ref_pinned_version,
                 name=instance.name,
@@ -344,12 +305,40 @@ async def duplicate_assembly(
             )
         }
     )
+    links = [
+        link
+        for tree in held
+        for feature in tree.features
+        for link in stored_links(feature.params)
+        if link.get("assembly_id") == str(source.id)
+    ]
+    named |= {uuid.UUID(link[key]) for link in links for key in _LINK_OCCURRENCES}
     if not named.issubset(new_id.keys()):
         await OccurrenceWalk(session, source.owner_id).require_within_bounds(source.id)
         mapping.update(
             await occurrence_remap(
                 session, source.owner_id, list(instances), new_id, named - new_id.keys()
             )
+        )
+    # The joints, patterns and mirrors name faces of the own parts, and those
+    # name each other, so all of it is rewritten with one map: ids are unique
+    # across documents, so none can stand for something else.
+    for tree in held:
+        mapping |= tree.mapping
+    mapping |= {str(old): str(new) for old, new in new_part.items()}
+    mapping[str(source.id)] = str(copy.id)
+    mapping |= _link_mapping(links, mapping, left)
+    for tree in held:
+        await write_tree(
+            session,
+            tree,
+            Part(
+                id=new_part[tree.source.id],
+                owner_id=owner_id,
+                design_id=copy.id,
+                name=tree.source.name,
+            ),
+            mapping,
         )
     for mate in mates:
         session.add(
@@ -395,6 +384,7 @@ async def duplicate_assembly(
         source_assembly_id=str(source.id),
         instances=len(instances),
         mates=len(mates),
+        own_parts=len(held),
     )
     return AssemblyResponse.model_validate(copy)
 

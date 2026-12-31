@@ -161,7 +161,8 @@ async def _existing_part(
         await session.scalars(
             fastener_features()
             .join(db.Part, db.Part.id == db.Feature.part_id)
-            .where(db.Part.owner_id == owner_id)
+            # Never one that belongs to a design: it goes when that design does.
+            .where(db.Part.owner_id == owner_id, db.Part.design_id.is_(None))
         )
     ).all()
     same = [

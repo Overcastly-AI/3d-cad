@@ -771,6 +771,8 @@ without work.
 
 ### Assemblies
 
+- ONE-FILE: an own part whose component was deleted is kept until its design is, even once no undo step needs it. Nobody sees it; clear these with design versions (slice 5), which also need such rows.
+- ONE-FILE: two own parts of one design may share a name, so the bill of materials can show two equal lines.
 - ASM-CONE-FACE-ORIGIN: a conical face offers no axis; its rims do.
 - ASM-PATTERN-CYL-AXIS: a component pattern's axis still needs an edge.
 - ASM-PATTERN-COPY-PICK: a joint picked on a feature pattern's copy breaks when the spacing changes.

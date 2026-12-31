@@ -13,6 +13,7 @@ part exists.
 """
 
 import uuid
+from collections.abc import Collection
 from datetime import UTC, datetime
 from typing import Annotated, Any
 
@@ -162,18 +163,31 @@ async def referenced_document_exists(
     (an assembly instance or a drawing view), NOT a DB FK — it must survive the
     referenced doc's independent lifecycle. Shared by ``documents.assemblies``
     (instances) and ``documents.drawings`` (views) so the check lives once (DRY).
+
+    A part that belongs to a design counts like any other: another assembly or a
+    drawing of the same user may show it, and then the design cannot be deleted.
+    The part's row is held (shared) until the caller commits, so a delete of it
+    either is seen here or waits and sees the reference made here. An assembly's
+    is not: :func:`documents.assemblies.serialize_owner_writes` orders those.
     """
     model: type[Part] | type[Assembly] = (
         Part if ref_document_kind == "part" else Assembly
     )
-    result = await session.execute(
-        select(model.id).where(model.id == ref_document_id, model.owner_id == owner_id)
+    query = select(model.id).where(
+        model.id == ref_document_id, model.owner_id == owner_id
     )
-    return result.first() is not None
+    if model is Part:
+        query = query.with_for_update(read=True)
+    return (await session.execute(query)).first() is not None
 
 
 async def reject_if_instanced(
-    session: AsyncSession, document_id: uuid.UUID, owner_id: uuid.UUID, *, code: str
+    session: AsyncSession,
+    document_id: uuid.UUID,
+    owner_id: uuid.UUID,
+    *,
+    code: str,
+    own_part_ids: Collection[uuid.UUID] = (),
 ) -> None:
     """409-with-dependents when a document is still referenced (design §1.2/§2.2).
 
@@ -192,14 +206,20 @@ async def reject_if_instanced(
     the caller's OWN documents — scoping the joins is defense-in-depth so the
     409's ``details.dependents`` can never leak a foreign id/name should
     cross-owner references (shared/public parts) ever be introduced.
+
+    *own_part_ids* are the parts that would go with a design *document_id*: what
+    another document uses of them refuses the delete too. The design's own
+    components do not.
     """
+    going = [document_id, *own_part_ids]
     assembly_deps = (
         await session.execute(
             select(Assembly.id, Assembly.name)
             .join(Instance, Instance.assembly_id == Assembly.id)
             .where(
-                Instance.ref_document_id == document_id,
+                Instance.ref_document_id.in_(going),
                 Assembly.owner_id == owner_id,
+                Assembly.id != document_id,
             )
             .distinct()
             .order_by(Assembly.name)
@@ -211,7 +231,7 @@ async def reject_if_instanced(
             .join(Sheet, Sheet.drawing_id == Drawing.id)
             .join(View, View.sheet_id == Sheet.id)
             .where(
-                View.ref_document_id == document_id,
+                View.ref_document_id.in_(going),
                 Drawing.owner_id == owner_id,
             )
             .distinct()
@@ -239,6 +259,24 @@ async def reject_if_instanced(
             code=code,
             details=dependents.model_dump(mode="json"),
         )
+
+
+async def reject_if_in_design(session: AsyncSession, part: Part) -> None:
+    """409 ``part_in_design``, naming the design, for what an own part refuses:
+    being deleted or filed apart from it. It goes with its component."""
+    if part.design_id is None:
+        return
+    design = await session.get_one(Assembly, part.design_id)
+    raise ConflictError(
+        f"{part.name} is a part of {design.name}. Open {design.name} to change "
+        "what it holds.",
+        code="part_in_design",
+        details=DocumentDependents(
+            dependents=[
+                DocumentDependent(id=design.id, name=design.name, kind="assembly")
+            ]
+        ).model_dump(mode="json"),
+    )
 
 
 async def section_view_feature_refs(
@@ -355,9 +393,14 @@ async def create_part(
 
 @router.get("")
 async def list_parts(owner_id: Principal, session: SessionDep) -> PartListResponse:
-    """The caller's parts, oldest first (deterministic id tiebreak)."""
+    """The caller's parts, oldest first (deterministic id tiebreak).
+
+    A design's own parts are not in it: the design's row stands for them.
+    """
     result = await session.execute(
-        select(Part).where(Part.owner_id == owner_id).order_by(Part.created_at, Part.id)
+        select(Part)
+        .where(Part.owner_id == owner_id, Part.design_id.is_(None))
+        .order_by(Part.created_at, Part.id)
     )
     return PartListResponse(
         parts=[PartResponse.model_validate(part) for part in result.scalars()]
@@ -603,8 +646,12 @@ async def delete_part(
     (docs/design/assemblies.md §1.2): deleting it is a friendly 409-with-
     dependents listing the referencing assemblies, mirroring the feature 409,
     so an assembly is never left with a dangling instance reference.
+
+    A design's own part is refused (409 ``part_in_design``): it is deleted with
+    its component, in the design, where undo can bring it back.
     """
-    part = await get_owned_part(session, owner_id, part_id)
+    part = await get_owned_part(session, owner_id, part_id, for_update=True)
+    await reject_if_in_design(session, part)
     await reject_if_instanced(session, part_id, owner_id, code="part_has_dependents")
     await session.delete(part)
     await session.commit()

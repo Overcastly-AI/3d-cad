@@ -772,6 +772,14 @@
             "title": "Mirrors",
             "type": "array"
           },
+          "own_parts": {
+            "description": "The placed parts that belong to this design, by name: they are deleted and copied with it. Every other component is linked. Omitted while empty.",
+            "items": {
+              "$ref": "#/components/schemas/OwnPart"
+            },
+            "title": "Own Parts",
+            "type": "array"
+          },
           "patterns": {
             "description": "The assembly's component patterns, in order (ASM-A3). Omitted while empty, so an assembly without patterns reads as before.",
             "items": {
@@ -822,12 +830,161 @@
         "title": "AssemblyImportResult",
         "type": "object"
       },
+      "AssemblyListItem": {
+        "description": "One row of the list: the assembly, and what it holds.",
+        "properties": {
+          "component_count": {
+            "description": "The components placed in it. A sub-assembly is one; the copies a pattern or mirror makes are not counted.",
+            "minimum": 0.0,
+            "title": "Component Count",
+            "type": "integer"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "decimal_places": {
+            "anyOf": [
+              {
+                "maximum": 8.0,
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "const": "auto",
+                "type": "string"
+              }
+            ],
+            "default": "auto",
+            "description": "How many decimals values are shown with; 'auto' is as many as the unit needs. Display metadata only: values keep their full precision.",
+            "title": "Decimal Places"
+          },
+          "doc_version": {
+            "description": "Monotonic optimistic-concurrency counter (design \u00a71.2)",
+            "title": "Doc Version",
+            "type": "integer"
+          },
+          "folder_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The folder this document is filed in, or null when it is UNFILED (at the root of its drawer). Null is a real state, not a missing value \u2014 see loft_wire.folders. Changed only by the document's `/move` route, which is not a document edit: it moves neither the concurrency counter nor `updated_at`.",
+            "title": "Folder Id"
+          },
+          "fraction_denominator": {
+            "default": 16,
+            "description": "The finest fraction shown, as in the nearest 1/16.",
+            "enum": [
+              2,
+              4,
+              8,
+              16,
+              32,
+              64,
+              128
+            ],
+            "title": "Fraction Denominator",
+            "type": "integer"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "length_unit": {
+            "description": "Document display unit (docs/design/units.md \u00a71); DISPLAY metadata only \u2014 storage stays canonical mm.",
+            "enum": [
+              "mm",
+              "cm",
+              "m",
+              "in",
+              "ft"
+            ],
+            "title": "Length Unit",
+            "type": "string"
+          },
+          "linked_count": {
+            "description": "Those that are documents of their own, not the design's parts",
+            "minimum": 0.0,
+            "title": "Linked Count",
+            "type": "integer"
+          },
+          "mass_unit": {
+            "default": "auto",
+            "description": "The unit masses are shown in; 'auto' follows the length unit. Display metadata only: masses stay grams.",
+            "enum": [
+              "auto",
+              "g",
+              "kg",
+              "oz",
+              "lb"
+            ],
+            "title": "Mass Unit",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "owner_id": {
+            "description": "Owning user id (gateway-verified)",
+            "format": "uuid",
+            "title": "Owner Id",
+            "type": "string"
+          },
+          "significant_digits": {
+            "default": 4,
+            "description": "How many digits 'significant' shows.",
+            "maximum": 8.0,
+            "minimum": 2.0,
+            "title": "Significant Digits",
+            "type": "integer"
+          },
+          "size_display": {
+            "default": "decimals",
+            "description": "How sizes are written: with 'decimals' (`decimal_places`), as 'fractions' of an inch, in feet and inches ('feet_fractions'), or to a number of 'significant' digits. A metric document shows decimals in place of fractions. Display metadata only: values keep their full precision.",
+            "enum": [
+              "decimals",
+              "fractions",
+              "feet_fractions",
+              "significant"
+            ],
+            "title": "Size Display",
+            "type": "string"
+          },
+          "updated_at": {
+            "format": "date-time",
+            "title": "Updated At",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "owner_id",
+          "length_unit",
+          "doc_version",
+          "created_at",
+          "updated_at",
+          "component_count",
+          "linked_count"
+        ],
+        "title": "AssemblyListItem",
+        "type": "object"
+      },
       "AssemblyListResponse": {
         "description": "The caller's assemblies, oldest first (wrapper leaves room for paging).",
         "properties": {
           "assemblies": {
             "items": {
-              "$ref": "#/components/schemas/AssemblyResponse"
+              "$ref": "#/components/schemas/AssemblyListItem"
             },
             "title": "Assemblies",
             "type": "array"
@@ -2135,6 +2292,36 @@
         "title": "CollinearConstraint",
         "type": "object"
       },
+      "ComponentCreate": {
+        "description": "``POST /assemblies/{id}/components``: a new, empty part of the design's\nown, placed at its origin. It takes the design's units.",
+        "properties": {
+          "expected_version": {
+            "description": "Optimistic-concurrency guard (design \u00a71.2)",
+            "minimum": 0.0,
+            "title": "Expected Version",
+            "type": "integer"
+          },
+          "name": {
+            "anyOf": [
+              {
+                "maxLength": 200,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "What to call the part. Absent: the next free 'Part 1', 'Part 2' of the design.",
+            "title": "Name"
+          }
+        },
+        "required": [
+          "expected_version"
+        ],
+        "title": "ComponentCreate",
+        "type": "object"
+      },
       "ComponentMirror": {
         "description": "Reflect ``seed_instance_ids`` about ``plane`` (see the module docstring).\n\nA seed listed in ``opposite_hand_instance_ids`` gets an opposite-hand\nversion; every other seed gets a mirrored copy of itself.",
         "properties": {
@@ -2184,6 +2371,28 @@
           "plane"
         ],
         "title": "ComponentMirror",
+        "type": "object"
+      },
+      "ComponentMutationResponse": {
+        "description": "A new component: its place in the design, and the part made for it.",
+        "properties": {
+          "doc_version": {
+            "title": "Doc Version",
+            "type": "integer"
+          },
+          "instance": {
+            "$ref": "#/components/schemas/InstanceResponse"
+          },
+          "part": {
+            "$ref": "#/components/schemas/PartResponse"
+          }
+        },
+        "required": [
+          "instance",
+          "doc_version",
+          "part"
+        ],
+        "title": "ComponentMutationResponse",
         "type": "object"
       },
       "ConcentricConstraint": {
@@ -12495,6 +12704,26 @@
         "title": "OriginAxisRef",
         "type": "object"
       },
+      "OwnPart": {
+        "description": "A part the design owns and shows.",
+        "properties": {
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name"
+        ],
+        "title": "OwnPart",
+        "type": "object"
+      },
       "ParallelConstraint": {
         "description": "Two lines have equal direction.\n\nRelates two **whole** line entities (by id, not by endpoint) \u2014 contrast\nwith :class:`CoincidentConstraint`, whose ``a``/``b`` name single points.\nRemoves one rotational degree of freedom. Both entities must be lines.",
         "properties": {
@@ -12885,6 +13114,19 @@
             "default": "auto",
             "description": "How many decimals values are shown with; 'auto' is as many as the unit needs. Display metadata only: values keep their full precision.",
             "title": "Decimal Places"
+          },
+          "design_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The assembly this part belongs to, or null for a part of its own. A design's part is in no list and no folder, and is copied and deleted with it.",
+            "title": "Design Id"
           },
           "eval_scope": {
             "anyOf": [
@@ -20714,7 +20956,7 @@
     },
     "/api/v1/assemblies/{assembly_id}": {
       "delete": {
-        "description": "Delete an owned assembly; 409 when instanced as a sub-assembly elsewhere.\n\nThe assembly\u2192instances/mates CASCADE removes its own graph. A 409-with-\ndependents pre-check (design \u00a71.2, mirroring the part 409) refuses the\ndelete while ANOTHER assembly still instances this one as a sub-assembly,\nlisting the referencing assemblies.",
+        "description": "Delete an owned assembly; 409 when instanced as a sub-assembly elsewhere.\n\nThe assembly\u2192instances/mates CASCADE removes its own graph. A 409-with-\ndependents pre-check (design \u00a71.2, mirroring the part 409) refuses the\ndelete while ANOTHER assembly still instances this one as a sub-assembly,\nlisting the referencing assemblies.\n\nThe design's own parts go with it, for good (docs/design/one-file); a client\nnames them first (``own_parts`` of the graph). So the same 409 refuses it\nwhile another assembly or a drawing shows ONE OF THEM. The locks close the\ngap between that check and the delete: a reference being made meanwhile\neither is committed first and seen, or finds the document gone.",
         "operationId": "delete_assembly_api_v1_assemblies__assembly_id__delete",
         "parameters": [
           {
@@ -20980,9 +21222,81 @@
         ]
       }
     },
+    "/api/v1/assemblies/{assembly_id}/components": {
+      "post": {
+        "description": "Make a part inside the design and place it at the origin (201).\n\nOne undo step. Refusals are an insert's: another user's assembly is a\nuniform 404, a stale ``expected_version`` is 422 ``stale_assembly_version``,\nand a full assembly is 422 ``instance_limit_exceeded``.",
+        "operationId": "create_component_api_v1_assemblies__assembly_id__components_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "assembly_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Assembly Id",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Authenticated user id, forwarded by the gateway (documents is internal and trusts this header).",
+            "in": "header",
+            "name": "X-Loft-User",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Authenticated user id, forwarded by the gateway (documents is internal and trusts this header).",
+              "title": "X-Loft-User"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ComponentCreate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ComponentMutationResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Create Component",
+        "tags": [
+          "assemblies"
+        ]
+      }
+    },
     "/api/v1/assemblies/{assembly_id}/duplicate": {
       "post": {
-        "description": "Copy an assembly's instances and mates \u2014 NOT the parts they name (201).\n\nBoth assemblies reference the same parts afterwards; editing one of those\nparts still shows up in both, which is what an instance IS. See the module\ndocstring.",
+        "description": "Copy an assembly with the parts that belong to it (201).\n\nLinked parts are NOT copied: both assemblies show the same ones afterwards,\nand editing one still shows up in both. See the module docstring. The source\nand its parts are locked while they are read, so the copy is of one moment.",
         "operationId": "duplicate_assembly_api_v1_assemblies__assembly_id__duplicate_post",
         "parameters": [
           {
@@ -24834,7 +25148,7 @@
     },
     "/api/v1/parts": {
       "get": {
-        "description": "The caller's parts, oldest first (deterministic id tiebreak).",
+        "description": "The caller's parts, oldest first (deterministic id tiebreak).\n\nA design's own parts are not in it: the design's row stands for them.",
         "operationId": "list_parts_api_v1_parts_get",
         "parameters": [
           {
@@ -25008,7 +25322,7 @@
     },
     "/api/v1/parts/{part_id}": {
       "delete": {
-        "description": "Delete an owned part (204; uniform 404 for unknown/foreign ids).\n\nDeletion removes the part's own feature tree unconditionally: the\nparts\u2192features CASCADE removes the tree, and the deferred target-side FK on\nfeature_dependencies makes that legal at commit time (docs/design/feature-\ntree.md \u00a72.3 \u2014 the intra-part 409-with-dependents pre-check applies to\ndeleting a single FEATURE, never the whole part).\n\nBut a part still INSTANCED by an assembly is a cross-document dependent\n(docs/design/assemblies.md \u00a71.2): deleting it is a friendly 409-with-\ndependents listing the referencing assemblies, mirroring the feature 409,\nso an assembly is never left with a dangling instance reference.",
+        "description": "Delete an owned part (204; uniform 404 for unknown/foreign ids).\n\nDeletion removes the part's own feature tree unconditionally: the\nparts\u2192features CASCADE removes the tree, and the deferred target-side FK on\nfeature_dependencies makes that legal at commit time (docs/design/feature-\ntree.md \u00a72.3 \u2014 the intra-part 409-with-dependents pre-check applies to\ndeleting a single FEATURE, never the whole part).\n\nBut a part still INSTANCED by an assembly is a cross-document dependent\n(docs/design/assemblies.md \u00a71.2): deleting it is a friendly 409-with-\ndependents listing the referencing assemblies, mirroring the feature 409,\nso an assembly is never left with a dangling instance reference.\n\nA design's own part is refused (409 ``part_in_design``): it is deleted with\nits component, in the design, where undo can bring it back.",
         "operationId": "delete_part_api_v1_parts__part_id__delete",
         "parameters": [
           {
@@ -26392,7 +26706,7 @@
     },
     "/api/v1/parts/{part_id}/move": {
       "post": {
-        "description": "File a part into a folder, or un-file it with ``folder_id: null`` (200).\n\nReturns the part AS STORED, so the register renders where the server put it\nrather than where the click assumed it went. 409 when the destination\nalready holds a part of that name (names are unique per folder).",
+        "description": "File a part into a folder, or un-file it with ``folder_id: null`` (200).\n\nReturns the part AS STORED, so the register renders where the server put it\nrather than where the click assumed it went. 409 when the destination\nalready holds a part of that name (names are unique per folder), and for a\ndesign's own part, which is wherever its design is (``part_in_design``).",
         "operationId": "move_part_api_v1_parts__part_id__move_post",
         "parameters": [
           {

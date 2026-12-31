@@ -116,6 +116,8 @@ def test_create_part_returns_full_dto(client: TestClient) -> None:
         "id",
         "name",
         "owner_id",
+        # The design it belongs to: null, as it is a part of its own.
+        "design_id",
         # Where it is FILED (#WS2) — null is "unfiled", a real state rather
         # than a missing value, which is what a fresh part is.
         "folder_id",
