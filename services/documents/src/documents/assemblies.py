@@ -70,6 +70,7 @@ from documents.assembly_history import (
     ordered_patterns,
 )
 from documents.bom import assembly_bom, parse_pattern_counts
+from documents.component_names import parts_follow
 from documents.custom_features import SentMembers
 from documents.db_document_settings import (
     SIZE_DISPLAY,
@@ -871,7 +872,9 @@ async def update_instance(
     pre_op = await ASSEMBLY_HISTORY.baseline_state(session, assembly)
 
     if request.name is not None:
+        before = {instance.id: instance.name}
         instance.name = request.name
+        await parts_follow(session, assembly_id, before)
     if request.placement is not None:
         instance.placement = request.placement.model_dump(mode="json")
     if request.grounded is not None:
@@ -1082,8 +1085,10 @@ async def _reject_restore_integrity_violations(
     instances = await ordered_instances(session, assembly_id)
     if any(row.ref_document_kind == "assembly" for row in instances):
         await serialize_owner_writes(session, owner_id)
-    # In id order, as a delete takes a design's parts: each row is held.
-    for row in sorted(instances, key=lambda row: row.ref_document_id.bytes):
+    # Each document once, however many components show it. In id order, as a
+    # delete takes a design's parts: each row is held.
+    distinct = {row.ref_document_id: row for row in reversed(instances)}
+    for row in sorted(distinct.values(), key=lambda row: row.ref_document_id.bytes):
         if not await referenced_document_exists(
             session, owner_id, row.ref_document_id, row.ref_document_kind
         ):
@@ -1100,7 +1105,7 @@ async def _reject_restore_integrity_violations(
                 code="assembly_restore_conflict",
                 details=details,
             )
-    for row in instances:
+    for row in distinct.values():
         if row.ref_document_kind == "assembly" and await _reaches(
             session, row.ref_document_id, assembly_id
         ):
@@ -1159,11 +1164,13 @@ async def _restore_history_step(
     """
     assembly = await get_owned_assembly(session, owner_id, assembly_id, for_update=True)
     ensure_fresh(assembly, request.expected_version)
+    before = {row.id: row.name for row in await ordered_instances(session, assembly_id)}
     if await ASSEMBLY_HISTORY.restore_adjacent(session, assembly, direction):
         try:
             # Inside the try: the pass's first SELECT autoflushes the restored
             # header, so a name collision can surface HERE, not just at commit.
             await _reject_restore_integrity_violations(session, owner_id, assembly_id)
+            await parts_follow(session, assembly_id, before)
             assembly.doc_version += 1
             await session.commit()
         except IntegrityError:

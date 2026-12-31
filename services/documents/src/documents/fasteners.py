@@ -67,10 +67,10 @@ from documents.assembly_history import (
     ordered_instances,
     ordered_mates,
 )
+from documents.component_names import copy_instance_name
 from documents.custom_features import prepare_custom_write
 from documents.expansion import off_loop
 from documents.fastener_rows import fastener_features, fasteners_of
-from documents.instance_copy import copy_instance_name
 from documents.occurrences import reject_oversize
 from documents.parts import Principal, get_owned_assembly
 from documents.pattern_rows import require_pattern_room, validate_pattern

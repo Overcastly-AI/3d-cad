@@ -61,7 +61,27 @@ def test_0043_up_down_and_up_again(
         _insert(10, "Leaf"),
         _insert(11, "Leaf", folder=True),
         _insert(12, "Pin"),
+        # What hangs off a part: a named version, and a view of it on a sheet.
+        "INSERT INTO part_versions (id, part_id, seq, name, tree, tree_sha256, "
+        f"size_bytes, feature_count) VALUES ('{_part(50)}', '{_part(10)}', 1, "
+        f"'As sent', '{{\"features\": []}}', '{'0' * 64}', 16, 0)",
+        f"INSERT INTO drawings (id, owner_id, name) "
+        f"VALUES ('{_part(51)}', '{OWNER}', 'Leaf sheet')",
+        "INSERT INTO sheets (id, drawing_id, name, size, orientation, projection, "
+        f"order_index) VALUES ('{_part(52)}', '{_part(51)}', 'Sheet 1', 'A3', "
+        "'landscape', 'third_angle', 0)",
+        "INSERT INTO views (id, sheet_id, ref_document_id, ref_document_kind, "
+        "projection, scale_num, scale_den, pos_x_mm, pos_y_mm, order_index) VALUES "
+        f"('{_part(53)}', '{_part(52)}', '{_part(10)}', 'part', 'front', 1, 1, 50, "
+        "60, 0)",
     )
+
+    def hanging() -> list[list[tuple[object, ...]]]:
+        tables = ("part_versions", "drawings", "sheets", "views")
+        return [run(f"SELECT * FROM {table}") for table in tables]
+
+    attached = hanging()
+    assert [len(rows) for rows in attached] == [1, 1, 1, 1]
     everything = "SELECT * FROM parts ORDER BY id"
     header = "SELECT * FROM assemblies ORDER BY id"
     before, design_before = run(everything), run(header)
@@ -69,6 +89,7 @@ def test_0043_up_down_and_up_again(
     alembic_runner(pg_url, "0043")
     assert run(everything) == [(*row, None) for row in before]
     assert run(header) == [(*row, None) for row in design_before]
+    assert hanging() == attached
 
     # The name rules still hold for ordinary parts, and do not count owned ones.
     for clash in (_insert(20, "Leaf"), _insert(20, "Leaf", folder=True)):
@@ -94,6 +115,7 @@ def test_0043_up_down_and_up_again(
     # Every part is still there, the ordinary ones as they were.
     ordinary = [row for row in run(everything) if str(row[0]) <= _part(12)]
     assert ordinary == before
+    assert hanging() == attached
     names = {
         str(row[0]): row[1] for row in run("SELECT id, name FROM parts ORDER BY id")
     }
@@ -114,3 +136,4 @@ def test_0043_up_down_and_up_again(
 
     alembic_runner(pg_url, "head")
     assert run("SELECT count(*) FROM parts WHERE design_id IS NULL") == [(10,)]
+    assert hanging() == attached

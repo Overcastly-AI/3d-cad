@@ -62,11 +62,11 @@ from documents.assembly_history import (
     ordered_mirrors,
     ordered_patterns,
 )
+from documents.component_names import copy_instance_name
 from documents.earlier import stored_members
 from documents.fastener_rows import fastener_features, fasteners_of
 from documents.fasteners import library_part, reject_over_limit
 from documents.id_remap import remap_ids
-from documents.instance_copy import copy_instance_name
 from documents.instance_removal import remove_instances
 from documents.occurrences import reject_oversize
 from documents.parts import Principal, get_owned_assembly

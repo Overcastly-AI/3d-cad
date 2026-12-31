@@ -28,10 +28,10 @@ from py_kit.db import SessionDep
 from documents import db
 from documents.assemblies import ensure_fresh
 from documents.assembly_history import ASSEMBLY_HISTORY, ordered_instances
+from documents.component_names import copy_instance_name
 from documents.db_document_settings import DOCUMENT_SETTINGS
-from documents.instance_copy import copy_instance_name
 from documents.occurrences import reject_oversize
-from documents.own_parts import own_parts
+from documents.own_parts import placed_own_parts
 from documents.parts import Principal, get_owned_assembly
 
 _logger = get_logger("documents.components")
@@ -40,7 +40,8 @@ router = APIRouter(prefix="/api/v1/assemblies", tags=["assemblies"])
 
 
 def _next_part_name(taken: Collection[str]) -> str:
-    """The first of "Part 1", "Part 2" ... that no part of the design has."""
+    """The first of "Part 1", "Part 2" ... that no part in the design has. One kept for
+    its undo does not count: the two are never placed together."""
     number = 1
     while f"Part {number}" in taken:
         number += 1
@@ -72,7 +73,7 @@ async def create_component(
         )
     pre_op = await ASSEMBLY_HISTORY.baseline_state(session, assembly)
     name = request.name or _next_part_name(
-        {part.name for part in await own_parts(session, assembly_id)}
+        {part.name for part in await placed_own_parts(session, assembly_id)}
     )
     part = db.Part(
         id=uuid.uuid4(),

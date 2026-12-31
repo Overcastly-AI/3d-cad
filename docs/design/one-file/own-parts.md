@@ -14,6 +14,7 @@ A new route that lists, searches, exports, links or copies parts needs a line he
 | Bill of materials, sheet parts list | As any part, by its own name |
 | **Reading and editing by id** | |
 | `GET`, `PATCH /parts/{id}`, features, parameters, undo, versions, evaluate, cut list, thumbnail | As any part, for its owner. Another account gets the 404 of a part that does not exist |
+| Rename the part, or the one component that shows it | The other is renamed too, in the same undo step of the design. With several components, each name stands alone |
 | Reference-name backfill (the operator's sweep) | Included: its picks need it as much as any part's |
 | **Links** | |
 | Insert into another assembly | Allowed: it is linked there. No picker offers it yet |
@@ -22,7 +23,7 @@ A new route that lists, searches, exports, links or copies parts needs a line he
 | In-context link (Project an edge) | As between any two parts |
 | Fastener insert and edit | Never reuses a screw that belongs to a design |
 | **Copies and exports** | |
-| `POST /assemblies/{id}/duplicate` | Copied, with new ids. Links between own parts, joints, patterns and mirrors name the copies. Linked parts are shared. A part whose component was deleted stays behind |
+| `POST /assemblies/{id}/duplicate` | Copied, with new ids. Links between own parts, joints, patterns and mirrors name the copies. Linked parts are shared, also an own part that a linked sub-assembly shows: links and joints to it there keep the original's ids. A part whose component was deleted stays behind |
 | `POST /parts/{id}/duplicate` | The copy is a part of its own, in the list, unfiled |
 | `.loft`, STEP, STL, 3MF, DXF of the part | As any part. Its in-context links keep their last values |
 | `.loft` and STEP import | Makes parts of their own (slice 2 changes STEP) |

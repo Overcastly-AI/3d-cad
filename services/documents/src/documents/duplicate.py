@@ -87,7 +87,7 @@ from documents.db import (
     View,
 )
 from documents.db_document_settings import DOCUMENT_SETTINGS
-from documents.id_remap import remap_ids
+from documents.id_remap import Elsewhere, remap_ids
 from documents.occurrences import OccurrenceWalk, occurrence_remap
 from documents.own_parts import own_parts
 from documents.part_copy import TreeCopy, read_tree, write_tree
@@ -313,21 +313,29 @@ async def duplicate_assembly(
         if link.get("assembly_id") == str(source.id)
     ]
     named |= {uuid.UUID(link[key]) for link in links for key in _LINK_OCCURRENCES}
+    nested: dict[str, str] = {}
     if not named.issubset(new_id.keys()):
         await OccurrenceWalk(session, source.owner_id).require_within_bounds(source.id)
-        mapping.update(
-            await occurrence_remap(
-                session, source.owner_id, list(instances), new_id, named - new_id.keys()
-            )
+        nested = await occurrence_remap(
+            session, source.owner_id, list(instances), new_id, named - new_id.keys()
         )
+        mapping |= nested
+    mapping[str(source.id)] = str(copy.id)
+    broken = _link_mapping(links, mapping, left)
+    # A linked sub-assembly may show an own part too, and goes on showing the
+    # original: what names that occurrence keeps the original's ids.
+    elsewhere = Elsewhere(
+        frozenset(nested),
+        mapping
+        | {old: new for old, new in broken.items() if uuid.UUID(old) not in left},
+    )
     # The joints, patterns and mirrors name faces of the own parts, and those
     # name each other, so all of it is rewritten with one map: ids are unique
     # across documents, so none can stand for something else.
     for tree in held:
         mapping |= tree.mapping
     mapping |= {str(old): str(new) for old, new in new_part.items()}
-    mapping[str(source.id)] = str(copy.id)
-    mapping |= _link_mapping(links, mapping, left)
+    mapping |= broken
     for tree in held:
         await write_tree(
             session,
@@ -339,6 +347,7 @@ async def duplicate_assembly(
                 name=tree.source.name,
             ),
             mapping,
+            elsewhere,
         )
     for mate in mates:
         session.add(
@@ -346,7 +355,7 @@ async def duplicate_assembly(
                 assembly_id=copy.id,
                 order_index=mate.order_index,
                 type=mate.type,
-                params=remap_ids(mate.params, mapping),
+                params=remap_ids(mate.params, mapping, elsewhere=elsewhere),
             )
         )
     # Component patterns name their seeds and references by the same ids.
@@ -356,7 +365,7 @@ async def duplicate_assembly(
                 assembly_id=copy.id,
                 order_index=row.order_index,
                 type=row.type,
-                params=remap_ids(row.params, mapping),
+                params=remap_ids(row.params, mapping, elsewhere=elsewhere),
                 driven_count=row.driven_count,
             )
         )
@@ -366,7 +375,7 @@ async def duplicate_assembly(
             AssemblyMirror(
                 assembly_id=copy.id,
                 order_index=row.order_index,
-                params=remap_ids(row.params, mapping),
+                params=remap_ids(row.params, mapping, elsewhere=elsewhere),
             )
         )
 

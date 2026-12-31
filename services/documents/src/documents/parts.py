@@ -44,6 +44,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from documents import history
+from documents.component_names import component_follows, design_to_rename_in
 from documents.db import Assembly, Drawing, Feature, Instance, Part, Sheet, View
 from documents.db_document_settings import (
     SIZE_DISPLAY,
@@ -267,9 +268,17 @@ async def reject_if_in_design(session: AsyncSession, part: Part) -> None:
     if part.design_id is None:
         return
     design = await session.get_one(Assembly, part.design_id)
+    shown = await session.scalar(
+        select(Instance.id)
+        .where(Instance.assembly_id == design.id, Instance.ref_document_id == part.id)
+        .limit(1)
+    )
     raise ConflictError(
         f"{part.name} is a part of {design.name}. Open {design.name} to change "
-        "what it holds.",
+        "what it holds."
+        if shown is not None
+        else f"{part.name} was already deleted from {design.name}, which keeps it "
+        f"for undo. It goes when {design.name} is deleted.",
         code="part_in_design",
         details=DocumentDependents(
             dependents=[
@@ -503,6 +512,11 @@ async def update_part(
             "materials, body_names, appearances or face_appearances.",
             code="empty_part_update",
         )
+    design = (
+        None
+        if request.name is None
+        else await design_to_rename_in(session, owner_id, part_id)
+    )
     part = await get_owned_part(session, owner_id, part_id, for_update=True)
     if part.tree_version != request.expected_tree_version:
         raise ValidationApiError(
@@ -532,6 +546,8 @@ async def update_part(
     for column, value in changes.items():
         setattr(part, column, value)
     part.tree_version += 1
+    if design is not None and "name" in changes:
+        await component_follows(session, design, part.id, part.name)
     if undoable:
         await history.PART_HISTORY.record(session, part, pre_op)
     if evaluated and "materials" not in changes:

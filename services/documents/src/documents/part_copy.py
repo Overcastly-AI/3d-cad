@@ -20,6 +20,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from documents import db
 from documents.db_document_settings import DOCUMENT_SETTINGS
 from documents.id_remap import (
+    Elsewhere,
     entry_ids,
     member_id_mapping,
     naming_ids_of_copy,
@@ -74,7 +75,11 @@ async def read_tree(session: AsyncSession, source: db.Part) -> TreeCopy:
 
 
 async def write_tree(
-    session: AsyncSession, held: TreeCopy, copy: db.Part, mapping: Mapping[str, str]
+    session: AsyncSession,
+    held: TreeCopy,
+    copy: db.Part,
+    mapping: Mapping[str, str],
+    elsewhere: Elsewhere | None = None,
 ) -> None:
     """Fill *copy*, a new part with its id, owner, name and place set, with the
     tree and header of *held*. *mapping* is ``held.mapping``, with whatever else
@@ -109,7 +114,7 @@ async def write_tree(
             name=feature.name,
             type=feature.type,
             param_version=feature.param_version,
-            params=remap_ids(feature.params, mapping),
+            params=remap_ids(feature.params, mapping, elsewhere=elsewhere),
             suppressed=feature.suppressed,
             # Pointers into params name fields, never feature ids.
             expressions=deepcopy(feature.expressions),

@@ -267,6 +267,82 @@ def test_a_new_component_is_one_undo_step_and_redo_keeps_what_was_drawn(
     assert _tree(client, part) == drawn
 
 
+def _names(client: TestClient, design: str, part: str) -> tuple[list[str], str]:
+    """The components' names, and the part's: the tree's and the parts list's."""
+    rows = _graph(client, design)["instances"]
+    return (
+        [row["name"] for row in rows if row["ref_document_id"] == part],
+        _tree_part(client, part)["name"],
+    )
+
+
+def _tree_part(client: TestClient, part: str) -> dict[str, Any]:
+    found: dict[str, Any] = _ok(client.get(f"/api/v1/parts/{part}"))
+    return found
+
+
+def _rename_component(
+    client: TestClient, design: str, instance: str, name: str
+) -> None:
+    body = {"expected_version": _graph(client, design)["doc_version"], "name": name}
+    _ok(client.patch(f"/api/v1/assemblies/{design}/instances/{instance}", json=body))
+
+
+def _rename_part(client: TestClient, part: str, name: str) -> None:
+    version = _tree_part(client, part)["tree_version"]
+    body = {"expected_tree_version": version, "name": name}
+    _ok(client.patch(f"/api/v1/parts/{part}", json=body))
+
+
+def test_a_component_and_its_own_part_have_one_name(client: TestClient) -> None:
+    design = _design(client, "Hinge")
+    made = _new(client, design)
+    part, instance = made["part"]["id"], made["instance"]["id"]
+    _place(client, design, _part(client, "Washer"))
+
+    _rename_component(client, design, instance, "Leaf")
+    assert _names(client, design, part) == (["Leaf"], "Leaf")
+    # From the part's own page, over a number somebody else's component has.
+    _rename_part(client, part, "Washer")
+    assert _names(client, design, part) == (["Washer <2>"], "Washer")
+    _step(client, design, "undo")
+    assert _names(client, design, part) == (["Leaf"], "Leaf")
+    _step(client, design, "undo")
+    assert _names(client, design, part) == (["Part 1 <1>"], "Part 1")
+    _step(client, design, "redo")
+    _step(client, design, "redo")
+    assert _names(client, design, part) == (["Washer <2>"], "Washer")
+
+
+def test_one_of_several_components_is_renamed_alone(client: TestClient) -> None:
+    design = _design(client, "Hinge")
+    made = _new(client, design, "Leaf")
+    part = made["part"]["id"]
+    version = _graph(client, design)["doc_version"]
+    _ok(
+        client.post(
+            f"/api/v1/assemblies/{design}/instances/{made['instance']['id']}/copy",
+            json={"expected_version": version},
+        ),
+        201,
+    )
+    _rename_component(client, design, made["instance"]["id"], "Left")
+    assert _names(client, design, part) == (["Left", "Leaf <2>"], "Leaf")
+    _rename_part(client, part, "Plate")
+    assert _names(client, design, part) == (["Left", "Leaf <2>"], "Plate")
+
+
+def test_renaming_a_linked_component_leaves_its_part(client: TestClient) -> None:
+    design, washer = _design(client, "Hinge"), _part(client, "Washer")
+    placed = _place(client, design, washer)
+    _rename_component(client, design, placed, "Spacer")
+    assert _names(client, design, washer) == (["Spacer"], "Washer")
+    before = _graph(client, design)["doc_version"]
+    _rename_part(client, washer, "Ring")
+    assert _names(client, design, washer) == (["Spacer"], "Ring")
+    assert _graph(client, design)["doc_version"] == before
+
+
 def test_a_stale_or_foreign_new_component_makes_nothing(client: TestClient) -> None:
     design = _design(client, "Hinge")
     _new(client, design)
@@ -346,7 +422,11 @@ def test_an_own_part_is_not_deleted_or_filed_apart_from_its_design(
         ]
     # Nor after its component is gone: undo needs it.
     _remove(client, hinge.id, hinge.a_at)
-    assert _error(client.delete(f"/api/v1/parts/{hinge.a}"), 409)
+    message = _error(client.delete(f"/api/v1/parts/{hinge.a}"), 409)["message"]
+    assert message == (
+        "Leaf A was already deleted from Hinge, which keeps it for undo. "
+        "It goes when Hinge is deleted."
+    )
     _step(client, hinge.id, "undo")
 
 
@@ -647,6 +727,75 @@ def test_a_link_through_a_sub_assembly_follows_the_copy(client: TestClient) -> N
             nested_occurrence_id(uuid.UUID(frame_copy["id"]), uuid.UUID(bracket_at))
         ),
     }
+
+
+def test_a_link_to_an_own_part_shown_by_a_sub_assembly_stays_on_it(
+    client: TestClient,
+) -> None:
+    """The first leaf is also in a linked frame. The copy's frame shows the
+    original leaf, so what names it there keeps the original's ids."""
+    from loft_wire.assemblies import nested_occurrence_id
+
+    hinge = Hinge(client)
+    frame = _design(client, "Frame")
+    inside = _place(client, frame, hinge.a)
+    frame_at = _place(client, hinge.id, frame, "assembly")
+    nested = str(nested_occurrence_id(uuid.UUID(frame_at), uuid.UUID(inside)))
+    pin = _new(client, hinge.id, "Pin")
+    link = {
+        "assembly_id": hinge.id,
+        "host_occurrence_id": pin["instance"]["id"],
+        "occurrence_id": nested,
+        "part_id": hinge.a,
+        "edge": _edge(hinge.a_extrude),
+    }
+    _solid(client, pin["part"]["id"], {"in_context": link})
+
+    copy = _copy(client, hinge.id)
+    own = {part["name"]: part["id"] for part in copy["own_parts"]}
+    at = {row["ref_document_id"]: row["id"] for row in copy["instances"]}
+    params = _tree(client, own["Pin"])["features"][0]["feature"]["params"]
+    assert params["entities"][0]["projection"]["in_context"] == {
+        **link,
+        "assembly_id": copy["assembly"]["id"],
+        "host_occurrence_id": at[own["Pin"]],
+        "occurrence_id": str(
+            nested_occurrence_id(uuid.UUID(at[frame]), uuid.UUID(inside))
+        ),
+    }
+    # The second leaf's link to the first beside it goes to the copied one.
+    params = _tree(client, own["Leaf B"])["features"][0]["feature"]["params"]
+    beside = params["entities"][0]["projection"]["in_context"]
+    assert beside["part_id"] == own["Leaf A"]
+
+
+def test_a_new_component_is_numbered_by_what_is_in_the_design(
+    client: TestClient,
+) -> None:
+    design = _design(client, "Hinge")
+    first = _new(client, design)
+    _remove(client, design, first["instance"]["id"])
+    assert _new(client, design)["part"]["name"] == "Part 1"
+    assert _new(client, design)["part"]["name"] == "Part 2"
+
+
+def test_undo_looks_for_each_document_once(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    design, washer = _design(client, "Hinge"), _part(client, "Washer")
+    for _ in range(4):
+        _place(client, design, washer)
+    seen: list[uuid.UUID] = []
+
+    async def counted(
+        session: AsyncSession, owner: uuid.UUID, ref: uuid.UUID, kind: str
+    ) -> bool:
+        seen.append(ref)
+        return await referenced_document_exists(session, owner, ref, kind)
+
+    monkeypatch.setattr("documents.assemblies.referenced_document_exists", counted)
+    assert len(_step(client, design, "undo")["instances"]) == 3
+    assert seen == [uuid.UUID(washer)]
 
 
 def test_a_copy_of_an_own_part_is_a_part_in_the_list(client: TestClient) -> None:
