@@ -25,6 +25,7 @@ import { navigationControls, usePreferences } from "../settings/preferences";
 import { SelectionFilterBar } from "../components/SelectionFilterBar";
 import { ViewTools } from "../components/ViewTools";
 import { VisibilityStamp } from "../components/VisibilityStamp";
+import { DrawOnChange } from "./DrawOnChange";
 import { AdaptiveGrid } from "./AdaptiveGrid";
 import { useEdgePickStore } from "../features/edgePickStore";
 import { armedPickStore } from "./armedPicks";
@@ -1443,10 +1444,9 @@ export function Viewport({
 
             What it deliberately excludes is as load-bearing as what it holds:
             the bench grid, the backdrop and the origin geometry are all sized
-            FROM the fit, so including any of them would make the camera chase
-            its own tail. They are siblings above, not children here. */}
+            FROM the fit, so with them in, the camera would chase its tail. */}
         <group name="command-layer" ref={commandLayer}>
-          {children}
+          <DrawOnChange>{children}</DrawOnChange>
         </group>
         <CameraRig
           bounds={fitBounds}

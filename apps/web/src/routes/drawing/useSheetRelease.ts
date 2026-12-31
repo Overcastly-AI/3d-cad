@@ -113,6 +113,8 @@ export function useSheetRelease(
 
   // --- a dimension's properties ---------------------------------------------------
   const [editingDimension, setEditingDimension] = useState<string | null>(null);
+  /** The one whose OK is on its way: its panel is open, but nothing is in hand. */
+  const [savingDimension, setSavingDimension] = useState<string | null>(null);
   const handleSaveDimension = useCallback(
     async (dimensionId: string, ...change: DimensionForm) => {
       const [basis, edit, changed] = change;
@@ -122,6 +124,7 @@ export function useSheetRelease(
         changed,
       });
       let refusal: ChangedElsewhereError | null = null;
+      setSavingDimension(dimensionId);
       const version = await save(async (now) => {
         try {
           return await send(now);
@@ -132,7 +135,9 @@ export function useSheetRelease(
           await reread();
           return null;
         }
-      }, "The dimension could not be changed.");
+      }, "The dimension could not be changed.").finally(() =>
+        setSavingDimension(null),
+      );
       if (refusal !== null) throw refusal as ChangedElsewhereError;
       if (version !== null) setEditingDimension(null);
     },
@@ -154,6 +159,7 @@ export function useSheetRelease(
     ...cells,
     handleEditCell,
     editingDimension,
+    savingDimension,
     setEditingDimension,
     handleSaveDimension,
     handleChangeDimension,

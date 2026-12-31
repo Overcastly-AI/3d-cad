@@ -689,27 +689,40 @@ export function useCancelKey(
   const armed = onCancel !== null;
   useEffect(() => {
     if (!armed) return;
-    const entry: CancelEntry = {
-      // A null handler declines too. Layout effects null `latest` in the
-      // commit that disarms the rung, and this entry is removed only by that
-      // commit's PASSIVE cleanup, so for that gap the entry has no handler.
-      run: () => {
-        const handler = latest.current;
-        return handler !== null && handler() !== false;
+    // A null handler declines too. Layout effects null `latest` in the
+    // commit that disarms the rung, and this entry is removed only by that
+    // commit's PASSIVE cleanup, so for that gap the entry has no handler.
+    return armCancelKey(
+      rung,
+      () => latest.current !== null && latest.current(),
+      {
+        whileTyping,
       },
-      whileTyping,
-    };
-    const entries = cancelRungs.get(rung) ?? [];
-    entries.push(entry);
-    cancelRungs.set(rung, entries);
-    stampCancelRungs();
-    return () => {
-      const live = cancelRungs.get(rung);
-      if (live === undefined) return;
-      const at = live.indexOf(entry);
-      if (at !== -1) live.splice(at, 1);
-      if (live.length === 0) cancelRungs.delete(rung);
-      stampCancelRungs();
-    };
+    );
   }, [armed, rung, whileTyping]);
+}
+
+/**
+ * The same, now and without a render, for a surface whose render can come after
+ * the next key: a gauge's cell opens in r3f's reconciler, and an Escape typed
+ * before that committed used to cancel the whole command. Returns the way off.
+ */
+export function armCancelKey(
+  rung: CancelRung,
+  onCancel: CancelHandler,
+  { whileTyping = false }: { whileTyping?: boolean } = {},
+): () => void {
+  const entry: CancelEntry = { run: () => onCancel() !== false, whileTyping };
+  const entries = cancelRungs.get(rung) ?? [];
+  entries.push(entry);
+  cancelRungs.set(rung, entries);
+  stampCancelRungs();
+  return () => {
+    const live = cancelRungs.get(rung);
+    const at = live?.indexOf(entry) ?? -1;
+    if (live === undefined || at === -1) return;
+    live.splice(at, 1);
+    if (live.length === 0) cancelRungs.delete(rung);
+    stampCancelRungs();
+  };
 }

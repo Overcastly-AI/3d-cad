@@ -2,13 +2,19 @@
 import { looks } from "@loft/design/looks";
 import { beforeEach, describe, expect, it } from "vitest";
 
-import type { Material, MaterialAssignment } from "../api/materials";
+import type {
+  Material,
+  MaterialAssignment,
+  MaterialKey,
+} from "../api/materials";
 import {
   assignTo,
   groupItems,
   keptOwn,
+  listedMaterials,
   LOOK_ITEMS,
   materialItems,
+  materialsInUse,
   materialsUnder,
   recentPicks,
   rememberPick,
@@ -16,9 +22,39 @@ import {
 import type { BodyMaterialRow } from "./materials";
 
 const library = [
-  { key: "steel_1018", name: "Steel 1018", density_kg_m3: 7870 },
-  { key: "aluminium_6061", name: "Aluminium 6061", density_kg_m3: 2700 },
-  { key: "white_oak", name: "White oak", density_kg_m3: 770 },
+  {
+    key: "aluminium_6061",
+    name: "Aluminum 6061",
+    group: "Aluminum",
+    also: ["6061-T6"],
+    density_kg_m3: 2700,
+  },
+  {
+    key: "steel_1018",
+    name: "Steel (AISI 1018)",
+    group: "Carbon and alloy steel",
+    density_kg_m3: 7870,
+  },
+  {
+    key: "titanium_6al_4v",
+    name: "Titanium (Ti-6Al-4V)",
+    group: "Titanium",
+    also: ["Ti-64", "grade 5"],
+    density_kg_m3: 4430,
+  },
+  {
+    key: "white_oak",
+    name: "White oak",
+    group: "Wood",
+    density_kg_m3: 759,
+  },
+  {
+    key: "western_red_cedar",
+    name: "Western red cedar",
+    group: "Wood",
+    construction: true,
+    density_kg_m3: 388,
+  },
 ] as Material[];
 
 describe("finding", () => {
@@ -28,22 +64,34 @@ describe("finding", () => {
       items.map((item) => item.key),
     ]);
 
-  it("groups by family", () => {
+  it("groups by family, in the order served", () => {
     expect(found("")).toEqual([
-      ["Steel and iron", ["steel_1018"]],
       ["Aluminum", ["aluminium_6061"]],
-      ["Wood", ["white_oak"]],
+      ["Carbon and alloy steel", ["steel_1018"]],
+      ["Titanium", ["titanium_6al_4v"]],
+      ["Wood", ["white_oak", "western_red_cedar"]],
     ]);
   });
 
-  it("matches every word, by name or family, in either spelling", () => {
-    expect(found("aluminum 60")).toEqual([["Aluminum", ["aluminium_6061"]]]);
-    for (const typed of ["alu", "alumini", "aluminiu"]) {
-      expect(found(typed)).toEqual([["Aluminum", ["aluminium_6061"]]]);
+  it("matches every word, by any of its names, in either spelling", () => {
+    for (const typed of ["alu", "aluminiu", "aluminium 60", "6061t6", "6061"]) {
+      expect(found(typed), typed).toEqual([["Aluminum", ["aluminium_6061"]]]);
     }
-    expect(found("aluminium")).toEqual([["Aluminum", ["aluminium_6061"]]]);
-    expect(found("wood")).toEqual([["Wood", ["white_oak"]]]);
+    for (const typed of ["ti64", "Ti-64", "ti6al4v", "grade 5"]) {
+      expect(found(typed), typed).toEqual([["Titanium", ["titanium_6al_4v"]]]);
+    }
+    expect(found("wood oak")).toEqual([["Wood", ["white_oak"]]]);
     expect(found("oak steel")).toEqual([]);
+  });
+
+  it("lists a building product with Construction on, or where it is used", () => {
+    const listed = (on: boolean, used: MaterialKey[] = []) =>
+      listedMaterials(library, on, new Set(used)).some(
+        ({ key }) => key === "western_red_cedar",
+      );
+    expect(listed(false)).toBe(false);
+    expect(listed(true)).toBe(true);
+    expect(listed(false, ["western_red_cedar"])).toBe(true);
   });
 
   it("lists every look but the one for no material", () => {
@@ -57,6 +105,12 @@ describe("assigning", () => {
     default_material: "steel_1018",
     bodies: [{ base_feature_id: "b", material: "white_oak" }],
   };
+  it("counts the part's, a body's own and a member's as in use", () => {
+    expect(
+      materialsInUse([row("a", "spf_lumber"), row("d", null)], now),
+    ).toEqual(["steel_1018", "white_oak", "spf_lumber"]);
+  });
+
   const row = (id: string, material: BodyMaterialRow["material"]) =>
     ({
       baseFeatureId: id,
