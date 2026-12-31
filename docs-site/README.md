@@ -13,6 +13,7 @@ pnpm --filter @loft/docs-site build   # fails on a dead link
   (`<!-- #region name -->` there, `<!--@include: ... -->` here).
   `.vitepress/links.ts` points the links in it at this site or at GitHub. When
   you add a page that shows a document, add it to `PAGES` there.
+- **The shortcut tables** come from the app's own registry when the site is built.
 - **Try every step in the running app**, and take the pictures from it at
   `deviceScaleFactor` 2. Save them in `pictures/` as WebP, 1800 pixels wide.
 - **Colors and fonts** come from `packages/design`.
