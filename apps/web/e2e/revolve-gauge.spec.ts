@@ -654,7 +654,17 @@ test.describe("CRAFT-10 — the revolve sweep gauge", () => {
     await page.mouse.move((armAt[3] as Point).x, (armAt[3] as Point).y);
     await waitForCameraStill(page);
     const track = await projectedTrack(page, "revolve-angle", 17);
-    const grab = track[3] as Point;
+    // The sweep can shrink by no more than the press's own angle from the seat
+    // (past that it wraps to 360), so of the band's points the one FARTHEST from
+    // the seat is pressed: from the near end the band would outlive the drag.
+    const near = track[3] as Point;
+    const band = await bandAt(near);
+    let grab = near;
+    const fine = await projectedTrack(page, "revolve-angle", 161);
+    for (const point of fine.slice(31, 60)) {
+      if ((await bandAt(point)) !== band) break;
+      grab = point;
+    }
     await page.mouse.move(grab.x, grab.y);
     await waitForFrames(page, 2);
     const held = await bandAt(grab);
@@ -670,20 +680,10 @@ test.describe("CRAFT-10 — the revolve sweep gauge", () => {
 
     // Waypoints: the first shrinks the sweep far enough to drop the grabbed
     // band, the rest swing back out. All three are clear of the instrument.
-    // The first is read off the drawn arc, so it holds at any size of view: the
-    // arc is 120 degrees, so its center is as far behind the chord's middle as
-    // its apex is before it, and the ray through the apex is 60 degrees.
-    const apex = track[8] as Point;
-    const ends = [track[0] as Point, track[16] as Point] as const;
-    const center = {
-      x: ends[0].x + ends[1].x - apex.x,
-      y: ends[0].y + ends[1].y - apex.y,
-    };
+    // MEASURED at this view: the first is just inside the ray through the seat,
+    // the least the drag can say without wrapping.
     const away: Point[] = [
-      {
-        x: center.x + 1.8 * (apex.x - center.x),
-        y: center.y + 1.8 * (apex.y - center.y),
-      },
+      { x: near.x + 240, y: near.y + 92 },
       { x: grab.x + 140, y: grab.y - 80 },
       { x: grab.x - 140, y: grab.y - 80 },
     ];
