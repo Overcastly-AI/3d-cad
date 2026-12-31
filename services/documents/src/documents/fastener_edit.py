@@ -53,7 +53,6 @@ from documents.assemblies import (
     ensure_fresh,
     ensure_mate_members,
     graph_response,
-    serialize_owner_writes,
 )
 from documents.assembly_history import (
     ASSEMBLY_HISTORY,
@@ -65,7 +64,7 @@ from documents.assembly_history import (
 from documents.component_names import copy_instance_name
 from documents.earlier import stored_members
 from documents.fastener_rows import fastener_features, fasteners_of
-from documents.fasteners import library_part, reject_over_limit
+from documents.fasteners import design_fastener, reject_over_limit
 from documents.id_remap import remap_ids
 from documents.instance_removal import remove_instances
 from documents.occurrences import reject_oversize
@@ -327,7 +326,7 @@ class _Editor:
         instance, old, new = row.instance, row.fastener.spec, member.fastener
         if old != new:
             before = await self.session.get(db.Part, instance.ref_document_id)
-            part, _ = await library_part(self.session, self.owner_id, new)
+            part, _ = await design_fastener(self.session, self.assembly, new)
             ids = (
                 await _member_ids(self.session, instance.ref_document_id, part.id)
                 if old.kind == new.kind
@@ -388,7 +387,7 @@ class _Editor:
         instances = await ordered_instances(self.session, self.assembly.id)
         mates = await ordered_mates(self.session, self.assembly.id)
         reject_over_limit(instances, mates, 1)
-        part, _ = await library_part(self.session, self.owner_id, member.fastener)
+        part, _ = await design_fastener(self.session, self.assembly, member.fastener)
         instance = db.Instance(
             id=uuid.uuid4(),
             assembly_id=self.assembly.id,
@@ -463,8 +462,6 @@ async def _apply(
     assembly: db.Assembly,
     edit: FastenerEdit,
 ) -> list[uuid.UUID]:
-    # Find-or-create of the library parts is read-then-write (as the insert's).
-    await serialize_owner_writes(session, owner_id)
     editor = _Editor(session, owner_id, assembly)
     await editor.run(edit)
     return editor.changed

@@ -909,12 +909,33 @@
             "title": "Mirrors",
             "type": "array"
           },
+          "notice": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "What an undo could not take back, in a sentence for the user: a part saved out of the design stays its own when another file uses it by then. Said once, by that undo. Omitted otherwise.",
+            "title": "Notice"
+          },
           "own_parts": {
             "description": "The placed parts that belong to this design, by name: they are deleted and copied with it. Every other component is linked. Omitted while empty.",
             "items": {
               "$ref": "#/components/schemas/OwnPart"
             },
             "title": "Own Parts",
+            "type": "array"
+          },
+          "part_copies": {
+            "description": "Which parts were made here by copying a linked one, for the evaluation request to carry as it is. Omitted while empty.",
+            "items": {
+              "$ref": "#/components/schemas/PartCopy"
+            },
+            "maxItems": 2000,
+            "title": "Part Copies",
             "type": "array"
           },
           "patterns": {
@@ -4786,6 +4807,30 @@
         "title": "ConcretePour",
         "type": "object"
       },
+      "CopySource": {
+        "description": "A part this one was copied from, itself or through other copies.",
+        "properties": {
+          "ids": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "description": "That part's feature (or generated member) id -> this part's",
+            "title": "Ids",
+            "type": "object"
+          },
+          "part_id": {
+            "format": "uuid",
+            "title": "Part Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "part_id",
+          "ids"
+        ],
+        "title": "CopySource",
+        "type": "object"
+      },
       "CountInput": {
         "description": "A whole number of things (studs, rungs). Accepts a \u00a720 expression that\nevaluates to a whole plain number.",
         "properties": {
@@ -8625,6 +8670,15 @@
             "title": "Mirrors",
             "type": "array"
           },
+          "part_copies": {
+            "description": "Parts that are copies of others: a reference picked on one is read on the other (:mod:`loft_wire.part_copies`). Omitted while empty.",
+            "items": {
+              "$ref": "#/components/schemas/PartCopy"
+            },
+            "maxItems": 2000,
+            "title": "Part Copies",
+            "type": "array"
+          },
           "patterns": {
             "description": "Component patterns (ASM-A3), expanded after the solve in order_index order. Omitted while empty, so a request without patterns dumps exactly as before they existed.",
             "items": {
@@ -8688,6 +8742,15 @@
             },
             "maxItems": 200,
             "title": "Mirrors",
+            "type": "array"
+          },
+          "part_copies": {
+            "description": "Parts that are copies of others: a reference picked on one is read on the other (:mod:`loft_wire.part_copies`). Omitted while empty.",
+            "items": {
+              "$ref": "#/components/schemas/PartCopy"
+            },
+            "maxItems": 2000,
+            "title": "Part Copies",
             "type": "array"
           },
           "patterns": {
@@ -9918,6 +9981,15 @@
             },
             "maxItems": 500,
             "title": "Part Appearances",
+            "type": "array"
+          },
+          "part_copies": {
+            "description": "Parts that are copies of others: a reference picked on one is read on the other (:mod:`loft_wire.part_copies`). Omitted while empty.",
+            "items": {
+              "$ref": "#/components/schemas/PartCopy"
+            },
+            "maxItems": 2000,
+            "title": "Part Copies",
             "type": "array"
           },
           "patterns": {
@@ -18093,6 +18165,45 @@
         "title": "PartAppearances",
         "type": "object"
       },
+      "PartCopy": {
+        "description": "A part made by copying another into a design, and what it was copied from.",
+        "properties": {
+          "part_id": {
+            "format": "uuid",
+            "title": "Part Id",
+            "type": "string"
+          },
+          "sources": {
+            "items": {
+              "$ref": "#/components/schemas/CopySource"
+            },
+            "title": "Sources",
+            "type": "array"
+          }
+        },
+        "required": [
+          "part_id",
+          "sources"
+        ],
+        "title": "PartCopy",
+        "type": "object"
+      },
+      "PartCopyHere": {
+        "description": "``POST /assemblies/{id}/parts/{part_id}/copy-here``: the design gets its own\ncopy of a linked part, and every component that showed the part shows the copy.",
+        "properties": {
+          "expected_version": {
+            "description": "Optimistic-concurrency guard (design \u00a71.2)",
+            "minimum": 0.0,
+            "title": "Expected Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "expected_version"
+        ],
+        "title": "PartCopyHere",
+        "type": "object"
+      },
       "PartCreate": {
         "description": "Create a part owned by the calling user.",
         "properties": {
@@ -18622,6 +18733,43 @@
           "updated_at"
         ],
         "title": "PartResponse",
+        "type": "object"
+      },
+      "PartSaveOut": {
+        "description": "``POST /assemblies/{id}/parts/{part_id}/save-out``: one of the design's own\nparts becomes a part of its own, and the design shows it linked.",
+        "properties": {
+          "expected_version": {
+            "description": "Optimistic-concurrency guard (design \u00a71.2)",
+            "minimum": 0.0,
+            "title": "Expected Version",
+            "type": "integer"
+          },
+          "folder_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The parts folder to file it in; null is unfiled",
+            "title": "Folder Id"
+          },
+          "name": {
+            "description": "What to call it. A name taken in the folder is refused (409 `part_name_taken`)",
+            "maxLength": 200,
+            "minLength": 1,
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "expected_version",
+          "name"
+        ],
+        "title": "PartSaveOut",
         "type": "object"
       },
       "PartUpdate": {
@@ -30136,6 +30284,144 @@
           }
         ],
         "summary": "Move Assembly",
+        "tags": [
+          "assemblies"
+        ]
+      }
+    },
+    "/api/v1/assemblies/{assembly_id}/parts/{part_id}/copy-here": {
+      "post": {
+        "description": "Give the design its own copy of a linked part: every component that showed the\npart shows the copy, joints included. The part itself stays as it is. One undo\nstep.",
+        "operationId": "copy_part_here_api_v1_assemblies__assembly_id__parts__part_id__copy_here_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "assembly_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Assembly Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "part_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Part Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PartCopyHere"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AssemblyGraphResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Copy Part Here",
+        "tags": [
+          "assemblies"
+        ]
+      }
+    },
+    "/api/v1/assemblies/{assembly_id}/parts/{part_id}/save-out": {
+      "post": {
+        "description": "Save one of the design's own parts as a part of its own, under a name and in a\nfolder: the same part, which the design shows linked from then on. One undo step;\nthe undo takes it back, unless another assembly uses it by then (`notice`).",
+        "operationId": "save_part_out_api_v1_assemblies__assembly_id__parts__part_id__save_out_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "assembly_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Assembly Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "part_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Part Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PartSaveOut"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AssemblyGraphResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Save Part Out",
         "tags": [
           "assemblies"
         ]

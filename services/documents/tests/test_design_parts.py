@@ -29,7 +29,6 @@ from loft_wire.parts import PRINCIPAL_HEADER
 from loft_wire.signatures import EdgeSignature
 from py_kit import ConflictError
 from py_kit.db import async_dsn
-from sqlalchemy import update
 from sqlalchemy.ext.asyncio import (
     AsyncSession,
     async_sessionmaker,
@@ -809,9 +808,10 @@ def test_a_copy_of_an_own_part_is_a_part_in_the_list(client: TestClient) -> None
 # --- who else may use one ---------------------------------------------------------
 
 
-def test_a_fastener_insert_never_borrows_a_designs_screw(
-    client: TestClient, any_db_url: str
+def test_a_new_screw_is_the_designs_and_an_identical_one_is_used_again(
+    client: TestClient,
 ) -> None:
+    """Its own, or one linked from a file, but never one of another design."""
     design = _design(client, "Hinge")
     plate = _new(client, design)["instance"]["id"]
     seam = {"x": 3.3, "y": 0.0, "z": 10.0}
@@ -823,34 +823,54 @@ def test_a_fastener_insert_never_borrows_a_designs_screw(
         "midpoint": {"x": -3.3, "y": 0.0, "z": 10.0},
         "length_mm": 20.734511513692635,
     }
-    origin = {"instance_id": plate, "kind": "circle_centre", "signature": rim}
-    screw = {"kind": "socket_head_cap_screw", "size": "m6", "length_mm": 20.0}
-    body = {"fastener": screw, "holes": [{"origin": origin}]}
 
-    def insert() -> str:
-        version = _graph(client, design)["doc_version"]
-        made = client.post(
-            f"/api/v1/assemblies/{design}/fasteners",
-            json={"expected_version": version, **body},
+    def insert(design: str, plate: str, length: float = 20.0) -> dict[str, Any]:
+        origin = {"instance_id": plate, "kind": "circle_centre", "signature": rim}
+        body = {
+            "expected_version": _graph(client, design)["doc_version"],
+            "fastener": {
+                "kind": "socket_head_cap_screw",
+                "size": "m6",
+                "length_mm": length,
+            },
+            "holes": [{"origin": origin}],
+        }
+        made: dict[str, Any] = _ok(
+            client.post(f"/api/v1/assemblies/{design}/fasteners", json=body), 201
         )
-        return str(_ok(made, 201)["part_id"])
+        return made
 
-    first = insert()
-    assert insert() == first
+    def own(design: str) -> set[str]:
+        return {row["id"] for row in _graph(client, design)["own_parts"]}
 
-    async def own_it() -> None:
-        engine = create_async_engine(async_dsn(any_db_url))
-        async with AsyncSession(engine) as session:
-            await session.execute(
-                update(db.Part)
-                .where(db.Part.id == uuid.UUID(first))
-                .values(design_id=uuid.UUID(design), folder_id=None)
-            )
-            await session.commit()
-        await engine.dispose()
+    lists = "/api/v1/parts", "/api/v1/folders?kind=part"
+    before = [_ok(client.get(path)) for path in lists]
+    first = insert(design, plate)
+    assert first["part_created"] and first["part_id"] in own(design)
+    again = insert(design, plate)
+    assert (again["part_id"], again["part_created"]) == (first["part_id"], False)
+    longer = insert(design, plate, 25.0)
+    assert longer["part_id"] != first["part_id"] and longer["part_id"] in own(design)
+    # Nothing new in the parts list, nor a folder for it.
+    assert [_ok(client.get(path)) for path in lists] == before
+    # Undone and inserted again: the same part, not a second one kept beside it.
+    _step(client, design, "undo")
+    assert insert(design, plate, 25.0)["part_id"] == longer["part_id"]
 
-    asyncio.run(own_it())
-    assert insert() != first
+    other = _design(client, "Frame")
+    bar = _new(client, other)["instance"]["id"]
+    theirs = insert(other, bar)["part_id"]
+    assert theirs != first["part_id"] and theirs in own(other)
+
+    # One from a file, as designs made before this have them: used again, still linked.
+    linked = _ok(client.post(f"/api/v1/parts/{theirs}/duplicate"), 201)["id"]
+    third = _design(client, "Mount")
+    base = _new(client, third)["instance"]["id"]
+    _place(client, third, linked)
+    kept = _tree(client, linked)
+    used = insert(third, base)
+    assert (used["part_id"], used["part_created"]) == (linked, False)
+    assert linked not in own(third) and _tree(client, linked) == kept
 
 
 #: Every part route, with a body it accepts, so that what refuses the stranger is

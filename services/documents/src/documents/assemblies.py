@@ -17,8 +17,8 @@ stack overflow at eval.
 """
 
 import uuid
-from collections.abc import Sequence
-from typing import Annotated
+from collections.abc import Mapping, Sequence
+from typing import Annotated, Any
 
 from fastapi import APIRouter, Query, status
 from loft_wire.assemblies import (
@@ -93,6 +93,8 @@ from documents.occurrences import (
     reject_oversize,
 )
 from documents.own_parts import component_counts, own_parts, placed_own_parts
+from documents.part_copies import copies_shown
+from documents.part_ownership import cross_back, hold_parts
 from documents.parts import (
     Principal,
     get_owned_assembly,
@@ -351,6 +353,10 @@ def mate_response(mate: db.Mate) -> MateResponse:
     )
 
 
+def _parts_shown(instances: Sequence[db.Instance]) -> set[uuid.UUID]:
+    return {row.ref_document_id for row in instances if row.ref_document_kind == "part"}
+
+
 async def graph_response(
     session: AsyncSession, assembly: db.Assembly
 ) -> AssemblyGraphResponse:
@@ -370,6 +376,7 @@ async def graph_response(
             OwnPart.model_validate(row)
             for row in await placed_own_parts(session, assembly.id)
         ],
+        part_copies=await copies_shown(session, assembly, _parts_shown(instances)),
         can_undo=can_undo,
         can_redo=can_redo,
     )
@@ -526,6 +533,7 @@ async def build_evaluate_assembly_request(
             )
             for row in await ordered_mirrors(session, assembly.id)
         ],
+        part_copies=await copies_shown(session, assembly, _parts_shown(instances)),
     )
 
 
@@ -1054,7 +1062,10 @@ async def delete_mate(
 
 
 async def _reject_restore_integrity_violations(
-    session: AsyncSession, owner_id: uuid.UUID, assembly_id: uuid.UUID
+    session: AsyncSession,
+    owner_id: uuid.UUID,
+    assembly_id: uuid.UUID,
+    note: Mapping[str, Any],
 ) -> None:
     """Post-restore cross-document integrity pass (UR3 review fix).
 
@@ -1085,8 +1096,8 @@ async def _reject_restore_integrity_violations(
     instances = await ordered_instances(session, assembly_id)
     if any(row.ref_document_kind == "assembly" for row in instances):
         await serialize_owner_writes(session, owner_id)
-    # Each document once, however many components show it. In id order, as a
-    # delete takes a design's parts: each row is held.
+    await hold_parts(session, assembly_id, note)
+    # Each document once, however many components show it.
     distinct = {row.ref_document_id: row for row in reversed(instances)}
     for row in sorted(distinct.values(), key=lambda row: row.ref_document_id.bytes):
         if not await referenced_document_exists(
@@ -1165,11 +1176,16 @@ async def _restore_history_step(
     assembly = await get_owned_assembly(session, owner_id, assembly_id, for_update=True)
     ensure_fresh(assembly, request.expected_version)
     before = {row.id: row.name for row in await ordered_instances(session, assembly_id)}
+    notice: str | None = None
     if await ASSEMBLY_HISTORY.restore_adjacent(session, assembly, direction):
         try:
-            # Inside the try: the pass's first SELECT autoflushes the restored
-            # header, so a name collision can surface HERE, not just at commit.
-            await _reject_restore_integrity_violations(session, owner_id, assembly_id)
+            # Inside the try: the first SELECT autoflushes the restored header, so
+            # a name collision can surface HERE, not just at commit.
+            note = await ASSEMBLY_HISTORY.note_of_step(session, assembly, direction)
+            await _reject_restore_integrity_violations(
+                session, owner_id, assembly_id, note
+            )
+            notice = await cross_back(session, assembly, note, direction)
             await parts_follow(session, assembly_id, before)
             assembly.doc_version += 1
             await session.commit()
@@ -1196,7 +1212,8 @@ async def _restore_history_step(
             history_cursor=assembly.history_cursor,
             doc_version=assembly.doc_version,
         )
-    return await graph_response(session, assembly)
+    graph = await graph_response(session, assembly)
+    return graph if notice is None else graph.model_copy(update={"notice": notice})
 
 
 @router.post("/{assembly_id}/undo")

@@ -3400,6 +3400,24 @@ export interface components {
             type: "concentric";
         };
         /**
+         * CopySource
+         * @description A part this one was copied from, itself or through other copies.
+         */
+        CopySource: {
+            /**
+             * Ids
+             * @description That part's feature (or generated member) id -> this part's
+             */
+            ids: {
+                [key: string]: string;
+            };
+            /**
+             * Part Id
+             * Format: uuid
+             */
+            part_id: string;
+        };
+        /**
          * CustomMaterial
          * @description The copy a document holds.
          */
@@ -5065,6 +5083,11 @@ export interface components {
              */
             mirrors?: components["schemas"]["EvaluatedMirror"][];
             /**
+             * Part Copies
+             * @description Parts that are copies of others: a reference picked on one is read on the other (:mod:`loft_wire.part_copies`). Omitted while empty.
+             */
+            part_copies?: components["schemas"]["PartCopy"][];
+            /**
              * Patterns
              * @description Component patterns (ASM-A3), expanded after the solve in order_index order. Omitted while empty, so a request without patterns dumps exactly as before they existed.
              */
@@ -5564,6 +5587,11 @@ export interface components {
              * @description The colors of the parts (APPEARANCE-ASSEMBLY-MIXED), one entry per part_key, at any depth. Parts left out carry no color. The gateway fills it in from the stored parts when it is omitted.
              */
             part_appearances?: components["schemas"]["PartAppearances"][];
+            /**
+             * Part Copies
+             * @description Parts that are copies of others: a reference picked on one is read on the other (:mod:`loft_wire.part_copies`). Omitted while empty.
+             */
+            part_copies?: components["schemas"]["PartCopy"][];
             /**
              * Patterns
              * @description Component patterns (ASM-A3), expanded after the solve in order_index order. Omitted while empty, so a request without patterns dumps exactly as before they existed.
@@ -8490,6 +8518,19 @@ export interface components {
              * @description The ``part_key`` of the occurrences it colors
              */
             part_key: string;
+        };
+        /**
+         * PartCopy
+         * @description A part made by copying another into a design, and what it was copied from.
+         */
+        PartCopy: {
+            /**
+             * Part Id
+             * Format: uuid
+             */
+            part_id: string;
+            /** Sources */
+            sources: components["schemas"]["CopySource"][];
         };
         /**
          * PathSketchCurve

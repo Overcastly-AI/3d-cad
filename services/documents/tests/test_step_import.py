@@ -129,10 +129,12 @@ def test_assembly_import_dedups_parts_and_places_instances(client: TestClient) -
     body = response.json()
     assert body["kind"] == "assembly"
 
-    # Two deduped part documents (BODY_A once, BODY_B once).
+    # Two deduped parts (BODY_A once, BODY_B once), the assembly's own: the one file
+    # that was imported is the one document in the lists.
     assert len(body["part_ids"]) == 2
-    parts = client.get("/api/v1/parts", headers=_headers()).json()["parts"]
-    assert len(parts) == 2
+    assert client.get("/api/v1/parts", headers=_headers()).json()["parts"] == []
+    own = {row["id"]: row["name"] for row in body["assembly"]["own_parts"]}
+    assert own == dict(zip(body["part_ids"], ("Bracket", "Pin"), strict=True))
 
     instances = body["assembly"]["instances"]
     assert len(instances) == 3
@@ -358,3 +360,20 @@ def test_owner_scoping_part_names_dont_collide_across_owners(
         client, name="A2", has_structure=True, products=products, owner=other
     )
     assert second.status_code == 201, second.text
+
+
+def test_part_names_are_unique_within_the_imported_assembly_only(
+    client: TestClient,
+) -> None:
+    """Two bodies by one name are told apart; a part in the list by it is no matter."""
+    listed = client.post("/api/v1/parts", json={"name": "Pin"}, headers=_headers())
+    assert listed.status_code == 201, listed.text
+    products = [
+        _product(name="Pin", body_id=BODY_A, body_step=STEP_A, placement=_pos(0, 0, 0)),
+        _product(name="Pin", body_id=BODY_B, body_step=STEP_B, placement=_pos(9, 0, 0)),
+    ]
+    for name in ("A1", "A2"):
+        made = _post_import(client, name=name, has_structure=True, products=products)
+        assert made.status_code == 201, made.text
+        graph = made.json()["assembly"]
+        assert [row["name"] for row in graph["own_parts"]] == ["Pin", "Pin (2)"]

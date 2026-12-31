@@ -317,6 +317,26 @@ POST_ASSEMBLIES_ASSEMBLY_ID_MOVE: Final = Operation(
     required_query=(),
 )
 
+POST_ASSEMBLIES_ASSEMBLY_ID_PARTS_PART_ID_COPY_HERE: Final = Operation(
+    operation_id="copy_part_here_api_v1_assemblies__assembly_id__parts__part_id__copy_here_post",
+    method="POST",
+    path="/api/v1/assemblies/{assembly_id}/parts/{part_id}/copy-here",
+    request_model="PartCopyHere",
+    response_model="AssemblyGraphResponse",
+    path_params=("assembly_id", "part_id",),
+    required_query=(),
+)
+
+POST_ASSEMBLIES_ASSEMBLY_ID_PARTS_PART_ID_SAVE_OUT: Final = Operation(
+    operation_id="save_part_out_api_v1_assemblies__assembly_id__parts__part_id__save_out_post",
+    method="POST",
+    path="/api/v1/assemblies/{assembly_id}/parts/{part_id}/save-out",
+    request_model="PartSaveOut",
+    response_model="AssemblyGraphResponse",
+    path_params=("assembly_id", "part_id",),
+    required_query=(),
+)
+
 POST_ASSEMBLIES_ASSEMBLY_ID_PATTERNS: Final = Operation(
     operation_id="create_pattern_api_v1_assemblies__assembly_id__patterns_post",
     method="POST",
@@ -1492,6 +1512,8 @@ OPERATIONS: Final[Mapping[str, Operation]] = MappingProxyType(
         "delete_mirror_api_v1_assemblies__assembly_id__mirrors__mirror_id__delete": DELETE_ASSEMBLIES_ASSEMBLY_ID_MIRRORS_MIRROR_ID,
         "update_mirror_api_v1_assemblies__assembly_id__mirrors__mirror_id__patch": PATCH_ASSEMBLIES_ASSEMBLY_ID_MIRRORS_MIRROR_ID,
         "move_assembly_api_v1_assemblies__assembly_id__move_post": POST_ASSEMBLIES_ASSEMBLY_ID_MOVE,
+        "copy_part_here_api_v1_assemblies__assembly_id__parts__part_id__copy_here_post": POST_ASSEMBLIES_ASSEMBLY_ID_PARTS_PART_ID_COPY_HERE,
+        "save_part_out_api_v1_assemblies__assembly_id__parts__part_id__save_out_post": POST_ASSEMBLIES_ASSEMBLY_ID_PARTS_PART_ID_SAVE_OUT,
         "create_pattern_api_v1_assemblies__assembly_id__patterns_post": POST_ASSEMBLIES_ASSEMBLY_ID_PATTERNS,
         "delete_pattern_api_v1_assemblies__assembly_id__patterns__pattern_id__delete": DELETE_ASSEMBLIES_ASSEMBLY_ID_PATTERNS_PATTERN_ID,
         "update_pattern_api_v1_assemblies__assembly_id__patterns__pattern_id__patch": PATCH_ASSEMBLIES_ASSEMBLY_ID_PATTERNS_PATTERN_ID,

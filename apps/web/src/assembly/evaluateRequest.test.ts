@@ -260,4 +260,20 @@ describe("buildEvaluateAssemblyRequest", () => {
     const req = buildEvaluateAssemblyRequest(graph(), new Map());
     expect(req.instances[0]?.features).toEqual([]);
   });
+
+  it("carries which parts are copies, and says nothing when none is", () => {
+    const trees = new Map([["part-1", tree("part-1")]]);
+    expect(buildEvaluateAssemblyRequest(graph(), trees)).not.toHaveProperty(
+      "part_copies",
+    );
+    const part_copies = [
+      {
+        part_id: "part-1",
+        sources: [{ part_id: "part-0", ids: { "f-old": "f-sketch" } }],
+      },
+    ];
+    expect(
+      buildEvaluateAssemblyRequest(graph({ part_copies }), trees).part_copies,
+    ).toEqual(part_copies);
+  });
 });

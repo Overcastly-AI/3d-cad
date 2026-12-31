@@ -539,6 +539,8 @@ async def update_part(
         else await design_to_rename_in(session, owner_id, part_id)
     )
     part = await get_owned_part(session, owner_id, part_id, for_update=True)
+    if design is not None and part.design_id != design.id:
+        design = None  # saved out of the design while this waited for it
     if part.tree_version != request.expected_tree_version:
         raise ValidationApiError(
             "Stale part version: the part changed since it was last read.",
