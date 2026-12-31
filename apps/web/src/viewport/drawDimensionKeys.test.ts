@@ -4,6 +4,7 @@ import {
   bufferDrawKey,
   bufferHasText,
   bufferedText,
+  startsAName,
   type DrawKeyBuffer,
 } from "./drawDimensionKeys";
 
@@ -103,18 +104,23 @@ describe("bufferDrawKey", () => {
   });
 });
 
-describe("signed values (typed coordinates, G2)", () => {
-  const SIGNED = { draftId: "point", fieldCount: 2, signed: true };
+describe("a leading minus", () => {
+  it("is kept, so a coordinate is negative and a size is refused", () => {
+    expect(type(["-", "3", ".", "2", "5"])?.text).toEqual(["-3.25", ""]);
+  });
+});
 
-  it("a minus starts a signed value and is kept", () => {
-    expect(type(["-", "3", ".", "2", "5"], SIGNED)?.text).toEqual([
-      "-3.25",
-      "",
-    ]);
+describe("a name typed where letters are shortcuts", () => {
+  const event = (key: string, caps = false) => ({
+    key,
+    getModifierState: () => caps,
   });
 
-  it("a size is never signed: without the option a minus is not ours", () => {
-    expect(bufferDrawKey(null, "-", OPTIONS).kind).toBe("ignored");
+  it("starts at a capital, unless Caps Lock made it one", () => {
+    expect(startsAName(event("H"))).toBe(true);
+    expect(startsAName(event("h"))).toBe(false);
+    expect(startsAName(event("H", true))).toBe(false);
+    expect(startsAName(event("Tab"))).toBe(false);
   });
 });
 
@@ -133,8 +139,8 @@ describe("formulas (QA-RECT-BOX-NAMES)", () => {
     expect(buffer!.apply).toBe(true);
   });
 
-  it("an operator never starts a size, even mid-drag", () => {
-    for (const key of ["-", "*", " ", "/"]) {
+  it("an operator other than minus never starts a size, even mid-drag", () => {
+    for (const key of ["*", " ", "/"]) {
       expect(bufferDrawKey(null, key, DRAGGING).kind).toBe("ignored");
     }
   });
