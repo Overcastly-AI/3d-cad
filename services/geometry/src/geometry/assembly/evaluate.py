@@ -66,6 +66,7 @@ from loft_wire.assemblies import (
     mate_instance_ids,
     nested_occurrence_id,
 )
+from loft_wire.component_hold import HoldStatus
 from loft_wire.component_mirrors import MirrorCopyRef, MirrorState
 from loft_wire.component_patterns import (
     PatternCopyRef,
@@ -94,6 +95,7 @@ from loft_wire.omitted_occurrences import (
 from loft_wire.part_copies import PartCopy, PartFamily, models_onto_shown
 from py_kit.errors import ValidationApiError
 
+from geometry.assembly.holds import find_holds, holds_onto_shown
 from geometry.assembly.in_context import part_id_of, solve_in_context
 from geometry.assembly.mirrors import (
     MirrorSeed,
@@ -558,6 +560,8 @@ class SolvedAssembly:
     in_context: list[InContextStatus] = field(default_factory=list["InContextStatus"])
     #: Each of this assembly's own mirrors: its twins, or why it placed none.
     mirror_states: list[MirrorState] = field(default_factory=list["MirrorState"])
+    #: How each hold of this assembly's own components resolved.
+    holds: list[HoldStatus] = field(default_factory=list["HoldStatus"])
     #: Every sub-assembly solved for this tree, at any depth, keyed by its
     #: ``part_key`` (one document at one version, solved once however often it
     #: is instanced). The STEP export rebuilds the product tree from it.
@@ -718,11 +722,13 @@ def _onto_shown(
 ) -> EvaluateAssemblyRequest:
     """*request* with its joints, patterns and mirrors naming the faces of the parts
     the occurrences show now (:mod:`loft_wire.part_copies`)."""
-    ids = ids_shown(part_family(request), occurrences)
+    family = part_family(request)
+    ids = ids_shown(family, occurrences)
     if not ids:
         return request
     return request.model_copy(
         update={
+            "instances": holds_onto_shown(request.instances, occurrences, family),
             "mates": models_onto_shown(request.mates, ids),
             "patterns": models_onto_shown(request.patterns, ids),
             "mirrors": models_onto_shown(request.mirrors, ids),
@@ -752,6 +758,7 @@ def _solve(
         if occ.occurrence_id in mated and occ.part_key not in names_of:
             names_of[occ.part_key] = parts[occ.part_key].face_names()
 
+    held = find_holds(request, occurrences, lambda key: parts[key].face_names())
     instance_errors: dict[uuid.UUID, FeatureError] = {}
     nested: list[ResolvableInstance] = []
     direct_bodies: dict[uuid.UUID, BodyShape] = {}
@@ -761,8 +768,8 @@ def _solve(
             assert occ.error is not None
             instance_errors[occ.occurrence_id] = occ.error
             continue
-        bodied_groups.add(occ.group_id)
-        if not occ.path:
+        bodied_groups.add(held.root_of(occ.group_id))
+        if not occ.path and occ.group_id not in held.carried:
             direct_bodies[occ.occurrence_id] = occ.body
             continue
         nested.append(
@@ -771,8 +778,8 @@ def _solve(
                 body=occ.body,
                 placement=occ.seed,
                 face_names=names_of.get(occ.part_key),
-                group_id=occ.group_id,
-                offset=occ.offset,
+                group_id=held.root_of(occ.group_id),
+                offset=held.offset_of(occ.group_id, occ.offset),
             )
         )
 
@@ -828,6 +835,7 @@ def _solve(
             ),
         )
 
+    held.place(request, solved)
     sub_assembly_poses = {
         inst.instance_id: solved.get(inst.instance_id, inst.placement)
         for inst in request.instances
@@ -876,6 +884,7 @@ def _solve(
         all_pattern_states=_all_pattern_states(request, pattern_states, subs),
         mirror_states=mirror_states,
         subs=subs,
+        holds=held.statuses(request, solved),
     )
 
 
@@ -1305,6 +1314,7 @@ def evaluate_assembly(request: EvaluateAssemblyRequest) -> EvaluateAssemblyResul
         pattern_states=solved_assembly.pattern_states,
         mirror_states=solved_assembly.mirror_states,
         in_context=solved_assembly.in_context,
+        holds=solved_assembly.holds,
         omitted=solved_assembly.omitted(),
         incomplete=solved_assembly.incomplete(),
     )

@@ -46,6 +46,7 @@ from loft_wire.assembly_mates import MateFaceRef as MateFaceRef
 from loft_wire.assembly_mates import MateGeometryRef as MateGeometryRef
 from loft_wire.assembly_mates import MateParams as MateParams
 from loft_wire.assembly_mates import mate_instance_ids as mate_instance_ids
+from loft_wire.component_hold import MAX_HOLDS, ComponentHold, HoldStatus, hold_field
 from loft_wire.component_mirrors import (
     MAX_ASSEMBLY_MIRRORS,
     EvaluatedMirror,
@@ -83,7 +84,6 @@ from loft_wire.geometry import (
     BoundingBox,
     ExportFormat,
     ShapeProperties,
-    Vec3,
 )
 from loft_wire.in_context import MAX_IN_CONTEXT_LINKS, InContextStatus
 from loft_wire.joints import JointState
@@ -92,6 +92,9 @@ from loft_wire.names import REFUSE_UNSAFE_NAME_CHARS
 from loft_wire.omitted_occurrences import OmittedOccurrences
 from loft_wire.part_copies import MAX_PART_COPIES, PartCopy
 from loft_wire.parts import PartResponse
+from loft_wire.placement import IDENTITY_PLACEMENT as IDENTITY_PLACEMENT
+from loft_wire.placement import Placement as Placement
+from loft_wire.placement import Quat as Quat
 from loft_wire.signatures import CylindricalFaceSignature, WritesReferences
 from loft_wire.units import (
     DECIMAL_PLACES_DESCRIPTION,
@@ -213,46 +216,6 @@ def occurrence_id(path: Sequence[uuid.UUID]) -> uuid.UUID:
     for instance_id in reversed(path[:-1]):
         current = nested_occurrence_id(instance_id, current)
     return current
-
-
-# --- placement + orientation (§1.5) ---------------------------------------------
-
-
-class Quat(BaseModel):
-    """Unit quaternion — the solver's internal orientation representation (§2.3).
-
-    Gimbal-free, minimal, and renormalizes cleanly under iteration (design
-    §2.3), so no lossy Euler/matrix conversion crosses the boundary. All four
-    components are required — a partial quaternion is a request-validation 422,
-    never a silently-defaulted rotation. Identity is ``(0, 0, 0, 1)``; the
-    solver renormalizes to the unit sphere, so an authored value need not be
-    exactly unit-length.
-    """
-
-    x: float = Field(description="Vector part i-component (full precision)")
-    y: float = Field(description="Vector part j-component (full precision)")
-    z: float = Field(description="Vector part k-component (full precision)")
-    w: float = Field(description="Scalar part (full precision); 1 for identity")
-
-
-class Placement(BaseModel):
-    """A rigid pose — translation + orientation — of an instance (design §2.3).
-
-    ``position`` is the world-mm translation; ``orientation`` defaults to the
-    identity quaternion so an authored instance with no rotation carries a
-    minimal placement. On the wire everywhere (authored seed AND solved result,
-    §4) so the solver never converts representation at the boundary.
-    """
-
-    position: Vec3 = Field(description="Translation, world mm")
-    orientation: Quat = Field(
-        default=Quat(x=0.0, y=0.0, z=0.0, w=1.0),
-        description="Unit quaternion orientation; identity (0,0,0,1) by default",
-    )
-
-
-#: The identity placement — origin, unrotated. The default authored seed.
-IDENTITY_PLACEMENT = Placement(position=Vec3(x=0.0, y=0.0, z=0.0))
 
 
 # --- CRUD / response DTOs (documents API + gateway aggregation) ------------------
@@ -787,6 +750,7 @@ class EvaluatedInstance(BaseModel):
         "sub-assemblies dumps exactly as before they existed.",
     )
     fastener: FastenerInfo | None = fastener_field()
+    hold: ComponentHold | None = hold_field()
 
 
 class EvaluateAssemblyRequest(BaseModel):
@@ -1123,6 +1087,14 @@ class EvaluateAssemblyResult(BaseModel):
         description="Each in-context link whose context is this assembly "
         "(ASM-A3-IN-CONTEXT): resolved, or why not. The meshes above already "
         "use the resolved values. Omitted while empty.",
+    )
+    holds: list[HoldStatus] = Field(
+        default_factory=list["HoldStatus"],
+        max_length=MAX_HOLDS,
+        exclude_if=_is_empty,
+        json_schema_extra=_drop_schema_default,
+        description="Each component of this assembly held on a face: found, or why "
+        "not. The placements above already follow. Omitted while empty.",
     )
     omitted: OmittedOccurrences | None = Field(
         default=None,
