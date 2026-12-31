@@ -335,53 +335,21 @@ describe("the construction toggle never reads active for the frame", () => {
  * shed the more useful words — which is exactly why the ranking needs a guard
  * of its own.
  */
-describe("the offer rail participates in the band's measured label tier", () => {
-  /** A selection that unlocks at least one verb, so the rail is mounted. */
-  function selectOneEdge(): void {
+describe("what the sketch says of itself", () => {
+  it("is over the view, so a longer line never moves a tool", () => {
     drawUnsavedRectangle();
     const store = useSketchStore.getState();
     store.clearSelection();
     store.selectAt({ x: 20, y: 0 }, 1); // the rectangle's bottom edge
-    expect(useSketchStore.getState().selection).toHaveLength(1);
-  }
-
-  it("declares a priority ABOVE the Constrain group's", () => {
-    selectOneEdge();
     render(<SketchStrip onSave={vi.fn()} saving={false} saveError={null} />);
 
-    const rail = screen.getByTestId("dimension-hint");
-    const constrain = screen
-      .getByTestId("constraint-group-relational")
-      .closest("[data-label-priority]");
-
-    const railPriority = Number(rail.getAttribute("data-label-priority"));
-    const constrainPriority = Number(
-      constrain?.getAttribute("data-label-priority"),
-    );
-    expect(Number.isFinite(railPriority), "the rail joins the ladder").toBe(
-      true,
-    );
-    expect(
-      Number.isFinite(constrainPriority),
-      "the Constrain group joins the ladder",
-    ).toBe(true);
-    expect(railPriority).toBeGreaterThan(constrainPriority);
-  });
-
-  it("keeps every offer's keycap when the band sheds the rail's words", () => {
-    selectOneEdge();
-    render(<SketchStrip onSave={vi.fn()} saving={false} saveError={null} />);
-
-    const offers = screen.getAllByTestId(/^verb-hint-/);
-    expect(offers.length).toBeGreaterThan(0);
-    for (const offer of offers) {
-      // The word hides by ancestor-attribute CSS; the Kbd cap carries no such
-      // rule, so a shed rail still says "this key is live" instead of vanishing.
-      expect(offer.querySelector("kbd")?.className ?? "").not.toContain(
-        "data-labels=off",
-      );
-      expect(offer.querySelector("span")?.className ?? "").toContain(
-        "[[data-labels=off]_&]:hidden",
+    expect(screen.getAllByTestId(/^verb-hint-/).length).toBeGreaterThan(0);
+    for (const id of ["selection-readout", "dimension-hint"]) {
+      expect(
+        screen.getByTestId(id).closest("[data-band-overlay]"),
+      ).not.toBeNull();
+      expect(screen.getByTestId("sketch-strip")).not.toContainElement(
+        screen.getByTestId(id),
       );
     }
   });

@@ -234,7 +234,7 @@ test("House set says it is in Construction, and Turn on brings it to the sheet",
   await page.getByTestId("drawing-house-set-elsewhere").click();
   await expect(page.getByTestId("drawing-house-set")).toBeFocused();
   await expect(page.getByTestId("drawing-action-error")).toHaveCount(0);
-  await expect(page.getByTestId("drawing-sheet-more")).toHaveCount(0);
+  await expect(page.getByTestId("drawing-house-set-elsewhere")).toHaveCount(0);
 });
 
 test("add-ons that cannot be loaded are said, and Try again brings the tools", async ({

@@ -24,7 +24,7 @@ import { buildTools } from "../features/customFeature";
  * Words before Create's and Modify's: a plugin's glyph is generic, so its
  * title is the only thing that names it (`CreateStrip`'s LABEL_PRIORITY).
  */
-export const BUILD_LABEL_PRIORITY = 35;
+export const BUILD_LABEL_PRIORITY = 55;
 
 /**
  * The plugins on the Build row, in order; the rest are in BUILD ▾.
@@ -77,6 +77,7 @@ export function BuildToolGroup({
       labelPriority={BUILD_LABEL_PRIORITY}
       more={more}
       moreTestId="build-more"
+      namesOnly
       data-testid="build-tools"
     >
       {row.map((manifest) => (

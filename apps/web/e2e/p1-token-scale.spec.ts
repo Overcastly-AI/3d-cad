@@ -211,7 +211,8 @@ test.describe("design-system P1 — measured, 1440x900", () => {
       let tallest = 0;
       for (const el of band.querySelectorAll("button")) {
         const r = el.getBoundingClientRect();
-        if (r.height === 0) continue;
+        // What hangs from the band into the view is not in it.
+        if (r.height === 0 || el.closest("[data-band-overlay]")) continue;
         top = Math.min(top, r.top);
         bottom = Math.max(bottom, r.bottom);
         tallest = Math.max(tallest, r.height);
@@ -420,4 +421,64 @@ test.describe("hole editor clamp — the tallest form", () => {
       });
     });
   }
+});
+
+test.describe("a tool's card has the room at 1280x800", () => {
+  test.use({ viewport: { width: 1280, height: 800 } });
+
+  /** Parts of the open card that hold more than they show. */
+  const cut = (page: Page) =>
+    page.evaluate(() =>
+      Array.from(
+        document.querySelectorAll<HTMLElement>(
+          "[data-editor-card], [data-editor-card] *",
+        ),
+      )
+        .filter(
+          (el) =>
+            el.scrollHeight > el.clientHeight + 1 &&
+            /auto|scroll/.test(getComputedStyle(el).overflowY),
+        )
+        .map((el) => `${el.className}: ${el.scrollHeight}/${el.clientHeight}`),
+    );
+
+  test("Hole, Fillet and Extrude show every field, and the part's panel makes way", async ({
+    page,
+  }) => {
+    await partWithBody(page);
+    const panel = page.getByTestId("body-inspector");
+    await expect(panel).toBeVisible();
+
+    await page.getByTestId("new-hole").click();
+    await clickTopFace(page);
+    await expect(page.getByTestId("hole-face")).toContainText("10");
+    await expect(panel).toBeHidden();
+    expect(await cut(page), "simple, through all").toEqual([]);
+    await page.getByTestId("hole-depth-blind").click();
+    for (const type of ["counterbore", "countersink"]) {
+      await page.getByTestId(`hole-type-${type}`).click();
+      expect(await cut(page), `${type}, blind`).toEqual([]);
+    }
+    await page.getByTestId("hole-type-simple").click();
+    await page.getByTestId("hole-depth-through").click();
+    await page.getByTestId("hole-thread-toggle").click();
+    await page.getByTestId("hole-tapped").click();
+    await expect(page.getByTestId("hole-thread-size")).toBeVisible();
+    expect(await cut(page), "tapped, through all").toEqual([]);
+    await page.getByTestId("in-command-cancel").click();
+    await expect(panel).toBeVisible();
+
+    await page.getByTestId("new-fillet").click();
+    await expect(page.locator("[data-editor-card]")).toBeVisible();
+    await expect(panel).toBeHidden();
+    expect(await cut(page), "fillet").toEqual([]);
+    await page.getByTestId("in-command-cancel").click();
+
+    await page.getByTestId("new-extrude").click();
+    const extent = page.getByTestId("extrude-extent");
+    for (const value of ["one_side", "symmetric", "to_face"]) {
+      await extent.selectOption(value);
+      expect(await cut(page), `extrude, ${value}`).toEqual([]);
+    }
+  });
 });

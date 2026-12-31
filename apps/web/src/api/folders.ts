@@ -235,6 +235,16 @@ export function folderPathLabel(
 /** What the root of a drawer is called wherever a folder name would go. */
 export const UNFILED_LABEL = "Unfiled";
 
+/** Every folder by its whole path, for a select; "" is unfiled. */
+export const folderOptions = (folders: readonly FolderResponse[]) => [
+  { value: "", label: UNFILED_LABEL },
+  // Sorted by the path a human reads, so a nested folder sits under its parent
+  // rather than wherever the server's name order happened to put it.
+  ...folders
+    .map(({ id }) => ({ value: id, label: folderPathLabel(folders, id) }))
+    .sort((a, b) => a.label.localeCompare(b.label)),
+];
+
 /** The folders directly inside `parentId` (null = the drawer's top level). */
 export function childFolders(
   folders: readonly FolderResponse[],

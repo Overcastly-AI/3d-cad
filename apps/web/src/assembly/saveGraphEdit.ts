@@ -108,6 +108,28 @@ export const groundedEdit = (id: string, grounded: boolean): GraphEdit => ({
   done: (graph) => instanceIn(graph, id)?.grounded === grounded,
 });
 
+const showing = (graph: GraphPart, partId: string) =>
+  (graph.instances ?? [])
+    .filter((row) => row.ref_document_id === partId)
+    .map((row) => row.id);
+const ownPart = (graph: GraphPart, id: string) =>
+  graph.own_parts?.find((part) => part.id === id);
+
+/** One of the assembly's own parts becomes a file; its components stay. */
+export const partSavedOut = (partId: string): GraphEdit => ({
+  what: "This part",
+  of: (graph) => [ownPart(graph, partId)?.name, showing(graph, partId)],
+  done: (graph) =>
+    ownPart(graph, partId) === undefined && showing(graph, partId).length > 0,
+});
+
+/** Every component of a linked part shows a copy; the part is not touched. */
+export const partCopied = (partId: string): GraphEdit => ({
+  what: "This part",
+  of: (graph) => [ownPart(graph, partId) !== undefined, showing(graph, partId)],
+  done: (graph) => showing(graph, partId).length === 0,
+});
+
 export const placementEdit = (
   id: string,
   placement: InstanceResponse["placement"],

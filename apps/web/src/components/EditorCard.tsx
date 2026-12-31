@@ -19,7 +19,7 @@
  * ruled frame, so a clamped card reads as one instrument with its anchor block
  * and action row ruled off, not as three floating boxes):
  *
- *   ┌───────────────────────────┐  ← top-3, w-editor
+ *   ┌───────────────────────────┐  ← top-2, w-editor
  *   │ NEW HOLE                  │
  *   │ FACE   Face at 5, 5, 10 ⟳ │  ← header, pinned (shrink-0)
  *   ├───────────────────────────┤
@@ -113,15 +113,20 @@ export function EditorCard({
             // keeps that safe: the tallest card still leaves the panel its
             // floor, so the column can never overflow into the HUD lane. Both
             // resolve because the rail's height is definite.
-            "pointer-events-auto max-h-rail-card min-h-0 shrink-0"
+            cx(
+              "pointer-events-auto min-h-0",
+              // On the right the panels are away meanwhile (`ChromeRail`), and
+              // one that stays, as Parameters, keeps its share.
+              seat === "right" ? "max-h-full" : "max-h-rail-card shrink-0",
+            )
           : // Floating: seat-aware clearance, the same pair `FloatingPanel`
             // uses. A card on the RIGHT must also clear the in-canvas reference
             // cube, because covering the view gizmo is a mandate-3a defect
             // (measured: a right-seated hole editor drew its footer over it).
             cx(
-              "absolute top-3",
+              "absolute top-2",
               seat === "right"
-                ? "right-3 max-h-cube-card"
+                ? "right-2 max-h-cube-card"
                 : "left-editor max-h-hud-card",
             ),
         className,

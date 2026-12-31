@@ -44,6 +44,8 @@ A new route that lists, searches, exports, links or copies parts needs a line he
 
 ## Across the line, there and back
 
+**On screen.** A component's right-click menu, in the tree and the 3D view, has "Save as its own part" when the part belongs to the assembly and "Make a copy here (4 components)" when it is linked; the shared row of several copies has it too. Saving asks for a name and a folder, and a taken name is said under the field. In the tree a linked component carries a link mark, also where every one is linked; an own part carries none. Undo's `notice` is a quiet line at the bottom left, which stays until it is dismissed.
+
 **Undo.** Each move is one undo step of the design. Whose a part is belongs to its row, so the step of a save notes it (`saved_out` in the snapshot). A step without the note, as every older one, leaves each part where it is. Undoing a save takes the part back with all later work. If another assembly shows the part by then, it stays its own part, the rest of the step is undone, and the response's `notice` says so once. A drawing does not stop the undo: an own part can be drawn too.
 
 **What names a face of the part.** A save keeps every id. A copy has new ones:

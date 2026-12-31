@@ -72,6 +72,32 @@ describe("undo in an assembly", () => {
     expect(onRestored).toHaveBeenCalledOnce();
   });
 
+  it("says once what it could not take back, and the next step still runs", async () => {
+    const notice = "Leaf A stays its own part: Motor mount uses it.";
+    undo.mockResolvedValueOnce({ ...graphAt(9), notice });
+    undo.mockResolvedValueOnce(graphAt(10));
+    const { hook } = setup({ graph: graphAt(8), writing: false });
+    const press = () =>
+      act(async () => {
+        hook.result.current.undo();
+        await Promise.resolve();
+      });
+    await press();
+    expect(hook.result.current.historyError).toEqual({
+      step: "undo",
+      tone: "kept",
+      message: notice,
+    });
+    noteOwnVersion("asm", 9);
+    hook.rerender({ graph: graphAt(9), writing: false });
+    await press();
+    expect(undo).toHaveBeenLastCalledWith("asm", 9);
+    // Not said again, and not taken away unread.
+    expect(hook.result.current.historyError?.message).toBe(notice);
+    act(() => hook.result.current.dismissHistoryError());
+    expect(hook.result.current.historyError).toBeNull();
+  });
+
   it("is dropped when that edit is refused, also over another window's", async () => {
     for (const after of [7, 8]) {
       const { hook } = setup({ graph: graphAt(7), writing: true });

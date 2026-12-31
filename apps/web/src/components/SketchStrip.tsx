@@ -99,6 +99,7 @@ import {
   type SketchPlaneSpec,
 } from "../sketch/plane";
 import { useSketchStore } from "../sketch/store";
+import type { SketchTool } from "../sketch/tools";
 import { DRAW_TOOLS, MODIFY_TOOLS } from "./sketchTools";
 import { ProjectPrompt, SplinePrompt } from "./SketchToolPrompts";
 import { useDocumentLengthUnit, useHeldUnit } from "../units/documentUnit";
@@ -112,29 +113,18 @@ interface ConstraintSpec {
 }
 
 /**
- * The sketch strip's rung of `CommandBand`'s measured label ladder (guarantee
- * #3 — higher keeps its words longer). Two levels, because at the 1280 floor
- * the strip has exactly two spendable sets of words and they are not worth the
- * same per pixel.
- *
- * Measured at 1280x800 BEFORE this ranking existed (QA-R1, reproduced 3/3):
- * idle the strip needs 1258.8px and fits; ONE offer takes it to 1288.2 and
- * clips CANCEL SKETCH; three offers take it to 1419.4 and clip the relational
- * flyout, Construction, FINISH and CANCEL — with `scrollWidth === clientWidth`,
- * so a real click at `sketch-save`'s own centre did nothing. Every ToolButton
- * on this strip is already icon-only, so the band's ladder had NOTHING to shed
- * (the three Flyout triggers were opted out of it) and measured itself into the
- * "icon" tier while saving 0px — a tier that reported work it had not done.
- *
- * The offer rail outranks the flyout triggers: the rail's words name what THIS
- * selection can do and disappear with it, while "Geometric"/"Dimension"/
- * "Relational" are permanent captions over icons that keep a tooltip and a
- * one-click menu. So the flyouts pay first (205.6px of words) and the rail
- * keeps its 129.2px, which is the ranking the band arrives at unaided at 1280
- * and 1366 and reverses — everything labelled — at 1440.
+ * Which words stay when the row runs out of room (higher stays longer): the
+ * way out, then the tools a hand goes to most, then the families of
+ * constraints, whose glyphs open named lists. Modify folds first.
  */
-const RAIL_LABEL_PRIORITY = 1;
-const CONSTRAIN_LABEL_PRIORITY = -1;
+const LABEL_PRIORITY = {
+  finish: 60,
+  common: 50,
+  constrain: 20,
+  draw: 10,
+  modify: 0,
+} as const;
+const COMMON_TOOLS: readonly SketchTool[] = ["line", "rect", "circle"];
 
 /**
  * The constraint verbs, grouped by the family the constraint belongs to —
@@ -558,34 +548,9 @@ function FacePickPrompt({
 }
 
 /**
- * The strip's status cell — a two-tier title-block reading matching the band's
- * grouped eyebrows: a stamped mode eyebrow (Plane / Sketch) over the active
- * plane and, while drawing, the live selection. Names the mode in the band
- * itself, reinforcing the breadcrumb (UI-REVIEW 2026-07-16, Track C).
- */
-function StatusCell({
-  eyebrow,
-  children,
-}: {
-  eyebrow: string;
-  children: ReactNode;
-}) {
-  return (
-    <div className="flex shrink-0 flex-col justify-center px-1.5 py-1">
-      <span className="px-1 pb-0.5 font-display text-2xs uppercase tracking-[0.16em] text-gauge">
-        {eyebrow}
-      </span>
-      <div className="flex items-center gap-2 whitespace-nowrap px-1 font-data text-xs">
-        {children}
-      </div>
-    </div>
-  );
-}
-
-/**
  * One cap on the offer rail: a stamped keycap and a plain verb, a real button
  * so the same affordance serves the keyboard (press the key) and the pointer
- * (click the cap). The label sheds with the band's measured label tier.
+ * (click the cap).
  */
 function OfferCap({
   testId,
@@ -612,7 +577,7 @@ function OfferCap({
       className="flex items-center gap-1 rounded-sm hover:text-mist focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brass motion-safe:transition-colors"
     >
       <Kbd>{keyCap}</Kbd>
-      <span className="[[data-labels=off]_&]:hidden">{label}</span>
+      <span>{label}</span>
     </button>
   );
 }
@@ -859,107 +824,23 @@ export function SketchStrip({
 
   return (
     <>
-      {/* One thin instrument row, now the LEFT of the full-width top band:
-          status → draw tools → constraint families → construction → finish.
-          The band (TopToolbar) supplies the edge-to-edge chrome; this strip
-          brings only its own hairline-divided cells (no bordered box), so the
-          band reads as one continuous CAD toolbar. */}
       <div
         aria-label="Sketch"
         data-testid="sketch-strip"
         className="flex items-stretch divide-x divide-hairline"
       >
-        <StatusCell eyebrow={mode === "plane" ? "Plane" : "Sketch"}>
-          <span className="text-mist" data-testid="sketch-step">
-            {mode === "plane" ? "Pick a plane" : `On ${describePlane(plane)}`}
-          </span>
-          {mode === "draw" ? (
-            <>
-              <span aria-hidden className="text-etch">
-                ·
-              </span>
-              <span className="text-gauge" data-testid="selection-readout">
-                {describeSelection(selection)}
-                {constraintCount > 0 ? ` · ${constraintCount} applied` : ""}
-              </span>
-              {/* OPEN ENDS (helical-gear gap G8): the profile's unjoined ends,
-                  counted here and ringed in the viewport, so a loop open by
-                  microns is known BEFORE the extrude or loft that needs it
-                  closed. Flag ink only when one is a near miss: an invisible
-                  gap is the dangerous kind. The tooltip names the gap. */}
-              {openEndReport !== null ? (
-                <>
-                  <span aria-hidden className="text-etch">
-                    ·
-                  </span>
-                  <span
-                    data-testid="open-ends"
-                    title={openEndReport.title}
-                    className={
-                      openEndReport.nearMiss ? "text-flag" : "text-gauge"
-                    }
-                  >
-                    {openEndReport.label}
-                  </span>
-                </>
-              ) : null}
-              {/* THE OFFER RAIL — the selection's next moves, keyboard-first.
-                  Quiet by construction: stamped keycaps and plain verbs, brass
-                  only on the cap, sitting in the readout's own row so it reads
-                  as instrument guidance and not a banner. Each cap is a real
-                  button, so the same affordance serves the keyboard and the
-                  pointer — press the letter, or click the letter. */}
-              {verbHints.length > 0 || deletable ? (
-                <>
-                  <span aria-hidden className="text-etch">
-                    ·
-                  </span>
-                  <span
-                    role="status"
-                    data-testid="dimension-hint"
-                    // The rail is a first-class participant in the band's
-                    // measured label tier (`CommandBand` guarantee #3), not a
-                    // free-growing readout: it declares a priority like any
-                    // ToolGroup, so the band can buy its words back or shed
-                    // them by MEASUREMENT. It ranks ABOVE the Constrain
-                    // flyouts (RAIL_LABEL_PRIORITY) because those words are
-                    // permanent chrome naming families whose members are one
-                    // click away, while these name what THIS selection can do
-                    // right now and vanish with it — the higher information
-                    // per pixel. Shed, each offer keeps its brass keycap, so
-                    // the rail still says "these keys are live".
-                    data-label-priority={RAIL_LABEL_PRIORITY}
-                    className="flex items-center gap-2 text-gauge"
-                  >
-                    {verbHints.map((verb) => (
-                      <OfferCap
-                        key={verb.action}
-                        testId={`verb-hint-${verb.action}`}
-                        keyCap={verb.key}
-                        keyName={verb.key}
-                        label={verb.label}
-                        onClick={() => applyConstraint(verb.action)}
-                      />
-                    ))}
-                    {deletable ? (
-                      <OfferCap
-                        testId="sketch-delete"
-                        keyCap="Del"
-                        keyName="Delete"
-                        label="Delete"
-                        onClick={deleteSelection}
-                      />
-                    ) : null}
-                  </span>
-                </>
-              ) : null}
-            </>
-          ) : null}
-        </StatusCell>
+        {mode === "plane" ? (
+          <p
+            data-testid="sketch-step"
+            className="flex items-center whitespace-nowrap px-3 font-body text-sm text-brass"
+          >
+            Pick a plane
+          </p>
+        ) : null}
 
         {mode === "plane" ? (
           <>
-            <ToolGroup eyebrow="Origin">
+            <ToolGroup eyebrow="Origin" menuOfTools={false}>
               {DATUM_PLANES.map((name) => (
                 <ToolButton
                   key={name}
@@ -988,6 +869,7 @@ export function SketchStrip({
             {datumPlanes.length > 0 ? (
               <ToolGroup
                 eyebrow="In tree"
+                namesOnly
                 aria-label="Datum planes in the tree"
               >
                 {datumPlanes.map((datum) => (
@@ -1067,12 +949,20 @@ export function SketchStrip({
               onRedo={redo}
             />
 
-            <ToolGroup eyebrow="Draw" aria-label="Sketch tools">
-              {DRAW_TOOLS.map(({ tool: t, keyHint, name, icon }) => (
+            <ToolGroup
+              eyebrow="Draw"
+              aria-label="Sketch tools"
+              labelPriority={LABEL_PRIORITY.draw}
+            >
+              {DRAW_TOOLS.map(({ tool: t, label, keyHint, name, icon }) => (
                 <ToolButton
                   key={t}
                   icon={icon}
-                  label={name}
+                  label={label}
+                  showLabel
+                  labelPriority={
+                    COMMON_TOOLS.includes(t) ? LABEL_PRIORITY.common : undefined
+                  }
                   shortcut={keyHint}
                   active={tool === t}
                   data-testid={`tool-${t}`}
@@ -1082,12 +972,13 @@ export function SketchStrip({
               ))}
             </ToolGroup>
 
-            <ToolGroup eyebrow="Modify">
-              {MODIFY_TOOLS.map(({ tool: t, keyHint, name, icon }) => (
+            <ToolGroup eyebrow="Modify" labelPriority={LABEL_PRIORITY.modify}>
+              {MODIFY_TOOLS.map(({ tool: t, label, keyHint, name, icon }) => (
                 <ToolButton
                   key={t}
                   icon={icon}
-                  label={name}
+                  label={label}
+                  showLabel
                   shortcut={keyHint}
                   active={tool === t}
                   data-testid={`tool-${t}`}
@@ -1099,7 +990,7 @@ export function SketchStrip({
 
             <ToolGroup
               eyebrow="Constrain"
-              labelPriority={CONSTRAIN_LABEL_PRIORITY}
+              labelPriority={LABEL_PRIORITY.constrain}
             >
               {CONSTRAINT_GROUPS.map((group) => (
                 <Flyout
@@ -1154,7 +1045,12 @@ export function SketchStrip({
                 commits, so it now unwinds and then stops. Advertising it here
                 would restore exactly the caption-vs-binding disagreement F1
                 exists to prevent. */}
-            <ToolGroup eyebrow="Finish" aria-label="Finish sketch">
+            <ToolGroup
+              eyebrow="Finish"
+              aria-label="Finish sketch"
+              labelPriority={LABEL_PRIORITY.finish}
+              menuOfTools={false}
+            >
               {/* SAVE IS NOT GATED ON `saving`, AND THAT IS THE WHOLE FIX.
                   It used to read `disabled={saving || …}`, which opened a
                   ~280ms hole in the middle of the one control that ends the
@@ -1197,6 +1093,7 @@ export function SketchStrip({
                 label={
                   saving ? "Saving…" : bound ? "Finish sketch" : "Save sketch"
                 }
+                showLabel
                 caption={
                   bound
                     ? "edits save live"
@@ -1232,6 +1129,7 @@ export function SketchStrip({
                   <ToolButton
                     icon={<CloseIcon />}
                     label={`Discard ${entityCount}`}
+                    showLabel
                     caption={
                       saving ? "wait — a save is landing" : "cannot be undone"
                     }
@@ -1247,6 +1145,7 @@ export function SketchStrip({
                   <ToolButton
                     icon={<CheckIcon />}
                     label="Keep drawing"
+                    showLabel
                     caption="back to the sketch"
                     active
                     data-testid="sketch-discard-cancel"
@@ -1333,16 +1232,84 @@ export function SketchStrip({
         </BandOverlay>
       ) : null}
 
-      {/* Transient readouts hang from the band's bottom edge into the
-          viewport's top-left, so the band itself stays one thin row. */}
-      {mirror !== null ||
-      corner !== null ||
-      tool === "spline" ||
-      tool === "project" ||
-      hint ||
-      saveError ||
-      editNote ? (
-        <BandOverlay className="left-editor flex max-w-sm flex-col gap-2">
+      {/* What the sketch says of itself, over the view and never in the row:
+          its length changes with every pick. */}
+      {mode === "draw" ? (
+        <BandOverlay className="pointer-events-none left-editor flex max-w-sm flex-col gap-2 [&>*]:pointer-events-auto">
+          <div
+            data-testid="sketch-status"
+            className="pointer-events-none flex w-max items-center gap-2 whitespace-nowrap border border-hairline bg-anvil/90 px-3 py-1 font-data text-xs [&_button]:pointer-events-auto"
+          >
+            <span className="text-mist" data-testid="sketch-step">
+              On {describePlane(plane)}
+            </span>
+            <span aria-hidden className="text-etch">
+              ·
+            </span>
+            <span className="text-gauge" data-testid="selection-readout">
+              {describeSelection(selection)}
+              {constraintCount > 0 ? ` · ${constraintCount} applied` : ""}
+            </span>
+            {/* OPEN ENDS (helical-gear gap G8): the profile's unjoined ends,
+                  counted here and ringed in the viewport, so a loop open by
+                  microns is known BEFORE the extrude or loft that needs it
+                  closed. Flag ink only when one is a near miss: an invisible
+                  gap is the dangerous kind. The tooltip names the gap. */}
+            {openEndReport !== null ? (
+              <>
+                <span aria-hidden className="text-etch">
+                  ·
+                </span>
+                <span
+                  data-testid="open-ends"
+                  title={openEndReport.title}
+                  className={
+                    openEndReport.nearMiss ? "text-flag" : "text-gauge"
+                  }
+                >
+                  {openEndReport.label}
+                </span>
+              </>
+            ) : null}
+            {/* THE OFFER RAIL — the selection's next moves, keyboard-first.
+                  Quiet by construction: stamped keycaps and plain verbs, brass
+                  only on the cap, sitting in the readout's own row so it reads
+                  as instrument guidance and not a banner. Each cap is a real
+                  button, so the same affordance serves the keyboard and the
+                  pointer — press the letter, or click the letter. */}
+            {verbHints.length > 0 || deletable ? (
+              <>
+                <span aria-hidden className="text-etch">
+                  ·
+                </span>
+                <span
+                  role="status"
+                  data-testid="dimension-hint"
+                  className="flex items-center gap-2 text-gauge"
+                >
+                  {verbHints.map((verb) => (
+                    <OfferCap
+                      key={verb.action}
+                      testId={`verb-hint-${verb.action}`}
+                      keyCap={verb.key}
+                      keyName={verb.key}
+                      label={verb.label}
+                      onClick={() => applyConstraint(verb.action)}
+                    />
+                  ))}
+                  {deletable ? (
+                    <OfferCap
+                      testId="sketch-delete"
+                      keyCap="Del"
+                      keyName="Delete"
+                      label="Delete"
+                      onClick={deleteSelection}
+                    />
+                  ) : null}
+                </span>
+              </>
+            ) : null}
+          </div>
           {mirror !== null ? (
             <MirrorPrompt mirror={mirror} onAdvance={advanceMirror} />
           ) : null}

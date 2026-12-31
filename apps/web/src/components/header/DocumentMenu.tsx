@@ -180,7 +180,7 @@ function RenameField({
             close();
           }
         }}
-        className="min-h-target w-[18rem] rounded-sm border border-brass bg-carbide px-2 font-body text-md text-mist outline-none"
+        className="min-h-target w-[13rem] rounded-sm border border-brass bg-carbide px-2 font-body text-md text-mist outline-none"
       />
       {error === null ? null : (
         <p

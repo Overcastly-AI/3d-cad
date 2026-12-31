@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { render, screen } from "@testing-library/react";
+import { fireEvent, render, screen } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { placeAppearances } from "../../api/appearances";
@@ -53,6 +53,7 @@ function show(
   rows: object[],
   materials: MaterialAssignment | null = null,
   features: object[] = [],
+  actions: object = {},
 ) {
   render(
     <QueryClientProvider client={new QueryClient()}>
@@ -73,7 +74,7 @@ function show(
           tree={{ features } as never}
           verbs={{
             state: { visibility: "solid", busy: false },
-            actions: { setVisibility: () => {} } as never,
+            actions: { setVisibility: () => {}, ...actions } as never,
           }}
           onClear={() => {}}
         />
@@ -114,6 +115,16 @@ describe("ComponentCard", () => {
     expect(screen.getByTestId("selected-without")).toHaveTextContent(
       "Without the features that did not build.",
     );
+  });
+
+  it("moves its part across the line, saying how many a copy takes", () => {
+    const copyHere = vi.fn();
+    show("part", [steel("c")], null, [], { partFile: { count: 4, copyHere } });
+    fireEvent.click(
+      screen.getByRole("button", { name: "Make a copy here (4 components)" }),
+    );
+    expect(copyHere).toHaveBeenCalledOnce();
+    expect(screen.queryByTestId("selected-save-out")).toBeNull();
   });
 
   it("says nothing beside whole numbers", () => {

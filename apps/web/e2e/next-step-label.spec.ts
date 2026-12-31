@@ -31,7 +31,7 @@ import { toggleSuppressed } from "./partBrowser";
 /** Somewhere the pointer rests that is neither the band nor the model. */
 const park = (page: Page) => ({
   x: Math.round((page.viewportSize()?.width ?? 1600) * 0.5),
-  y: 12,
+  y: 60,
 });
 
 /** One transition of the offer as the page saw it, frame by frame. */

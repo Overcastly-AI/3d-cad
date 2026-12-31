@@ -1,102 +1,139 @@
 /**
- * ToolGroup — a labeled cluster of band tools (Fusion's toolbar "group"),
- * split from `ToolButton.tsx` so it can own a `Flyout` without an import cycle
- * (`Flyout` borrows `ToolButton`'s stamp and key chip).
+ * ToolGroup — a cluster of band tools, and the menu at its end that opens all
+ * of them by name. Split from `ToolButton.tsx` so it can own a `Flyout` without
+ * an import cycle.
+ *
+ * The name of the group is not on the band: it is what a screen reader says,
+ * the menu's heading, and what is left of the group when the band has no room
+ * for its tools and folds it (`CommandBand`).
  */
-import type { HTMLAttributes } from "react";
+import {
+  Children,
+  Fragment,
+  type HTMLAttributes,
+  isValidElement,
+  type ReactElement,
+  type ReactNode,
+} from "react";
 
 import { cx } from "../cx";
 import { Flyout } from "./Flyout";
 import type { FlyoutItem } from "./Flyout";
+import { ToolButton, type ToolButtonProps } from "./ToolButton";
 
 export interface ToolGroupProps extends HTMLAttributes<HTMLDivElement> {
-  /** Tracked-caps cluster name (encodes the real taxonomy, not decoration). */
+  /** The family's name. */
   eyebrow?: string;
   /**
-   * How hard this group holds on to its labels when the band runs out of room
-   * — HIGHER keeps its words longer (`CommandBand` guarantee #3). Groups that
-   * share a value are shed together, so peers are never half-dressed.
-   *
-   * The scale is per-band and means nothing on its own; what it encodes is
-   * INFORMATION PER PIXEL. A label earns its width when the glyph cannot carry
-   * the identity — a format code like "3MF" is an identifier no picture can
-   * spell, while "Extrude" merely repeats a glyph the eyebrow and tooltip
-   * already name. Rank accordingly, and say why at the call site.
-   *
-   * Left at the default, every group on a surface shares one level and the
-   * band flips as a unit — the two-tier behaviour that predates this.
+   * How hard this group holds on to its words when the band runs out of room:
+   * HIGHER keeps them longer. Groups that share a value go together. When no
+   * word is left and the tools still do not fit, the lowest folds first.
    */
   labelPriority?: number;
   /**
-   * The group's LOW-FREQUENCY verbs, behind its eyebrow ("CREATE ▾") — the
-   * way Fusion's toolbar keeps Pipe, Draft or Combine one click away without
-   * paying a band cell for each. This is the band's growth path that
-   * `CommandBand` names: a new verb that is not reached for every session
-   * goes here, not onto the row, so the band keeps a width that can still
-   * afford its labels. Needs an `eyebrow` (it is the trigger).
+   * The group's rarer verbs, only in its menu: the way Fusion's toolbar keeps
+   * Pipe or Combine one click away without paying a cell for each. Needs an
+   * `eyebrow`.
    */
   more?: readonly FlyoutItem[];
-  /** Test hook for the "more" trigger. */
+  /** Test hook for the menu's trigger. */
   moreTestId?: string;
-  /**
-   * A state switched on from the "more" menu (Section view) is live. The
-   * eyebrow trigger then reads armed, so the state does not vanish from the
-   * band once the menu closes.
-   */
+  /** A state switched on from the menu (Section view) is live: the caret is
+   * brass, so it does not vanish from the band once the menu closes. */
   moreActive?: boolean;
+  /** Buttons whose glyph is already their name need no menu of names. */
+  menuOfTools?: boolean;
+  /** The tools share one glyph: without their words the group is its menu. */
+  namesOnly?: boolean;
 }
 
-/**
- * A labeled cluster of tools — the Fusion-style "group" rendered in
- * Plasticity density. The eyebrow names the family (Geometric / Dimensional /
- * Relational / Create); the members sit in a tight row beneath it.
- *
- * `data-labels` is written by the enclosing `CommandBand` after it measures,
- * never rendered here: React would fight the imperative probe for it, and a
- * group that has not been measured yet must default to showing its labels so
- * the band's first measurement sees the widest configuration.
- */
+/** From this many on, glyphs alone are worth a list with names. */
+const NAMED_FROM = 3;
+
+/** The tools among *children*, through fragments, in reading order. */
+function toolsIn(children: ReactNode): ReactElement<ToolButtonProps>[] {
+  return Children.toArray(children).flatMap((child) => {
+    if (!isValidElement(child)) return [];
+    if (child.type === Fragment)
+      return toolsIn((child.props as { children?: ReactNode }).children);
+    return child.type === ToolButton
+      ? [child as ReactElement<ToolButtonProps>]
+      : [];
+  });
+}
+
+/** The tool as a row: same glyph, name, key, state, and the same action. */
+function rowOf(tool: ReactElement<ToolButtonProps>, index: number): FlyoutItem {
+  const { props } = tool;
+  return {
+    key: `tool-${tool.key ?? index}`,
+    icon: props.icon,
+    label: props.label,
+    ...(props.shortcut === undefined ? {} : { shortcut: props.shortcut }),
+    ...(props.disabled === true ? { disabled: true } : {}),
+    ...(props.active === undefined ? {} : { checked: props.active }),
+    note:
+      props.disabled === true && typeof props.caption === "string"
+        ? props.caption
+        : undefined,
+    onSelect: () =>
+      props.onClick?.(
+        // The band's tools take no event; the menu has none to give.
+        undefined as unknown as Parameters<
+          NonNullable<ToolButtonProps["onClick"]>
+        >[0],
+      ),
+  };
+}
+
 export function ToolGroup({
   eyebrow,
   labelPriority = 0,
-  more,
+  more = [],
   moreTestId,
   moreActive = false,
+  menuOfTools = true,
+  namesOnly = false,
   className,
   children,
   ...rest
 }: ToolGroupProps) {
-  const hasMore =
-    eyebrow !== undefined && more !== undefined && more.length > 0;
+  const tools = menuOfTools ? toolsIn(children) : [];
+  const rows =
+    tools.length >= (namesOnly ? 1 : NAMED_FROM) ? tools.map(rowOf) : [];
+  const items = [...rows, ...more];
+  const hasMenu = eyebrow !== undefined && items.length > 0;
   return (
     <div
       role="group"
       aria-label={eyebrow}
       data-label-priority={labelPriority}
-      className={cx(
-        "flex flex-col justify-center px-1.5 py-1",
-        // The "more" menu hangs from the GROUP, below its tools.
-        hasMore && "relative",
-        className,
-      )}
+      // Only a group whose every tool is in its menu can be folded into it.
+      data-foldable={
+        hasMenu && rows.length > 0
+          ? namesOnly
+            ? "without-words"
+            : "last"
+          : undefined
+      }
+      className={cx("flex items-center px-1", hasMenu && "relative", className)}
       {...rest}
     >
-      {hasMore ? (
+      <div className="flex items-center [[data-folded=on]>&]:hidden">
+        {children}
+      </div>
+      {hasMenu ? (
         <Flyout
-          variant="eyebrow"
+          variant="group"
           label={eyebrow}
           triggerLabel={`More ${eyebrow} tools`}
           eyebrow={eyebrow}
-          items={more}
+          items={items}
           active={moreActive}
+          activeFolded={tools.some((tool) => tool.props.active === true)}
           data-testid={moreTestId}
         />
-      ) : eyebrow ? (
-        <span className="px-1 pb-0.5 font-display text-2xs uppercase tracking-[0.16em] text-gauge">
-          {eyebrow}
-        </span>
       ) : null}
-      <div className="flex items-stretch gap-0.5">{children}</div>
     </div>
   );
 }

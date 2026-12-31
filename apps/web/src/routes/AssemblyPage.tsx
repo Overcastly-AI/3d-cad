@@ -104,6 +104,7 @@ import { useOpenDrawing } from "../assembly/useOpenDrawing";
 import { useFasteners } from "../assembly/useFasteners";
 import { useInterference } from "../assembly/useInterference";
 import { useMirrors } from "../assembly/useMirrors";
+import { usePartMoves } from "../assembly/usePartMoves";
 import { usePatterns } from "../assembly/usePatterns";
 import { useOneCommand } from "../assembly/assemblyCommands";
 import {
@@ -526,6 +527,13 @@ export function AssemblyPage() {
     onError: setActionError,
   });
 
+  const partMoves = usePartMoves({
+    assemblyId,
+    graph,
+    refreshGraph,
+    onError: setActionError,
+  });
+
   // Draft this assembly (§7) on a new sheet (`useOpenDrawing`).
   const { drawingBusy, openDrawing } = useOpenDrawing(
     assemblyId,
@@ -739,6 +747,7 @@ export function AssemblyPage() {
   /** Any graph mutation in flight — history must never race its version. */
   const mutationInFlight =
     busy ||
+    partMoves.busy ||
     patterns.writing ||
     mirrors.writing ||
     fasteners.writing ||
@@ -961,6 +970,7 @@ export function AssemblyPage() {
     fasteners,
     patterns,
     mirrors,
+    partMoves,
     dropPress: () => handles.cancelRef.current?.(),
     startMove,
     copyComponent,
@@ -1479,6 +1489,7 @@ export function AssemblyPage() {
         </div>
       </div>
       {menus.menu}
+      {partMoves.dialog}
     </DocumentUnitProvider>
   );
 }

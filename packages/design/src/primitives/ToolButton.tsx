@@ -299,6 +299,11 @@ export interface ToolButtonProps extends Omit<
    */
   showLabel?: boolean;
   /**
+   * This tool keeps its word on its own account, apart from its group (see
+   * `ToolGroup.labelPriority`, the same scale): the few a hand goes to most.
+   */
+  labelPriority?: number | undefined;
+  /**
    * Quiet supplement — engraved in the tooltip, not stacked, and ALWAYS the
    * button's accessible description (see the component doc below). Two things
    * legitimately ride it: why the tool is gated ("Solve a sketch first") and
@@ -370,6 +375,7 @@ export function ToolButton({
   shortcut,
   active,
   showLabel,
+  labelPriority,
   caption,
   tooltipSide = "bottom",
   proposal,
@@ -405,9 +411,13 @@ export function ToolButton({
     onClick?.(event);
   };
 
+  // Its own word, or its group's: the band writes `data-labels` on whichever
+  // of the two carries the priority.
+  const own = labelPriority !== undefined;
   return (
     <button
       type={type ?? "button"}
+      data-label-priority={labelPriority}
       aria-pressed={active}
       aria-disabled={isDisabled || undefined}
       aria-describedby={describedBy}
@@ -433,7 +443,10 @@ export function ToolButton({
         // Measured exactly that on the part band: 2650.88px of row in a 1280px
         // frame, tier reported "mixed", every group labeled.
         showLabel
-          ? "gap-2 px-3 [[data-labels=off]_&]:px-2"
+          ? cx(
+              "gap-1.5 px-2",
+              own ? "data-[labels=off]:gap-0" : "[[data-labels=off]_&]:gap-0",
+            )
           : "min-w-8 justify-center px-2",
         "transition-colors duration-fast",
         "focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brass",
@@ -445,7 +458,14 @@ export function ToolButton({
     >
       <span className="flex shrink-0 items-center">{icon}</span>
       {showLabel ? (
-        <span className="block min-w-0 truncate text-left font-display text-2xs uppercase tracking-[0.12em] [[data-labels=off]_&]:hidden">
+        <span
+          className={cx(
+            "block min-w-0 truncate text-left font-body text-sm",
+            own
+              ? "[[data-labels=off]>&]:hidden"
+              : "[[data-labels=off]_&]:hidden",
+          )}
+        >
           {label}
         </span>
       ) : null}

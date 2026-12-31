@@ -4,17 +4,17 @@ import type { ReactNode } from "react";
 
 import { useSessionStore } from "../auth/session";
 import { AccountMenu } from "./header/AccountMenu";
+import { CommandSearchButton } from "./CommandSearch";
 import { LoftMark } from "./LoftMark";
+import { takeToolbarSeat } from "./toolbarSeat";
 
 export interface TopBarProps {
-  /**
-   * Context slot next to the wordmark — a breadcrumb or status chip. Empty by
-   * default: the band carries no decorative filler (UI-REVIEW 2026-07-16,
-   * Track B — the "First light" default chip + the marketing tagline were
-   * both decorative and are gone).
-   */
+  /** After the wordmark: the document's name, or the page's. */
   children?: ReactNode;
-  /** The document's own action at the right, before the account: Export. */
+  /**
+   * The document's own action at the right, before the account: Output. With
+   * one, the bar is a document's, and has a seat for its tools (`TopToolbar`).
+   */
   actions?: ReactNode;
 }
 
@@ -23,27 +23,38 @@ export function TopBar({ children, actions }: TopBarProps) {
   const dismissPersistError = useSessionStore(
     (state) => state.dismissPersistError,
   );
+  // A document's own mark, before its name, leads back to its list.
+  const inDocument = actions !== undefined;
   return (
     <>
       <Toolbar data-testid="topbar">
-        {/* The wordmark stays the page heading AND is now the way home — every
-          workspace has an exit to the registers (UI-REVIEW 2026-07-16, Track
-          C P2). Logo-as-heading: an h1 wrapping the home link. */}
-        <h1 className="flex">
-          <Link
-            to="/"
-            data-testid="home-link"
-            aria-label="Loft — back to parts"
-            className="flex items-center gap-2 rounded-sm outline-none focus-visible:outline focus-visible:outline-2 focus-visible:outline-brass"
-          >
-            <LoftMark />
-            <span className="font-display text-md tracking-[0.32em] text-mist">
-              LOFT
-            </span>
-          </Link>
-        </h1>
+        {inDocument ? null : (
+          <h1 className="flex px-1">
+            <Link
+              to="/"
+              data-testid="home-link"
+              aria-label="Loft — back to parts"
+              className="flex items-center gap-2 rounded-sm outline-none focus-visible:outline focus-visible:outline-2 focus-visible:outline-brass"
+            >
+              <LoftMark />
+              <span className="font-display text-md tracking-[0.32em] text-mist">
+                LOFT
+              </span>
+            </Link>
+          </h1>
+        )}
         {children}
-        <div className="grow" />
+        {inDocument ? (
+          <>
+            <div
+              ref={takeToolbarSeat}
+              className="flex min-w-0 grow basis-0 self-stretch border-l border-hairline"
+            />
+            <CommandSearchButton />
+          </>
+        ) : (
+          <div className="grow" />
+        )}
         {actions}
         <AccountMenu />
       </Toolbar>

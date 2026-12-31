@@ -82,6 +82,9 @@ describe("BuildToolGroup", () => {
     expect(
       screen.getByTestId("plugin-tool-loft.twisted_prism"),
     ).toBeInTheDocument();
-    expect(screen.queryByTestId("build-more")).toBeNull();
+    // One glyph for every plugin: the menu is what is left without the words.
+    expect(screen.getByTestId("build-more")).toHaveAccessibleName(
+      "More Build tools",
+    );
   });
 });

@@ -13,6 +13,8 @@ import { cleanup, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
 
 import { CommandBand } from "./CommandBand";
+import { Toolbar } from "./Toolbar";
+import { ToolButton } from "./ToolButton";
 import { ToolGroup } from "./ToolGroup";
 
 afterEach(cleanup);
@@ -29,7 +31,7 @@ function mockGeometry(band: HTMLElement, bandWidth: number, rowWidth: number) {
 }
 
 describe("CommandBand", () => {
-  it("renders children in the measured row, keeps labels when they fit, and clamps its own overflow", () => {
+  it("renders children in the measured row, and keeps labels when they fit", () => {
     render(
       <CommandBand data-testid="band">
         <button type="button">Tool</button>
@@ -41,11 +43,9 @@ describe("CommandBand", () => {
     expect(band).toHaveAttribute("data-band-tier", "labeled");
     expect(screen.getByRole("button", { name: "Tool" })).toBeInTheDocument();
 
-    // The two structural guarantees ride on the primitive's classes: the
-    // X-only overflow clamp (no app-level scroll, tooltips still hang below)
-    // and the page-level stacking layer (tooltips above panels).
-    expect(band.className).toContain("overflow-x-clip");
-    expect(band.className).toContain("z-band");
+    // It takes the room the row has left, whatever its own content would like.
+    expect(band.className).toContain("min-w-0");
+    expect(band.className).toContain("basis-0");
     const row = band.firstElementChild as HTMLElement;
     expect(row.className).toContain("w-max");
     expect(row.className).toContain("min-w-full");
@@ -212,5 +212,99 @@ describe("CommandBand graduated label tier", () => {
       expect(band).toHaveAttribute("data-band-tier", "mixed"),
     );
     expect(labeledGroups(band)).toEqual(["Export"]);
+  });
+
+  it("lets a tool keep its word when its group has lost its own", async () => {
+    render(
+      <CommandBand data-testid="band">
+        <ToolGroup eyebrow="Create" labelPriority={10}>
+          <ToolButton
+            icon={<i />}
+            label="Sketch"
+            aria-label="Sketch"
+            showLabel
+            labelPriority={50}
+          />
+        </ToolGroup>
+      </CommandBand>,
+    );
+    const band = screen.getByTestId("band");
+    mockGraduatedGeometry(band, 160, {
+      Create: { icon: 100, label: 150 },
+      Sketch: { icon: 0, label: 40 },
+    });
+    band.firstElementChild?.appendChild(document.createElement("span"));
+    await waitFor(() =>
+      expect(band).toHaveAttribute("data-band-tier", "mixed"),
+    );
+    expect(labeledGroups(band)).toEqual(["Sketch"]);
+  });
+});
+
+/** Three tools a group: enough for a menu, so enough to fold into it. */
+const TOOLS = ["a", "b", "c"].map((name) => (
+  <ToolButton key={name} icon={<i />} label={name} />
+));
+
+describe("CommandBand with no room for its tools", () => {
+  function renderFull(bandWidth: number) {
+    render(
+      <CommandBand data-testid="band">
+        <ToolGroup eyebrow="Sheet metal" labelPriority={0}>
+          {TOOLS}
+        </ToolGroup>
+        <ToolGroup eyebrow="Create" labelPriority={20}>
+          {TOOLS}
+        </ToolGroup>
+        <ToolGroup eyebrow="History" />
+      </CommandBand>,
+    );
+    const band = screen.getByTestId("band");
+    Object.defineProperty(band, "clientWidth", { value: bandWidth });
+    const groups = Array.from(
+      band.querySelectorAll<HTMLElement>("[data-foldable]"),
+    );
+    (band.firstElementChild as HTMLElement).getBoundingClientRect = () =>
+      ({
+        width: groups.reduce(
+          (sum, group) =>
+            sum +
+            (group.dataset.folded === "on"
+              ? 40
+              : group.dataset.labels === "off"
+                ? 100
+                : 300),
+          0,
+        ),
+      }) as DOMRect;
+    band.firstElementChild?.appendChild(document.createElement("span"));
+    return band;
+  }
+  const folded = (band: HTMLElement) =>
+    Array.from(band.querySelectorAll('[data-folded="on"]')).map((group) =>
+      group.getAttribute("aria-label"),
+    );
+
+  it("folds the least of the groups into its menu, and no more than it must", async () => {
+    const band = renderFull(150);
+    await waitFor(() =>
+      expect(band).toHaveAttribute("data-band-tier", "folded"),
+    );
+    expect(folded(band)).toEqual(["Sheet metal"]);
+  });
+
+  it("folds nothing while the glyphs fit", async () => {
+    const band = renderFull(200);
+    await waitFor(() => expect(band).toHaveAttribute("data-band-tier", "icon"));
+    expect(folded(band)).toEqual([]);
+  });
+});
+
+describe("Toolbar", () => {
+  it("clips sideways only, above the panels", () => {
+    render(<Toolbar data-testid="row" />);
+    const row = screen.getByTestId("row");
+    expect(row.className).toContain("overflow-x-clip");
+    expect(row.className).toContain("z-band");
   });
 });

@@ -105,7 +105,7 @@ test.describe("STEP assembly import", () => {
     await expect(result).toHaveAttribute("data-import-kind", "assembly");
     // TWO instances from ONE part: the server deduped the repeated product,
     // which is the whole claim of an assembly import as opposed to N imports.
-    await expect(result).toContainText("2 instances from 1 part");
+    await expect(result).toContainText("2 components of 1 part");
 
     // The row is in the drawer with no reload — the register is live.
     await expect(page.getByTestId("assembly-row")).toHaveCount(2);

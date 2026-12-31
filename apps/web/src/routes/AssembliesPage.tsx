@@ -613,7 +613,7 @@ function ImportedLine({
     );
   }
 
-  const instances = result.assembly.instances.length;
+  const components = result.assembly.instances.length;
   const parts = result.part_ids.length;
   return (
     <p
@@ -624,9 +624,9 @@ function ImportedLine({
     >
       <span>
         Imported{" "}
-        <span className="font-data">{result.assembly.assembly.name}</span> —{" "}
-        {instances} {instances === 1 ? "instance" : "instances"} from {parts}{" "}
-        {parts === 1 ? "part" : "parts"}.
+        <span className="font-data">{result.assembly.assembly.name}</span> as
+        one file: {components} {components === 1 ? "component" : "components"}{" "}
+        of {parts} {parts === 1 ? "part" : "parts"}.
       </span>
       <Link
         to="/assemblies/$assemblyId"

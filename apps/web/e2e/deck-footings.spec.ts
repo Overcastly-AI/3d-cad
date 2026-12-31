@@ -1,4 +1,4 @@
-import { turnOnAddons } from "./addons";
+import { buildTool, turnOnAddons } from "./addons";
 import { expectSolved, openCutList } from "./buildFlow";
 import { expect, type Page, test } from "./fixtures";
 import { SCREENSHOT_DIR, seedSession } from "./support";
@@ -99,7 +99,7 @@ test.describe("Deck footings — B1 on piers", () => {
     await expect(rows).toHaveCount(0);
 
     // Build > Deck: the footings are on by default, Ø16 x 12, in bags.
-    const tool = page.getByTestId(`plugin-tool-${PLUGIN}`);
+    const tool = await buildTool(page, PLUGIN);
     await expect(tool).toBeEnabled({ timeout: 30_000 });
     await tool.click();
     const editor = page.getByTestId("plugin-editor");

@@ -1,60 +1,28 @@
 /**
- * CommandBand — the full-width command surface under the brand bar (the
- * conventional CAD anchor; Fusion/Plasticity both put the tools here). One
- * primitive owns the two guarantees the 2026-07-24 hard audit demanded:
+ * CommandBand — the document's tools, in the one row above the model.
  *
- * 1. **The band can never widen the app frame.** `overflow-x: clip` (X only —
- *    overflow-y stays `visible`, so tooltips/flyouts/transient sheets still
- *    hang below the band) removes the band's content from the page's
- *    scrollable overflow entirely: no root horizontal scrollbar, and
- *    hovering/focusing a tool can never scroll the app sideways (clip forbids
- *    even programmatic scroll).
+ * 1. **What fits is MEASURED, never breakpoint arithmetic.** The band reads the
+ *    natural width of its row and keeps the widest set of words that fits, one
+ *    `labelPriority` level at a time, highest first. Levels go together, so
+ *    the result is a prefix of the declared order and never depends on which
+ *    word happens to be short. It measures again when its width or its
+ *    content changes, so a new group cannot make the rule stale.
  *
- * 2. **Label tiers are MEASURED, never breakpoint arithmetic.** The old
- *    `showLabel` tier ("labeled band ≈ 1315px natural → fits ≥1360") went
- *    stale the moment the Sheet-metal + Inspect groups landed and silently
- *    hid whole tool groups at 1440–1600 (audit P0). Instead the band probes
- *    its own content: it reads the row's natural (max-content) width and
- *    keeps the widest set of labels that actually fits. The probe re-runs on
- *    band resize AND on any content change (mode swaps, new tool groups), so
- *    a future group can never re-introduce the stale-arithmetic defect. If
- *    one day even the icon tier cannot fit a surface at the 1280 responsive
- *    floor, move a group's quieter verbs into its "more" (▾) menu (`ToolGroup.more`) — never let the band clip silently
- *    (the regression spec `e2e/toolbar-overflow.spec.ts` enforces this).
+ * 2. **No tool is ever out of reach.** With no word left and still no room, a
+ *    group folds into its own menu under its name, lowest priority first.
  *
- * 3. **Labels are shed GROUP BY GROUP, in a declared order — not all at once.**
- *    The tier used to be a two-position switch: 30 labels or none. That does
- *    not scale, and EXPORT-1 proved it. Measured on the part band: the fully
- *    labeled row needs **2650.9px** and the icon row **1047.5px**, so after a
- *    sixth group landed there was no display in the mainstream range
- *    (1280–2560) that could show a single label — the "labeled" tier had
- *    become chrome only a synthetic test viewport ever saw, which design
- *    mandate 3a(c) calls a defect. Meanwhile the band sat on 233px of unused
- *    width at 1280 and 1513px at 2560 with no way to spend it, because the
- *    only alternative cost 1603px in one step.
+ * 3. **It is one Tab stop** (`useRovingTabStop`): a `role="toolbar"` whose
+ *    buttons are walked with the arrows. Anything hung below the band with
+ *    controls of its own carries `data-band-overlay`.
  *
- *    So each `ToolGroup` declares a `labelPriority` (higher keeps its words
- *    longer) and the band buys labels back one PRIORITY LEVEL at a time until
- *    the next level would not fit. Peers share a level, so groups of equal
- *    standing never disagree and the band is never half-dressed among equals;
- *    the result is a prefix of the declared order, so it is a function of the
- *    order and the width alone — never of enumeration order or of which group
- *    happens to be cheapest. The old behaviour is the degenerate case: a
- *    surface whose groups all take the default priority still flips as one.
+ * `data-band-tier` reports the outcome (`labeled`, `mixed`, `icon`, `folded`);
+ * each group, or tool with a priority of its own, carries `data-labels`, and a
+ * folded group `data-folded`. The CSS in `ToolButton` and `ToolGroup` reads
+ * those.
  *
- *    `data-band-tier` reports the outcome — `labeled` (every group), `icon`
- *    (none), `mixed` (a prefix) — and each group carries `data-labels` so a
- *    test, and the CSS in `ToolButton`, can read the decision per group.
- *
- * 4. **The band is one Tab stop** (`useRovingTabStop`): a `role="toolbar"`
- *    whose buttons are walked with the arrows, so adding a tool never pushes
- *    the rest of the page further from the keyboard. Anything a strip hangs
- *    below the band with controls of its own carries `data-band-overlay`.
- *
- * The band also owns its page-level stacking layer (`z-band`, above the
- * floating panels): its tooltips and flyout menus hang into the viewport and
- * must never render behind a panel (audit P1). The band itself never
- * geometrically overlaps a panel, so panels lose nothing.
+ * The row it sits in (`Toolbar`) owns the frame: the stacking layer and the
+ * sideways clip. The band is not positioned, so what it hangs into the view
+ * hangs from the row.
  */
 import { useCallback, useLayoutEffect, useRef, useState } from "react";
 import type { HTMLAttributes } from "react";
@@ -62,11 +30,8 @@ import type { HTMLAttributes } from "react";
 import { cx } from "../cx";
 import { useRovingTabStop } from "./useRovingTabStop";
 
-/**
- * The label tier the band measured itself into: every group labeled, none of
- * them, or a prefix of the declared priority order.
- */
-export type CommandBandTier = "labeled" | "icon" | "mixed";
+/** What fitted: every word, some, none, or not even every tool. */
+export type CommandBandTier = "labeled" | "mixed" | "icon" | "folded";
 
 /** Sub-pixel slack: rect widths are fractional, clientWidth is an integer. */
 const FIT_SLACK_PX = 0.5;
@@ -106,8 +71,16 @@ export function CommandBand({
     const fits = (): boolean =>
       row.getBoundingClientRect().width <= band.clientWidth + FIT_SLACK_PX;
     const show = (only: readonly HTMLElement[], state: "on" | "off"): void => {
-      for (const group of only) group.dataset.labels = state;
+      for (const group of only) {
+        group.dataset.labels = state;
+        if (group.dataset.foldable !== "without-words") continue;
+        if (state === "off") group.dataset.folded = "on";
+        else delete group.dataset.folded;
+      }
     };
+
+    const foldable = groups.filter((group) => "foldable" in group.dataset);
+    for (const group of foldable) delete group.dataset.folded;
 
     // Widest configuration first — if every label fits, nothing else to decide.
     show(groups, "on");
@@ -142,7 +115,17 @@ export function CommandBand({
       labeled += tranche.length;
     }
 
-    const next: CommandBandTier = labeled === 0 ? "icon" : "mixed";
+    let next: CommandBandTier = labeled === 0 ? "icon" : "mixed";
+    if (labeled === 0) {
+      const order = foldable
+        .filter((group) => group.dataset.folded !== "on")
+        .sort((a, b) => priorityOf(a) - priorityOf(b));
+      for (const group of order) {
+        if (fits()) break;
+        group.dataset.folded = "on";
+        next = "folded";
+      }
+    }
     band.dataset.bandTier = next;
     setTier(next);
   }, []);
@@ -181,14 +164,7 @@ export function CommandBand({
         onKeyDown?.(event);
         roving.onKeyDown(event);
       }}
-      className={cx(
-        // `relative` anchors transient sheets (`top-full` overlays) below the
-        // band; `overflow-x-clip` is guarantee #1 above (X only — Y stays
-        // visible so those sheets and the tooltips are never cut off).
-        "relative z-band flex h-band shrink-0 items-stretch overflow-x-clip",
-        "border-b border-hairline bg-anvil",
-        className,
-      )}
+      className={cx("flex min-w-0 grow basis-0 self-stretch", className)}
       {...rest}
     >
       {/* The measured row: max-content wide (so the probe reads the natural

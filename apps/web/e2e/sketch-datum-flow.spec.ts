@@ -284,7 +284,9 @@ test.describe("SKETCH-2 — the frame never leads anywhere you cannot leave", ()
     );
     await page.keyboard.press("s"); // symmetric
 
-    await expect(page.getByTestId("sketch-strip")).toContainText("9 applied");
+    await expect(page.getByTestId("selection-readout")).toContainText(
+      "9 applied",
+    );
 
     // WAIT FOR THE NEW SOLVE BY ITS CONTENT, not by the absence of a banner.
     // The first draft of this test asserted the absences below directly and
@@ -353,7 +355,9 @@ test.describe("SKETCH-2 — the frame never leads anywhere you cannot leave", ()
       "1 ent · 2 pts",
     );
     await page.keyboard.press("s");
-    await expect(page.getByTestId("sketch-strip")).toContainText("9 applied");
+    await expect(page.getByTestId("selection-readout")).toContainText(
+      "9 applied",
+    );
 
     // WAIT FOR THE SYMMETRIC TO LAND BEFORE AIMING THE NEXT PICK — and it is
     // the ANSWER, not the keystroke, that moves the geometry. "9 applied" is
@@ -382,7 +386,9 @@ test.describe("SKETCH-2 — the frame never leads anywhere you cannot leave", ()
     await shiftClick(page, at({ x: 22, y: 8 })); // …and the top one
     await expect(page.getByTestId("selection-readout")).toContainText("2 ents");
     await page.keyboard.press("p"); // parallel
-    await expect(page.getByTestId("sketch-strip")).toContainText("10 applied");
+    await expect(page.getByTestId("selection-readout")).toContainText(
+      "10 applied",
+    );
 
     await expect(page.getByTestId("solve-diagnostic")).toContainText(
       "Over-constrained",
@@ -482,7 +488,9 @@ test.describe("SKETCH-2 — the frame never leads anywhere you cannot leave", ()
     await page.keyboard.press("Enter");
     await expect(page.getByTestId("selection-readout")).toContainText("2 pts");
     await page.keyboard.press("c"); // coincident
-    await expect(page.getByTestId("sketch-strip")).toContainText("9 applied");
+    await expect(page.getByTestId("selection-readout")).toContainText(
+      "9 applied",
+    );
     await expect
       .poll(
         async () =>
@@ -576,7 +584,9 @@ test.describe("SKETCH-2 — the frame never leads anywhere you cannot leave", ()
     // the one the draw authored when the first corner took the origin. It does
     // NOT become ten, because the product does not stack a fact it already
     // holds.
-    await expect(page.getByTestId("sketch-strip")).toContainText("9 applied");
+    await expect(page.getByTestId("selection-readout")).toContainText(
+      "9 applied",
+    );
     await expect(page.getByTestId("constraint-hint")).toContainText(
       /already coincident/i,
     );

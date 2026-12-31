@@ -1,4 +1,4 @@
-import { turnOnAddons } from "./addons";
+import { buildTool, turnOnAddons } from "./addons";
 import { expectSolved, openBuildTool, openCutList } from "./buildFlow";
 import { expect, type Page, test } from "./fixtures";
 import { createFeature } from "./partSeed";
@@ -134,7 +134,7 @@ test.describe("Slab — B8 on its slab", () => {
     await expectSolved(page);
 
     // Walls on the outline, On floor = the slab: no base elevation to type.
-    const wallTool = page.getByTestId("plugin-tool-loft.wall");
+    const wallTool = await buildTool(page, "loft.wall");
     await expect(wallTool).toBeEnabled({ timeout: 30_000 });
     await wallTool.click();
     await expect(page.getByTestId("plugin-editor")).toContainText("New Wall");
