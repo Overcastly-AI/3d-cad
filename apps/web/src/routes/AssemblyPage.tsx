@@ -122,6 +122,7 @@ import { useReducedMotion } from "../lib/useReducedMotion";
 import { useLastCommandStore } from "../shortcuts/lastCommand";
 import { moveBlocker } from "../assembly/assemblyMenus";
 import { useAssemblyPageMenus } from "../assembly/useAssemblyPageMenus";
+import { useNewComponent } from "../assembly/useNewComponent";
 import { InContextIssues } from "../assembly/InContextIssues";
 import { PickGeometryStatus } from "../components/PickGeometryStatus";
 import { AssemblyHeader } from "./assembly/AssemblyHeader";
@@ -525,7 +526,18 @@ export function AssemblyPage() {
   const settings = useAssemblySettings(assemblyId, graph, refreshGraph);
   useOpeningProjection(assemblyId);
 
-  // Add part: seed the Nth instance APART along +X so a later mate visibly
+  const ownParts = useMemo(
+    () => new Set(graph?.own_parts?.map((part) => part.id)),
+    [graph],
+  );
+  const newComponent = useNewComponent({
+    assemblyId,
+    graph,
+    refreshGraph,
+    onError: setActionError,
+  });
+
+  // Link a part: seed the Nth instance APART along +X so a later mate visibly
   // snaps it in; auto-ground the very first instance (the assembly anchor).
   const [addOpen, setAddOpen] = useState(false);
   const toggleAdd = useCallback(() => setAddOpen((open) => !open), []);
@@ -724,6 +736,7 @@ export function AssemblyPage() {
     submitting ||
     Object.values(settings).some((setting) => setting.busy) ||
     addingPartId !== null ||
+    newComponent.making ||
     move.committing ||
     jointDialog.submitting ||
     drive.committing;
@@ -927,6 +940,7 @@ export function AssemblyPage() {
     command,
     moving: movingInstance,
     writing: copyWriting,
+    own: ownParts,
     view: { visibility, hiddenCount, ...viewVerbs },
     inner,
     jointDialog,
@@ -1074,7 +1088,7 @@ export function AssemblyPage() {
           docVersion={docVersion}
           refreshGraph={refreshGraph}
           mode={
-            tool !== null ? mateToolLabel(tool) : addOpen ? "Add part" : null
+            tool !== null ? mateToolLabel(tool) : addOpen ? "Link a part" : null
           }
           lengthUnit={lengthUnit}
           settings={settings}
@@ -1096,6 +1110,16 @@ export function AssemblyPage() {
               historyLockReason={historyLockReason ?? undefined}
               onUndo={undo}
               onRedo={redo}
+              newComponentBlocker={
+                graph === undefined
+                  ? "Loading the assembly…"
+                  : command !== null
+                    ? "Finish the open command first"
+                    : copyWriting
+                      ? "Waiting for the current edit…"
+                      : null
+              }
+              onNewComponent={newComponent.make}
               canAddPart={graph !== undefined}
               onAddPart={() => setAddOpen((open) => !open)}
               fastener={fasteners.band}
@@ -1280,8 +1304,8 @@ export function AssemblyPage() {
                     className="absolute inset-0 flex items-center justify-center"
                   >
                     <p className="max-w-xs text-center font-body text-sm text-gauge">
-                      Add a part to begin. Ground the first one, then join the
-                      rest to it.
+                      Start with New component to draw a part here, or link one
+                      you already have.
                     </p>
                   </div>
                 ) : null}
@@ -1340,6 +1364,7 @@ export function AssemblyPage() {
             solve={solve}
             partTrees={partTrees}
             partNames={partNames}
+            ownParts={ownParts}
             partMaterials={partMaterials}
             subStamp={subs.stamp}
             clashing={treeClashIds.measured}

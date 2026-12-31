@@ -9,6 +9,7 @@
  *   reference to a removed or replaced component is an error here, never a
  *   silent re-attachment; the part keeps its last geometry.
  */
+import { useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import { useCallback } from "react";
 
@@ -23,14 +24,19 @@ export function useEditInPlace(
   assemblyId: string,
 ): (partId: string, occurrenceId: string) => void {
   const navigate = useNavigate();
+  const queryClient = useQueryClient();
   return useCallback(
-    (partId, occurrenceId) =>
+    (partId, occurrenceId) => {
+      // Read for the last visit, before what has been added or moved since.
+      for (const read of ["in-context-graph", "in-context-eval"])
+        queryClient.removeQueries({ queryKey: [read, assemblyId] });
       void navigate({
         to: "/parts/$partId",
         params: { partId },
         search: { context: assemblyId, occurrence: occurrenceId },
-      }),
-    [navigate, assemblyId],
+      });
+    },
+    [navigate, queryClient, assemblyId],
   );
 }
 

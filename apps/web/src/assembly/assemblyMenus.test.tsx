@@ -74,6 +74,10 @@ describe("componentMenu", () => {
   it("names the component and lists its rows, Remove last", () => {
     const { menu, actions, rows } = component();
     expect(menu.heading?.label).toBe("Hole plate <1>");
+    expect(menu.heading?.detail).toBe("Linked");
+    expect(component(plate, { own: true }).menu.heading?.detail).toBe(
+      "In this file",
+    );
     expect(keysOf(menu)).toEqual([
       "edit-in-place",
       "open",
@@ -123,7 +127,7 @@ describe("componentMenu", () => {
 
   it("refuses Move on a grounded part but offers Copy", () => {
     const { menu, rows } = component({ ...plate, grounded: true });
-    expect(menu.heading?.detail).toBe("Grounded");
+    expect(menu.heading?.detail).toBe("Linked, grounded");
     expect(rows.get("move")?.disabled).toBe(true);
     expect(rows.get("move")?.disabledReason).toMatch(/Grounded/);
     expect(rows.get("copy")?.disabled).toBeUndefined();
@@ -200,7 +204,8 @@ const command = (
   ({ id, label, group: "", words: [], run: vi.fn(), unavailable }) as never;
 
 const COMMANDS = [
-  command("add-part", "Add part"),
+  command("new-component", "New component"),
+  command("add-part", "Link a part"),
   command("fastener", "Insert fastener"),
   command("copy", "Copy"),
   command("interference", "Check interference", "add two parts first"),
@@ -222,6 +227,7 @@ describe("emptyAssemblyMenu", () => {
     const menu = menuFor(null);
     expect(menu.heading).toBeUndefined();
     expect(keysOf(menu)).toEqual([
+      "new-component",
       "add-part",
       "fastener",
       "view-fit",
@@ -237,7 +243,7 @@ describe("emptyAssemblyMenu", () => {
 
   it("repeats a command, but none that needs a component it does not name", () => {
     const menu = menuFor("add-part");
-    expect(menu.sections[0]?.items[0]?.label).toBe("Repeat Add part");
+    expect(menu.sections[0]?.items[0]?.label).toBe("Repeat Link a part");
     expect(keysOf(menu)).not.toContain("add-part");
     expect(keysOf(menuFor("copy"))).not.toContain("repeat");
   });

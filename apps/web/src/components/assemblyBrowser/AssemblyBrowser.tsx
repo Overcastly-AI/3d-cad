@@ -136,6 +136,8 @@ export interface AssemblyBrowserProps {
   jointsFailed: boolean;
   /** The components that can still move. */
   freedoms: Freedoms;
+  /** The parts of the assembly itself; what is not one of them is linked. */
+  ownParts: ReadonlySet<string>;
   outOfDate: ReadonlySet<string>;
   clashing: ReadonlySet<string>;
   unverified: ReadonlySet<string>;
@@ -243,6 +245,7 @@ export function AssemblyBrowser(props: AssemblyBrowserProps) {
     jointProbes,
     jointsFailed,
     freedoms,
+    ownParts,
     outOfDate,
     clashing,
     unverified,
@@ -312,6 +315,9 @@ export function AssemblyBrowser(props: AssemblyBrowserProps) {
         0,
       );
     return {
+      // Where every part is linked there is nothing to tell apart.
+      linked:
+        ownParts.size > 0 && of.every((i) => !ownParts.has(i.ref_document_id)),
       grounded: howMany(of, (i) => i.grounded),
       loose: howMany(of, (i) => freedoms.has(i.id)),
       moves: movesText(of, freedoms),

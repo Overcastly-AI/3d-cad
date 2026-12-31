@@ -15,6 +15,7 @@ import {
   FolderIcon,
   HazardIcon,
   JointIcon,
+  LinkIcon,
   MirrorIcon,
   MoveIcon,
   PatternIcon,
@@ -59,6 +60,8 @@ const NAMED = new Set<ComponentKind>([
 
 /** What is true of one component, or of every copy behind one row. */
 export interface ComponentFacts {
+  /** Its document is one of its own, not part of this assembly. */
+  linked: boolean;
   /** All of them; "some" when a shared row stands for a mixture. */
   grounded: "all" | "some" | "none";
   /** Under-constrained: it can still move, on a joint it was given or freely. */
@@ -91,6 +94,7 @@ export const ComponentRow = memo(function ComponentRow({
   holdsSelected = false,
   renaming = false,
   inside = false,
+  linked,
   grounded,
   loose,
   moves,
@@ -123,6 +127,7 @@ export const ComponentRow = memo(function ComponentRow({
   const said = [
     counted ? `${copies} of them` : "",
     NAMED.has(kind) ? "" : kind,
+    linked ? "linked" : "",
     some(grounded, "grounded"),
     some(loose, "under-constrained"),
     failed ? "failed" : "",
@@ -186,6 +191,13 @@ export const ComponentRow = memo(function ComponentRow({
               testId={shared ? undefined : `instance-loose-${id}`}
             />
           )}
+          {linked ? (
+            <Mark
+              icon={LinkIcon}
+              title="Linked: it has a file of its own"
+              testId={shared ? undefined : `instance-linked-${id}`}
+            />
+          ) : null}
           {grounded === "none" ? null : (
             <Mark
               icon={PinIcon}

@@ -71,6 +71,7 @@ function show(more: Partial<AssemblyBrowserProps> = {}) {
     mirrorStates: new Map(),
     jointsFailed: false,
     freedoms: new Map(),
+    ownParts: new Set(),
     componentOf: (id) => id,
     inner: NO_INNER_PARTS,
     innerMissing: null,
@@ -120,6 +121,18 @@ describe("AssemblyBrowser", () => {
     ]);
     fireEvent.click(row("Foot, 2 of them, some under-constrained"));
     expect(row("Foot <2>, under-constrained")).toBeInTheDocument();
+  });
+
+  it("marks what is linked, where some of it is the assembly's own", () => {
+    show({ ownParts: new Set(["Base"]) });
+    expect(row("Base, grounded")).toBeInTheDocument();
+    expect(row("Foot, 2 of them, linked")).toBeInTheDocument();
+    fireEvent.click(row("Foot, 2 of them, linked"));
+    expect(screen.getByTestId("instance-linked-f2")).toHaveAttribute(
+      "title",
+      "Linked: it has a file of its own",
+    );
+    expect(screen.queryByTestId("instance-linked-base")).toBeNull();
   });
 
   it("tells copies apart when each has its own row", () => {

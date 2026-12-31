@@ -86,6 +86,8 @@ export interface AssemblyBrowserRailProps {
   partTrees: ReadonlyMap<string, FeatureTreeResponse> | undefined;
   /** Each part's own name, by document; undefined while they are read. */
   partNames: ReadonlyMap<string, string> | undefined;
+  /** The parts that belong to this assembly. */
+  ownParts: ReadonlySet<string>;
   /** What each part is made of, by document; undefined while they are read. */
   partMaterials:
     ReadonlyMap<string, MaterialAssignment | null | undefined> | undefined;
@@ -603,6 +605,7 @@ export function AssemblyBrowserRail(props: AssemblyBrowserRailProps) {
             jointProbes={props.drive.probes}
             jointsFailed={(held?.mates.length ?? 0) > 0}
             freedoms={free}
+            ownParts={props.ownParts}
             outOfDate={outOfDate}
             clashing={props.clashing}
             unverified={props.unverified}

@@ -599,6 +599,7 @@ export const SKETCH_COMMANDS: Record<SketchCommandId, CommandSpec> = {
 };
 
 export type AssemblyCommandId =
+  | "new-component"
   | "add-part"
   | "fastener"
   | "move"
@@ -622,10 +623,15 @@ export type AssemblyCommandId =
 
 /** The assembly workspace. */
 export const ASSEMBLY_COMMANDS: Record<AssemblyCommandId, CommandSpec> = {
-  "add-part": {
-    label: "Add part",
+  "new-component": {
+    label: "New component",
     group: "Components",
-    words: ["insert component", "insert part", "new component", "place"],
+    words: ["new part", "create part", "make part", "draw part", "in place"],
+  },
+  "add-part": {
+    label: "Link a part",
+    group: "Components",
+    words: ["add part", "insert component", "insert part", "place", "import"],
     keys: "A",
   },
   fastener: {

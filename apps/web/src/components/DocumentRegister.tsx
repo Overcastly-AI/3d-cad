@@ -282,6 +282,11 @@ export interface DocumentRegisterProps<T extends RegisterDocument> {
    * (a part's `tree_version`, a drawing's `updated_at`). Absent = no picture.
    */
   thumbnail?: (document: T) => ReactNode;
+  /** What the document holds, said after its name: "2 components, 1 linked". */
+  holds?: (document: T) => string | null;
+  /** What deleting it takes along, read when the question opens; null when
+   *  nothing but the document itself goes. */
+  deleteTakes?: (document: T) => Promise<string | null>;
   /**
    * Create + invalidate (+ navigate, for parts). Rejects with a field error.
    * `folderId` is the folder the register is standing in, so a document named
@@ -354,6 +359,8 @@ export function DocumentRegister<T extends RegisterDocument>({
   error,
   openLink,
   thumbnail,
+  holds,
+  deleteTakes,
   onCreate,
   onRename,
   onDuplicate,
@@ -577,6 +584,8 @@ export function DocumentRegister<T extends RegisterDocument>({
               onSort={setSort}
               openLink={openLink}
               thumbnail={thumbnail}
+              holds={holds}
+              deleteTakes={deleteTakes}
               onRename={onRename}
               onDuplicate={onDuplicate}
               onDelete={onDelete}
@@ -950,6 +959,8 @@ function RegisterTable<T extends RegisterDocument>({
   onSort,
   openLink,
   thumbnail,
+  holds,
+  deleteTakes,
   onRename,
   onDuplicate,
   onDelete,
@@ -969,6 +980,8 @@ function RegisterTable<T extends RegisterDocument>({
   onSort: (sort: RegisterSort) => void;
   openLink: DocumentRegisterProps<T>["openLink"];
   thumbnail?: DocumentRegisterProps<T>["thumbnail"];
+  holds?: DocumentRegisterProps<T>["holds"];
+  deleteTakes?: DocumentRegisterProps<T>["deleteTakes"];
   onRename: (document: T, name: string) => Promise<void>;
   onDuplicate: (document: T) => Promise<void>;
   onDelete: (document: T) => Promise<void>;
@@ -1052,6 +1065,8 @@ function RegisterTable<T extends RegisterDocument>({
             showHealth={showHealth}
             openLink={openLink}
             thumbnail={thumbnail}
+            holds={holds}
+            deleteTakes={deleteTakes}
             onRename={onRename}
             onDuplicate={onDuplicate}
             onDelete={onDelete}

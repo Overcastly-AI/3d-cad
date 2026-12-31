@@ -10,11 +10,12 @@ import {
 } from "react";
 
 import {
-  type AssemblyResponse,
+  type AssemblyListItem,
   createAssembly,
   deleteAssembly,
   duplicateAssembly,
   fetchAssemblies,
+  fetchAssemblyGraph,
   moveAssembly,
   renameAssembly,
 } from "../api/assemblies";
@@ -28,6 +29,7 @@ import {
   type RegisterCopy,
   REGISTER_GUTTER,
 } from "../components/DocumentRegister";
+import { assemblyHolds, takesAlong } from "../assembly/holds";
 import { DocumentThumbnail } from "../components/DocumentThumbnail";
 import { SheetGrid } from "../components/SheetGrid";
 import { TopBar } from "../components/TopBar";
@@ -102,7 +104,7 @@ export function AssembliesPage() {
     staleTime: 30_000,
   });
   // Filing (#WS2) — see PartsPage; the wiring is shared, not repeated.
-  const filing = useRegisterFiling<AssemblyResponse>(
+  const filing = useRegisterFiling<AssemblyListItem>(
     "assembly",
     "assemblies",
     moveAssembly,
@@ -316,6 +318,10 @@ export function AssembliesPage() {
                 {assembly.name}
               </Link>
             )}
+            holds={assemblyHolds}
+            deleteTakes={async (assembly) =>
+              takesAlong((await fetchAssemblyGraph(assembly.id)).own_parts)
+            }
             filing={filing}
             onCreate={async (name, folderId) => {
               await createAssembly(

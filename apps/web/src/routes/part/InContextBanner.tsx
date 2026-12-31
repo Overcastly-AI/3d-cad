@@ -1,42 +1,60 @@
 /**
  * EDIT IN PLACE, the chrome (ASM-A3-IN-CONTEXT): which assembly the part is
- * being edited in, the way back to it, and every in-context reference of this
- * part that did not resolve, each named by its sketch and said in plain words
- * (the typed reason geometry reported). A reference that resolved is quiet.
+ * being edited in (or belongs to, when it was opened alone), the way back to
+ * it, and every in-context reference of this part that did not resolve, each
+ * named by its sketch and said in plain words (the typed reason geometry
+ * reported). A reference that resolved is quiet.
  */
+import { useQuery } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 
+import { fetchAssemblyGraph } from "../../api/assemblies";
 import type { FeatureResponse } from "../../api/parts";
 import { IN_CONTEXT_REASON_TEXT } from "../../assembly/inContext";
 import type { InContextSession } from "./useInContext";
 
 export function InContextBanner({
   session,
+  designId,
   features,
 }: {
   session: InContextSession | null;
+  /** The assembly the part belongs to, when it has no file of its own. */
+  designId: string | null;
   features: readonly FeatureResponse[];
 }) {
   const navigate = useNavigate();
-  if (session === null) return null;
-  const errors = session.statuses.filter((status) => status.state === "error");
+  const alone = session === null ? designId : null;
+  const design = useQuery({
+    queryKey: ["in-context-graph", alone],
+    enabled: alone !== null,
+    queryFn: () => fetchAssemblyGraph(alone ?? ""),
+    staleTime: 30_000,
+  });
+  const assemblyId = session?.assemblyId ?? alone;
+  if (assemblyId === null) return null;
+  const statuses = session?.statuses ?? [];
+  const errors = statuses.filter((status) => status.state === "error");
   const sketchName = (id: string) =>
     features.find((feature) => feature.id === id)?.name ?? "A sketch";
   return (
     <div
       role="region"
-      aria-label="Editing in place"
+      aria-label={session === null ? "Part of an assembly" : "Editing in place"}
       data-testid="in-context-banner"
-      data-loading={session.loading ? "true" : "false"}
-      data-links={session.statuses.length}
+      data-loading={session?.loading === true ? "true" : "false"}
+      data-links={statuses.length}
       className="pointer-events-auto absolute bottom-3 left-1/2 z-10 flex max-w-[36rem] -translate-x-1/2 flex-col gap-1 rounded-sm border border-brass/60 bg-anvil/95 px-3 py-2"
     >
       <div className="flex items-center gap-3">
         <span className="font-display text-2xs uppercase tracking-[0.18em] text-brass">
-          Editing in place
+          {session === null ? "Part" : "Editing in place"}
         </span>
         <span className="truncate font-body text-xs text-mist">
-          in {session.assemblyName ?? "the assembly"}
+          {session === null ? "of" : "in"}{" "}
+          {(session === null
+            ? design.data?.assembly.name
+            : session.assemblyName) ?? "the assembly"}
         </span>
         <button
           type="button"
@@ -45,14 +63,14 @@ export function InContextBanner({
           onClick={() =>
             void navigate({
               to: "/assemblies/$assemblyId",
-              params: { assemblyId: session.assemblyId },
+              params: { assemblyId },
             })
           }
         >
-          Return to assembly
+          Back to the whole design
         </button>
       </div>
-      {session.problem !== null ? (
+      {session !== null && session.problem !== null ? (
         <p role="alert" className="font-body text-xs text-flag">
           {session.problem}
         </p>
@@ -71,7 +89,7 @@ export function InContextBanner({
             : (status.message ?? "")}
         </p>
       ))}
-      {session.statuses.map((status) => {
+      {statuses.map((status) => {
         const curve = status.resolved;
         const centre =
           curve?.kind === "circle"

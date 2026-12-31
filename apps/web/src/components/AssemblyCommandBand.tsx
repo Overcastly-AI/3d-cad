@@ -8,7 +8,6 @@
  * cannot mate one part to itself. Chrome recedes; the viewport is the hero.
  */
 import {
-  AddIcon,
   AngleIcon,
   CoincidentIcon,
   ConcentricIcon,
@@ -20,10 +19,12 @@ import {
   formatChord,
   JointIcon,
   LinearPatternIcon,
+  LinkIcon,
   MeasureIcon,
   MirrorIcon,
   MoreIcon,
   MoveIcon,
+  NewComponentIcon,
   ToolButton,
   ToolGroup,
 } from "@loft/design";
@@ -63,6 +64,10 @@ export interface AssemblyCommandBandProps {
   onUndo: () => void;
   /** Redo one assembly edit (Ctrl/⌘+Shift+Z, Ctrl+Y). */
   onRedo: () => void;
+  /** Why no new part can be made now, or null. */
+  newComponentBlocker: string | null;
+  /** Make a part of this assembly and open it in place. */
+  onNewComponent: () => void;
   canAddPart: boolean;
   onAddPart: () => void;
   /** Insert fastener (FASTENER-LIBRARY): the dialog's toggle. */
@@ -151,6 +156,8 @@ export function AssemblyCommandBand(props: AssemblyCommandBandProps) {
     canCheckInterference,
     interferenceBusy,
     onCheckInterference,
+    newComponentBlocker,
+    onNewComponent,
     search,
   } = props;
   const mateReason = canMate ? undefined : "Add two parts first";
@@ -184,8 +191,17 @@ export function AssemblyCommandBand(props: AssemblyCommandBandProps) {
       />
       <ToolGroup eyebrow="Component">
         <ToolButton
-          icon={<AddIcon />}
-          label="Add part"
+          icon={<NewComponentIcon />}
+          label="New component"
+          showLabel
+          disabled={newComponentBlocker !== null}
+          caption={newComponentBlocker ?? undefined}
+          data-testid="new-component"
+          onClick={onNewComponent}
+        />
+        <ToolButton
+          icon={<LinkIcon />}
+          label="Link a part"
           showLabel
           disabled={!canAddPart}
           data-testid="add-instance"

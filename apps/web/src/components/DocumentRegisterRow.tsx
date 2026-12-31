@@ -88,6 +88,8 @@ export interface DocumentRegisterRowProps<T extends RegisterDocument> {
   showHealth: boolean;
   openLink: DocumentRegisterProps<T>["openLink"];
   thumbnail?: DocumentRegisterProps<T>["thumbnail"];
+  holds?: DocumentRegisterProps<T>["holds"];
+  deleteTakes?: DocumentRegisterProps<T>["deleteTakes"];
   onRename: (document: T, name: string) => Promise<void>;
   onDuplicate: (document: T) => Promise<void>;
   onDelete: (document: T) => Promise<void>;
@@ -111,6 +113,8 @@ export function DocumentRegisterRow<T extends RegisterDocument>({
   showHealth,
   openLink,
   thumbnail,
+  holds,
+  deleteTakes,
   onRename,
   onDuplicate,
   onDelete,
@@ -125,6 +129,18 @@ export function DocumentRegisterRow<T extends RegisterDocument>({
   const [rowError, setRowError] = useState<string | null>(null);
   /** The referents a refused delete named — rendered, never summarised. */
   const [blockedBy, setBlockedBy] = useState<DocumentDependent[] | null>(null);
+
+  /** What goes with it, for the question; undefined while it is being read. */
+  const [takes, setTakes] = useState<string | null | undefined>(null);
+  const askDelete = () => {
+    setRowError(null);
+    setMode("confirm");
+    if (deleteTakes === undefined) return;
+    setTakes(undefined);
+    // Unread, it is asked as before; the server decides either way.
+    void deleteTakes(entry).then(setTakes, () => setTakes(null));
+  };
+  const about = holds?.(entry) ?? null;
 
   const remove = async () => {
     setPending(true);
@@ -203,6 +219,9 @@ export function DocumentRegisterRow<T extends RegisterDocument>({
           {blockedBy === null ? (
             <span className="font-body text-sm text-mist">
               Delete <span className="font-data text-flag">{entry.name}</span>?
+              {takes ? (
+                <span data-testid={`${idSingular}-delete-takes`}>{takes} </span>
+              ) : null}
               This cannot be undone.
             </span>
           ) : (
@@ -239,7 +258,7 @@ export function DocumentRegisterRow<T extends RegisterDocument>({
               <Button
                 variant="danger"
                 onClick={() => void remove()}
-                disabled={pending}
+                disabled={pending || takes === undefined}
                 data-testid={`${idSingular}-delete-confirm`}
               >
                 {pending ? "Deleting…" : "Delete"}
@@ -291,6 +310,14 @@ export function DocumentRegisterRow<T extends RegisterDocument>({
                 ),
                 "data-testid": `${idSingular}-open`,
               })}
+              {about === null ? null : (
+                <span
+                  className="shrink-0 font-body text-xs text-gauge"
+                  data-testid={`${idSingular}-holds`}
+                >
+                  {about}
+                </span>
+              )}
               {showLocation ? (
                 <span
                   className="shrink-0 font-display text-2xs uppercase tracking-[0.14em] text-gauge"
@@ -368,10 +395,7 @@ export function DocumentRegisterRow<T extends RegisterDocument>({
                   setRowError(null);
                   setMode("move");
                 },
-                onDelete: () => {
-                  setRowError(null);
-                  setMode("confirm");
-                },
+                onDelete: askDelete,
               })}
             />
           </div>
