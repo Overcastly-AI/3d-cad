@@ -238,3 +238,33 @@ def two_bodies() -> Tree:
     hole("A hole 4", "A", 50, 5, 4)
     hole("B hole 3", "B", 105, 25, 6)
     return part.tree()
+
+
+def half() -> Tree:
+    """Half a bracket mirrored WHOLE (no cut before the mirror, so it copies the body
+    and not one feature's tool), a whole-body pattern, and holes, bosses, turned
+    seats and pockets after them."""
+    part = _Part()
+    part.sketch("Base sketch", _rect(0, -40, 60, 80))
+    part.extrude("Base", "Base sketch", 12)
+    part.datum("Top", 12)
+    for i, (x, y, r) in enumerate(((15, -25, 6), (30, 20, 8), (48, -10, 5))):
+        part.sketch(f"Boss {i} sketch", _circles((x, y, r)), "Top")
+        part.extrude(f"Boss {i}", f"Boss {i} sketch", 10 + 2 * i)
+    part.datum("Middle", 0, "YZ")
+    part.add("Whole", "mirror", plane=part.ref("Middle"))
+    across = {"kind": "linear", "direction": {"x": 0.0, "y": 1.0, "z": 0.0}}
+    part.add("Twice", "pattern", pattern={**across, "spacing_mm": 80.0, "count": 2})
+    for i, (x, y) in enumerate(((-40, 0), (10, 5), (40, 50), (-20, 95), (5, 70))):
+        part.sketch(f"Pocket {i} sketch", _rect(x, y, 9, 7), "Top")
+        part.extrude(f"Pocket {i}", f"Pocket {i} sketch", 3 + i, "cut down")
+    across = {**across, "spacing_mm": 12.0, "count": 2}
+    part.add("Pockets", "pattern", pattern=across)
+    for i, (x, y, r) in enumerate(((-50, 40, 2.5), (52, 90, 2.5), (0, 40, 3))):
+        part.sketch(f"Hole {i} sketch", _circles((x, y, r)), "Top")
+        part.extrude(f"Hole {i}", f"Hole {i} sketch", 12, "cut down")
+    part.sketch("Late boss sketch", _circles((-52, 105, 4)), "Top")
+    part.extrude("Late boss", "Late boss sketch", 5)
+    part.sketch("Late hole sketch", _circles((-52, 105, 1.5)), "Top")
+    part.extrude("Late hole", "Late hole sketch", 12, "cut down")
+    return part.tree()
