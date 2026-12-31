@@ -10,6 +10,7 @@ service uses it; :mod:`reuse_chains` compares what it builds with a cold build.
 # pyright: reportUnknownVariableType=false, reportUnknownArgumentType=false
 # pyright: reportAttributeAccessIssue=false, reportUnknownParameterType=false
 # pyright: reportPrivateUsage=false, reportUnknownLambdaType=false
+# pyright: reportIncompatibleVariableOverride=false
 
 import dataclasses
 import sys
@@ -233,6 +234,9 @@ class Delta:
     active: Any
     #: Of the body before it: see :func:`_tidy`.
     tidy: tuple[bool, bool]
+    #: The feature after it took the short way, so the body it left was tidy. That is
+    #: a matter of faces that touch: it left them so on any other tidy body too.
+    left_tidy: bool = False
 
 
 @dataclass
@@ -252,6 +256,7 @@ class Record:
     """One feature of one build."""
 
     feature_id: str
+    kind: str
     params: str
     status: str
     result: Any
@@ -438,6 +443,46 @@ def _held_by(state: EvaluationState) -> dict[str, Any]:
                 else value
             )
     return out
+
+
+def _held_at(names: BodyNames, lined: bool, at: int, face: TopoDS_Face) -> Any:
+    """:meth:`BodyNames._as_held`, looked for first where it should be."""
+    held = names._entries[at] if lined else None
+    if held is None or not face.IsEqual(held.face):
+        return names._as_held(face, hash(face))
+    return held if held.name is not None or held.base is None else None
+
+
+class _LateNames(BodyNames):
+    """Names whose look-up tables are made when something first asks for them. The
+    next carried feature reads the entries alone, which are in the faces' order."""
+
+    __slots__ = ("_made",)
+
+    def __init__(
+        self, entries: Iterable[Any], copies: BodyNames | None, noted: str | None
+    ) -> None:
+        self.copies = copies
+        self._noted = noted
+        self._entries = tuple(entries)
+        self._made: BodyNames | None = None
+
+    def _tables(self) -> BodyNames:
+        if self._made is None:
+            self._made = BodyNames(self._entries)
+        return self._made
+
+    @property
+    def _by_hash(self) -> Any:
+        return self._tables()._by_hash
+
+    @property
+    def _by_key(self) -> Any:
+        return self._tables()._by_key
+
+    @property
+    def _by_geom(self) -> Any:
+        return self._tables()._by_geom
 
 
 class Carrier:
@@ -632,6 +677,8 @@ class Carrier:
             for face, number in zip(faces, old[key].ids, strict=True):
                 self.bits.copied(face, number)
             self._views[key] = View(body, faces, old[key].ids, old[key].size)
+            if self._tidied[0] is old[key].body:
+                self._tidied = (body, self._tidied[1])
 
     # - One feature -
 
@@ -645,7 +692,12 @@ class Carrier:
             if held is None or held.status != result.status:
                 params = self._features[at].feature.model_dump_json()
                 held = Record(
-                    str(result.feature_id), params, result.status, result, object()
+                    str(result.feature_id),
+                    self._features[at].feature.type,
+                    params,
+                    result.status,
+                    result,
+                    object(),
                 )
             self._now.append(held)
 
@@ -660,6 +712,7 @@ class Carrier:
         params = item.feature.model_dump_json()
         now = Record(
             str(item.id),
+            item.feature.type,
             params,
             "",
             None,
@@ -720,6 +773,7 @@ class Carrier:
                         raise _Complex("it changed more than a body")
                     now.delta = self._capture(item, state, views, names, changed)
                     now.output, now.loose = now.delta, self._loose
+                    self._note_tidy(at, now.delta)
                 except _Complex as exc:
                     self.counts[f"cannot be carried: {kind}, {exc}"] += 1
             elif not changed and kind in PLACES:
@@ -892,9 +946,12 @@ class Carrier:
         faces: list[tuple[TopoDS_Face, str | None]] = []
         for key, view in self._views.items():
             names = state.topo_names.get(key)
-            for face, number in zip(view.faces, view.ids, strict=True):
+            lined = names is not None and len(names._entries) == len(view.faces)
+            for i, (face, number) in enumerate(zip(view.faces, view.ids, strict=True)):
                 if number in fresh:
-                    entry = None if names is None else names._lookup(face)
+                    entry = names and (
+                        _held_at(names, lined, i, face) or names._lookup(face)
+                    )
                     faces.append((face, None if entry is None else naming._held(entry)))
         for pick in old.picks:
             if pick.found is None:
@@ -1190,6 +1247,16 @@ class Carrier:
         if entry is not old_entry and not _same_entry(entry, old_entry):
             raise _Complex("a face that stays has another name after it")
 
+    def _note_tidy(self, at: int, delta: Delta) -> None:
+        """*delta* took the short way: what the body feature before it left was tidy."""
+        if delta.stitched:
+            for record in reversed(self._now[:at]):
+                if record.delta is not None and record.delta.body_id == delta.body_id:
+                    record.delta.left_tidy = True
+                    return
+                if record.status == "ok" and record.kind not in PLACES:
+                    return
+
     def _is_tidy(self, body: Any) -> tuple[bool, bool]:
         if self._tidied[0] is not body:
             self._tidied = (body, _tidy(body, self._is_sound))
@@ -1211,6 +1278,10 @@ class Carrier:
             return "the body is not as tidy as it was"
         infos = self.bits.faces
         names: BodyNames = state.topo_names[body_id]
+        tidy_before = tidy
+        lined = len(names._entries) == len(view.faces) and (
+            names.copies is None or len(names.copies._entries) == len(view.faces)
+        )
         now_ids, was_ids = view.ids, old.before[body_id]
         if (names.copies is not None) != delta.had_copies:
             return "a repeated cut is before it, or no longer is"
@@ -1237,9 +1308,10 @@ class Carrier:
         if len(gone) != len(delta.gone):
             return "a face it removes is not there"
         for number, entry in zip(delta.gone, delta.gone_names, strict=True):
-            if not _same_entry(
-                _entry_of(names, view.faces[now_ids.index(number)]), entry
-            ):
+            i = now_ids.index(number)
+            face = view.faces[i]
+            held = _held_at(names, lined, i, face) or _entry_of(names, face)
+            if not _same_entry(held, entry):
                 return "a face it removes has another name"
         shapes = children_of(_copy(delta.shapes))
         new = [TopoDS.Face_s(s) for s in shapes[: len(delta.new)]]
@@ -1258,7 +1330,8 @@ class Carrier:
                 return "on a surface kept another way"
             if any(w not in has for w in host.gone):
                 return "a hole it closes is not there"
-            if not _same_entry(_entry_of(names, face), host.before):
+            entry = _held_at(names, lined, place, face) or _entry_of(names, face)
+            if not _same_entry(entry, host.before):
                 return "a face it opens has another name"
             wires = children_of(face)
             donor = donors[host.donor]
@@ -1312,14 +1385,14 @@ class Carrier:
                     described.append(_placed(host.copies, face))
             else:
                 face, number = view.faces[i], now_ids[i]
-                held = names._as_held(face, hash(face))
+                held = _held_at(names, lined, i, face)
                 if held is None:
                     entry = _entry_of(names, face)
                     name, base, aliases = naming._settle([entry])
                     held = replace(entry, name=name, base=base, aliases=aliases)
                 entries.append(held)
                 if delta.copies is not None:
-                    known = names.copies and names.copies._as_held(face, hash(face))
+                    known = names.copies and _held_at(names.copies, lined, i, face)
                     if known is None:
                         known = delta.kept_copies.get(number)
                         known = (
@@ -1338,11 +1411,13 @@ class Carrier:
         builder.MakeSolid(solid)
         builder.Add(solid, shell)
         self._install(item, state, delta, solid, tools)
-        made = BodyNames(entries, None, names._noted or str(body_id))
+        made = _LateNames(entries, None, names._noted or str(body_id))
         if delta.copies is not None:
-            made.copies = BodyNames(described)
+            made.copies = _LateNames(described, None, None)
         state.topo_names[body_id] = made
         state.provenance.record(item.id, snapshot_shape(state.bodies))
+        if delta.left_tidy and tidy_before == (True, False):
+            self._tidied = (state.bodies[body_id], (True, False))
         state.active_body_id = delta.active
         state.prev_body_feature_id = item.id
         if item.id in state.tool_scope_ids:
