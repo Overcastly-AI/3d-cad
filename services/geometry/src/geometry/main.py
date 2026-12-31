@@ -18,6 +18,7 @@ from geometry.drawing_store import configure_drawing_artifact_store
 from geometry.kernel.fillet_isolation import addresses_warning
 from geometry.kernel.fillet_isolation import prewarm as prewarm_blend_server
 from geometry.mesh_store import assert_single_worker_mesh_store, configure_mesh_store
+from geometry.step_shape_api import router as step_shape_router
 from geometry.thumbnail_api import router as thumbnail_router
 from geometry.thumbnail_gate import THUMBNAIL_GATE_ATTR, ThumbnailGate
 from geometry.thumbnail_store import configure_thumbnail_store
@@ -158,6 +159,7 @@ def build_app(settings: GeometrySettings | None = None) -> FastAPI:
     setattr(app.state, ADMISSION_KIND_ATTR, job_kind)
     app.include_router(router)
     app.include_router(thumbnail_router)
+    app.include_router(step_shape_router)
     setattr(
         app.state,
         THUMBNAIL_GATE_ATTR,

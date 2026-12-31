@@ -714,6 +714,23 @@ class PrefixCache[CheckpointT: Detachable]:
         assert rung is not None
         return Resume(rung_length, rung.checkpoint.fork(), speculative=False, rung=True)
 
+    def borrow(
+        self, keys: Sequence[str], *, above: int = 0
+    ) -> Resume[CheckpointT] | None:
+        """A fork of the longest rung of *keys* longer than *above*, or ``None``.
+
+        For work nobody models with (:mod:`geometry.features.step_bodies`): unlike
+        :meth:`take` it never removes a frontier checkpoint, and it leaves no trace
+        in the order things are evicted in, nor in the counters."""
+        with self._lock:
+            for length in range(len(keys) - 1, above, -1):
+                rung = self._rungs.get(keys[length])
+                if rung is not None:
+                    break
+            else:
+                return None
+        return Resume(length, rung.checkpoint.fork(), speculative=False, rung=True)
+
     def store_rung(
         self,
         chain: Sequence[str],
@@ -1351,6 +1368,11 @@ class WarmScheduler:
                     return False
                 self._idle.wait(remaining)
             return True
+
+    def busy(self) -> bool:
+        """Whether a warm is running or waiting."""
+        with self._lock:
+            return self._running is not None or self._pending is not None
 
     @property
     def stats(self) -> WarmStats:
