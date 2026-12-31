@@ -9,14 +9,14 @@ service uses it; :mod:`reuse_chains` compares what it builds with a cold build.
 # pyright: reportMissingTypeStubs=false, reportUnknownMemberType=false
 # pyright: reportUnknownVariableType=false, reportUnknownArgumentType=false
 # pyright: reportAttributeAccessIssue=false, reportUnknownParameterType=false
-# pyright: reportPrivateUsage=false
+# pyright: reportPrivateUsage=false, reportUnknownLambdaType=false
 
 import dataclasses
 import sys
 import time
 import uuid
-from collections import Counter
-from collections.abc import Iterable, Sequence
+from collections import Counter, defaultdict
+from collections.abc import Callable, Iterable, Sequence
 from dataclasses import dataclass, field, replace
 from typing import Any, cast
 
@@ -68,7 +68,6 @@ from reuse_later_features import (
     _box,
     _Few,
     _hand_over,
-    _meet,
     _pieces,
     _reads,
     edge_bits,
@@ -122,7 +121,9 @@ class Bits:
         for seen, on, number in bucket:
             if on == surface and seen.IsEqual(wire):
                 return number
-        coedges = tuple((surface, edge_bits(TopoDS.Edge_s(e))) for e in children_of(wire))
+        coedges = tuple(
+            (surface, edge_bits(TopoDS.Edge_s(e))) for e in children_of(wire)
+        )
         number = self._wire_ids.setdefault(coedges, len(self.wires))
         if number == len(self.wires):
             low, high = box = _box(coedges)
@@ -268,7 +269,19 @@ class Record:
     picks: list[Pick] = field(default_factory=list[Pick])
     outcomes: Any = None
     delta: Delta | None = None
+    #: The tolerances of the wires near it, before it.
+    loose: dict[int, tuple[float, ...]] = field(
+        default_factory=dict[int, tuple[float, ...]]
+    )
     why: str = ""
+
+
+def _meet(a: Box, b: Box) -> bool:
+    (ax, ay, az), (ax1, ay1, az1) = a
+    (bx, by, bz), (bx1, by1, bz1) = b
+    return (
+        ax <= bx1 and bx <= ax1 and ay <= by1 and by <= ay1 and az <= bz1 and bz <= az1
+    )
 
 
 def _compound(shapes: Iterable[TopoDS_Shape]) -> TopoDS_Compound:
@@ -306,8 +319,15 @@ def _taken_along(
     *outer* the place of every face's outline among its wires. Gives the same two,
     with the faces and wires that stay but have to be taken along.
     """
-    uses: dict[int, list[tuple[int, int, int]]] = {}
     wires = [children_of(face) for face in faces]
+    alone: Counter[int] = Counter()
+    for i, some in enumerate(wires):
+        for wire in some:
+            if i in changed or hash(wire) in fresh:
+                alone.update(_edges_of(wire))
+    if all(count == 2 for count in alone.values()):
+        return changed, fresh
+    uses: dict[int, list[tuple[int, int, int]]] = {}
     for i, some in enumerate(wires):
         for j, wire in enumerate(some):
             for edge in _edges_of(wire):
@@ -338,6 +358,17 @@ def _taken_along(
     return changed, fresh
 
 
+def _tolerances(wire: TopoDS_Shape) -> tuple[float, ...]:
+    """Of its edges and their ends. A boolean raises those near its tool, in the very
+    body it is given, whether it changes the face or not."""
+    tolerance = BRep_Tool.Tolerance_s
+    out: list[float] = []
+    for edge in children_of(wire):
+        out.append(tolerance(TopoDS.Edge_s(edge)))
+        out += [tolerance(TopoDS.Vertex_s(v)) for v in children_of(edge)]
+    return tuple(out)
+
+
 class _Complex(Exception):
     """What this feature did cannot be put on another body by whole wires."""
 
@@ -364,7 +395,7 @@ def _placed(entry: Any, face: TopoDS_Face) -> Any:
     return replace(entry, face=face, geom=geom)
 
 
-def _tidy(body: Any) -> tuple[bool, bool]:
+def _tidy(body: Any, sound: Callable[[TopoDS_Face], bool]) -> tuple[bool, bool]:
     """What :mod:`~geometry.kernel.stitch` asks of a whole body before it takes the
     short way, whose result has its faces and wires in another order than the long
     way's: whether it is one shell with nothing to merge, and whether it is slow to
@@ -375,8 +406,7 @@ def _tidy(body: Any) -> tuple[bool, bool]:
         return False, False
     flat = (f for f in faces_of(body.wrapped) if stitch_module._plane(f) is not None)
     return (
-        all(stitch_module._wires_are_sound(f) for f in flat)
-        and stitch_module._merged(body.wrapped),
+        all(map(sound, flat)) and stitch_module._merged(body.wrapped),
         any(map(is_offset, body.faces())),
     )
 
@@ -418,18 +448,22 @@ class Carrier:
         self.counts: Counter[str] = Counter()
         self.enabled = True
         self._views: dict[uuid.UUID, View] = {}
+        self._sound: dict[int, bool] = {}
         self._tidied: tuple[Any, tuple[bool, bool]] = (None, (False, False))
         self._now: list[Record] = []
         self._keys: Sequence[str] = ()
         self._picks: list[Pick] = []
-        #: Every solid the feature being built adds or takes away.
-        self._tools: list[Any] = []
+        #: The box of every solid the feature being built adds or takes away.
+        self._tools: list[Box] = []
+        #: The tolerances of every wire near it, before it.
+        self._loose: dict[int, tuple[float, ...]] = {}
+        self._before: dict[uuid.UUID, View] = {}
         #: What each body carried before that feature, which may check it.
         self._since: dict[uuid.UUID, Any] = {}
         self._places: tuple[Any, list[Box]] = ((), [])
         self._undo: list[tuple[Any, str, Any]] = []
         self._features: Sequence[Any] = ()
-        self.spent: Counter[str] = Counter()
+        self.spent: defaultdict[str, float] = defaultdict(float)
 
     def build(self, request: EvaluateTreeRequest) -> TreeEvaluation:
         self.bits.forget_live()
@@ -496,20 +530,19 @@ class Carrier:
         stitch, cuts = stitch_module.stitch, stitch_module.stitch_cuts
 
         def on_stitch(body: Any, tool: Any, *more: Any, **named: Any) -> Any:
-            self._tools.append(tool)
+            self._met(tool)
             return stitch(body, tool, *more, **named)
 
         def on_cuts(body: Any, tools: Any, *more: Any, **named: Any) -> Any:
-            self._tools += tools
+            for tool in tools:
+                self._met(tool)
             return cuts(body, tools, *more, **named)
 
         self._swap(stitch, on_stitch)
         self._swap(cuts, on_cuts)
         self._swap(planar, lambda b, n, t: note("face", t, planar(b, n, t)))
         self._swap(tiered, lambda r, t: note("face", t, tiered(r, t)))
-        self._swap(
-            edges, lambda b, r, t, n=None: note("edge", t, edges(b, r, t, n))
-        )
+        self._swap(edges, lambda b, r, t, n=None: note("edge", t, edges(b, r, t, n)))
         self._swap(selected, on_selected)
 
     def _pick(self, kind: str, target: Any, tier: str, record: Any) -> Pick:
@@ -534,6 +567,39 @@ class Carrier:
         # An exact match places a sketch by the face's own middle.
         middle = record.signature.centroid.model_dump_json()
         return info.surface, info.outline, middle if tier == "exact" else None
+
+    def _met(self, tool: Any) -> None:
+        reach = Bnd_Box()
+        BRepBndLib.Add_s(tool.wrapped, reach)
+        reach.Enlarge(MARGIN_MM)
+        x, y, z, x1, y1, z1 = reach.Get()
+        box = ((x, y, z), (x1, y1, z1))
+        if box not in self._tools:
+            self._tools.append(box)
+            for wire, held in self._near_tolerances(self._before, [box]).items():
+                self._loose.setdefault(wire, held)
+
+    def _near_tolerances(
+        self, views: dict[uuid.UUID, View], zones: Sequence[Box] | None
+    ) -> dict[int, tuple[float, ...]]:
+        """The tolerances of the wires that *zones* meet (``None``: of all)."""
+        infos, wires = self.bits.faces, self.bits.wires
+        out: dict[int, tuple[float, ...]] = {}
+        for view in views.values():
+            for face, number in zip(view.faces, view.ids, strict=True):
+                info = infos[number]
+                here = zones
+                if zones is not None:
+                    box = cast(Box, (info.size[:3], info.size[3:]))
+                    here = [zone for zone in zones if _meet(box, zone)]
+                    if not here:
+                        continue
+                parts: list[TopoDS_Shape] | None = None
+                for at, wire in enumerate(info.wires):
+                    if here is None or any(_meet(wires[wire].box, z) for z in here):
+                        parts = parts or children_of(face)
+                        out[wire] = _tolerances(parts[at])
+        return out
 
     # - The bodies, face by face -
 
@@ -632,6 +698,10 @@ class Carrier:
         names = dict(state.topo_names)
         others = _held_by(state)
         self._since = {k: getattr(b, "since", None) for k, b in bodies.items()}
+        self._before, self._loose = views, {}
+        if self.enabled and kind in BLENDS & REUSABLE:
+            self._loose = self._near_tolerances(views, None)
+        self.spent["noted"] += clock() - start
         start = clock()
         clean = dispatch(item, state, results, suppressed)
         self.spent["built"] += clock() - start
@@ -647,7 +717,7 @@ class Carrier:
                     if _held_by(state) != others:
                         raise _Complex("it changed more than a body")
                     now.delta = self._capture(item, state, views, names, changed)
-                    now.output = now.delta
+                    now.output, now.loose = now.delta, self._loose
                 except _Complex as exc:
                     self.counts[f"cannot be carried: {kind}, {exc}"] += 1
             elif not changed and kind in PLACES:
@@ -677,7 +747,9 @@ class Carrier:
         places = {r.feature_id: i for i, r in enumerate(self._now[:at])}
         named = item.feature.model_dump(mode="json")["params"]
         reads = [self._now[i] for i in set(_reads(named, places))]
-        if any(isinstance(r.output, object) and type(r.output) is object for r in reads):
+        if any(
+            isinstance(r.output, object) and type(r.output) is object for r in reads
+        ):
             return object()
         plane = state.sketch_planes.get(item.id) or state.datum_planes.get(item.id)
         if plane is None:
@@ -687,9 +759,7 @@ class Carrier:
 
     # - The rule -
 
-    def _try(
-        self, item: Any, state: Any, suppressed: Any, now: Record, at: int
-    ) -> str:
+    def _try(self, item: Any, state: Any, suppressed: Any, now: Record, at: int) -> str:
         """Put on the body what the feature did in a build before. Returns why not."""
         if item.feature.suppressed or item.input_error is not None:
             return "suppressed or without input"
@@ -737,10 +807,12 @@ class Carrier:
             ):
                 return "an earlier feature failed or came back"
             moved = self._moved(at)
-            if set(_reads(item.feature.model_dump(mode="json")["params"],
-                          {k: i for i, k in enumerate(has)})) & {
-                i for i, k in enumerate(has) if k in moved
-            }:
+            if set(
+                _reads(
+                    item.feature.model_dump(mode="json")["params"],
+                    {k: i for i, k in enumerate(has)},
+                )
+            ) & {i for i, k in enumerate(has) if k in moved}:
                 return "reads what changed"
             if item.feature.type in COPIERS and (
                 (now.last_cut, now.last_body) != (old.last_cut, old.last_body)
@@ -757,10 +829,18 @@ class Carrier:
             return "a body has another size"
         pick = self._picks_hold(state, now, old)
         if pick is not True:
-            return "a pick finds something else" if pick is False else "unsure of a pick"
+            return (
+                "a pick finds something else" if pick is False else "unsure of a pick"
+            )
         places = self._changed(old, now)
         if any(_meet(p, z) for p in places for z in old.delta.zones):
             return "near what changed"
+        if now.before == old.before:
+            now.loose = old.loose
+            return ""
+        now.loose = self._near_tolerances(self._views, old.delta.zones)
+        if any(old.loose.get(wire, held) != held for wire, held in now.loose.items()):
+            return "what is near it has other tolerances"
         return ""
 
     def _copies_the_body(self, item: Any, state: Any) -> bool:
@@ -768,7 +848,9 @@ class Carrier:
         scope = item.feature.params.scope
         if scope is not None and scope.kind == "features":
             return False
-        ask = _pattern_cut_tools if item.feature.type == "pattern" else _mirror_cut_tools
+        ask = (
+            _pattern_cut_tools if item.feature.type == "pattern" else _mirror_cut_tools
+        )
         return ask(state) is None
 
     def _changed(self, old: Record, now: Record) -> list[Box]:
@@ -837,9 +919,7 @@ class Carrier:
             )
         }
 
-    def _face_holds(
-        self, pick: Pick, faces: Sequence[Any], has: Counter[int]
-    ) -> bool:
+    def _face_holds(self, pick: Pick, faces: Sequence[Any], has: Counter[int]) -> bool:
         cores: list[Any] = []
         for face, name in faces:
             wrapped = Face(face)
@@ -906,12 +986,18 @@ class Carrier:
         names_before: dict[uuid.UUID, BodyNames],
         changed: list[uuid.UUID],
     ) -> Delta:
-        if len(changed) != 1 or changed[0] not in views or len(state.bodies) != len(views):
+        if (
+            len(changed) != 1
+            or changed[0] not in views
+            or len(state.bodies) != len(views)
+        ):
             raise _Complex("not one body changed")
         (body_id,) = changed
         body = state.bodies[body_id]
         if not isinstance(body, Solid):
             raise _Complex("a body in pieces")
+        if single_shell(body.wrapped) is None:
+            raise _Complex("a body with a hollow inside")
         before = views[body_id]
         after = self._view(state)[body_id]
         infos = self.bits.faces
@@ -924,13 +1010,25 @@ class Carrier:
         }
         names, old_names = state.topo_names[body_id], names_before.get(body_id)
         copies = names.copies
+        lined = (
+            old_names is not None
+            and len(names._entries) == len(after.faces)
+            and len(old_names._entries) == len(before.faces)
+        )
         place_of: list[int | None] = []
         fresh: set[int] = set()
         changed_faces: set[int] = set()
         for i, (face, number) in enumerate(zip(after.faces, after.ids, strict=True)):
             if number in left:
                 place = at_before[number]
-                self._stays(face, before.faces[place], names, old_names)
+                self._stays(
+                    face,
+                    before.faces[place],
+                    names._entries[i] if lined else _entry_of(names, face),
+                    old_names._entries[place]
+                    if lined and old_names is not None
+                    else _entry_of(old_names, before.faces[place]),
+                )
             else:
                 place = outlines.get(infos[number].outline)
                 if place is None:
@@ -939,7 +1037,9 @@ class Carrier:
                     was = infos[before.ids[place]].wires
                     fresh |= {
                         hash(w)
-                        for w, n in zip(children_of(face), infos[number].wires, strict=True)
+                        for w, n in zip(
+                            children_of(face), infos[number].wires, strict=True
+                        )
                         if n not in was
                     }
             place_of.append(place)
@@ -1018,12 +1118,10 @@ class Carrier:
             # the tool changes that face or not.
             if not self._tools:
                 raise _Complex("its tools were not seen")
-            for tool in self._tools:
-                reach = Bnd_Box()
-                BRepBndLib.Add_s(tool.wrapped, reach)
-                reach.Enlarge(MARGIN_MM)
-                x, y, z, x1, y1, z1 = reach.Get()
-                zones.append(((x, y, z), (x1, y1, z1)))
+            zones += self._tools
+        loose = self._near_tolerances(self._view(state), zones)
+        if any(self._loose.get(wire, held) != held for wire, held in loose.items()):
+            raise _Complex("a face that stays has other tolerances after it")
         tools: list[Any] = []
         cut_tools = None
         if state.last_cut_feature_id == item.id and state.last_cut_tools is not None:
@@ -1062,6 +1160,7 @@ class Carrier:
             None if copies is None else [_entry_of(copies, f) for f in new_faces],
             {}
             if copies is None
+            or (old_names is not None and old_names.copies is not None)
             else {
                 n: _entry_of(copies, f)
                 for f, n in zip(after.faces, after.ids, strict=True)
@@ -1079,20 +1178,25 @@ class Carrier:
         self,
         face: TopoDS_Face,
         was: TopoDS_Face,
-        names: BodyNames,
-        old_names: BodyNames | None,
+        entry: Any,
+        old_entry: Any,
     ) -> None:
         """A face with the same bits: it must be kept, and be called, the same."""
         if not face.IsSame(was) and surface_form(face) != surface_form(was):
             raise _Complex("a face that stays is kept another way after it")
-        a, b = _entry_of(old_names, was), _entry_of(names, face)
-        if a is not b and not _same_entry(a, b):
+        if entry is not old_entry and not _same_entry(entry, old_entry):
             raise _Complex("a face that stays has another name after it")
 
     def _is_tidy(self, body: Any) -> tuple[bool, bool]:
         if self._tidied[0] is not body:
-            self._tidied = (body, _tidy(body))
+            self._tidied = (body, _tidy(body, self._is_sound))
         return self._tidied[1]
+
+    def _is_sound(self, face: TopoDS_Face) -> bool:
+        number = self.bits.face(face)
+        if number not in self._sound:
+            self._sound[number] = stitch_module._wires_are_sound(face)
+        return self._sound[number]
 
     # - Putting it on another body -
 
@@ -1128,7 +1232,9 @@ class Carrier:
         if len(gone) != len(delta.gone):
             return "a face it removes is not there"
         for number, entry in zip(delta.gone, delta.gone_names, strict=True):
-            if not _same_entry(_entry_of(names, view.faces[now_ids.index(number)]), entry):
+            if not _same_entry(
+                _entry_of(names, view.faces[now_ids.index(number)]), entry
+            ):
                 return "a face it removes has another name"
         shapes = children_of(_copy(delta.shapes))
         new = [TopoDS.Face_s(s) for s in shapes[: len(delta.new)]]
@@ -1165,10 +1271,14 @@ class Carrier:
                     return "the holes are in another order"
                 order = list(host.wires)
             changed[place] = (
-                _with_wires(face, [wires[i] if i >= 0 else fresh[-1 - i] for i in order]),
+                _with_wires(
+                    face, [wires[i] if i >= 0 else fresh[-1 - i] for i in order]
+                ),
                 host,
             )
-            expected[place] = tuple(has[i] if i >= 0 else host.new[-1 - i] for i in order)
+            expected[place] = tuple(
+                has[i] if i >= 0 else host.new[-1 - i] for i in order
+            )
         order = (
             [i for i in range(len(now_ids)) if i not in gone]
             + [-1 - i for i in range(len(new))]

@@ -96,6 +96,15 @@ def _named(made: TreeEvaluation) -> Any:
     return out
 
 
+def _rounded(kept: Any) -> Any:
+    """*kept* with its tolerances to 12 digits. Looking for a pick makes the outer
+    region of faces, of any body, and that moves a tolerance of theirs by its last
+    digit each time. A carried feature does not look again."""
+    return tuple(
+        float(f"{v:.12g}") if isinstance(v, float) and 0 < v < 1e-3 else v for v in kept
+    )
+
+
 def _parts(made: TreeEvaluation) -> dict[str, Callable[[], Any]]:
     """All that is compared, each asked for only when it is."""
 
@@ -107,14 +116,18 @@ def _parts(made: TreeEvaluation) -> dict[str, Callable[[], Any]]:
         "mesh": lambda: _unsigned_mesh(made.glb),
         "report": lambda: report,
         "surfaces and edges": lambda: [face_bits(f) for f in faces()],
-        "tolerances and 2D curves": lambda: [kept_bits(f) for f in faces()],
+        "tolerances and 2D curves": lambda: [
+            [(edge, _rounded(kept)) for edge, kept in kept_bits(f)] for f in faces()
+        ],
         # OCCT reads a face's tolerance of 0 as 1e-7, and a fillet writes 0.
         "surface forms": lambda: [
             re.sub(r"(?m)^([01])  0 ", r"\1  1e-07 ", surface_form(f)) for f in faces()
         ],
         "names": lambda: _named(made),
         "owners": made.face_owners,
-        "pick outcomes": lambda: {str(k): repr(v) for k, v in made.ref_outcomes.items()},
+        "pick outcomes": lambda: {
+            str(k): repr(v) for k, v in made.ref_outcomes.items()
+        },
         "kind of body": lambda: [type(b).__name__ for b in made.bodies.values()],
         "step": lambda: (
             None if made.body is None else _unsigned(export_step_bytes(made.body))
@@ -135,7 +148,11 @@ def differences(ours: TreeEvaluation, theirs: TreeEvaluation) -> list[str]:
                 if name.startswith("tol"):
                     for (c, p), (_, q) in zip(x[at[0]], y[at[0]], strict=False):
                         if p != q:
-                            print("    ", c[1][:3], [t for t in zip(p, q) if t[0] != t[1]])
+                            print(
+                                "    ",
+                                c[1][:3],
+                                [t for t in zip(p, q, strict=False) if t[0] != t[1]],
+                            )
     if not all(body_is_valid(body) for body in ours.bodies.values()):
         bad.append("not valid")
     return bad
@@ -247,13 +264,16 @@ def _note_story(story: list[Tree | None], name: str) -> None:
 
 
 def replay(story: list[Tree | None], *, carrying: bool) -> list[str]:
-    """The differences of the last of *story*'s builds; ``None`` is a restart."""
+    """The differences of the last of *story*'s builds; ``None`` is a
+    restart, and an empty one the loss of the checkpoints."""
     tree_module._REBUILD_CACHE, carrier = _cache(), Carrier()
     carrier.enabled = carrying
     for tree in story[:-1]:
         if tree is None:
             tree_module._REBUILD_CACHE, carrier = _cache(), Carrier()
             carrier.enabled = carrying
+        elif not tree:
+            tree_module._REBUILD_CACHE = _cache()
         else:
             made = carrier.build(_request(tree))
             differences(made, made)
@@ -319,6 +339,11 @@ def chains(count: int, seed: int, only: str = "") -> int:
                 what += " (worker restarted)"
                 story.append(None)
             story.append(tree)
+            if rng.random() < 0.2:
+                # Its checkpoints went for another part; what it kept did not.
+                tree_module._REBUILD_CACHE = _cache()
+                what += " (checkpoints gone)"
+                story.insert(-1, {})
             carrier.counts.clear()
             ours = carrier.build(_request(tree))
             theirs = cold(tree)
@@ -326,7 +351,10 @@ def chains(count: int, seed: int, only: str = "") -> int:
             total.update(carrier.counts)
             line = f"{name} chain {number} step {step} {what}"
             failed = sum(r.status == "error" for r in theirs.result.features)
-            print(f"{line}: reused {carrier.counts['reused']}, failed {failed}", flush=True)
+            print(
+                f"{line}: reused {carrier.counts['reused']}, failed {failed}",
+                flush=True,
+            )
             usual, hurt = min(usual, failed), failed > min(usual, failed)
             if bad:
                 wrong += 1
