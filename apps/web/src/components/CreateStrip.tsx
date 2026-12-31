@@ -33,26 +33,14 @@ import { HistoryGroup } from "./HistoryGroup";
 import type { NextStepProposal, NextStepTool } from "./nextStep";
 
 /**
- * Which groups keep their words when the band runs out of room (higher holds
- * on longer — `CommandBand` guarantee #3). Ordered by INFORMATION PER PIXEL,
- * measured on this band at the icon tier vs the labeled one:
- *
- *   Inspect       +37px   the cheapest words on the band, and its one tool is
- *                         a MODE you toggle rather than a feature you add — a
- *                         distinction the caliper glyph does not draw.
- *   Create       +407px   the family a newcomer reaches for before the icons
- *                         are learned, so it is the first VERB group to earn
- *                         its width.
- *   Modify       +444px   same class as Create, reached once the tool set is
- *                         already familiar.
- *   Sheet metal  +524px   the widest labels on the band for a family that is
- *                         inert on every part that is not sheet metal — last
- *                         to earn 524px.
- *
- * History is icon-only by construction (frontend-qa 07-17 P2), so it has no
- * words to shed and sits at the default.
+ * Which words stay when the row runs out of room (higher stays longer): first
+ * the one every part starts with, then the few a hand goes to most, then whole
+ * groups. The lowest group is also the first to fold into its menu.
  */
 const LABEL_PRIORITY = {
+  first: 60,
+  common: 50,
+  measure: 40,
   inspect: 30,
   create: 20,
   modify: 10,
@@ -891,7 +879,7 @@ export function CreateStrip({
       aria-label="Create"
       data-testid="create-strip"
       data-command={activeCommand ?? undefined}
-      className="flex items-stretch"
+      className="flex grow items-stretch"
     >
       {/* The native file picker — kept in the DOM (hidden, non-tabbable) and
           triggered by the Import button, so a `.step`/`.stp` choice streams
@@ -924,13 +912,7 @@ export function CreateStrip({
           role="group"
           aria-label={`In command: ${activeCommand}`}
         >
-          <BandStateCell
-            eyebrow="In command"
-            marker="▸"
-            value={activeCommand}
-            valueTestId="in-command-name"
-          />
-          <span aria-hidden className="my-2 w-px bg-hairline" />
+          <BandStateCell value={activeCommand} valueTestId="in-command-name" />
           {/* The scope survives the command (REACH-2-FLOW P1-2/P1-3): the tree
               selection that named the subject is no longer thrown away at the
               door, so the band can keep saying what the open command is acting
@@ -1031,6 +1013,7 @@ export function CreateStrip({
           <ToolButton
             icon={<VerbGlyph verb="sketch" />}
             showLabel
+            labelPriority={LABEL_PRIORITY.first}
             label="Sketch"
             shortcut={verbKey("sketch")}
             data-testid="new-sketch"
@@ -1059,6 +1042,7 @@ export function CreateStrip({
               captionFor(canExtrude && treeReady, "Draw a sketch to extrude"),
             )}
             showLabel
+            labelPriority={LABEL_PRIORITY.common}
             label="Extrude"
             shortcut={verbKey("extrude")}
             data-testid="new-extrude"
@@ -1178,6 +1162,7 @@ export function CreateStrip({
               captionFor(filletReady, "Create a body first"),
             )}
             showLabel
+            labelPriority={LABEL_PRIORITY.common}
             label="Fillet"
             shortcut={verbKey("fillet")}
             data-testid="new-fillet"
@@ -1259,6 +1244,7 @@ export function CreateStrip({
               captionFor(holeReady, "Create a body first"),
             )}
             showLabel
+            labelPriority={LABEL_PRIORITY.common}
             label="Hole"
             shortcut={verbKey("hole")}
             data-testid="new-hole"
@@ -1370,6 +1356,7 @@ export function CreateStrip({
           <ToolButton
             icon={<VerbGlyph verb="measure" />}
             showLabel
+            labelPriority={LABEL_PRIORITY.measure}
             label="Measure"
             shortcut="M"
             active={measuring}

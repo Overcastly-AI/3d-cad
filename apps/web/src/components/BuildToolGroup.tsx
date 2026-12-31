@@ -77,6 +77,7 @@ export function BuildToolGroup({
       labelPriority={BUILD_LABEL_PRIORITY}
       more={more}
       moreTestId="build-more"
+      namesOnly
       data-testid="build-tools"
     >
       {row.map((manifest) => (

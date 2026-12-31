@@ -1155,24 +1155,13 @@ export const proposal = {
 
 /** Fixed layout dimensions (px) of the shell. */
 export const layout = {
-  toolbarHeight: 44,
   /**
-   * The full-width command band under the brand bar — quiet by mandate (the
-   * viewport is the hero), but two-tier: a stamped group eyebrow (Create /
-   * Modify / Inspect) over its tool row, so the taxonomy the band already
-   * encodes in `role=group`s reads on screen (UI-REVIEW 2026-07-16, Track C
-   * P2). Fixed so swapping its contents by mode (sketch tools ⇄ feature-create
-   * tools) never reflows the r3f canvas beneath it.
-   *
-   * It is the SUM of what it holds, not a round number: group padding (2x4) +
-   * eyebrow (13) + a 32px tool target + the band's own bottom rule (1) = 54,
-   * plus 2px of slack. It was 46 while every tool was silently 16px tall
-   * (`py-1.5` was a dead class — UI-REVIEW 2026-07-30 P1); with real targets the
-   * band has to be tall enough to hold them, and `e2e/p1-token-scale.spec.ts`
-   * asserts no tool spills out of this frame.
+   * The one row above the model: the document's name, its tools and Output.
+   * A comfortable tool (32) with 4 px around it, less the row's own rule.
    */
-  commandBandHeight: 56,
-  inspectorWidth: 320,
+  toolbarHeight: 40,
+  /** The tree and the inspector. A tool's card keeps `editorCardWidth`. */
+  inspectorWidth: 264,
   /**
    * The Parameters panel (PART-PARAMETERS): a five-column table — Name, Unit,
    * Expression, Value, Comment — docked in the right rail. 320 left the
@@ -1249,11 +1238,11 @@ export const layout = {
   fieldLabelWidth: 64,
   /**
    * Left inset for HUD cards (feature editors, mate HUD) so they clear the
-   * floating tree panel: panel inset (12) + panel width + gutter (12).
+   * floating tree panel: panel inset (8) + panel width + gutter (8).
    */
-  editorInset: 12 + 320 + 12,
-  /** Inset of every floating card from the frame edge (== `spacing.3`). */
-  cardInset: spacing["3"],
+  editorInset: spacing["2"] + 264 + spacing["2"],
+  /** Inset of every floating card from the frame edge (== `spacing.2`). */
+  cardInset: spacing["2"],
   /**
    * Height of the view rail: a 32px `ToolButton` target inside its 1px frame.
    * Not decorative arithmetic — it defines the bottom HUD lane below.

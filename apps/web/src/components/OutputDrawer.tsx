@@ -254,7 +254,7 @@ export function Output({
         onClick={() => (open ? closeOutput() : openOutput("export"))}
         onKeyDown={onEscape}
         className={cx(
-          "inline-flex min-h-target items-center gap-2 rounded-sm border bg-carbide px-3",
+          "inline-flex min-h-target items-center gap-1.5 rounded-sm border bg-carbide px-2.5",
           "whitespace-nowrap font-body text-sm transition-colors duration-fast",
           "focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brass",
           lock !== null && "opacity-50",
