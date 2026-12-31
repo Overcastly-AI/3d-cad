@@ -442,6 +442,14 @@ class PlanarCandidates:
         position = _named_position(self._names, name)
         return None if position is None else self.record(position)
 
+    def pieces(self, name: str) -> list[PlanarFaceRecord]:
+        """Every face that is *name*, whole or in pieces."""
+        return [
+            self.record(p)
+            for p, held in enumerate(self._names)
+            if held is not None and same_face_base(held, name)
+        ]
+
     def match(
         self, target: PlanarFaceSignature
     ) -> tuple[list[PlanarFaceRecord], SubshapeResolutionTier]:
