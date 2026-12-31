@@ -15,6 +15,7 @@ import { act, useLayoutEffect, useState } from "react";
 import * as THREE from "three";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
+import { DrawOnRemoval } from "./DrawOnRemoval";
 import { SteadySize } from "./SteadySize";
 import {
   SEAT_REST_MS,
@@ -81,6 +82,41 @@ afterEach(async () => {
     root.unmount();
   });
   host.remove();
+});
+
+describe("DrawOnRemoval", () => {
+  it("draws once for what leaves, however deep, and not for a page render", async () => {
+    let hide = (): void => {};
+    function Nested() {
+      const [shown, setShown] = useState(true);
+      hide = () => setShown(false);
+      return <group>{shown && <mesh />}</group>;
+    }
+    const page = async (preview: boolean) => {
+      await act(async () => {
+        root.render(
+          <>
+            <group>
+              {preview && <mesh />}
+              <Nested />
+            </group>
+            <DrawOnRemoval />
+          </>,
+        );
+      });
+      await wait(60);
+      return renders;
+    };
+    await page(false);
+    // Added after the watch began, so its own parent is watched too.
+    const shown = await page(true);
+    expect(await page(true)).toBe(shown);
+    const cancelled = await page(false);
+    expect(cancelled).toBe(shown + 1);
+    await act(async () => hide());
+    await wait(60);
+    expect(renders).toBe(cancelled + 1);
+  });
 });
 
 describe("SteadySize", () => {
