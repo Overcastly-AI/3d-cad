@@ -737,9 +737,31 @@ def _assert_at(pose: Pose, *position: float) -> None:
     assert np.allclose(pose.matrix(), np.eye(3), rtol=0.0, atol=TOL)
 
 
+def _comparable(node: Any) -> Any:
+    """`node` with each cylinder's axis point moved to the foot nearest the
+    part's origin, and floats rounded. Where along the axis OCCT puts that point
+    follows the tool that cut the hole, and says nothing about the pick."""
+    if isinstance(node, list):
+        return [_comparable(item) for item in node]
+    if isinstance(node, float):
+        return round(node, 9) + 0.0
+    if not isinstance(node, dict):
+        return node
+    row = dict(node)
+    if row.get("surface") == "cylinder" and row.get("axis_origin"):
+        at, along = row["axis_origin"], row["axis_dir"]
+        shift = sum(at[k] * along[k] for k in "xyz")
+        row["axis_origin"] = {k: at[k] - shift * along[k] for k in "xyz"}
+    return {key: _comparable(value) for key, value in row.items()}
+
+
 def test_the_golden_stores_the_m12_pick_at_m14() -> None:
+    """The golden keeps the pick as it was saved when a hole's tool still
+    started far above its face: saved parts hold such picks, and they must go on
+    resolving (the golden run proves that)."""
     stored = EvaluateAssemblyRequest.model_validate_json(_GOLDEN.read_text("utf-8"))
-    assert stored == EvaluateAssemblyRequest.model_validate(vice(14.0, 130.0))
+    built = EvaluateAssemblyRequest.model_validate(vice(14.0, 130.0))
+    assert _comparable(stored.model_dump()) == _comparable(built.model_dump())
 
 
 @pytest.mark.parametrize(("thread", "length"), [(12.0, 120.0), (14.0, 130.0)])

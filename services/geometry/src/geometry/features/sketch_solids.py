@@ -11,6 +11,7 @@ active body for a cut stored without ``cut_bodies``).
 # pyright: reportPrivateUsage=false
 
 import uuid
+from collections.abc import Sequence
 
 from build123d import Face, Plane, Solid, Vertex, Wire
 from loft_wire.cut_bodies import CutBodies
@@ -86,6 +87,7 @@ from geometry.kernel.extrude_until import (
 from geometry.kernel.face_lineage import first_id
 from geometry.kernel.naming import NameHook, OpHistory
 from geometry.kernel.sweep_check import SweepSelfIntersectingError
+from geometry.kernel.tool_ends import ToolEnds, ends_along
 
 
 def _evaluate_extrude(
@@ -447,7 +449,15 @@ def _evaluate_extrude_cut(
     )
     if isinstance(built, FeatureError):
         return built
-    return _cut_regions(feature_id, state, *built, scope=params.cut_bodies)
+    ends: list[ToolEnds | None] = []
+    if params.extent in ("through_all", "through_all_both"):
+        into = plane.z_dir * (-1.0 if reverse else 1.0)
+        both = params.extent == "through_all_both"
+        ends = [
+            ends_along(tool, into, mouth=False, ahead=True, behind=both)
+            for tool in built[0]
+        ]
+    return _cut_regions(feature_id, state, *built, scope=params.cut_bodies, ends=ends)
 
 
 def _cut_regions(
@@ -457,6 +467,7 @@ def _cut_regions(
     hooks: list[NameHook],
     *,
     scope: CutBodies | None,
+    ends: Sequence[ToolEnds | None] = (),
 ) -> FeatureError | None:
     """Cut every region's solid, all or nothing (extrude and revolve)."""
     generated: list[tuple[Face, str | None]] = [pair for hook in hooks for pair in hook]
@@ -469,6 +480,7 @@ def _cut_regions(
             feature_id=feature_id,
             scope=scope,
             generated=generated,
+            ends=ends,
         )
     body, body_id = state.active_body, state.active_body_id
     assert body is not None and body_id is not None
@@ -484,9 +496,9 @@ def _cut_regions(
         return FeatureError(code="boolean_failed", message=str(exc))
     state.set_active_body(body, generated, volume=volume)
     state.cut_bodies_met = [body_id]
-    state.record_cut_tools(feature_id, tools, generated)
+    state.record_cut_tools(feature_id, tools, generated, ends)
     state.record_feature_tools(
-        feature_id, "cut", list(tools), names=state.last_cut_names
+        feature_id, "cut", list(tools), names=state.last_cut_names, ends=ends
     )
     return None
 

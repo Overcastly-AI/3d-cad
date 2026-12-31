@@ -220,11 +220,6 @@ UI-RIGHT-PANEL (5), UI-SELECT-FACE (6).
       face's shape over its name. Pads 10 and 12 high, sizes swapped: a boss on the
       second stays at 12. _Accept:_ no reference ever resolves to another face in
       random edits; one that is gone says so.
-- [ ] **HOLE-CUTS-ABOVE** (blocking, being fixed): a hole also cuts what stands
-      above its face within the part's diagonal. A blind hole on the inside of a U's
-      leg goes through the other leg. A hole starts at its face and goes only into
-      the material. _Accept:_ goldens for the U leg, and for a hole patterned and
-      mirrored under a shelf.
 - [ ] **MATERIALS-TARGET**: with the picker open, a click on a body in the
       view makes it the target, and a swatch can be dragged onto a body or face.
 - [ ] **DRAWING-RELEASED-COPY** (before 1.0): a sheet is redrawn from the part
@@ -759,6 +754,11 @@ without work.
 - LIP-SEAM-UNIFY: a lip flush with a wall keeps a seam face per wall (34 faces where 19 would do).
 - KERNEL-FAR-CUT-ISLANDS: a stored cut with nested loops over 300 in from the origin now keeps its island; say so in the release notes.
 - KERNEL-HOLE-POKE-TOLERANCE: an inner loop poking out by under 1e-4 mm now counts as contained.
+- COPY-POCKET-CLOSED: a pattern or mirror can leave a cut, blind or through-all, closed inside thicker material, and says nothing.
+- DIM-ARC-END: a point-to-point dimension on an arc's end, made through the API, can measure from the arc's other end (`_endpoint`, `drawings/measure.py`); take the end nearest the stored point.
+- COPY-SKIN: a copy more than 0.01 mm under its face, from a roughly typed API direction, is closed by a thin skin.
+- COPY-SKIN-EXTRUDE: an extruded cut's copy a hair under its face leaves a skin over it; holes no longer do (`kernel/tool_ends.py`).
+- RELIEF-REACH: a corner relief cuts from the base to the body's box, so it could reach sheet folded back under the base (read, not reproduced).
 - PERF-LOCAL-REMAINING: at 200 features a local hole costs about 114 ms, fillets 226 ms, publish 1.8 s (RESEARCH §15b).
 - PERF-LOCAL-SCOPE: `boolean`, mirror and pattern still use the whole-body boolean.
 - PERF-LOCAL-HOLE-POCKET: a hole's pocket and body can come from different booleans when the guard retries.

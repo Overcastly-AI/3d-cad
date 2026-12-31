@@ -8,8 +8,10 @@
  *    word happens to be short. It measures again when its width or its
  *    content changes, so a new group cannot make the rule stale.
  *
- * 2. **No tool is ever out of reach.** With no word left and still no room, a
- *    group folds into its own menu under its name, lowest priority first.
+ * 2. **No tool is ever out of reach.** With no word left and still no room,
+ *    tools go into their group's menu, lowest priority first. A group with
+ *    tools of its own priority keeps those (Fillet, Hole) and gives up the
+ *    rest; only when that is not enough does it fold away under its name.
  *
  * 3. **It is one Tab stop** (`useRovingTabStop`): a `role="toolbar"` whose
  *    buttons are walked with the arrows. Anything hung below the band with
@@ -17,7 +19,7 @@
  *
  * `data-band-tier` reports the outcome (`labeled`, `mixed`, `icon`, `folded`);
  * each group, or tool with a priority of its own, carries `data-labels`, and a
- * folded group `data-folded`. The CSS in `ToolButton` and `ToolGroup` reads
+ * folded group `data-folded` (`rare`: all but its own-priority tools; `on`). The CSS in `ToolButton` and `ToolGroup` reads
  * those.
  *
  * The row it sits in (`Toolbar`) owns the frame: the stacking layer and the
@@ -120,9 +122,14 @@ export function CommandBand({
       const order = foldable
         .filter((group) => group.dataset.folded !== "on")
         .sort((a, b) => priorityOf(a) - priorityOf(b));
-      for (const group of order) {
+      const keeping = order.filter((group) => "keeps" in group.dataset);
+      for (const group of [...order, ...keeping]) {
         if (fits()) break;
-        group.dataset.folded = "on";
+        // First time round a keeping group gives up only its rarer tools.
+        group.dataset.folded =
+          "keeps" in group.dataset && group.dataset.folded === undefined
+            ? "rare"
+            : "on";
         next = "folded";
       }
     }

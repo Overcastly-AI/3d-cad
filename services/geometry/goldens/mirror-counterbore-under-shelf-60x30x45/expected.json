@@ -1,0 +1,42 @@
+{
+  "description": "A MIRRORED COUNTERBORE LEAVES WHAT STANDS OVER IT (RESEARCH §15h). A 60 x 30 x 5 mm plate with a hole at x = 8, then a post at the end and a shelf 10 mm thick, 30 mm above the plate, over the place the copy lands at x = 33. The hole is 6 mm, 3 deep, with a counterbore of 10 mm, 1.5 deep; a mirror about x = 20.5 makes the second. Both tools of the copy once went on through the shelf.",
+  "derivation": [
+    "Worked out by hand; only the mesh counts are the kernel's, recorded.",
+    "volume = 23100 (pattern-hole-under-shelf-r3-60x30x45's part) - 2 x (pi*5^2*1.5 + pi*3^2*1.5) = 23100 - 102 pi mm^3.",
+    "surface_area = 9700 + for each hole: counterbore wall 15 pi, its floor 16 pi, bore wall 9 pi, bore floor 9 pi, less the mouth 25 pi = 24 pi; together 9700 + 48 pi mm^2.",
+    "centroid: that part's plate, post and shelf, less at x = 8 and x = 33 the bore under the counterbore (z = 2.75, 13.5 pi) and the counterbore (z = 4.25, 37.5 pi), by weight.",
+    "bounding_box: the part's own. topology: 10 + 4 for each hole (two walls, two floors) = 18 faces; 24 edges + 4 circles for each hole = 32 (seams are not counted); 1 shell."
+  ],
+  "tolerance": 1e-8,
+  "tolerance_rationale": "Measured 2026-12-31: 0.0e+00 mm^3 on the volume, 3.6e-12 mm^2 on the area, 7.1e-15 mm on the centroid. 1e-8 is the other hole goldens' bound.",
+  "properties": {
+    "volume": 22779.55754933384,
+    "surface_area": 9850.79644737231,
+    "centroid": {
+      "x": 40.320402526352126,
+      "y": 15.0,
+      "z": 22.53184035622979
+    },
+    "bounding_box": {
+      "min": {
+        "x": 0.0,
+        "y": 0.0,
+        "z": 0.0
+      },
+      "max": {
+        "x": 60.0,
+        "y": 30.0,
+        "z": 45.0
+      }
+    }
+  },
+  "topology": {
+    "faces": 18,
+    "edges": 32,
+    "shells": 1
+  },
+  "mesh": {
+    "vertices": 2072,
+    "triangles": 2044
+  }
+}

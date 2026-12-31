@@ -749,6 +749,29 @@ could not be shown to be right.
 Medians of three, both versions taking turns on a busy machine. The mesh ids are the
 same before and after.
 
+### 15h. DRILL-FROM-FACE: a hole starts at its face, a copy fits its body
+
+**Decision (2026-12-31).** A hole's tool starts in the plane of its face, as in Fusion
+360 and SolidWorks and as our own extruded cuts do. It once started a body diagonal
+in front of the face, to spare OCCT a boolean with two faces in one plane, and cut
+whatever stood there: the other leg of a U, or a shelf over a pattern's copy. Every
+feature said `ok`.
+
+- **Why not a little above the face.** That nicks a wall beside the hole, and leaves
+  a step 0.01 mm high for the next fillet to fail on. OCCT cuts from the plane
+  itself exactly: under a wall, on the line where a round leaves the face, over a
+  slope, at an edge, 4 m from the origin (`tests/test_drill_from_face.py`).
+- **What it leaves standing.** Where a wall or an inside round lies over part of the
+  mouth, it stays, as in both programs. A drill could not make that hole.
+- **A copy looks at its two ends again** (`kernel/tool_ends.py`), because the body may
+  have grown since the tool was made.
+  - A through-all copy is lengthened until it leaves the body, as a hole drilled
+    there now would. The same goes for extruded Through All cuts.
+  - A hole's copy up to 0.01 mm under a face is moved onto it. A pattern direction
+    typed with few digits puts it there, and the skin would close the hole.
+- **A blind copy deep under a thicker place is a closed pocket**, as an extruded cut's
+  copy already is, and as in both programs.
+
 ## 16. Shell corners: sharp by default, rounded where stored
 
 **Decision (SHELL-SHARP-DEFAULT).** SolidWorks, Onshape and Fusion 360 shell
