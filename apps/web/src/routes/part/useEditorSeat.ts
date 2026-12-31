@@ -23,10 +23,14 @@ import { type OpenEditor } from "./openEditor";
 import type { PartBody } from "./usePartBody";
 import type { FeatureCatalog } from "./useFeatureCatalog";
 
-type EditorSeatParams = Pick<PartBody, "setEditorState"> &
+type EditorSeatParams = Pick<PartBody, "editor" | "setEditorState"> &
   Pick<FeatureCatalog, "features">;
 
-export function useEditorSeat({ setEditorState, features }: EditorSeatParams) {
+export function useEditorSeat({
+  editor,
+  setEditorState,
+  features,
+}: EditorSeatParams) {
   // The authoring seat holds one editor at a time — an extrude OR a revolve —
   // so they share the saving/error state and the viewport top-left anchor.
   // (The union lives in `OpenEditor` above, which also keys COMMAND_LABEL.)
@@ -60,7 +64,9 @@ export function useEditorSeat({ setEditorState, features }: EditorSeatParams) {
   // nothing at all is selected. `null` whenever no command is asking; `[]` when
   // one is and its answer is the whole body (REACH-2-FLOW-B).
   const scopedFeatureIds = useCommandActionStore((s) => s.scopedFeatureIds);
-  const [editorSaving, setEditorSaving] = useState(false);
+  // WHICH editor is being saved: one opened before the reply is not.
+  const [savingEditor, setSavingEditor] = useState<OpenEditor | null>(null);
+  const editorSaving = editor !== null && editor === savingEditor;
   const [editorError, setEditorError] = useState<string | null>(null);
   const [rollbackBusy, setRollbackBusy] = useState(false);
   // Live extrude ghost (UI-REVIEW #8): the open extrude editor projects its
@@ -223,7 +229,7 @@ export function useEditorSeat({ setEditorState, features }: EditorSeatParams) {
     scopeSubject,
     scopedFeatureIds,
     editorSaving,
-    setEditorSaving,
+    setSavingEditor,
     editorError,
     setEditorError,
     rollbackBusy,
