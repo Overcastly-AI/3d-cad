@@ -22,6 +22,8 @@ dimensions, and keep a STEP copy of any part you depend on.
 
 ## What you can model
 
+<!-- #region models -->
+
 - **Parts.** Constrained sketches with dimensions and formulas, then extrude,
   revolve, sweep, loft, pipe, rib, hole, fillet, chamfer, shell, draft, pattern
   and mirror. Edit any earlier feature and the part rebuilds. A part can hold
@@ -44,6 +46,8 @@ dimensions, and keep a STEP copy of any part you depend on.
 - **Add-ons.** House framing (walls, floors, roofs, stairs) and cabinets, with
   cut lists. They are off until you turn them on in Settings > Add-ons. See
   [Buildings](./docs/BUILDINGS.md).
+
+<!-- #endregion models -->
 
 ## Run it
 
@@ -110,6 +114,8 @@ Our own grades, area by area, are in the
 
 ### What is missing
 
+<!-- #region missing -->
+
 - CAM, simulation, freeform surfaces, IGES, and STEP files with no solid in them.
 - Detail views in drawings, and flexible sub-assemblies.
 - Automatic version history. You can save named versions of a part, but not of
@@ -117,6 +123,8 @@ Our own grades, area by area, are in the
 - Live editing by several people, and a server for AI agents (MCP).
 - Speed on large parts. On 4 cores a 200-feature test part opens in 9.2 s, and
   editing one of its first features takes as long.
+
+<!-- #endregion missing -->
 
 The [roadmap](./docs/ROADMAP.md) says what comes next.
 
