@@ -749,7 +749,7 @@ without work.
 - CARRY-REF-NO-EXPIRY: a name a user strips by hand comes back on every save.
 - EDGE-REF-CONCENTRIC: over-refuses hole rims on resize and circles on unnamed operations.
 - Naming: a merged coplanar face's name can flip with dimensions (it answers to both since FACE-REF-JUMP), and `_containing` checks only 3 points.
-- FACE-REF-MERGED-SPLIT: a face that merged with another and is then cut in two no longer answers to the second name; a pick saved under it is lost.
+- FACE-REF-FIRST-NAME-OUTLIVES: a joined face is called by its first part's name and keeps it after that part is cut away, so a pick on the removed part takes what is left (3 of about 9,000 random picks). Renaming the face then moves picks already saved on it: 5 of 2,804 took another face and 7 were lost.
 - FACE-REF-PIECES-PLANE: a sketch on a face that is now in several pieces is ambiguous, though all of them lie on one plane.
 - FACE-REF-PIECE-GONE: a pick on one piece of a split face takes the last piece left of that face, on the same plane, when its own piece is gone.
 - FACE-REF-REMADE-WALL: a wall that an earlier feature now makes answers to that feature only; a pick on the later one's wall there is lost.

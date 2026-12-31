@@ -415,6 +415,21 @@ def test_a_merged_face_split_again_gives_the_piece_that_was_picked() -> None:
     assert found.area == pytest.approx(1120.0)
 
 
+def test_the_named_face_comes_before_an_unnamed_one_at_the_stored_place() -> None:
+    """The picked top is now 10 high, and a face no name reached lies exactly where
+    it was (z 12, same outline and area)."""
+    built = evaluate(STEP)
+    assert built.body is not None
+    names = [
+        None
+        if name == B_TOP.topo_name
+        else (B_TOP.topo_name if name == LOW_TOP.topo_name else name)
+        for name in built.face_names()
+    ]
+    (found,) = resolve_faces(built.body, [B_TOP], face_names=names)
+    assert pytest.approx(10.0) == found.center().Z
+
+
 def _at(z: float, *over: float, n: int, up: float, op: str) -> Tree:
     datum = {"kind": "offset", "base": "XY", "offset_mm": z}
     return [
