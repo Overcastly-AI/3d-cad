@@ -72,10 +72,12 @@ class MeshStore:
     #: Not visible across processes → the single-worker guard applies.
     is_shared = False
 
-    def __init__(self, capacity: int) -> None:
+    def __init__(self, capacity: int, max_bytes: int | None = None) -> None:
         if capacity <= 0:
             raise ValueError(f"capacity must be > 0, got {capacity}")
         self._capacity = capacity
+        self._max_bytes = max_bytes
+        self._bytes = 0
         self._lock = threading.Lock()
         self._entries: OrderedDict[str, bytes] = OrderedDict()
 
@@ -87,8 +89,14 @@ class MeshStore:
                 self._entries.move_to_end(key)
             else:
                 self._entries[key] = glb
-                while len(self._entries) > self._capacity:
-                    self._entries.popitem(last=False)
+                self._bytes += len(glb)
+                while len(self._entries) > self._capacity or (
+                    self._max_bytes is not None
+                    and self._bytes > self._max_bytes
+                    and len(self._entries) > 1
+                ):
+                    _, dropped = self._entries.popitem(last=False)
+                    self._bytes -= len(dropped)
         return key
 
     def get(self, mesh_glb_id: str) -> bytes | None:
@@ -201,4 +209,16 @@ def store_mesh_glb(glb: bytes) -> str:
 
 def fetch_mesh_glb(mesh_glb_id: str) -> bytes | None:
     """Resolve a ``mesh_glb_id`` to GLB bytes; ``None`` = evicted/unknown."""
-    return _active_store.get(mesh_glb_id)
+    glb = _active_store.get(mesh_glb_id)
+    return _side_store.get(mesh_glb_id) if glb is None else glb
+
+
+#: Meshes nobody models with: the timeline's shapes (:mod:`geometry.step_shapes`).
+#: Apart, so that running the pointer along a strip cannot push out the mesh of an
+#: open part. A shared store has room for both, and is used instead.
+_side_store = MeshStore(1024, max_bytes=96 * 1024 * 1024)
+
+
+def store_side_mesh(glb: bytes) -> str:
+    """:func:`store_mesh_glb` for a mesh nobody models with."""
+    return (_active_store if _active_store.is_shared else _side_store).put(glb)
