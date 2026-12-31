@@ -26,3 +26,21 @@ export async function pressTool(
     group.getByRole("menuitem", { name: new RegExp(`^${name ?? testId}\\b`) }),
   );
 }
+
+/**
+ * A scale for a sketch *height* mm tall above the origin, so all of it is in
+ * the open view under the sketch's bar and its readout: whole mm for points
+ * on a 5 mm grid.
+ */
+export async function roomFor(
+  page: Page,
+  at: (pt: { x: number; y: number }) => { x: number; y: number },
+  height: number,
+): Promise<(x: number, y: number) => { x: number; y: number }> {
+  const bar = (await page.getByTestId("sketch-strip").boundingBox())!;
+  const scale = [1, 0.8, 0.6, 0.4, 0.2].find(
+    (k) => at({ x: 0, y: height * k }).y > bar.y + bar.height + 48,
+  );
+  if (scale === undefined) throw new Error("no room above the origin");
+  return (x, y) => ({ x: x * scale, y: y * scale });
+}
