@@ -15,33 +15,9 @@
  * drawn from engineering-drawing notation (dimension lines, the fixed/ground
  * support, the bullseye for concentric), not repurposed office icons.
  */
-import type { SVGProps } from "react";
+import { Icon, type IconProps } from "./iconFrame";
 
-export interface IconProps extends SVGProps<SVGSVGElement> {
-  /** Square edge length in px (default 16 — the dense toolbar target). */
-  size?: number;
-}
-
-/** Shared frame: fixed grid, scribed stroke, no fill. */
-function Icon({ size = 16, children, ...rest }: IconProps) {
-  return (
-    <svg
-      width={size}
-      height={size}
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth={1.6}
-      strokeLinecap="square"
-      strokeLinejoin="miter"
-      aria-hidden="true"
-      focusable="false"
-      {...rest}
-    >
-      {children}
-    </svg>
-  );
-}
+export type { IconProps };
 
 /** A small defining node (endpoint / center) — the scribe's punch mark. */
 function Node({ cx, cy }: { cx: number; cy: number }) {
@@ -713,25 +689,6 @@ export const AddIcon = (p: IconProps) => (
   <Icon {...p}>
     <path d="M12 5 V19" />
     <path d="M5 12 H19" />
-  </Icon>
-);
-
-/** Link = it lives in a file of its own. */
-export const LinkIcon = (p: IconProps) => (
-  <Icon {...p}>
-    <path d="M10 14 A4 4 0 0 0 15.7 14 L19 10.7 A4 4 0 0 0 13.3 5 L12 6.3" />
-    <path d="M14 10 A4 4 0 0 0 8.3 10 L5 13.3 A4 4 0 0 0 10.7 19 L12 17.7" />
-  </Icon>
-);
-
-/** New component = a body, and a plus where the next one goes. */
-export const NewComponentIcon = (p: IconProps) => (
-  <Icon {...p}>
-    <path d="M3 9 L9 6 L15 9 V16 L9 19 L3 16 Z" />
-    <path d="M3 9 L9 12 L15 9" />
-    <path d="M9 12 V19" />
-    <path d="M19 3 V9" />
-    <path d="M16 6 H22" />
   </Icon>
 );
 
