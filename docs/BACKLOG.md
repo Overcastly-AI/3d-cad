@@ -838,6 +838,9 @@ without work.
 
 ### Drawings
 
+- CALLOUT-CHANGED-AT-BIRTH: a new counterbore callout is marked "Changed ... Confirm" at once.
+- DIM-GHOST-OFFSET: while a drawing dimension is being placed, the ghost shows its offset, not its size.
+- TOLERANCE-EMPTY: general tolerance "By decimal places" prints nothing until values are entered, and does not say so.
 - DRAWING-FRACTIONS: a drawing dimension has decimals only; fractional and feet-and-inches dimensions, with a fractional tolerance, are a later slice.
 - DIM-AUTO-PLACE: no control returns a moved dimension to automatic placement.
 - DIM-DIRECTION-IMPOSSIBLE: Direction offers choices that cannot work; hide them.
