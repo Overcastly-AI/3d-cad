@@ -650,10 +650,11 @@ Nothing in the service uses it.
 - **A feature may be reused when** its parameters and the features it reads are
   unchanged (for a pattern or mirror, also the feature before it, which it copies
   without saying so); its picks find the same geometry; nothing that changed is near
-  what it touched, where a face that moved counts over its whole area; and no
+  what it touched, where a face that moved counts over its whole area; the surfaces
+  it lands on are kept in the same form; every body has the same size; and no
   earlier feature failed or came back.
-- **How much, CPU seconds** (2026-12-31, busy machine). Checking the rule is not
-  in these.
+- **How much, CPU seconds** (2026-12-31, busy machine). Checking the rule and
+  putting the features back are not in these.
 
   | Early edit | Bodies reused | Today | Without them |
   | --- | --- | --- | --- |
@@ -662,9 +663,24 @@ Nothing in the service uses it.
   | Gearbox, cavity depth | 4 of 30 | 2.5 | 2.2 |
   | Tray, base 5% thicker | 0 of 123 | - | - |
 
-- **Was the rule right?** 79 random edits: "reuse" 1,160 times, and surfaces and
-  edges had the same bits every time. Two earlier rules were wrong, and comparing
-  with real builds is what showed it.
+- **Was the rule right?** 300 random edits of the gearbox, a tray and a two-body
+  part with patterns, mirrors and fillets: "reuse" 7,103 times, none wrong. Compared
+  were surfaces, edges, tolerances, 2D curves, names and the report. The random
+  edits only build cold: they do not yet carry a feature over and go on from it.
+- **Each earlier rule failed on an input nobody had listed**, and only real builds
+  showed it: the feature a pattern copies, the plane under a sketch, and the size of
+  the body, which sets a drill's length and so where a hole's cylinder starts.
+  Features the parts do not use (rib, draft, sweep, sheet metal) must be left out
+  until they are read for such inputs and tested.
+- **Picks** need asking only of the faces that changed: 0.45 s for 46 features of the
+  tray, and never another answer than asking all of them.
+- **The published bytes can be equal.** Putting the edited hole into the finished
+  tray gave the cold build's mesh byte for byte, once the hole's edges were given
+  their 2D curves on the new face. Without that OCCT projects them again and a last
+  digit changes. STEP differs only in the sign of zero: a fillet rewrites `-0.` as
+  `0.` in faces it does not touch. Writing STEP without the sign settles it.
+- **Memory** to keep every feature's faces: 10 MB for the tray, 1 MB for the
+  gearbox; the cached builds take 17 and 2.4 MB.
 - **Meshing only the changed faces** saves 0.2 to 0.3 s of 0.9: the two large faces
   with all the holes are most of the work.
 

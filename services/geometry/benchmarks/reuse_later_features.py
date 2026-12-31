@@ -247,6 +247,8 @@ class Step:
     kept: Counter[tuple[Coedge, Kept]]
     #: Of every surface of the body.
     forms: dict[SurfaceBits, set[str]]
+    #: Every body's box: a drill's length is the body's diagonal, for one.
+    sizes: tuple[Any, ...]
     answers: list[Answer]
     report: dict[str, Any]
     changed_a_body: bool
@@ -339,6 +341,11 @@ def _request(tree: Tree) -> EvaluateTreeRequest:
     return EvaluateTreeRequest.model_validate(tree)
 
 
+def _size(body: BodyShape) -> tuple[float, ...]:
+    box = body.bounding_box()
+    return (*box.min, *box.max)
+
+
 def _forms(faces: Sequence[TopoDS_Face]) -> dict[SurfaceBits, set[str]]:
     forms: dict[SurfaceBits, set[str]] = defaultdict(set)
     for face in faces:
@@ -383,6 +390,7 @@ def watched(tree: Tree, before: Build | None = None, *, keep: bool = False) -> B
                 for k in kept_bits(f)
             ),
             forms=_forms(live),
+            sizes=tuple(_size(b) for b in state.bodies.values()),
             answers=watch.answers,
             report=results[-1].model_dump(mode="json"),
             changed_a_body={k: id(b) for k, b in state.bodies.items()} != bodies,
@@ -585,6 +593,8 @@ def _judge(
         why = "copies what changed"
     elif a0.active != b0.active:
         why = "another body is active"
+    elif a0.sizes != b0.sizes and (a.changed_a_body or b.changed_a_body):
+        why = "a body has another size"
     elif b.picks_hold is False:
         why = "a pick finds something else"
     elif b.picks_hold is None and _resolved(a) != _resolved(b):
@@ -704,6 +714,8 @@ def sweep(edits: int, seed: int) -> int:
             count[
                 f"{'reuse' if v.reuse else 'build'}, {'same' if v.same else 'not'}"
             ] += 1
+            if v.same and not v.reuse:
+                count[f"could have been reused, but {v.why}"] += 1
             step = after.steps[v.at]
             if step.answers:
                 count[f"picks asked of the changed faces: {step.picks_hold}"] += 1
