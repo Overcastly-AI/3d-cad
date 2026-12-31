@@ -102,10 +102,11 @@ whole stack can run air-gapped.
 **Choose something else** if you depend on your CAD every day, or need CAM,
 simulation or freeform surfaces. Loft has none of these.
 
-- **Fusion 360 and SolidWorks** are mature commercial programs. Loft is behind
-  them on large parts, selection and version history.
-- **Onshape** also runs in a browser, and has CAM, simulation, surfacing and
-  branching. Its free plan is for non-commercial, public designs.
+- **Fusion 360 and SolidWorks** are mature commercial programs, and the safer
+  choice for work you depend on today.
+- **Onshape** also runs in a browser, and has surfacing and branching, with CAM
+  and simulation from its Professional plan up. Its free plan is for
+  non-commercial, public designs.
 - **FreeCAD** is also open source, uses the same OCCT geometry kernel, and runs
   as a desktop program. It has CAM, finite element analysis and IGES. Loft is a
   web app with accounts and a server.
