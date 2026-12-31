@@ -72,7 +72,7 @@ function show(more: Partial<AssemblyBrowserProps> = {}) {
     jointsFailed: false,
     freedoms: new Map(),
     ownParts: new Set(),
-    undrawn: new Set(),
+    unmade: new Map(),
     componentOf: (id) => id,
     inner: NO_INNER_PARTS,
     innerMissing: null,
@@ -137,8 +137,16 @@ describe("AssemblyBrowser", () => {
   });
 
   it("says a new component is empty, and no more than that", () => {
-    show({ ownParts: new Set(["Base"]), undrawn: new Set(["Base"]) });
+    show({ ownParts: new Set(["Base"]), unmade: new Map([["Base", "Empty"]]) });
     expect(row("Base, empty, grounded")).toHaveTextContent("Empty");
+  });
+
+  it("says a part with only a sketch has nothing solid yet, and not in red", () => {
+    show({ unmade: new Map([["Base", "Nothing solid yet"]]) });
+    expect(row("Base, nothing solid yet, grounded")).toHaveTextContent(
+      "Nothing solid yet",
+    );
+    expect(screen.queryByTitle("Failed")).toBeNull();
   });
 
   it("tells copies apart when each has its own row", () => {

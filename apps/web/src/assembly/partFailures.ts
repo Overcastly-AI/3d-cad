@@ -82,6 +82,41 @@ export function undrawnParts(
   );
 }
 
+/** Why a component shows nothing, when nothing about its part is wrong. */
+export type Unmade = "Empty" | "Nothing solid yet";
+
+/**
+ * The failures, and apart from them the parts that only have no solid yet: every
+ * feature of theirs worked, and none makes a body (a sketch alone). Geometry's
+ * `no_body` is exactly that; a part with a failed feature reports the feature's
+ * own error. *undrawn* parts have not even a sketch, so there is nothing of them
+ * to leave out of a file.
+ */
+export function sortFailures(
+  failed: readonly FailedPart[],
+  undrawn: ReadonlySet<string>,
+): {
+  broken: FailedPart[];
+  bodiless: FailedPart[];
+  unmade: ReadonlyMap<string, Unmade>;
+} {
+  const drawn = failed.filter(
+    ({ partDocumentId }) => !undrawn.has(partDocumentId ?? ""),
+  );
+  const bodiless = drawn.filter(({ code }) => code === "no_body");
+  const unmade = new Map<string, Unmade>(
+    bodiless.flatMap(({ partDocumentId: id }) =>
+      id === null ? [] : [[id, "Nothing solid yet"] as const],
+    ),
+  );
+  for (const id of undrawn) unmade.set(id, "Empty");
+  return {
+    broken: drawn.filter(({ code }) => code !== "no_body"),
+    bodiless,
+    unmade,
+  };
+}
+
 /**
  * Every part that produced no body, one entry per part document, in the order
  * the result first meets them. `rows` are the claimable result rows (empty

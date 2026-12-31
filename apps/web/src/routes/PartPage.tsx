@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo } from "react";
 
 import { useMeasureStore } from "../measure/store";
+import { HudLane } from "../components/HudLane";
 import { MeasureReadout } from "../components/MeasureReadout";
 import { AuthoringViewCube } from "../components/AuthoringViewCube";
 import { type FeatureResponse } from "../api/parts";
@@ -1419,14 +1420,8 @@ export function PartPage() {
                 sketcher on a buffer the user last saw before a reload would be
                 an app state that cannot be explained from the screen, so it
                 says what happened, how much came back, and from when. Quiet by
-                design: the exit ticket is where the boldness is spent.
-
-                SEAT: the bottom-centre HUD lane (`bottom-hud-lane`), the same
-                one `NavCue` and the measure readout use. It is FREE here —
-                `viewNav={mode === "off"}` keeps the view rail and the cue out
-                of sketch mode, and this note only ever appears in sketch mode.
-                Its first draft sat at `bottom-3 left-3` and covered the
-                sketcher's own DRO, which is chrome occluding chrome. */}
+                design: the exit ticket is where the boldness is spent. */}
+              <HudLane sketching={mode !== "off"} />
               <DraftRestoredNote sketchPersistence={sketchPersistence} />
               {/* Tree-action failure (rename/delete) — honest, dismissible chrome. */}
               <TreeActionErrorNote

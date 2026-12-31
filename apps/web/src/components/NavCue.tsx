@@ -14,6 +14,7 @@ import { CloseIcon } from "@loft/design";
 import { useCallback, useState } from "react";
 
 import { useMeasureStore } from "../measure/store";
+import { HudSeat } from "./HudLane";
 
 const STORAGE_KEY = "loft.nav-cue-dismissed";
 
@@ -56,11 +57,12 @@ export function NavCue() {
   if (dismissed || measuring) return null;
 
   return (
-    <div
+    <HudSeat
+      at="hint"
       data-testid="nav-cue"
       role="note"
       aria-label="How to move the view"
-      className="absolute bottom-hud-lane left-1/2 flex -translate-x-1/2 items-center gap-3 border border-hairline bg-anvil/90 px-3 py-1.5 shadow-float backdrop-blur-sm"
+      className="flex items-center gap-3 border border-hairline bg-anvil/90 px-3 py-1.5 shadow-float backdrop-blur-sm"
     >
       <span className="font-display text-2xs uppercase tracking-[0.16em] text-brass">
         Move the view
@@ -79,6 +81,6 @@ export function NavCue() {
         Got it
         <CloseIcon size={12} />
       </button>
-    </div>
+    </HudSeat>
   );
 }

@@ -14,6 +14,7 @@ import {
   incompleteParts,
   failuresByComponent,
   partNameOf,
+  sortFailures,
   undrawnParts,
 } from "./partFailures";
 
@@ -85,6 +86,31 @@ describe("undrawnParts", () => {
     const own = new Set(["new", "drawn", "unread"]);
     expect([...undrawnParts(own, trees)]).toEqual(["new"]);
     expect(undrawnParts(own, undefined).size).toBe(0);
+  });
+});
+
+describe("sortFailures", () => {
+  it("sets apart the parts that only have no solid yet", () => {
+    const failed = (id: string, code: string) => ({
+      partDocumentId: id,
+      name: id,
+      code,
+      message: "",
+      componentIds: [id],
+      occurrences: 1,
+    });
+    const arm = failed("arm", "profile_unsupported");
+    const pin = failed("pin", "no_body");
+    const { broken, bodiless, unmade } = sortFailures(
+      [arm, pin, failed("new", "no_body")],
+      new Set(["new"]),
+    );
+    expect(broken).toEqual([arm]);
+    expect(bodiless).toEqual([pin]);
+    expect([...unmade]).toEqual([
+      ["pin", "Nothing solid yet"],
+      ["new", "Empty"],
+    ]);
   });
 });
 
