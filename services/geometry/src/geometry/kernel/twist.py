@@ -57,8 +57,10 @@ from OCP.TopoDS import TopoDS
 from OCP.TopTools import TopTools_IndexedDataMapOfShapeListOfShape
 
 from geometry.kernel.extrude import plane_point_to_local, plane_point_to_world
+from geometry.kernel.naming import OpHistory
 from geometry.kernel.occt_lists import items_of
 from geometry.kernel.properties import VOLUME_EPS, volume_properties
+from geometry.kernel.sweep_history import note_caps, note_swept
 from geometry.kernel.types import BodyShape
 from geometry.schemas import DEFAULT_ANGULAR_DEFLECTION
 
@@ -152,7 +154,11 @@ def _too_tight(subject: TwistSubject) -> str:
 
 
 def _sweep_wire(
-    wire: Wire, spine: Wire, aux_helix: Wire, subject: TwistSubject = "extrusion"
+    wire: Wire,
+    spine: Wire,
+    aux_helix: Wire,
+    subject: TwistSubject = "extrusion",
+    history: OpHistory | None = None,
 ) -> Solid:
     """Sweep one closed *wire* along the straight *spine*, turning with the helix.
 
@@ -182,7 +188,26 @@ def _sweep_wire(
             f"The twisted {subject} did not close into a solid: the twist may be "
             f"too steep for this profile. {_too_tight(subject)}"
         )
+    if history is not None:
+        note_swept(builder, wire, wire.edges(), None, history)
+        if history.start is None:  # the outer loop is swept first
+            note_caps(builder, history)
     return orient_closed_solid(Solid(builder.Shape()))
+
+
+def _follow_copy(history: OpHistory, tool: Solid, copy: Solid) -> None:
+    """Point *history*'s faces of *tool* at their twins in *copy* (a
+    ``BRepBuilderAPI_Copy``, which keeps the explorer order)."""
+    old, new = tool.faces(), copy.faces()
+    if len(old) != len(new):
+        return
+
+    def twin(face: Face) -> Face:
+        return next((b for a, b in zip(old, new, strict=True) if a.is_same(face)), face)
+
+    history.swept = [(e, p, twin(face)) for e, p, face in history.swept]
+    history.start = None if history.start is None else twin(history.start)
+    history.end = None if history.end is None else twin(history.end)
 
 
 def orient_closed_solid(solid: Solid) -> Solid:
@@ -358,6 +383,7 @@ def twisted_extrude_face(
     center: Point2D,
     *,
     subject: TwistSubject = "extrusion",
+    history: OpHistory | None = None,
 ) -> Solid:
     """Extrude *face* along the plane normal while TWISTING it: a helical sweep.
 
@@ -374,7 +400,8 @@ def twisted_extrude_face(
     A face with holes sweeps each boundary on its own (a pipe shell sweeps one
     wire) and subtracts the swept holes from the swept outer boundary. The
     result must pass the Cavalieri invariant — volume == face area x distance to
-    :data:`TWIST_VOLUME_REL_TOL` — before it is returned.
+    :data:`TWIST_VOLUME_REL_TOL` — before it is returned. *history* receives what
+    each face was swept from (:mod:`~geometry.kernel.sweep_history`).
 
     Raises:
         ValueError: ``distance_mm <= 0`` or a zero twist (caller errors: a zero
@@ -429,9 +456,9 @@ def twisted_extrude_face(
                 )
             ]
         )
-        tool = _sweep_wire(face.outer_wire(), spine, aux_helix, subject)
+        tool = _sweep_wire(face.outer_wire(), spine, aux_helix, subject, history)
         holes = [
-            _sweep_wire(inner, spine, aux_helix, subject)
+            _sweep_wire(inner, spine, aux_helix, subject, history)
             for inner in face.inner_wires()
         ]
         if holes:
@@ -462,6 +489,8 @@ def twisted_extrude_face(
     # tried. On a many-turn body each integral costs seconds (design §6.1).
     restored = _restore_cap_edges(tool, origin, direction, distance_mm)
     if cavalieri_holds(restored):
+        if history is not None and restored is not tool:
+            _follow_copy(history, tool, restored)
         return restored
     if restored is not tool and cavalieri_holds(tool):
         return tool
@@ -577,7 +606,11 @@ def straight_twist_axis(path: Wire, plane: Plane) -> tuple[Point2D, float, bool]
 
 
 def twisted_sweep_face(
-    face: Face, plane: Plane, path: Wire, twist_angle_deg: float
+    face: Face,
+    plane: Plane,
+    path: Wire,
+    twist_angle_deg: float,
+    history: OpHistory | None = None,
 ) -> Solid:
     """Sweep *face* along the straight *path*, TWISTING it about the path.
 
@@ -594,7 +627,14 @@ def twisted_sweep_face(
     """
     center, distance, reverse = straight_twist_axis(path, plane)
     return twisted_extrude_face(
-        face, plane, distance, reverse, twist_angle_deg, center, subject="sweep"
+        face,
+        plane,
+        distance,
+        reverse,
+        twist_angle_deg,
+        center,
+        subject="sweep",
+        history=history,
     )
 
 

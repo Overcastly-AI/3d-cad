@@ -133,6 +133,12 @@ class OpHistory:
     generated: list[tuple[Edge | Face, Face]] = field(
         default_factory=list[tuple[Edge | Face, Face]]
     )
+    #: A sweep's side faces: the profile edge, the path edge that carried it
+    #: (``None`` for a twist, which runs one straight spine of its own), and the
+    #: raw face. Its raw caps are ``start`` / ``end`` in the path's direction.
+    swept: list[tuple[Edge, Edge | None, Face]] = field(
+        default_factory=list[tuple[Edge, Edge | None, Face]]
+    )
     start: Face | None = None
     end: Face | None = None
     #: Faces the op itself labels by their ROLE in its own construction, where
@@ -271,8 +277,24 @@ class BodyNames:
 
     @classmethod
     def of_pairs(cls, pairs: Iterable[tuple[Face, str | None]]) -> "BodyNames":
-        """Entries for explicit ``(face, name)`` pairs (an op's naming hook)."""
-        return cls(_entry(face.wrapped, name) for face, name in pairs)
+        """Entries for explicit ``(face, name)`` pairs (an op's naming hook). A
+        :class:`FaceName` keeps its aliases."""
+        return cls(
+            _entry(face.wrapped, name)
+            if not isinstance(name, FaceName)
+            else _entry(face.wrapped, str(name), aliases=name.aliases)
+            for face, name in pairs
+        )
+
+    @property
+    def entries(self) -> tuple[_Entry, ...]:
+        """One entry per named or unnamed face, in the order given."""
+        return self._entries
+
+    def on_surface_of(self, face: TopoDS_Shape) -> list[_Entry]:
+        """The entries whose face lies on *face*'s supporting surface."""
+        key = _key_of(face)
+        return self._on_surface(key, _geom_of(face) if key is None else None)
 
     def _as_held(self, face: TopoDS_Shape, at: int) -> _Entry | None:
         """The entry of the very *face* (its hash is *at*), if carrying it on would
@@ -806,7 +828,7 @@ def _answer_for_vanished(
         gone = {old.base, *old.aliases} - kept
         if not gone:
             continue
-        on = _faces_over(old.face, [(i, entries[i].face) for i in by_key[old.key]])
+        on = faces_over(old.face, [(i, entries[i].face) for i in by_key[old.key]])
         for name in gone:
             found.setdefault(name, set()).update(on)
     more: dict[int, set[str]] = {}
@@ -821,7 +843,7 @@ def _answer_for_vanished(
     ]
 
 
-def _faces_over(
+def faces_over(
     face: TopoDS_Shape, others: Sequence[tuple[int, TopoDS_Shape]]
 ) -> set[int]:
     """Which of *others*, all on *face*'s surface, overlap it: a point strictly

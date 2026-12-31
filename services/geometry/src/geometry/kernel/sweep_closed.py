@@ -60,7 +60,9 @@ from OCP.TopoDS import TopoDS, TopoDS_Edge
 from geometry.kernel.extrude import PROFILE_WIRE_TOLERANCE, entity_edges
 from geometry.kernel.failures import log_kernel_failure
 from geometry.kernel.healing import clean_shape
+from geometry.kernel.naming import OpHistory
 from geometry.kernel.sweep_check import check_not_self_intersecting
+from geometry.kernel.sweep_history import note_swept
 
 #: The largest turn (radians) a closed path may make at a joint and still count
 #: as tangent-continuous: 1e-6 rad. A solved tangent constraint closes to
@@ -197,6 +199,21 @@ def _start_frame(path: Wire) -> tuple[Vector, Vector]:
     parameter = curve.FirstParameter() if forward else curve.LastParameter()
     point = curve.Value(parameter)
     return Vector(point.X(), point.Y(), point.Z()), _oriented_tangent(edge, parameter)
+
+
+def path_ends(path: Wire) -> tuple[Vector, Vector]:
+    """The first and last point of an open *path*, in the order OCCT walks it."""
+    explorer = BRepTools_WireExplorer(path.wrapped)
+    ends: list[Vector] = []
+    while explorer.More():
+        edge = explorer.Current()
+        curve = BRepAdaptor_Curve(edge)
+        reach = [curve.FirstParameter(), curve.LastParameter()]
+        if edge.Orientation() == TopAbs_Orientation.TopAbs_REVERSED:
+            reach.reverse()
+        ends.extend(Vector(curve.Value(parameter)) for parameter in reach)
+        explorer.Next()
+    return ends[0], ends[-1]
 
 
 def _seat_frame(path: Wire, target: Vector) -> tuple[Vector, Vector]:
@@ -337,7 +354,9 @@ def _seat_profile(face: Face, path: Wire, normal: Vector) -> Face:
     return face.moved(start_plane.location * seat_plane.location.inverse())
 
 
-def _pipe(section: Wire, path: Wire, normal: Vector) -> Solid:
+def _pipe(
+    section: Wire, profile: Wire, path: Wire, normal: Vector, history: OpHistory
+) -> Solid:
     builder = BRepOffsetAPI_MakePipeShell(path.wrapped)
     builder.SetMode(gp_Dir(normal.X, normal.Y, normal.Z))
     builder.Add(section.wrapped, False, False)
@@ -348,15 +367,19 @@ def _pipe(section: Wire, path: Wire, normal: Vector) -> Solid:
             "path. Enlarge the tightest bend, or shrink the "
             "profile."
         )
+    note_swept(builder, section, profile.edges(), path, history)
     return Solid(builder.Shape())
 
 
-def sweep_closed_profile(face: Face, path: Wire, normal: Vector) -> Solid:
+def sweep_closed_profile(
+    face: Face, path: Wire, normal: Vector, history: OpHistory | None = None
+) -> Solid:
     """Sweep the closed profile *face* once around the closed planar *path*.
 
     *normal* is the path sketch's plane normal, the fixed binormal. Each loop
     of the profile is piped separately and the holes cut from the outer pipe,
-    as build123d's ``Solid.sweep`` does for a face with holes.
+    as build123d's ``Solid.sweep`` does for a face with holes. *history* receives
+    what each raw face was swept from (:mod:`~geometry.kernel.sweep_history`).
 
     Raises:
         ClosedSweepError: the profile lies along the path, the pipe shell fails,
@@ -364,11 +387,12 @@ def sweep_closed_profile(face: Face, path: Wire, normal: Vector) -> Solid:
         SweepSelfIntersectingError: the swept solid passes through itself.
     """
     unit = normal.normalized()
+    noted = OpHistory() if history is None else history
     try:
         seated = _seat_profile(face, path, unit)
-        body = _pipe(seated.outer_wire(), path, unit)
-        for hole in seated.inner_wires():
-            body = body.cut(_pipe(hole, path, unit))
+        body = _pipe(seated.outer_wire(), face.outer_wire(), path, unit, noted)
+        for hole, own in zip(seated.inner_wires(), face.inner_wires(), strict=True):
+            body = body.cut(_pipe(hole, own, path, unit, noted))
         solids = body.solids()
     except ClosedSweepError:
         raise

@@ -55,7 +55,7 @@ def _same_edge(
     )
 
 
-def _entity_ids(
+def entity_ids(
     profile_edges: Sequence[Edge], plane: Plane, entities: Sequence[SketchEntity]
 ) -> list[str | None]:
     """The sketch entity id each profile edge was built from, or ``None``.
@@ -65,11 +65,19 @@ def _entity_ids(
     entity matches: two collinear lines merged by the wire builder, or two
     entities drawn on top of each other, leave the edge unnamed.
     """
+    return curve_ids(profile_edges, plane, profile_entities(entities))
+
+
+def curve_ids(
+    edges: Sequence[Edge], plane: Plane, curves: Sequence[SketchEntity]
+) -> list[str | None]:
+    """:func:`entity_ids` among exactly *curves*: a sweep's path is an open
+    chain, which the profile's own filter would take apart."""
     candidates: list[tuple[str, tuple[_Point, _Point, _Point, float]]] = []
-    for entity in profile_entities(entities):
+    for entity in curves:
         candidates.extend((entity.id, _points(e)) for e in entity_edges(plane, entity))
     out: list[str | None] = []
-    for edge in profile_edges:
+    for edge in edges:
         mine = _points(edge)
         ids = {eid for eid, theirs in candidates if _same_edge(mine, theirs)}
         out.append(next(iter(ids)) if len(ids) == 1 else None)
@@ -98,7 +106,7 @@ def prism_names(
     ]
     if len(sources) != len(history.generated):
         return []
-    ids = _entity_ids(sources, plane, entities)
+    ids = entity_ids(sources, plane, entities)
     hook: list[tuple[Face, str | None]] = [
         (face, None if eid is None else face_name(feature_id, f"side:{eid}"))
         for (_source, face), eid in zip(history.generated, ids, strict=True)
@@ -144,7 +152,7 @@ def region_rank(
     order = {
         entity.id: index for index, entity in enumerate(profile_entities(entities))
     }
-    ids = _entity_ids(face.outer_wire().edges(), plane, entities)
+    ids = entity_ids(face.outer_wire().edges(), plane, entities)
     named = [eid for eid in ids if eid is not None]
     if not named or len(named) != len(ids):
         return (len(order), None)
@@ -168,7 +176,7 @@ def swept_names(
     loft through N sections has N - 1 per edge, in span order); with more than
     one, each side is ``side:<entity id>:<span>``. An edge that generated any
     other number of faces names none of them, and an edge no entity claims (see
-    :func:`_entity_ids`) leaves its faces unnamed, exactly as for an extrude.
+    :func:`entity_ids`) leaves its faces unnamed, exactly as for an extrude.
     For a loft, *plane* and *entities* are the FIRST profile section's.
     *region* marks one of several regions of a revolve, whose caps are keyed as
     an extrude's are (:func:`prism_names`).
@@ -184,7 +192,7 @@ def swept_names(
             slot = len(edges)
             edges.append(source)
         produced.setdefault(slot, []).append(face)
-    ids = _entity_ids(edges, plane, entities)
+    ids = entity_ids(edges, plane, entities)
     hook: list[tuple[Face, str | None]] = []
     for slot, eid in enumerate(ids):
         faces = produced[slot]
