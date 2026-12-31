@@ -128,6 +128,22 @@ describe("keys typed before an opened cell has the keyboard", () => {
     t.end();
   });
 
+  it("Tab past the last size is the browser's, to move the keyboard on", () => {
+    const t = tag();
+    t.digit("6");
+    t.keys("Tab", "2");
+    const last = new KeyboardEvent("keydown", {
+      key: "Tab",
+      bubbles: true,
+      cancelable: true,
+    });
+    act(() => void grip.dispatchEvent(last));
+    expect(last.defaultPrevented).toBe(false);
+    expect(t.now().typingRef.current).toBeNull();
+    expect([text("diameter"), text("depth")]).toEqual(["6", "2"]);
+    t.end();
+  });
+
   it("a fraction, Backspace and arrows are the cell's text, or nothing", () => {
     const t = tag();
     t.digit("1");

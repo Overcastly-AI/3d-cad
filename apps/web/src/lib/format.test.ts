@@ -187,6 +187,10 @@ describe("a document that shows fractions or significant digits", () => {
     expect(exactLengths([12.3456], "mm", "auto")).toBeUndefined();
   });
 
+  it("writes no minus on what rounds to zero", () => {
+    expect(formatVec3({ x: -1e-7, y: -50, z: -0 }, "mm")).toBe("0, -50, 0");
+  });
+
   it("never rounds a small overlap away in significant digits", () => {
     expect(formatOverlapVolume(0.00012345, "mm", three)).toBe("0.000123");
   });

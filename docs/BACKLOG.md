@@ -380,7 +380,6 @@ without work.
 
 ### Interface and picking
 
-- MIN-CORNER-MINUS-ZERO: the part panel's Min corner can read "-0, -50, -0".
 - QUEUED-OK-ESCAPE: Escape after an OK that is still waiting for an earlier save does not cancel it; the edit is saved.
 - QUEUED-OK-TAB-CLOSE: closing the tab while an OK waits loses that edit without a warning (no `beforeunload`).
 - UNDO-NOTICE-WORDS: after the first of two waiting undos ran and the second was dropped, the notice says nothing was undone.
