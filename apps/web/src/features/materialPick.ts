@@ -31,11 +31,14 @@ export interface PickItem<K extends string> {
   name: string;
   family: string;
   look: LookKey;
+  /** What a search finds it by: its name, its family and its other names. */
+  words: string;
   /** Its density, kg/m³ (materials only). */
   density: number | null;
 }
 
-/** The families, in the order an engineer meets them. */
+/** The looks' families, in the order an engineer meets them. Materials come
+ * from the server in the order of theirs. */
 const FAMILIES = [
   "Steel and iron",
   "Aluminum",
@@ -54,17 +57,41 @@ const FAMILIES = [
 export function materialItems(
   library: readonly Material[],
 ): PickItem<MaterialKey>[] {
-  return library.map((material) => {
-    const { look } = materialLook(material.key);
-    return {
-      key: material.key,
-      name: material.name,
-      family: looks[look].group,
-      look,
-      density: material.density_kg_m3,
-    };
-  });
+  return library.map((material) => ({
+    key: material.key,
+    name: material.name,
+    family: material.group,
+    look: materialLook(material.key).look,
+    words: [material.name, material.group, ...(material.also ?? [])].join(" "),
+    density: material.density_kg_m3,
+  }));
 }
+
+/** The materials to list: building products only with the Construction add-on,
+ * and those *inUse* always. */
+export const listedMaterials = (
+  library: readonly Material[],
+  construction: boolean,
+  inUse: ReadonlySet<MaterialKey>,
+): Material[] =>
+  library.filter(
+    (material) =>
+      construction || material.construction !== true || inUse.has(material.key),
+  );
+
+/** Every material a part or its bodies have. */
+export const materialsInUse = (
+  rows: readonly BodyMaterialRow[],
+  assignment: MaterialAssignment,
+): MaterialKey[] =>
+  [
+    assignment.default_material ?? null,
+    ...(assignment.bodies ?? []).map((body) => body.material),
+    ...rows.map((row) => row.material),
+  ].filter((key) => key !== null);
+
+const order = (family: string) =>
+  (FAMILIES as readonly string[]).indexOf(family);
 
 /** Every look but the one that stands for no material. */
 export const LOOK_ITEMS: readonly PickItem<LookKey>[] = (
@@ -76,26 +103,34 @@ export const LOOK_ITEMS: readonly PickItem<LookKey>[] = (
     name: looks[key].label,
     family: looks[key].group,
     look: key,
+    words: `${looks[key].label} ${looks[key].group}`,
     density: null,
-  }));
+  }))
+  .sort((a, b) => order(a.family) - order(b.family));
 
-/** *items* whose name or family has every word of *query*, by family. */
+/** Either spelling of aluminum, from its first letters on, and a grade with or
+ * without its hyphens: `ti64` is `Ti-64`. */
+const plain = (text: string) =>
+  text
+    .toLowerCase()
+    .replace(/alumini/g, "alumin")
+    .replace(/[-./]/g, "");
+
+/** *items* with every word of *query* in what they are found by, by family. */
 export function groupItems<K extends string>(
   items: readonly PickItem<K>[],
   query: string,
 ): { family: string; items: PickItem<K>[] }[] {
-  // Either spelling of aluminum finds it, from its first letters on.
-  const plain = (text: string) =>
-    text.toLowerCase().replace(/alumini/g, "alumin");
   const words = plain(query).split(/\s+/).filter(Boolean);
-  const found = items.filter((item) => {
-    const text = plain(`${item.name} ${item.family} ${looks[item.look].label}`);
-    return words.every((word) => text.includes(word));
-  });
-  return FAMILIES.flatMap((family) => {
-    const own = found.filter((item) => item.family === family);
-    return own.length === 0 ? [] : [{ family, items: own }];
-  });
+  const groups = new Map<string, PickItem<K>[]>();
+  for (const item of items) {
+    const text = plain(item.words);
+    if (!words.every((word) => text.includes(word))) continue;
+    const group = groups.get(item.family);
+    if (group === undefined) groups.set(item.family, [item]);
+    else group.push(item);
+  }
+  return [...groups].map(([family, own]) => ({ family, items: own }));
 }
 
 /** Bodies to change (none yet when empty); null is the whole part. */
