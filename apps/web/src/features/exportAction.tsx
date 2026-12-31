@@ -1,7 +1,7 @@
 /**
  * Export of a part or an assembly: the formats, and the download with what it
- * says when it fails. Mounted by the header's Export button
- * (`components/header/ExportMenu.tsx`).
+ * says when it fails. Mounted by the header's Output button
+ * (`components/OutputDrawer.tsx`).
  */
 import { GlbIcon, StepIcon, StlIcon, ThreeMfIcon } from "@loft/design";
 import type { ReactNode } from "react";
@@ -60,7 +60,7 @@ export const EXPORT_FORMATS: readonly ExportFormatEntry[] = [
 
 /**
  * An export asked for from somewhere other than its menu (the `/` search). The
- * Export button takes it, so it runs through the same confirm and reports its
+ * Output button takes it, so it runs through the same confirm and reports its
  * failure in the same place as a click would.
  */
 export const useExportRequestStore = create<{

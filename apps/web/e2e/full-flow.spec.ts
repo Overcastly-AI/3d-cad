@@ -2,7 +2,7 @@ import { readFile, stat } from "node:fs/promises";
 
 import { expect, test, type Page } from "./fixtures";
 
-import { clickExport, closeMenu, exportRow } from "./header";
+import { clickExport, closeOutput, exportRow } from "./header";
 import {
   createPartViaApi,
   distinctCanvasColors,
@@ -254,7 +254,7 @@ async function runFullFlow(
   // Sketch-only tree: Export is there, and says why it cannot write a file.
   await expect(page.getByTestId("part-export-status")).toHaveText("No body");
   await expect(await exportRow(page, "step")).toBeDisabled();
-  await closeMenu(page);
+  await closeOutput(page);
 
   // 4) Extrude the profile from the workspace (keyboard-first: 10 mm, Enter).
   const extrudeAction = page.getByTestId("new-extrude");
@@ -312,12 +312,17 @@ async function runFullFlow(
   await expect(page.getByTestId("part-export-status")).toHaveText("Ready");
   await expect(page.getByTestId("part-export-error")).toHaveCount(0);
 
-  // 8) Export STL — the faceted binary mesh, keyboard-only (arrows + Enter).
-  await page.getByTestId("part-export-button").focus();
-  await page.keyboard.press("ArrowDown");
-  // The menu opens on the last format used; STL is the next one down.
-  await expect(page.getByTestId("part-export-step")).toBeFocused();
-  await page.keyboard.press("ArrowDown");
+  // 8) Export STL — the faceted binary mesh, keyboard-only (Ctrl+E, Tab, Enter).
+  await closeOutput(page);
+  await page.keyboard.press("Control+e");
+  // The drawer opens on the last format used; its row and STL's come after.
+  await expect(page.getByTestId("part-export-again")).toBeFocused();
+  await expect(page.getByTestId("part-export-again")).toContainText(
+    "Export STEP again",
+  );
+  await page.keyboard.press("Tab");
+  await page.keyboard.press("Tab");
+  await expect(page.getByTestId("part-export-stl")).toBeFocused();
   const stlDownload = page.waitForEvent("download");
   await page.keyboard.press("Enter");
   const stl = await stlDownload;

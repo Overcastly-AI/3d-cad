@@ -215,6 +215,7 @@ describe("emptyAssemblyMenu", () => {
       last,
       projection: "perspective",
       showAll,
+      renderView: vi.fn(),
       partsList: vi.fn(),
     });
 
@@ -225,6 +226,7 @@ describe("emptyAssemblyMenu", () => {
       "add-part",
       "fastener",
       "view-fit",
+      "render",
       "interference",
       "parts-list",
       "more",

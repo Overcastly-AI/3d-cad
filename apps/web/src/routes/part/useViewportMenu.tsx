@@ -9,6 +9,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 
 import { RightClickMenu } from "../../components/RightClickMenu";
 import type { OverlayFace, PlanarFaceSignature } from "../../api/parts";
+import { renderView } from "../../features/output";
 import { useLastCommandStore } from "../../shortcuts/lastCommand";
 import { useWorkspaceCommands } from "../../shortcuts/workspaceCommands";
 import { datumFrame, withDatums } from "../../sketch/datum";
@@ -229,6 +230,7 @@ function menuFor(
               bodyFace !== null ? { bodyFace } : onBody ? "body" : "part",
             )
           : null,
+        renderView: params.hasBody ? renderView : null,
         showAll:
           hiddenBodyCount(body.view, body.bodies) > 0 ? body.showAll : null,
       };

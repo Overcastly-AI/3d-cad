@@ -762,8 +762,11 @@ test.describe("C — rollback and export", () => {
       ),
     ).toBe(true);
 
-    // TO TIP: the mark comes OFF — both on screen and in the next filename.
-    await page.getByTestId("timeline-to-tip").click();
+    // Roll to end, from the drawer: the mark comes OFF — both on screen and in the next filename.
+    await page.getByTestId("part-export-notice-action").click();
+    await expect(page.getByTestId("part-export-notice")).toHaveCount(0, {
+      timeout: 60_000,
+    });
     await expect(page.getByTestId("body-status")).toHaveText("Up to date", {
       timeout: 60_000,
     });

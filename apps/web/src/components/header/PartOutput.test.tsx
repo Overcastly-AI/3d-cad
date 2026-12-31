@@ -1,7 +1,7 @@
 /**
  * Export of a part: where a wrong label becomes a wrong FILE
  * (AUDIT-ENGINEERING J2). A body that built always exports, and a prefix says
- * so on the button, in the menu and in the file name; a tree with nothing
+ * so on the button, in the drawer and in the file name; a tree with nothing
  * built is refused, with what to fix (EXPORT-3).
  */
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
@@ -16,7 +16,8 @@ import {
 } from "../../test/partBuildFixture";
 import type { PartBuild } from "../../features/partBuild";
 import { partExportBinding } from "../../features/partExport";
-import { PartExportMenu } from "./PartExportMenu";
+import { OutputDock } from "../OutputDrawer";
+import { PartOutput } from "./PartOutput";
 
 const exportPartTree = vi.hoisted(() => vi.fn());
 const downloadBlob = vi.hoisted(() => vi.fn());
@@ -38,15 +39,18 @@ beforeEach(() => {
   });
 });
 
-/** Render with the menu open, as a user reads it. */
+/** Render with the drawer open, as a user reads it. */
 function renderPart(build: PartBuild, lock: string | null = null) {
   render(
-    <PartExportMenu partExport={partExportBinding("p1", build)} lock={lock} />,
+    <>
+      <PartOutput partExport={partExportBinding("p1", build)} lock={lock} />
+      <OutputDock />
+    </>,
   );
   fireEvent.click(screen.getByTestId("part-export-button"));
 }
 
-describe("PartExportMenu", () => {
+describe("PartOutput", () => {
   it("holds while a command is open, and says which", () => {
     renderPart(cleanCube(), "Finish Fillet first");
     expect(screen.getByTestId("part-export-notice")).toHaveTextContent(

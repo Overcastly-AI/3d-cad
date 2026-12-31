@@ -21,7 +21,7 @@ import {
   SAMPLES,
 } from "./picture";
 import { modelDrawn, useModelState } from "./modelState";
-import { currentView, type PictureView } from "./pictureSource";
+import { currentView, type PictureView, viewSettled } from "./pictureSource";
 import { PictureError, type TracedScene, traceScene } from "./tracedScene";
 import { viewMark } from "./viewMark";
 
@@ -169,6 +169,10 @@ export function usePicture(
       }
     };
     const make = async () => {
+      // First, so that nothing comes between the model that is drawn and its
+      // picture.
+      await viewSettled(signal);
+      if (signal.aborted) return;
       await current();
       if (signal.aborted) return;
       const now = currentView();

@@ -44,7 +44,12 @@ import {
   KEY_ISOLATE,
   KEY_MOVE_INSTANCE,
 } from "../shortcuts/registry";
-import { filled, moreViewRows, viewRow } from "../shortcuts/viewRows";
+import {
+  filled,
+  moreViewRows,
+  renderRow,
+  viewRow,
+} from "../shortcuts/viewRows";
 import type { VisibilityMode } from "../viewport/instanceVisibility";
 import type { Projection } from "../viewport/viewCommands";
 import type { InnerPart } from "./innerParts";
@@ -673,6 +678,8 @@ export interface EmptyMenuInput {
   projection: Projection;
   /** Null when nothing is hidden. */
   showAll: (() => void) | null;
+  /** Make a picture of the view; null while there is nothing to make it of. */
+  renderView: (() => void) | null;
   partsList: () => void;
 }
 
@@ -716,6 +723,7 @@ export function emptyAssemblyMenu(input: EmptyMenuInput): AssemblyMenu {
         items: [
           ...viewRow(commands, "view-fit"),
           ...viewRow(commands, "view-home"),
+          ...renderRow(input.renderView),
           ...(input.showAll === null
             ? []
             : [

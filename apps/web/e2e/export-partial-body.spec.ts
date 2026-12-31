@@ -2,7 +2,7 @@ import { readFile } from "node:fs/promises";
 
 import { expect, test, type Download, type Page } from "./fixtures";
 
-import { expectExportNotice, exportButton, exportRow } from "./header";
+import { expectExportNotice, outputButton, exportRow } from "./header";
 import { createFeature, SQUARE_20 } from "./partSeed";
 import {
   clickRefusedControl,
@@ -187,7 +187,7 @@ test.describe("export of a partially built part — 1280x800", () => {
     const strip = page.getByTestId("part-export-controls");
     await expect(strip).toHaveAttribute("data-export-state", "feature-error");
     await expect(page.getByTestId("part-export-status")).toHaveText("Partial");
-    await expect(exportButton(page)).toHaveText("Export partial");
+    await expect(outputButton(page)).toHaveText("Output partial");
     await expectExportNotice(
       page,
       "The file leaves out 2 features (Fillet1 failed, 1 waits for it)",

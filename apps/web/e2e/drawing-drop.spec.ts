@@ -9,7 +9,7 @@ import {
   sideEdge,
 } from "./drawingBench";
 import { expect, test, type Locator, type Page } from "./fixtures";
-import { clickExport } from "./header";
+import { clickExport, closeOutput } from "./header";
 import { seedSession } from "./support";
 
 /**
@@ -77,7 +77,9 @@ async function printsAt(
   const issued = async (format: "svg" | "pdf" | "dxf") => {
     const download = page.waitForEvent("download");
     await clickExport(page, format);
-    return readFile(await (await download).path(), "latin1");
+    const file = await readFile(await (await download).path(), "latin1");
+    await closeOutput(page);
+    return file;
   };
   const svg = [...(await issued("svg")).matchAll(/<line[^>]*>/g)].map(([tag]) =>
     ["x1", "y1", "x2", "y2"].map((n) =>

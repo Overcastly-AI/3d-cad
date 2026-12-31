@@ -1193,6 +1193,12 @@ export const layout = {
    */
   cutListPanelWidth: 640,
   /**
+   * The Output drawer (Export and Render), docked beside the view: the longest
+   * row, "3MF · 3D printing, keeps the units", on one line, and no wider,
+   * because the view narrows by what it takes.
+   */
+  outputDrawerWidth: 288,
+  /**
    * THE BOUNDED SHEET — the widest a page-level "sheet" composition may grow
    * (`max-w-sheet`), shared by the sign-in plate and the document registers.
    *

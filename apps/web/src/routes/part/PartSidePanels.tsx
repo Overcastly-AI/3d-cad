@@ -2,6 +2,9 @@
  * The part workspace's right rail (the left one is `PartBrowserRail`). Split out of `PartPage.tsx`
  * (SPLIT-PARTPAGE); behaviour unchanged.
  */
+import { useEffect, useRef } from "react";
+
+import { closeOutput } from "../../features/output";
 import { BodyInspector, BodyStatus } from "../../components/BodyInspector";
 import { ChromeRail } from "../../components/ChromeRail";
 import { CutListPanel } from "../../components/CutListPanel";
@@ -67,6 +70,17 @@ export function InspectorRail({
     onOpenPicker: (body: string | null) =>
       appearances.openOn("material", { bodies: body === null ? null : [body] }),
   };
+  // One of these was asked for while the Output drawer stood in their place.
+  const asked = [
+    partParameters.panelOpen,
+    sectionView?.active === true,
+    cutList.open,
+  ].filter(Boolean).length;
+  const before = useRef(asked);
+  useEffect(() => {
+    if (asked > before.current) closeOutput();
+    before.current = asked;
+  }, [asked]);
   const isWhole = subject.is === "body" && bodies.length === 1;
   return (
     <>

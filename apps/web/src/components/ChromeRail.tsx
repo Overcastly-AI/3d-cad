@@ -39,6 +39,7 @@ import {
 } from "react";
 import { createPortal } from "react-dom";
 
+import { useStepsAside } from "../features/output";
 import {
   announceChromeChange,
   chargedInsetChanged,
@@ -135,6 +136,7 @@ export interface ChromeRailProps {
 
 export function ChromeRail({ side, children }: ChromeRailProps) {
   const register = useContext(RailRegisterContext);
+  const aside = useStepsAside(side);
   // Two nodes with two jobs: the RAIL is the box whose edge the fit charges,
   // the SEAT is where editors portal in (first in DOM order, so the card you
   // are operating stacks above the tree you opened it from).
@@ -203,7 +205,7 @@ export function ChromeRail({ side, children }: ChromeRailProps) {
     <div
       ref={setNode}
       data-viewport-chrome={`rail-${side}`}
-      className={className}
+      className={cx(className, aside && "invisible")}
     >
       {/*
         The editor seat, FIRST so a portalled card stacks above the panels.

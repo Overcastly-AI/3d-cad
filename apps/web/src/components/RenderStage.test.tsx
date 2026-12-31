@@ -4,6 +4,8 @@ import { beforeEach, expect, it, vi } from "vitest";
 
 import { CANNOT } from "../viewport/render/pathTracer";
 import type { Picture } from "../viewport/render/usePicture";
+import { useRenderOpen } from "../viewport/render/renderOpen";
+import { RenderSection } from "./RenderSection";
 import RenderStage from "./RenderStage";
 
 const stop = vi.fn();
@@ -28,11 +30,13 @@ vi.mock("../viewport/render/usePicture", () => ({
 
 const stage = () => (
   <QueryClientProvider client={new QueryClient()}>
+    <RenderSection />
     <RenderStage onClose={vi.fn()} />
   </QueryClientProvider>
 );
 beforeEach(() => {
   picture = base;
+  useRenderOpen.setState({ open: true });
 });
 
 it("says that the first start takes a while, and times the first pass", () => {

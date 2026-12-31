@@ -217,7 +217,7 @@ function WholePart({
 /**
  * Which state of the part the numbers are for. Pinned under the panel, so it
  * is in view whatever is selected and however long the panel is. It reads the
- * same `build` as the browser and the Export menu, so they cannot disagree.
+ * same `build` as the browser and the Output drawer, so they cannot disagree.
  */
 export function BodyStatus({ build }: Pick<BodyInspectorProps, "build">) {
   const readout = bodyStatusReadout(build);
