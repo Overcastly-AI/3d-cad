@@ -24,13 +24,16 @@ from pathlib import Path
 from typing import Any
 
 import numpy as np
+from build123d import Face, Wire
 from geometry.features import tree as tree_module
 from geometry.features.tree import TreeEvaluation, evaluate_tree
+from geometry.kernel import faces as faces_module
 from geometry.kernel.export import export_step_bytes
 from geometry.kernel.healing import body_is_valid
 from geometry.kernel.local_boolean import faces_of
 from geometry.rebuild_cache import PrefixCache
 from loft_wire.features import EvaluateTreeRequest
+from OCP.BRepBuilderAPI import BRepBuilderAPI_Copy
 from reuse_carry import Carrier
 from reuse_later_features import (
     _median,
@@ -42,6 +45,17 @@ from reuse_later_features import (
     surface_form,
 )
 from reuse_parts import Tree, gearbox, half, housing, two_bodies
+
+
+def _region_of_a_copy(wire: Wire) -> Face | None:
+    """What :func:`geometry.kernel.faces._region_of_wire` gives, and the wire left as
+    it is. ``Face(wire)`` raises the tolerances of the wire's edges, so LOOKING for a
+    pick changes every face looked at, and a carried feature does not look again."""
+    return _region_of_wire(Wire(BRepBuilderAPI_Copy(wire.wrapped, True, False).Shape()))
+
+
+_region_of_wire = faces_module._region_of_wire
+faces_module._region_of_wire = _region_of_a_copy
 
 
 def _request(tree: Tree) -> EvaluateTreeRequest:
@@ -96,15 +110,6 @@ def _named(made: TreeEvaluation) -> Any:
     return out
 
 
-def _rounded(kept: Any) -> Any:
-    """*kept* with its tolerances to 12 digits. Looking for a pick makes the outer
-    region of faces, of any body, and that moves a tolerance of theirs by its last
-    digit each time. A carried feature does not look again."""
-    return tuple(
-        float(f"{v:.12g}") if isinstance(v, float) and 0 < v < 1e-3 else v for v in kept
-    )
-
-
 def _parts(made: TreeEvaluation) -> dict[str, Callable[[], Any]]:
     """All that is compared, each asked for only when it is."""
 
@@ -116,9 +121,7 @@ def _parts(made: TreeEvaluation) -> dict[str, Callable[[], Any]]:
         "mesh": lambda: _unsigned_mesh(made.glb),
         "report": lambda: report,
         "surfaces and edges": lambda: [face_bits(f) for f in faces()],
-        "tolerances and 2D curves": lambda: [
-            [(edge, _rounded(kept)) for edge, kept in kept_bits(f)] for f in faces()
-        ],
+        "tolerances and 2D curves": lambda: [kept_bits(f) for f in faces()],
         # OCCT reads a face's tolerance of 0 as 1e-7, and a fillet writes 0.
         "surface forms": lambda: [
             re.sub(r"(?m)^([01])  0 ", r"\1  1e-07 ", surface_form(f)) for f in faces()
