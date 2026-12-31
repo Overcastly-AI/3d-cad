@@ -66,3 +66,36 @@ test("Escape in the cell brings the size back", async ({ page }) => {
   await expect(page.getByTestId(field)).toHaveValue("30");
   await expect(page.getByTestId("extrude-editor")).toBeVisible();
 });
+
+/**
+ * Keys pressed with no frame drawn between them. `6 Tab 25` on a hole used to
+ * make it 625 across, and leave its depth alone.
+ */
+async function burst(page: Page, keys: string[]) {
+  await page.evaluate((all) => {
+    for (const key of all)
+      (document.activeElement ?? document.body).dispatchEvent(
+        new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true }),
+      );
+  }, keys);
+}
+
+test("a hole's two sizes typed in one burst each land in their own", async ({
+  page,
+}) => {
+  const { id, field, open } = mountOf("hole-diameter-gauge");
+  const depth = page.getByTestId("hole-blind-depth");
+  await open(page);
+  await expect(depth).toHaveValue("12");
+  await page.getByTestId(`${id}-handle`).focus();
+  await burst(page, ["6", "Tab", "2", "5"]);
+  await expect(page.getByTestId(field)).toHaveValue("6");
+  await expect(depth).toHaveValue("25");
+  await expect(cell(page, id)).toBeFocused();
+  await expect(cell(page, id)).toHaveValue("25");
+  // Escape gives the depth its own number back, and the command stays.
+  await page.keyboard.press("Escape");
+  await expect(depth).toHaveValue("12");
+  await expect(page.getByTestId(field)).toHaveValue("6");
+  await expect(page.getByTestId("hole-editor")).toBeVisible();
+});

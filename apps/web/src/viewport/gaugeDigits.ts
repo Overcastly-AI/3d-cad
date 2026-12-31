@@ -9,19 +9,14 @@ const VALUE_CHARACTER = /^[0-9.]$/;
 /**
  * Claim `event` for the gauge whose grip is `grip`, or leave it untouched.
  * True means the key is the gauge's and has been prevented and stopped.
- *
- * `open`: the cell is up and the caret has not reached it yet. Then every
- * character is its text: the space and slash of a quick `2 3/4` were lost here,
- * and the part got 234 in.
+ * Once a cell is open its keys are `useGaugeCell`'s `keyWhileOpening`.
  */
 export function claimGaugeDigit(
   event: KeyboardEvent,
   grip: HTMLElement | null,
-  open = false,
 ): boolean {
   if (event.altKey || event.ctrlKey || event.metaKey) return false;
-  const taken = open ? event.key.length === 1 : VALUE_CHARACTER.test(event.key);
-  if (!taken) return false;
+  if (!VALUE_CHARACTER.test(event.key)) return false;
   // ONLY WHEN THE USER HAS ADDRESSED THE GAUGE (benchmark 2026-12,
   // item 10, shaft note 6): its grip has the keyboard, because it was
   // grabbed, clicked, tabbed to or arrowed. A digit typed with focus

@@ -227,6 +227,11 @@ UI-RIGHT-PANEL (5), UI-SELECT-FACE (6).
       part with a custom material opens right in another account and from `.loft`.
 - [ ] **MATERIALS-TARGET** (after it): with the picker open, a click on a body in the
       view makes it the target, and a swatch can be dragged onto a body or face.
+- [ ] **DRAWING-RELEASED-COPY** (before 1.0): a sheet is redrawn from the part
+      each time, so revision A changes when the part or its material does. Issuing
+      a revision should keep that sheet and its files as issued, as a shop and an
+      inspector rely on. Check first what a part version already keeps. _Accept:_
+      issue A, change the part, open A: the same PDF, byte for byte.
 - [ ] **ONE-FILE** (founder: "assemblies from a single open file", as Fusion): a
       design holds several parts, each drawn in place beside the others, saved,
       versioned, copied and exported as one file; parts from elsewhere can still
