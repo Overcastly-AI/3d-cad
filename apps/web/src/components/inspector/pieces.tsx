@@ -21,16 +21,18 @@ export function PanelHead({
 }) {
   return (
     // The corner is the panel's own collapse tab.
-    <div className="flex items-baseline gap-2 pb-1.5 pl-3 pr-8 pt-2">
-      <h2
-        className="min-w-0 grow break-words font-body text-base font-medium text-mist"
-        data-testid="panel-subject"
-      >
-        {name}
-      </h2>
-      <p className="shrink-0 font-display text-2xs uppercase tracking-[0.18em] text-gauge">
-        {kind}
-      </p>
+    <div className="flex items-start gap-2 py-2 pl-3 pr-8">
+      <div className="min-w-0 grow">
+        <p className="font-display text-2xs uppercase tracking-[0.18em] text-gauge">
+          {kind}
+        </p>
+        <h2
+          className="break-words font-body text-sm font-medium text-mist"
+          data-testid="panel-subject"
+        >
+          {name}
+        </h2>
+      </div>
       {onClear === undefined ? null : (
         <button
           type="button"
@@ -39,7 +41,7 @@ export function PanelHead({
           title="Clear selection (Esc)"
           data-testid="clear-selection"
           className={cx(
-            "-my-1 flex min-h-target-dense min-w-target-dense shrink-0 items-center justify-center self-center rounded-sm text-gauge transition-colors duration-fast hover:text-mist",
+            "flex min-h-target-dense min-w-target-dense shrink-0 items-center justify-center rounded-sm text-gauge transition-colors duration-fast hover:text-mist",
             FOCUS,
           )}
         >
@@ -87,11 +89,13 @@ export function MaterialButton({
         )}
       >
         <LookSwatch look={look} size="row" />
-        <span className="flex min-w-0 grow flex-wrap items-baseline gap-x-2">
-          <span className="font-body text-sm text-mist">{name}</span>
+        <span className="min-w-0 grow">
+          <span className="block break-words font-body text-sm text-mist">
+            {name}
+          </span>
           {note == null ? null : (
             <span
-              className="font-body text-xs text-gauge"
+              className="block break-words font-body text-xs text-gauge"
               data-testid={noteTestId}
             >
               {note}
@@ -118,7 +122,7 @@ export function BigNumber({
 }) {
   return (
     <div
-      className="flex min-h-target-dense items-baseline gap-2 px-3"
+      className="flex min-h-target items-baseline gap-2 px-3"
       data-testid={testId}
     >
       <span className="grow font-body text-xs text-gauge">{label}</span>

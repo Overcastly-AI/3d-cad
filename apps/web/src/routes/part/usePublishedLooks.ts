@@ -5,6 +5,7 @@
 import { useEffect, useMemo } from "react";
 
 import type { BodyLumpInfo } from "../../api/materials";
+import type { CustomMaterial } from "../../api/ownMaterials";
 import type {
   BodyAppearance,
   FaceAppearance,
@@ -40,6 +41,7 @@ export function usePublishedLooks({
   glb,
   appearances,
   evaluatedBodies,
+  copies: stored,
   placed,
   whose,
   treeVersion,
@@ -49,6 +51,8 @@ export function usePublishedLooks({
   glb: ArrayBuffer | undefined;
   appearances: readonly BodyAppearance[];
   evaluatedBodies: readonly BodyLumpInfo[];
+  /** The part's own copies of the user's materials. */
+  copies: readonly CustomMaterial[];
   /** Which faces the stored colors are on, when geometry was asked. */
   placed: Placed | null;
   /** Which body each face is on, while the picker is open. */
@@ -59,6 +63,7 @@ export function usePublishedLooks({
 }): void {
   const shown = useLookPreview((state) => state.shown);
   const preview = previewOf(shown, treeVersion);
+  const copies = preview?.kind === "material" ? preview.copies : stored;
 
   // An applied look gives way to the stored one once that is what is drawn.
   const drawn =
@@ -101,9 +106,10 @@ export function usePublishedLooks({
       bodies: bodyLooks(
         previewMaterials(evaluatedBodies, preview),
         previewAppearances(appearances, preview),
+        copies,
       ),
     });
-  }, [evaluatedBodies, appearances, preview]);
+  }, [evaluatedBodies, appearances, copies, preview]);
   useEffect(() => {
     const bodies = base?.answer.bodies ?? [];
     usePartLookStore.setState({
@@ -120,13 +126,14 @@ export function usePublishedLooks({
                   },
                   previewAppearances(base.appearances, preview),
                   base.faceAppearances,
+                  copies,
                 ),
                 base.answer.mesh_glb_id,
                 preview,
               ),
             },
     });
-  }, [base, glb, preview]);
+  }, [base, glb, copies, preview]);
   useEffect(
     () => () => {
       useLookPreview.getState().clear();

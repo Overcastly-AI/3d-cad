@@ -32,6 +32,7 @@ import { useMadeOf } from "../../assembly/useMadeOf";
 import { componentPose } from "../../assembly/sceneInstances";
 import { isCustomRow } from "../../features/customFeature";
 import { materialName } from "../../features/materials";
+import { knownMaterials } from "../../features/ownMaterials";
 import { exactVec3, formatVec3 } from "../../lib/format";
 import { useReadoutUnits } from "../../units/documentUnit";
 import type { VisibilityMode } from "../../viewport/instanceVisibility";
@@ -69,6 +70,7 @@ export function ComponentCard({
     staleTime: Infinity,
     retry: false,
   });
+  const known = knownMaterials(library.data ?? [], materials);
   const numbers = componentNumbers(instance, evaluation);
   const isPart = instance.ref_document_kind === "part";
   const made = useMadeOf(
@@ -96,7 +98,7 @@ export function ComponentCard({
       <MassRow numbers={numbers} />
       {!isPart || made === null ? null : made.length > 0 ? (
         <PanelRow label="Material" data-testid="selected-material">
-          {made.map((key) => materialName(library.data ?? [], key)).join(", ")}
+          {made.map((key) => materialName(known, key)).join(", ")}
         </PanelRow>
       ) : numbers.volume !== null && numbers.massG === null ? (
         <PanelRow label="Material" data-testid="selected-material">
