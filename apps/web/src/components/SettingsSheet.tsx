@@ -1,33 +1,16 @@
 /**
- * THE SETUP SHEET — where the tool is set up for the person using it.
+ * YOUR SETTINGS: kept on the account, in every document you open. A document's
+ * own settings are saved with it and are set where it is open
+ * (`header/DocumentSettingsDialog.tsx`).
  *
- * The product had no settings surface at all (founder item #58): the document
- * unit lived in one workspace's top bar and everything else was a constant in
- * the source. This is the application half of Fusion's two-scope split, and the
- * scope is stated on the sheet rather than assumed — an APPLICATION preference
- * is about the person at the keyboard and is stored in this browser; a DOCUMENT
- * setting travels with the file and is set where the document is open.
- *
- * FORM. No new look was invented: this is the register's drawer frame (hairline
- * rule, carbide ground, tracked-caps eyebrows) with the title block's field
- * anatomy — a ruled row per setting, the CONTROL on the left as a labeled cell
- * exactly like a feature editor's, and the CONSEQUENCE beside it in the note
- * column, because on a preferences sheet the sentence "what will this change"
- * is the content, not decoration. The remaining lines of the sheet are ruled to
- * the bottom of the frame, the way the register's unfiled lines are, so the page
- * reads as a filled-in sheet rather than a card adrift in a void.
- *
- * WHAT IS NOT ON THE SHEET is the load-bearing part. Every row here is wired to
- * a property something actually reads (the unit stamps documents you create; the
- * navigation rows are the orbit rig's own parameters). Angular unit, display
- * precision, grid/snap step and a default material are NOT rendered, because
- * nothing in this build stores or honours them — a sheet with three live
- * switches and six dead ones is a surface promising what it cannot deliver,
- * which is the defect class this whole pass is about.
+ * A ruled row per setting, the control on the left and what it changes beside
+ * it. Every row is wired to something that reads it; a setting nothing honors
+ * yet has none.
  */
 import {
   Button,
   LENGTH_UNITS,
+  Notice,
   SegmentedControl,
   SelectField,
 } from "@loft/design";
@@ -40,6 +23,7 @@ import {
   usePreferences,
   usePreferencesStore,
 } from "../settings/preferences";
+import { SizeDisplayFields } from "./SizeDisplayFields";
 
 /** The three named steps, once — every sensitivity row offers the same set. */
 const SENSITIVITY_OPTIONS: readonly {
@@ -62,6 +46,7 @@ export function SettingsSheet() {
   const prefs = usePreferences();
   const set = usePreferencesStore((state) => state.set);
   const reset = usePreferencesStore((state) => state.reset);
+  const error = usePreferencesStore((state) => state.error);
   const changed = (
     Object.keys(DEFAULT_PREFERENCES) as (keyof Preferences)[]
   ).some((key) => prefs[key] !== DEFAULT_PREFERENCES[key]);
@@ -76,26 +61,30 @@ export function SettingsSheet() {
           Preferences
         </h2>
         <span className="grow" />
-        {/* Not a badge: it answers "who does this apply to, and where does it
-            live" — the one thing a two-scope settings model has to say. */}
+        {/* Whose settings these are, and where they live. */}
         <span
           className="font-display text-2xs uppercase tracking-[0.14em] text-gauge"
           data-testid="settings-scope"
         >
-          Application · saved in this browser
+          Yours, in every document · saved to your account
         </span>
       </header>
+      {error === null ? null : (
+        <Notice role="alert" label="Not saved" data-testid="settings-error">
+          {error}
+        </Notice>
+      )}
 
       <SettingsGroup title="New documents">
         <SettingRow
-          note="New parts and assemblies are created in this unit. It is display metadata — existing documents keep the unit they were created with, and nothing is converted."
+          note="New parts and assemblies are made in this unit. Documents you already have keep their own."
           control={
             <SelectField
               label="Length unit"
               // Full control-column width, like every other row: the sheet's
               // controls share one left edge AND one right edge, so the eye
               // reads a column of instruments rather than ragged form cells.
-              value={prefs.newDocumentUnit}
+              value={prefs.new_document_unit}
               data-testid="settings-new-document-unit"
               options={LENGTH_UNITS.map((unit) => ({
                 value: unit,
@@ -105,9 +94,41 @@ export function SettingsSheet() {
                 const next = LENGTH_UNITS.find(
                   (unit) => unit === event.currentTarget.value,
                 );
-                if (next !== undefined) set("newDocumentUnit", next);
+                if (next !== undefined) set("new_document_unit", next);
               }}
             />
+          }
+        />
+        <SettingRow
+          note="How new documents write sizes. A document's own settings change it at any time; the sizes themselves are kept in full."
+          control={
+            <div className="flex flex-col gap-3">
+              <SizeDisplayFields
+                unit={prefs.new_document_unit}
+                testId="settings-new-document"
+                fields={{
+                  size_display: {
+                    value: prefs.new_document_size_display,
+                    choose: (value) => set("new_document_size_display", value),
+                  },
+                  decimal_places: {
+                    value: prefs.new_document_decimal_places,
+                    choose: (value) =>
+                      set("new_document_decimal_places", value),
+                  },
+                  fraction_denominator: {
+                    value: prefs.new_document_fraction_denominator,
+                    choose: (value) =>
+                      set("new_document_fraction_denominator", value),
+                  },
+                  significant_digits: {
+                    value: prefs.new_document_significant_digits,
+                    choose: (value) =>
+                      set("new_document_significant_digits", value),
+                  },
+                }}
+              />
+            </div>
           }
         />
       </SettingsGroup>
@@ -118,8 +139,8 @@ export function SettingsSheet() {
           control={
             <SegmentedControl
               label="Scroll to zoom"
-              value={prefs.invertZoom ? "inverted" : "standard"}
-              onChange={(value) => set("invertZoom", value === "inverted")}
+              value={prefs.invert_zoom ? "inverted" : "standard"}
+              onChange={(value) => set("invert_zoom", value === "inverted")}
               options={[
                 {
                   value: "standard",
@@ -139,9 +160,9 @@ export function SettingsSheet() {
           note="How far the model turns for a given drag of the left button."
           control={
             <SegmentedControl
-              label="Orbit sensitivity"
-              value={prefs.orbitSensitivity}
-              onChange={(value) => set("orbitSensitivity", value)}
+              label="Orbit speed"
+              value={prefs.orbit_speed}
+              onChange={(value) => set("orbit_speed", value)}
               options={sensitivityOptions("settings-orbit")}
             />
           }
@@ -150,9 +171,9 @@ export function SettingsSheet() {
           note="How far the model slides for a given drag of the right button (or a two-finger drag)."
           control={
             <SegmentedControl
-              label="Pan sensitivity"
-              value={prefs.panSensitivity}
-              onChange={(value) => set("panSensitivity", value)}
+              label="Pan speed"
+              value={prefs.pan_speed}
+              onChange={(value) => set("pan_speed", value)}
               options={sensitivityOptions("settings-pan")}
             />
           }
@@ -161,9 +182,9 @@ export function SettingsSheet() {
           note="How much closer each notch of the wheel takes you."
           control={
             <SegmentedControl
-              label="Zoom sensitivity"
-              value={prefs.zoomSensitivity}
-              onChange={(value) => set("zoomSensitivity", value)}
+              label="Zoom speed"
+              value={prefs.zoom_speed}
+              onChange={(value) => set("zoom_speed", value)}
               options={sensitivityOptions("settings-zoom-sensitivity")}
             />
           }
@@ -172,12 +193,34 @@ export function SettingsSheet() {
 
       <SettingsGroup title="Display">
         <SettingRow
+          note="How a part or an assembly looks when you open it. The view bar changes it at any time."
+          control={
+            <SegmentedControl
+              label="Open documents in"
+              value={prefs.projection}
+              onChange={(value) => set("projection", value)}
+              options={[
+                {
+                  value: "perspective",
+                  label: "Perspective",
+                  "data-testid": "settings-projection-perspective",
+                },
+                {
+                  value: "orthographic",
+                  label: "Orthographic",
+                  "data-testid": "settings-projection-orthographic",
+                },
+              ]}
+            />
+          }
+        />
+        <SettingRow
           note="Realistic draws each body as what it is made of. Shaded is plain gray with your colors on it. Automatic is realistic, unless this computer draws too slowly for it."
           control={
             <SegmentedControl
               label="Display style"
-              value={prefs.displayStyle}
-              onChange={(value) => set("displayStyle", value)}
+              value={prefs.display_style}
+              onChange={(value) => set("display_style", value)}
               options={[
                 {
                   value: "auto",
@@ -193,6 +236,53 @@ export function SettingsSheet() {
                   value: "shaded",
                   label: "Shaded",
                   "data-testid": "settings-display-shaded",
+                },
+              ]}
+            />
+          }
+        />
+      </SettingsGroup>
+
+      <SettingsGroup title="Workspace">
+        <SettingRow
+          note="A part's features in the order they are built, along the bottom. While it is hidden, roll back from a feature's right-click menu in the tree."
+          control={
+            <SegmentedControl
+              label="Timeline"
+              value={prefs.show_timeline ? "shown" : "hidden"}
+              onChange={(value) => set("show_timeline", value === "shown")}
+              options={[
+                {
+                  value: "shown",
+                  label: "Shown",
+                  "data-testid": "settings-timeline-shown",
+                },
+                {
+                  value: "hidden",
+                  label: "Hidden",
+                  "data-testid": "settings-timeline-hidden",
+                },
+              ]}
+            />
+          }
+        />
+        <SettingRow
+          note="Copies of one part share a row in the assembly's tree, with how many there are. Off, every component has a row of its own."
+          control={
+            <SegmentedControl
+              label="Group identical components"
+              value={prefs.group_components ? "on" : "off"}
+              onChange={(value) => set("group_components", value === "on")}
+              options={[
+                {
+                  value: "on",
+                  label: "On",
+                  "data-testid": "settings-grouping-on",
+                },
+                {
+                  value: "off",
+                  label: "Off",
+                  "data-testid": "settings-grouping-off",
                 },
               ]}
             />
@@ -265,13 +355,15 @@ function SettingRow({ control, note }: { control: ReactNode; note: string }) {
 function RuledRemainder() {
   return (
     <div
-      className="grow overflow-hidden"
+      className="relative grow overflow-hidden"
       aria-hidden="true"
       data-testid="settings-ruled-remainder"
     >
-      {Array.from({ length: 16 }, (_, index) => (
-        <div key={index} className="h-10 border-b border-hairline/40" />
-      ))}
+      <div className="absolute inset-x-0 top-0">
+        {Array.from({ length: 16 }, (_, index) => (
+          <div key={index} className="h-10 border-b border-hairline/40" />
+        ))}
+      </div>
     </div>
   );
 }

@@ -108,6 +108,8 @@ export interface PanelRowProps {
   unit?: string;
   children: ReactNode;
   "data-testid"?: string;
+  /** A tooltip on the value: what a rounded one is exactly. */
+  title?: string | undefined;
 }
 
 export interface PanelActionCellProps extends ButtonHTMLAttributes<HTMLButtonElement> {
@@ -247,7 +249,13 @@ export function PanelActionCell({
 }
 
 /** One ruled label/value cell of the title block. */
-export function PanelRow({ label, unit, children, ...rest }: PanelRowProps) {
+export function PanelRow({
+  label,
+  unit,
+  title,
+  children,
+  ...rest
+}: PanelRowProps) {
   return (
     <div
       // ONE 24px BAND per cell — the same target height the header's tool row
@@ -271,7 +279,10 @@ export function PanelRow({ label, unit, children, ...rest }: PanelRowProps) {
       <span className="font-body text-xs text-gauge min-w-12 shrink-0">
         {label}
       </span>
-      <span className="font-data text-sm text-mist text-right grow tabular-nums break-all">
+      <span
+        className="font-data text-sm text-mist text-right grow tabular-nums break-all"
+        title={title}
+      >
         {children}
       </span>
       {unit ? (

@@ -3,6 +3,11 @@
  * `@loft/ts-client` (pydantic → OpenAPI → TS; CLAUDE.md DRY rule). Errors
  * surface the server envelope's own message.
  */
+import type { DocumentSettings } from "../lib/useDocumentSettings";
+import {
+  NEW_DOCUMENT_DEFAULTS,
+  type NewDocumentSettings,
+} from "../settings/newDocument";
 import type { components, GatewayClient } from "@loft/ts-client/gateway";
 
 import { gatewayClient } from "./client";
@@ -35,7 +40,6 @@ import type {
   FilletParams,
   HoleFeature,
   HoleParams,
-  LengthUnit,
   LoftFeature,
   LoftParams,
   MirrorFeature,
@@ -193,7 +197,8 @@ export async function fetchParts(
  */
 export async function createPart(
   name: string,
-  lengthUnit: LengthUnit = "mm",
+  /** How it shows its values; the document owns them from then on. */
+  settings: NewDocumentSettings = NEW_DOCUMENT_DEFAULTS,
   /**
    * File it into this folder on creation (#WS2), or null for unfiled. ONE call
    * on purpose: a create-then-move pair could fail between the two and leave a
@@ -203,11 +208,7 @@ export async function createPart(
   client: GatewayClient = gatewayClient,
 ): Promise<PartResponse> {
   const { data, error } = await client.POST("/api/v1/parts", {
-    // length_unit is DISPLAY metadata (docs/design/units.md §U1) stamped at
-    // creation. The default is canonical mm; the caller passes the user's
-    // "units for new documents" preference (#58) when there is one, and the
-    // document-unit selector (U2) changes it afterwards via the update route.
-    body: { name, length_unit: lengthUnit, folder_id: folderId },
+    body: { name, ...settings, folder_id: folderId },
   });
   if (error !== undefined) {
     if (envelopeCode(error) === "part_name_taken") {
@@ -1409,30 +1410,22 @@ export async function renameFeature(
 }
 
 /**
- * Change the part's document display unit (docs/design/units.md §U2). DISPLAY
- * metadata only — the server never touches a stored mm value, so this is a pure
- * re-label; it bumps `tree_version` under the OCC guard like any part edit. The
- * route + types are generated (`@loft/ts-client`); the server envelope surfaces
- * verbatim on a stale version (422) or unknown part (404).
+ * Change how the part shows its values: units and decimals (docs/design/units.md
+ * §U2). DISPLAY only: the server never touches a stored value. It bumps
+ * `tree_version` under the OCC guard like any part edit.
  */
-export async function updatePartUnit(
+export async function updatePartSettings(
   partId: string,
-  lengthUnit: LengthUnit,
+  change: Partial<DocumentSettings>,
   expectedTreeVersion: number,
   client: GatewayClient = gatewayClient,
 ): Promise<PartResponse> {
   const { data, error } = await client.PATCH("/api/v1/parts/{part_id}", {
     params: { path: { part_id: partId } },
-    body: {
-      length_unit: lengthUnit,
-      expected_tree_version: expectedTreeVersion,
-    },
+    body: { ...change, expected_tree_version: expectedTreeVersion },
   });
   if (error !== undefined) {
-    const why = envelopeMessage(
-      error,
-      "The document unit could not be changed.",
-    );
+    const why = envelopeMessage(error, "The settings could not be changed.");
     throw asRefusal(error, new Error(why));
   }
   return data;

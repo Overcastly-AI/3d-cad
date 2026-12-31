@@ -674,6 +674,22 @@
       "AssemblyCreate": {
         "description": "Create an assembly owned by the calling user (design \u00a71.2).",
         "properties": {
+          "decimal_places": {
+            "anyOf": [
+              {
+                "maximum": 8.0,
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "const": "auto",
+                "type": "string"
+              }
+            ],
+            "default": "auto",
+            "description": "How many decimals values are shown with; 'auto' is as many as the unit needs. Display metadata only: values keep their full precision.",
+            "title": "Decimal Places"
+          },
           "folder_id": {
             "anyOf": [
               {
@@ -686,6 +702,21 @@
             ],
             "description": "File it into this folder on creation, or null (the default) to leave it unfiled at the root of its drawer. Present so filing inside a folder is ONE call: a create-then-move pair could fail between the two and leave the document somewhere the user did not put it. Must be the caller's own folder OF THIS DOCUMENT'S KIND.",
             "title": "Folder Id"
+          },
+          "fraction_denominator": {
+            "default": 16,
+            "description": "The finest fraction shown, as in the nearest 1/16.",
+            "enum": [
+              2,
+              4,
+              8,
+              16,
+              32,
+              64,
+              128
+            ],
+            "title": "Fraction Denominator",
+            "type": "integer"
           },
           "length_unit": {
             "default": "mm",
@@ -705,6 +736,26 @@
             "maxLength": 200,
             "minLength": 1,
             "title": "Name",
+            "type": "string"
+          },
+          "significant_digits": {
+            "default": 4,
+            "description": "How many digits 'significant' shows.",
+            "maximum": 8.0,
+            "minimum": 2.0,
+            "title": "Significant Digits",
+            "type": "integer"
+          },
+          "size_display": {
+            "default": "decimals",
+            "description": "How sizes are written: with 'decimals' (`decimal_places`), as 'fractions' of an inch, in feet and inches ('feet_fractions'), or to a number of 'significant' digits. A metric document shows decimals in place of fractions. Display metadata only: values keep their full precision.",
+            "enum": [
+              "decimals",
+              "fractions",
+              "feet_fractions",
+              "significant"
+            ],
+            "title": "Size Display",
             "type": "string"
           }
         },
@@ -933,6 +984,22 @@
             "title": "Created At",
             "type": "string"
           },
+          "decimal_places": {
+            "anyOf": [
+              {
+                "maximum": 8.0,
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "const": "auto",
+                "type": "string"
+              }
+            ],
+            "default": "auto",
+            "description": "How many decimals values are shown with; 'auto' is as many as the unit needs. Display metadata only: values keep their full precision.",
+            "title": "Decimal Places"
+          },
           "doc_version": {
             "description": "Monotonic optimistic-concurrency counter (design \u00a71.2)",
             "title": "Doc Version",
@@ -951,6 +1018,21 @@
             "description": "The folder this document is filed in, or null when it is UNFILED (at the root of its drawer). Null is a real state, not a missing value \u2014 see loft_wire.folders. Changed only by the document's `/move` route, which is not a document edit: it moves neither the concurrency counter nor `updated_at`.",
             "title": "Folder Id"
           },
+          "fraction_denominator": {
+            "default": 16,
+            "description": "The finest fraction shown, as in the nearest 1/16.",
+            "enum": [
+              2,
+              4,
+              8,
+              16,
+              32,
+              64,
+              128
+            ],
+            "title": "Fraction Denominator",
+            "type": "integer"
+          },
           "id": {
             "format": "uuid",
             "title": "Id",
@@ -968,6 +1050,19 @@
             "title": "Length Unit",
             "type": "string"
           },
+          "mass_unit": {
+            "default": "auto",
+            "description": "The unit masses are shown in; 'auto' follows the length unit. Display metadata only: masses stay grams.",
+            "enum": [
+              "auto",
+              "g",
+              "kg",
+              "oz",
+              "lb"
+            ],
+            "title": "Mass Unit",
+            "type": "string"
+          },
           "name": {
             "title": "Name",
             "type": "string"
@@ -976,6 +1071,26 @@
             "description": "Owning user id (gateway-verified)",
             "format": "uuid",
             "title": "Owner Id",
+            "type": "string"
+          },
+          "significant_digits": {
+            "default": 4,
+            "description": "How many digits 'significant' shows.",
+            "maximum": 8.0,
+            "minimum": 2.0,
+            "title": "Significant Digits",
+            "type": "integer"
+          },
+          "size_display": {
+            "default": "decimals",
+            "description": "How sizes are written: with 'decimals' (`decimal_places`), as 'fractions' of an inch, in feet and inches ('feet_fractions'), or to a number of 'significant' digits. A metric document shows decimals in place of fractions. Display metadata only: values keep their full precision.",
+            "enum": [
+              "decimals",
+              "fractions",
+              "feet_fractions",
+              "significant"
+            ],
+            "title": "Size Display",
             "type": "string"
           },
           "updated_at": {
@@ -1089,11 +1204,50 @@
       "AssemblyUpdate": {
         "description": "Rename and/or re-unit an assembly. Bumps ``doc_version`` (any mutation\nbumps \u2014 \u00a71.2).\n\nBoth mutable fields are optional; at least one must be provided (mirroring\n:class:`InstanceUpdate`). Changing the display unit is a document edit\n(docs/design/units.md \u00a7U1) \u2014 metadata only, no stored ``*_mm`` value moves.",
         "properties": {
+          "decimal_places": {
+            "anyOf": [
+              {
+                "maximum": 8.0,
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "const": "auto",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "How many decimals values are shown with; 'auto' is as many as the unit needs. Display metadata only: values keep their full precision.",
+            "title": "Decimal Places"
+          },
           "expected_version": {
             "description": "Optimistic-concurrency guard: the doc_version the client last saw; a stale value is rejected 422 (design \u00a71.2)",
             "minimum": 0.0,
             "title": "Expected Version",
             "type": "integer"
+          },
+          "fraction_denominator": {
+            "anyOf": [
+              {
+                "enum": [
+                  2,
+                  4,
+                  8,
+                  16,
+                  32,
+                  64,
+                  128
+                ],
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The finest fraction shown, as in the nearest 1/16.",
+            "title": "Fraction Denominator"
           },
           "length_unit": {
             "anyOf": [
@@ -1114,6 +1268,25 @@
             "description": "New document display unit (metadata only)",
             "title": "Length Unit"
           },
+          "mass_unit": {
+            "anyOf": [
+              {
+                "enum": [
+                  "auto",
+                  "g",
+                  "kg",
+                  "oz",
+                  "lb"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The unit masses are shown in; 'auto' follows the length unit. Display metadata only: masses stay grams.",
+            "title": "Mass Unit"
+          },
           "name": {
             "anyOf": [
               {
@@ -1127,6 +1300,38 @@
             ],
             "description": "New assembly name",
             "title": "Name"
+          },
+          "significant_digits": {
+            "anyOf": [
+              {
+                "maximum": 8.0,
+                "minimum": 2.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "How many digits 'significant' shows.",
+            "title": "Significant Digits"
+          },
+          "size_display": {
+            "anyOf": [
+              {
+                "enum": [
+                  "decimals",
+                  "fractions",
+                  "feet_fractions",
+                  "significant"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "How sizes are written: with 'decimals' (`decimal_places`), as 'fractions' of an inch, in feet and inches ('feet_fractions'), or to a number of 'significant' digits. A metric document shows decimals in place of fractions. Display metadata only: values keep their full precision.",
+            "title": "Size Display"
           }
         },
         "required": [
@@ -17278,6 +17483,22 @@
       "PartCreate": {
         "description": "Create a part owned by the calling user.",
         "properties": {
+          "decimal_places": {
+            "anyOf": [
+              {
+                "maximum": 8.0,
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "const": "auto",
+                "type": "string"
+              }
+            ],
+            "default": "auto",
+            "description": "How many decimals values are shown with; 'auto' is as many as the unit needs. Display metadata only: values keep their full precision.",
+            "title": "Decimal Places"
+          },
           "folder_id": {
             "anyOf": [
               {
@@ -17290,6 +17511,21 @@
             ],
             "description": "File it into this folder on creation, or null (the default) to leave it unfiled at the root of its drawer. Present so filing inside a folder is ONE call: a create-then-move pair could fail between the two and leave the document somewhere the user did not put it. Must be the caller's own folder OF THIS DOCUMENT'S KIND.",
             "title": "Folder Id"
+          },
+          "fraction_denominator": {
+            "default": 16,
+            "description": "The finest fraction shown, as in the nearest 1/16.",
+            "enum": [
+              2,
+              4,
+              8,
+              16,
+              32,
+              64,
+              128
+            ],
+            "title": "Fraction Denominator",
+            "type": "integer"
           },
           "length_unit": {
             "default": "mm",
@@ -17309,6 +17545,26 @@
             "maxLength": 200,
             "minLength": 1,
             "title": "Name",
+            "type": "string"
+          },
+          "significant_digits": {
+            "default": 4,
+            "description": "How many digits 'significant' shows.",
+            "maximum": 8.0,
+            "minimum": 2.0,
+            "title": "Significant Digits",
+            "type": "integer"
+          },
+          "size_display": {
+            "default": "decimals",
+            "description": "How sizes are written: with 'decimals' (`decimal_places`), as 'fractions' of an inch, in feet and inches ('feet_fractions'), or to a number of 'significant' digits. A metric document shows decimals in place of fractions. Display metadata only: values keep their full precision.",
+            "enum": [
+              "decimals",
+              "fractions",
+              "feet_fractions",
+              "significant"
+            ],
+            "title": "Size Display",
             "type": "string"
           }
         },
@@ -17529,6 +17785,22 @@
             "title": "Created At",
             "type": "string"
           },
+          "decimal_places": {
+            "anyOf": [
+              {
+                "maximum": 8.0,
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "const": "auto",
+                "type": "string"
+              }
+            ],
+            "default": "auto",
+            "description": "How many decimals values are shown with; 'auto' is as many as the unit needs. Display metadata only: values keep their full precision.",
+            "title": "Decimal Places"
+          },
           "eval_scope": {
             "anyOf": [
               {
@@ -17576,6 +17848,21 @@
             ],
             "description": "The folder this document is filed in, or null when it is UNFILED (at the root of its drawer). Null is a real state, not a missing value \u2014 see loft_wire.folders. Changed only by the document's `/move` route, which is not a document edit: it moves neither the concurrency counter nor `updated_at`.",
             "title": "Folder Id"
+          },
+          "fraction_denominator": {
+            "default": 16,
+            "description": "The finest fraction shown, as in the nearest 1/16.",
+            "enum": [
+              2,
+              4,
+              8,
+              16,
+              32,
+              64,
+              128
+            ],
+            "title": "Fraction Denominator",
+            "type": "integer"
           },
           "id": {
             "format": "uuid",
@@ -17635,6 +17922,19 @@
             "title": "Length Unit",
             "type": "string"
           },
+          "mass_unit": {
+            "default": "auto",
+            "description": "The unit masses are shown in; 'auto' follows the length unit. Display metadata only: masses stay grams.",
+            "enum": [
+              "auto",
+              "g",
+              "kg",
+              "oz",
+              "lb"
+            ],
+            "title": "Mass Unit",
+            "type": "string"
+          },
           "materials": {
             "$ref": "#/components/schemas/MaterialAssignment",
             "description": "What the part is made of (docs/design/materials.md \u00a72). Always present; an assignment with `default_material: null` and no overrides is the honest empty state \u2014 no material, therefore no mass. A stored NULL reads back as that empty assignment so a consumer has ONE shape to render, never null-vs-empty."
@@ -17647,6 +17947,26 @@
             "description": "Owning user id (gateway-verified)",
             "format": "uuid",
             "title": "Owner Id",
+            "type": "string"
+          },
+          "significant_digits": {
+            "default": 4,
+            "description": "How many digits 'significant' shows.",
+            "maximum": 8.0,
+            "minimum": 2.0,
+            "title": "Significant Digits",
+            "type": "integer"
+          },
+          "size_display": {
+            "default": "decimals",
+            "description": "How sizes are written: with 'decimals' (`decimal_places`), as 'fractions' of an inch, in feet and inches ('feet_fractions'), or to a number of 'significant' digits. A metric document shows decimals in place of fractions. Display metadata only: values keep their full precision.",
+            "enum": [
+              "decimals",
+              "fractions",
+              "feet_fractions",
+              "significant"
+            ],
+            "title": "Size Display",
             "type": "string"
           },
           "tree_version": {
@@ -17713,6 +18033,24 @@
             "description": "Replace the part's WHOLE set of body renames (BODY-NAMES): one name per body, keyed by the id of the feature or plugin member that created it. A rename wins over a member body's own name ('Front wall \u00b7 Stud 3'). Omitted/null leaves them untouched; an empty list clears them. Display metadata only: the recorded evaluate stays current.",
             "title": "Body Names"
           },
+          "decimal_places": {
+            "anyOf": [
+              {
+                "maximum": 8.0,
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "const": "auto",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "How many decimals values are shown with; 'auto' is as many as the unit needs. Display metadata only: values keep their full precision.",
+            "title": "Decimal Places"
+          },
           "expected_tree_version": {
             "description": "Optimistic-concurrency guard: the tree_version the client last saw; a stale value is rejected 422 (feature-tree.md \u00a71.2)",
             "minimum": 0.0,
@@ -17735,6 +18073,27 @@
             "description": "Replace the part's WHOLE set of face appearances (APPEARANCE-PER-FACE): one finish and color per face, which overrides its body's. Omitted/null leaves them untouched; an empty list clears them. Display metadata only, like `appearances`.",
             "title": "Face Appearances"
           },
+          "fraction_denominator": {
+            "anyOf": [
+              {
+                "enum": [
+                  2,
+                  4,
+                  8,
+                  16,
+                  32,
+                  64,
+                  128
+                ],
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The finest fraction shown, as in the nearest 1/16.",
+            "title": "Fraction Denominator"
+          },
           "length_unit": {
             "anyOf": [
               {
@@ -17753,6 +18112,25 @@
             ],
             "description": "New document display unit (metadata only)",
             "title": "Length Unit"
+          },
+          "mass_unit": {
+            "anyOf": [
+              {
+                "enum": [
+                  "auto",
+                  "g",
+                  "kg",
+                  "oz",
+                  "lb"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The unit masses are shown in; 'auto' follows the length unit. Display metadata only: masses stay grams.",
+            "title": "Mass Unit"
           },
           "materials": {
             "anyOf": [
@@ -17778,6 +18156,38 @@
             ],
             "description": "New part name",
             "title": "Name"
+          },
+          "significant_digits": {
+            "anyOf": [
+              {
+                "maximum": 8.0,
+                "minimum": 2.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "How many digits 'significant' shows.",
+            "title": "Significant Digits"
+          },
+          "size_display": {
+            "anyOf": [
+              {
+                "enum": [
+                  "decimals",
+                  "fractions",
+                  "feet_fractions",
+                  "significant"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "How sizes are written: with 'decimals' (`decimal_places`), as 'fractions' of an inch, in feet and inches ('feet_fractions'), or to a number of 'significant' digits. A metric document shows decimals in place of fractions. Display metadata only: values keep their full precision.",
+            "title": "Size Display"
           }
         },
         "required": [
@@ -26142,6 +26552,366 @@
         "title": "UserResponse",
         "type": "object"
       },
+      "UserSettings": {
+        "description": "Every setting, at its default where the user has not set it.",
+        "properties": {
+          "display_style": {
+            "default": "auto",
+            "description": "'auto' is realistic, unless the computer draws too slowly.",
+            "enum": [
+              "auto",
+              "realistic",
+              "shaded"
+            ],
+            "title": "Display Style",
+            "type": "string"
+          },
+          "group_components": {
+            "default": true,
+            "description": "Identical components share one row, with a count.",
+            "title": "Group Components",
+            "type": "boolean"
+          },
+          "invert_zoom": {
+            "default": false,
+            "description": "The wheel zooms the other way.",
+            "title": "Invert Zoom",
+            "type": "boolean"
+          },
+          "new_document_decimal_places": {
+            "anyOf": [
+              {
+                "maximum": 8.0,
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "const": "auto",
+                "type": "string"
+              }
+            ],
+            "default": "auto",
+            "title": "New Document Decimal Places"
+          },
+          "new_document_fraction_denominator": {
+            "default": 16,
+            "enum": [
+              2,
+              4,
+              8,
+              16,
+              32,
+              64,
+              128
+            ],
+            "title": "New Document Fraction Denominator",
+            "type": "integer"
+          },
+          "new_document_significant_digits": {
+            "default": 4,
+            "maximum": 8.0,
+            "minimum": 2.0,
+            "title": "New Document Significant Digits",
+            "type": "integer"
+          },
+          "new_document_size_display": {
+            "default": "decimals",
+            "description": "How new documents write sizes.",
+            "enum": [
+              "decimals",
+              "fractions",
+              "feet_fractions",
+              "significant"
+            ],
+            "title": "New Document Size Display",
+            "type": "string"
+          },
+          "new_document_unit": {
+            "default": "mm",
+            "description": "The length unit new parts and assemblies are made in.",
+            "enum": [
+              "mm",
+              "cm",
+              "m",
+              "in",
+              "ft"
+            ],
+            "title": "New Document Unit",
+            "type": "string"
+          },
+          "orbit_speed": {
+            "default": "standard",
+            "enum": [
+              "slow",
+              "standard",
+              "fast"
+            ],
+            "title": "Orbit Speed",
+            "type": "string"
+          },
+          "pan_speed": {
+            "default": "standard",
+            "enum": [
+              "slow",
+              "standard",
+              "fast"
+            ],
+            "title": "Pan Speed",
+            "type": "string"
+          },
+          "projection": {
+            "default": "perspective",
+            "description": "How a document's 3D view opens.",
+            "enum": [
+              "perspective",
+              "orthographic"
+            ],
+            "title": "Projection",
+            "type": "string"
+          },
+          "show_timeline": {
+            "default": true,
+            "description": "A part shows its timeline.",
+            "title": "Show Timeline",
+            "type": "boolean"
+          },
+          "zoom_speed": {
+            "default": "standard",
+            "enum": [
+              "slow",
+              "standard",
+              "fast"
+            ],
+            "title": "Zoom Speed",
+            "type": "string"
+          }
+        },
+        "title": "UserSettings",
+        "type": "object"
+      },
+      "UserSettingsResponse": {
+        "description": "The caller's settings.",
+        "properties": {
+          "settings": {
+            "$ref": "#/components/schemas/UserSettings"
+          },
+          "stored": {
+            "description": "The account has settings of its own. While it has none, a browser may move in the ones it kept from before (``/adopt``).",
+            "title": "Stored",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "settings",
+          "stored"
+        ],
+        "title": "UserSettingsResponse",
+        "type": "object"
+      },
+      "UserSettingsUpdate": {
+        "description": "The settings to change; one left out or null stays as it is.",
+        "properties": {
+          "display_style": {
+            "anyOf": [
+              {
+                "enum": [
+                  "auto",
+                  "realistic",
+                  "shaded"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Display Style"
+          },
+          "group_components": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Group Components"
+          },
+          "invert_zoom": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Invert Zoom"
+          },
+          "new_document_decimal_places": {
+            "anyOf": [
+              {
+                "maximum": 8.0,
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "const": "auto",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "New Document Decimal Places"
+          },
+          "new_document_fraction_denominator": {
+            "anyOf": [
+              {
+                "enum": [
+                  2,
+                  4,
+                  8,
+                  16,
+                  32,
+                  64,
+                  128
+                ],
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "New Document Fraction Denominator"
+          },
+          "new_document_significant_digits": {
+            "anyOf": [
+              {
+                "maximum": 8.0,
+                "minimum": 2.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "New Document Significant Digits"
+          },
+          "new_document_size_display": {
+            "anyOf": [
+              {
+                "enum": [
+                  "decimals",
+                  "fractions",
+                  "feet_fractions",
+                  "significant"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "New Document Size Display"
+          },
+          "new_document_unit": {
+            "anyOf": [
+              {
+                "enum": [
+                  "mm",
+                  "cm",
+                  "m",
+                  "in",
+                  "ft"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "New Document Unit"
+          },
+          "orbit_speed": {
+            "anyOf": [
+              {
+                "enum": [
+                  "slow",
+                  "standard",
+                  "fast"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Orbit Speed"
+          },
+          "pan_speed": {
+            "anyOf": [
+              {
+                "enum": [
+                  "slow",
+                  "standard",
+                  "fast"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pan Speed"
+          },
+          "projection": {
+            "anyOf": [
+              {
+                "enum": [
+                  "perspective",
+                  "orthographic"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Projection"
+          },
+          "show_timeline": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Show Timeline"
+          },
+          "zoom_speed": {
+            "anyOf": [
+              {
+                "enum": [
+                  "slow",
+                  "standard",
+                  "fast"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Zoom Speed"
+          }
+        },
+        "title": "UserSettingsUpdate",
+        "type": "object"
+      },
       "ValidationError": {
         "properties": {
           "ctx": {
@@ -34465,6 +35235,125 @@
         "summary": "Put Price Book",
         "tags": [
           "price-book"
+        ]
+      }
+    },
+    "/api/v1/settings": {
+      "get": {
+        "description": "Your settings, the same on every computer you sign in from.",
+        "operationId": "get_settings_api_v1_settings_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UserSettingsResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Get Settings",
+        "tags": [
+          "settings"
+        ]
+      },
+      "patch": {
+        "description": "Change the settings you name; the others stay as they are.",
+        "operationId": "update_settings_api_v1_settings_patch",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UserSettingsUpdate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UserSettingsResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Update Settings",
+        "tags": [
+          "settings"
+        ]
+      }
+    },
+    "/api/v1/settings/adopt": {
+      "post": {
+        "description": "Move in the settings this browser kept, only while your account has none.",
+        "operationId": "adopt_settings_api_v1_settings_adopt_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UserSettingsUpdate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UserSettingsResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Adopt Settings",
+        "tags": [
+          "settings"
         ]
       }
     }

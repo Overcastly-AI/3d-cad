@@ -5,6 +5,7 @@ import { MeasureReadout } from "../components/MeasureReadout";
 import { AuthoringViewCube } from "../components/AuthoringViewCube";
 import { type FeatureResponse } from "../api/parts";
 import { DocumentUnitProvider } from "../units/documentUnit";
+import { useOpeningProjection } from "../viewport/useOpeningProjection";
 import { ChromeRailProvider } from "../components/ChromeRail";
 import { FeatureDeleteConfirm } from "../components/FeatureDeleteConfirm";
 import { defaultCombineForm } from "../features/boolean";
@@ -325,7 +326,7 @@ export function PartPage() {
   });
   const { features, sketchProfiles, closedProfiles, bodies, specFromPlaneRef } =
     featureCatalog;
-  const editorSeat = useEditorSeat({ setEditorState, features });
+  const editorSeat = useEditorSeat({ editor, setEditorState, features });
   const editorFormulas = useEditorFormulas({
     partId,
     treeVersion,
@@ -338,7 +339,7 @@ export function PartPage() {
     setSelectedFeatureId,
     patternScopeSeed,
     scopedFeatureIds,
-    setEditorSaving,
+    setSavingEditor,
     setEditorError,
     rollbackBusy,
     setRollbackBusy,
@@ -434,7 +435,8 @@ export function PartPage() {
     anchorFeatureId: projectAnchorFeatureId,
     inContext: inContext !== null,
   });
-  const treeWrites = useTreeWrites({ partId, queryClient, lengthUnit, tree });
+  const treeWrites = useTreeWrites({ partId, queryClient, part, tree });
+  useOpeningProjection(partId);
   const {
     freshTreeVersion,
     refreshTreeAndBody,
@@ -684,7 +686,6 @@ export function PartPage() {
   // ...and Enter is OK from any focus, as Escape is Cancel (benchmark item 13).
   useEditorEnter(mode === "off" && editor !== null);
   const pickSessions = usePickSessions({
-    lengthUnit,
     editor,
     holePreview,
     datumBasisById,
@@ -702,13 +703,17 @@ export function PartPage() {
     editor,
     features,
     setSelectedFeatureId,
-    setEditorSaving,
+    setSavingEditor,
     setEditorError,
     setEditor,
     refreshTreeAndBody,
     beginTreeWrite,
     endTreeWrite,
     noteWrittenTreeVersion,
+    onClosedFailure: useCallback(
+      (message: string) => setTreeActionError(message),
+      [],
+    ),
   });
   // PLUGIN-UI: the Build group's tools and the custom-feature card.
   const { catalog: pluginCatalog } = usePluginCatalog();
@@ -1098,7 +1103,7 @@ export function PartPage() {
           : activeCommand;
 
   return (
-    <DocumentUnitProvider unit={lengthUnit}>
+    <DocumentUnitProvider unit={lengthUnit} document={part.data}>
       <div className="flex h-full flex-col">
         <PartHeader
           partDocument={partDocument}
@@ -1440,6 +1445,8 @@ export function PartPage() {
           // exclusion's visible half — runHistoryStep guards it).
           busy={rollbackBusy || historyStep !== null}
           onChipContextMenu={openTreeMenu}
+          onReorder={treeActions.reorderTree}
+          onNotMoved={setTreeActionError}
         />
       </div>
       {/* Right-click menus (UI-REVIEW #10) — one primitive, two surfaces. */}

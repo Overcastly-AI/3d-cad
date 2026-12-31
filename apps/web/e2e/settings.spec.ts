@@ -1,6 +1,13 @@
 import { expect, test } from "./fixtures";
 
-import { createPartViaApi, SCREENSHOT_DIR, seedSession } from "./support";
+import {
+  createPartViaApi,
+  SCREENSHOT_DIR,
+  seedSession,
+  seedStoredSession,
+} from "./support";
+
+type Page = import("@playwright/test").Page;
 
 /**
  * THE SETTINGS SURFACE (#58) — and the only claim worth testing about a
@@ -31,7 +38,7 @@ test.describe("settings — 1440x900", () => {
 
     await expect(page.getByTestId("settings-sheet")).toBeVisible();
     await expect(page.getByTestId("settings-scope")).toContainText(
-      "saved in this browser",
+      "saved to your account",
     );
     // ...and the way back is on screen, because this is a place you leave.
     await page.getByTestId("nav-parts").click();
@@ -125,6 +132,102 @@ test.describe("settings — 1440x900", () => {
     await page.screenshot({
       path: `${SCREENSHOT_DIR}/settings-${SHOT_TAG}-1440.png`,
     });
+  });
+});
+
+test.describe("settings on the account", () => {
+  const LEGACY = "loft.preferences.v1";
+  const unit = (page: Page) => page.getByTestId("settings-new-document-unit");
+
+  test("a browser's old settings move once, and an older browser never replaces them", async ({
+    page,
+    browser,
+  }) => {
+    const account = await seedSession(page);
+    await page.goto("/settings");
+    await page.evaluate(
+      ([key]) =>
+        localStorage.setItem(
+          key!,
+          JSON.stringify({ newDocumentUnit: "in", invertZoom: true }),
+        ),
+      [LEGACY],
+    );
+    const moved = page.waitForResponse("**/api/v1/settings/adopt");
+    await page.reload();
+    expect((await moved).status()).toBe(200);
+    await expect(unit(page)).toHaveValue("in");
+    await expect
+      .poll(() => page.evaluate((key) => localStorage.getItem(key), LEGACY))
+      .toBeNull();
+
+    // Another computer that Loft was last used on long ago.
+    const other = await browser.newContext();
+    const there = await other.newPage();
+    await seedStoredSession(there, account.token, account.user);
+    await there.addInitScript(
+      (key) =>
+        localStorage.setItem(key, JSON.stringify({ newDocumentUnit: "ft" })),
+      LEGACY,
+    );
+    await there.goto("/settings");
+    await expect(unit(there)).toHaveValue("in");
+    await expect(there.getByTestId("settings-zoom-inverted")).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
+    await unit(there).selectOption("cm");
+    await there.getByTestId("nav-parts").click();
+    await other.close();
+
+    await page.reload();
+    await expect(unit(page)).toHaveValue("cm");
+    await expect(page.getByTestId("settings-zoom-inverted")).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
+  });
+
+  test("a change made while offline is said, kept and saved", async ({
+    page,
+  }) => {
+    await seedSession(page);
+    await page.goto("/settings");
+    await expect(page.getByTestId("settings-reset")).toBeDisabled();
+    await page.route("**/api/v1/settings", (route) => route.abort());
+    await page.getByTestId("settings-pan-fast").click();
+    await expect(page.getByTestId("settings-error")).toContainText(
+      "not on your account yet",
+    );
+    await page.unroute("**/api/v1/settings");
+    const saved = page.waitForResponse(
+      (response) => response.request().method() === "PATCH",
+    );
+    await page.reload();
+    expect((await saved).status()).toBe(200);
+    await expect(page.getByTestId("settings-error")).toHaveCount(0);
+    await expect(page.getByTestId("settings-pan-fast")).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
+  });
+
+  test("documents open in the projection chosen, and the key card is a click away", async ({
+    page,
+  }) => {
+    const { token } = await seedSession(page);
+    const part = await createPartViaApi(page, token, "Square on");
+    await page.goto("/settings");
+    await page.getByTestId("settings-projection-orthographic").click();
+    await page.getByTestId("settings-nav-shortcuts").click();
+    await expect(page.getByRole("dialog")).toBeVisible();
+    await page.keyboard.press("Escape");
+    await page.goto(`/parts/${part.id}`);
+    await expect(page.getByTestId("viewport")).toHaveAttribute(
+      "data-projection",
+      "orthographic",
+      { timeout: 30_000 },
+    );
   });
 });
 

@@ -352,6 +352,9 @@ without work.
 
 ### Interface and picking
 
+- QUEUED-OK-ESCAPE: Escape after an OK that is still waiting for an earlier save does not cancel it; the edit is saved.
+- QUEUED-OK-TAB-CLOSE: closing the tab while an OK waits loses that edit without a warning (no `beforeunload`).
+- UNDO-NOTICE-WORDS: after the first of two waiting undos ran and the second was dropped, the notice says nothing was undone.
 - PART-UNDO-SECOND-PRESS: on a part, a second Ctrl+Z pressed while the first is still being saved is dropped; the assembly page now queues it (read in the code, not tested).
 - SOLVING-STUCK-ONCE: once, on an overloaded machine, one part request had no answer for about 29 s and the assembly panel stayed on "Solving..."; not seen again in three repeats.
 - SELECT-GAP: after an undo or another window's edit, a clicked face stays lit,
@@ -362,6 +365,8 @@ without work.
   undo, if the body has them, though nothing lights them.
 - Material picker: a swatch cannot be dragged onto a body or face; pick the target, then click.
 - Material picker: clicking a body in the viewport does not change the target while the picker is open.
+- DECIMALS-TREE: values in the assembly tree's mate rows and in command panels' notes keep their own precision, not the document's decimals.
+- SETTINGS-ANGLES: decimal places apply to lengths, areas, volumes and masses; angles keep their own.
 - ADDONS-MATERIALS: the material picker always lists building products; they should follow the Construction switch.
 - MATERIAL-PICKER-GROUPS: the material dropdown is one flat list; Fusion and SolidWorks group by category.
 - ROLLBACK-MOVE-MARKER: while rolled back, moving the marker's feature down also builds the row it passed.
@@ -729,7 +734,6 @@ without work.
 - ASM-PATTERN-COPY-PICK: a joint picked on a feature pattern's copy breaks when the spacing changes.
 - ASM-SUB-FLEXIBLE: sub-assemblies are rigid only.
 - ASM-SUB-BALLOONS: a two-part sub-assembly shows its balloon twice.
-- ASM-SUB-TREE-COPIES: inside an opened sub-assembly, identical parts are listed one by one, and copies its own patterns made have no row.
 - ASM-SUB-DRIVE: driving a joint whose moving side is a sub-assembly is untested.
 - ASM-SUB-LIMIT-RACE: two concurrent inserts can push a tree past 500 parts; it refuses to evaluate until one is removed.
 - ASM-SUB-PAT-WARNING: a pattern warning inside a sub-assembly does not show in the parent.
@@ -802,6 +806,7 @@ without work.
 
 ### Drawings
 
+- DRAWING-FRACTIONS: a drawing dimension has decimals only; fractional and feet-and-inches dimensions, with a fractional tolerance, are a later slice.
 - DIM-AUTO-PLACE: no control returns a moved dimension to automatic placement.
 - DIM-DIRECTION-IMPOSSIBLE: Direction offers choices that cannot work; hide them.
 - DIM-TOL-DIGITS: a tolerance at automatic precision prints extra digits (116.61904 ±0.1).
@@ -871,7 +876,6 @@ without work.
 ### Buildings
 
 - BUILD QA (QA-B7), closed and kept for their IDs: B7-HOUSE-STRETCH and ROOF-GABLE-WALLS (BUILDING-OUTLINE), B7-OFFSET-FROM-START (OPENING-FROM-END), B7-OPENING-UNITS-PRICE and B7-OPENING-SIZES (OPENING-UNITS), ROOF-HIP-TAIL (roof 1.2.0), ROOF-HIP-SHEATHING-NOTCH (roof 1.5.0; golden `b3-outline-hip-sheathed`).
-- B7-MIXED-FRACTION: "11 15/32" is refused and "11-15/32" subtracts, so a framer's notation can silently give a wrong size.
 - B7-TAILS-THROUGH-OSB: tails of stored 1.0-1.3 roofs pass through the wall's OSB; since 1.5.0 they are warned and offered an update (ROOF-THROUGH-SHEATHING-UPDATE).
 - ROOF-TYPED-THROUGH-OSB: a typed roof picks no walls, so it keeps the warning (ROOF-BEARING-WALLS).
 - B7-TREE-STATUS-DASH: seen once: two solved rows showed "—" instead of OK.

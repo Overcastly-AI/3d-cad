@@ -1,10 +1,16 @@
 /** Readout formatting for the title block — unit-aware, tabular-friendly. */
 import {
+  fractionText,
   fromMm,
   fromMmArea,
   fromMmVolume,
+  isFractions,
+  isRounded,
   type LengthUnit,
   MM_PER_UNIT,
+  type NumberFormat,
+  significantText,
+  valueFormat,
 } from "@loft/design";
 
 import type { Vec3 } from "../api/tessellate";
@@ -25,15 +31,27 @@ function fractionDigits(unit: LengthUnit): number {
 
 const numberFormats = new Map<number, Intl.NumberFormat>();
 
-/** A grouped, trailing-zero-trimmed value at the `unit`'s readout precision. */
-function formatIn(value: number, unit: LengthUnit): string {
-  const digits = fractionDigits(unit);
-  let format = numberFormats.get(digits);
+/**
+ * A grouped value: at the decimals or digits the document sets, zeros kept, or
+ * trimmed at the `unit`'s own readout precision.
+ */
+function formatIn(value: number, unit: LengthUnit, as?: NumberFormat): string {
+  const places = valueFormat(as);
+  if (typeof places === "object") return significantText(value, places, true);
+  const fixed = places !== "auto";
+  const digits = fixed ? places : fractionDigits(unit);
+  const key = fixed ? digits : -1 - digits;
+  let format = numberFormats.get(key);
   if (format === undefined) {
-    format = new Intl.NumberFormat("en-US", { maximumFractionDigits: digits });
-    numberFormats.set(digits, format);
+    format = new Intl.NumberFormat("en-US", {
+      minimumFractionDigits: fixed ? digits : 0,
+      maximumFractionDigits: digits,
+    });
+    numberFormats.set(key, format);
   }
-  return format.format(value);
+  const text = format.format(value);
+  // What rounds to zero has no sign.
+  return fixed && /^-[0.]+$/.test(text) ? text.slice(1) : text;
 }
 
 export function formatCount(value: number): string {
@@ -51,8 +69,12 @@ export function formatCount(value: number): string {
  */
 
 /** A canonical-mm³ volume → the document unit³, thousands-grouped. */
-export function formatVolume(mm3: number, unit: LengthUnit): string {
-  return formatIn(fromMmVolume(mm3, unit), unit);
+export function formatVolume(
+  mm3: number,
+  unit: LengthUnit,
+  places?: NumberFormat,
+): string {
+  return formatIn(fromMmVolume(mm3, unit), unit, places);
 }
 
 /**
@@ -67,26 +89,77 @@ export function formatVolume(mm3: number, unit: LengthUnit): string {
  * the unit: 0.005 mm³ reads `5.0e-3`, and the same solid in an inch document
  * (3.05e-7 in³) reads `3.1e-7` rather than `0`.
  */
-export function formatOverlapVolume(mm3: number, unit: LengthUnit): string {
+export function formatOverlapVolume(
+  mm3: number,
+  unit: LengthUnit,
+  places: NumberFormat = "auto",
+): string {
   const value = fromMmVolume(mm3, unit);
-  const floor = 10 ** -fractionDigits(unit);
+  const as = valueFormat(places);
+  // Significant digits never round a value away.
+  if (typeof as === "object") return formatVolume(mm3, unit, as);
+  const floor = 10 ** -(as === "auto" ? fractionDigits(unit) : as);
   if (value > 0 && value < floor) return value.toExponential(1);
-  return formatVolume(mm3, unit);
+  return formatVolume(mm3, unit, places);
 }
 
 /** A canonical-mm² area → the document unit², thousands-grouped. */
-export function formatArea(mm2: number, unit: LengthUnit): string {
-  return formatIn(fromMmArea(mm2, unit), unit);
+export function formatArea(
+  mm2: number,
+  unit: LengthUnit,
+  places?: NumberFormat,
+): string {
+  return formatIn(fromMmArea(mm2, unit), unit, places);
 }
 
 /** A canonical-mm length in the document unit, at that unit's precision. */
-export function formatLength(mm: number, unit: LengthUnit): string {
-  return formatIn(fromMm(mm, unit), unit);
+export function formatLength(
+  mm: number,
+  unit: LengthUnit,
+  places?: NumberFormat,
+): string {
+  return isFractions(places)
+    ? fractionText(fromMm(mm, "in"), places)
+    : formatIn(fromMm(mm, unit), unit, places);
 }
 
+/**
+ * The exact value of lengths the document's format rounds, for a tooltip:
+ * undefined when what is written is the whole of it.
+ */
+export function exactLengths(
+  mm: readonly number[],
+  unit: LengthUnit,
+  as: NumberFormat,
+): string | undefined {
+  const values = mm.map((one) => fromMm(one, unit));
+  if (!values.some((value) => isRounded(value, unit, as))) return undefined;
+  const exact = values.map((value) => String(Number(value.toFixed(6)) || 0));
+  return `${exact.join(", ")} ${unit}`;
+}
+
+/** {@link exactLengths} of a point. */
+export const exactVec3 = (
+  { x, y, z }: { x: number; y: number; z: number },
+  unit: LengthUnit,
+  as: NumberFormat,
+): string | undefined => exactLengths([x, y, z], unit, as);
+
+/** {@link exactLengths} of a box's size. */
+export const exactExtents = (
+  { min, max }: { min: Vec3; max: Vec3 },
+  unit: LengthUnit,
+  as: NumberFormat,
+): string | undefined =>
+  exactLengths([max.x - min.x, max.y - min.y, max.z - min.z], unit, as);
+
 /** "10, 20, 30" — compact vector readout, each component in the document unit. */
-export function formatVec3(v: Vec3, unit: LengthUnit = "mm"): string {
-  return [v.x, v.y, v.z].map((c) => formatIn(fromMm(c, unit), unit)).join(", ");
+export function formatVec3(
+  v: Vec3,
+  unit: LengthUnit = "mm",
+  places?: NumberFormat,
+): string {
+  return [v.x, v.y, v.z].map((c) => formatLength(c, unit, places)).join(", ");
 }
 
 /** "10 × 20 × 30" — extents readout, each span in the document unit. */
@@ -94,9 +167,10 @@ export function formatExtents(
   min: Vec3,
   max: Vec3,
   unit: LengthUnit = "mm",
+  places?: NumberFormat,
 ): string {
   return [max.x - min.x, max.y - min.y, max.z - min.z]
-    .map((d) => formatIn(fromMm(d, unit), unit))
+    .map((d) => formatLength(d, unit, places))
     .join(" × ");
 }
 
@@ -107,10 +181,21 @@ export function formatExtents(
  * `formatDro(12.5, "mm") → "+12.50"`, `formatDro(25.4, "in") → "+1.0000"`,
  * null (pointer off-plane) → "—". The label beside it names the unit.
  */
-export function formatDro(valueMm: number | null, unit: LengthUnit): string {
+export function formatDro(
+  valueMm: number | null,
+  unit: LengthUnit,
+  places: NumberFormat = "auto",
+): string {
   if (valueMm === null) return "—";
+  if (typeof places === "object") {
+    const text = formatLength(valueMm, unit, places);
+    return /^~?-/.test(text) ? text : `+${text}`;
+  }
   const value = fromMm(valueMm, unit);
-  const text = Math.abs(value).toFixed(fractionDigits(unit));
+  const own = fractionDigits(unit);
+  // More than this does not fit the cell.
+  const digits = places === "auto" ? own : Math.min(places, Math.max(own, 3));
+  const text = Math.abs(value).toFixed(digits);
   // A value that rounds to zero reads "+0.00", never "-0.00".
   const sign = value < 0 && Number(text) !== 0 ? "-" : "+";
   return `${sign}${text}`;

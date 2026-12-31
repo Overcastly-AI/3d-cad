@@ -12,7 +12,7 @@
  * the live form + picked edge); nothing here captures the pointer, so orbiting
  * stays live.
  */
-import { Chip } from "@loft/design";
+import { Chip, formatLength } from "@loft/design";
 import { measure } from "@loft/design/tokens";
 import { Html } from "@react-three/drei";
 import { useThree } from "@react-three/fiber";
@@ -20,6 +20,7 @@ import { useEffect, useMemo } from "react";
 
 import type { EdgeFlangeSpanPreview } from "../features/sheetMetal";
 import { occtToScene, polylineSegments } from "../measure/geometry";
+import { useReadoutUnits } from "../units/documentUnit";
 import { ANNOTATION_LAYER } from "./instruments";
 import { Segments } from "./overlaySegments";
 
@@ -29,11 +30,11 @@ const TAG_Z_RANGE: [number, number] = [17, 0];
 export interface FlangeSpanOverlayProps {
   /** The chosen span (OCCT world-mm start/end + width) — see the editor. */
   span: EdgeFlangeSpanPreview;
-  /** Preformatted span width for the caption (unit-aware, from the editor). */
-  label: string;
 }
 
-export function FlangeSpanOverlay({ span, label }: FlangeSpanOverlayProps) {
+export function FlangeSpanOverlay({ span }: FlangeSpanOverlayProps) {
+  const { unit, places } = useReadoutUnits();
+  const label = formatLength(span.spanMm, unit, { decimalPlaces: places });
   const invalidate = useThree((s) => s.invalidate);
 
   // frameloop="demand": redraw when the previewed span changes.

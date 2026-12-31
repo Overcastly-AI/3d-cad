@@ -9,6 +9,8 @@
  * as Fusion's section arrow does. The typed field takes any length, in the
  * document unit (a suffix overrides it).
  */
+import { exactLengths } from "../lib/format";
+import { carpenterHint } from "../units/length";
 import {
   Checkbox,
   formatLength,
@@ -24,6 +26,7 @@ import {
 } from "@loft/design";
 import { useEffect, useMemo, useState } from "react";
 
+import { useReadoutUnits } from "../units/documentUnit";
 import type { DatumPlaneName, DatumPlaneOption } from "../sketch/plane";
 import type { SectionSource } from "../viewport/sectionView";
 
@@ -78,6 +81,14 @@ export function SectionPanel({
   onTogglePickFace,
   onClose,
 }: SectionPanelProps) {
+  const { places } = useReadoutUnits();
+  const span = (mm: number) =>
+    places === "auto"
+      ? fromMm(mm, documentUnit).toFixed(1)
+      : formatLength(mm, documentUnit, {
+          decimalPlaces: places,
+          unitSuffix: false,
+        });
   const unit = lengthUnitLabel(documentUnit);
   const shown = formatLength(offsetMm, documentUnit, { unitSuffix: false });
   const [draft, setDraft] = useState(shown);
@@ -237,6 +248,7 @@ export function SectionPanel({
               aria-label={`Section offset (${unit})`}
               error={error}
               value={draft}
+              hint={carpenterHint(draft, documentUnit)}
               onChange={(event) => setDraft(event.target.value)}
               onBlur={() => void commit()}
               onKeyDown={(event) => {
@@ -253,17 +265,18 @@ export function SectionPanel({
           <p
             className="font-data text-2xs text-gauge"
             data-testid="section-readout"
+            title={exactLengths([offsetMm], documentUnit, places)}
             data-offset-mm={offsetMm}
             data-flip={flip}
             data-source={source.kind}
           >
             {source.kind === "origin" ? `${source.plane}` : source.label}{" "}
             {offsetMm >= 0 ? "+" : "−"}
-            {formatLength(Math.abs(offsetMm), documentUnit)}
+            {formatLength(Math.abs(offsetMm), documentUnit, {
+              decimalPlaces: places,
+            })}
             {flip ? " · flipped" : ""}
-            {sweepMm === null
-              ? ""
-              : ` · body spans ${fromMm(lo, documentUnit).toFixed(1)} to ${fromMm(hi, documentUnit).toFixed(1)}`}
+            {sweepMm === null ? "" : ` · body spans ${span(lo)} to ${span(hi)}`}
           </p>
         </div>
       </PanelSection>

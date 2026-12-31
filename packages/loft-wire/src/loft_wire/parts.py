@@ -24,7 +24,18 @@ from loft_wire.face_appearances import FaceAppearance, FaceAppearanceList
 from loft_wire.folders import FOLDER_ID_DESCRIPTION
 from loft_wire.materials import EMPTY_MATERIAL_ASSIGNMENT, MaterialAssignment
 from loft_wire.names import CLEAN_UNSAFE_NAME_CHARS, REFUSE_UNSAFE_NAME_CHARS
-from loft_wire.units import DEFAULT_LENGTH_UNIT, LengthUnit
+from loft_wire.units import (
+    DECIMAL_PLACES_DESCRIPTION,
+    DEFAULT_LENGTH_UNIT,
+    MASS_UNIT_DESCRIPTION,
+    DecimalPlaces,
+    LengthUnit,
+    MassUnit,
+    NewDocumentDisplay,
+    SizeDisplayChoice,
+    SizeDisplayUpdate,
+    decimal_places_of,
+)
 
 #: Internal header carrying the authenticated user id (gateway → documents).
 PRINCIPAL_HEADER = "X-Loft-User"
@@ -181,7 +192,7 @@ StoredPartName = Annotated[
 ]
 
 
-class PartCreate(BaseModel):
+class PartCreate(NewDocumentDisplay):
     """Create a part owned by the calling user."""
 
     name: PartName = Field(
@@ -203,7 +214,7 @@ class PartCreate(BaseModel):
     )
 
 
-class PartUpdate(BaseModel):
+class PartUpdate(SizeDisplayUpdate):
     """Rename, re-unit and/or re-material a part. Bumps ``tree_version`` (any
     document edit bumps — the feature-tree.md §1.2 pattern applied to the part
     header).
@@ -223,6 +234,10 @@ class PartUpdate(BaseModel):
     name: PartName | None = Field(default=None, description="New part name")
     length_unit: LengthUnit | None = Field(
         default=None, description="New document display unit (metadata only)"
+    )
+    mass_unit: MassUnit | None = Field(default=None, description=MASS_UNIT_DESCRIPTION)
+    decimal_places: DecimalPlaces | None = Field(
+        default=None, description=DECIMAL_PLACES_DESCRIPTION
     )
     materials: MaterialAssignment | None = Field(
         default=None,
@@ -294,7 +309,7 @@ class PartEvaluationRecord(BaseModel):
     )
 
 
-class PartResponse(BaseModel):
+class PartResponse(SizeDisplayChoice):
     """A part as stored — identity, ownership, unit, timestamps, rebuild health.
 
     The feature tree itself is not inlined here (it is its own
@@ -313,6 +328,10 @@ class PartResponse(BaseModel):
     length_unit: LengthUnit = Field(
         description="Document display unit (docs/design/units.md §1); DISPLAY "
         "metadata only — storage stays canonical mm."
+    )
+    mass_unit: MassUnit = Field(default="auto", description=MASS_UNIT_DESCRIPTION)
+    decimal_places: DecimalPlaces = Field(
+        default="auto", description=DECIMAL_PLACES_DESCRIPTION
     )
     materials: MaterialAssignment = Field(
         description="What the part is made of (docs/design/materials.md §2). "
@@ -389,6 +408,11 @@ class PartResponse(BaseModel):
     )
     created_at: datetime
     updated_at: datetime
+
+    @field_validator("decimal_places", mode="before")
+    @classmethod
+    def _auto_when_unset(cls, value: object) -> object:
+        return decimal_places_of(value)
 
     @field_validator("materials", mode="before")
     @classmethod

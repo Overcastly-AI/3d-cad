@@ -233,7 +233,12 @@ describe("MASS_G_PER_UNIT", () => {
   });
 
   it("covers every MassUnit and nothing else", () => {
-    expect(Object.keys(MASS_G_PER_UNIT).sort()).toEqual(["g", "kg", "lb"]);
+    expect(Object.keys(MASS_G_PER_UNIT).sort()).toEqual([
+      "g",
+      "kg",
+      "lb",
+      "oz",
+    ]);
   });
 });
 
@@ -251,6 +256,12 @@ describe("massUnitFor — the mass unit derives from the LENGTH unit", () => {
       expect(massUnitFor(unit, 1000)).toBe("kg");
       expect(massUnitFor(unit, 12_000)).toBe("kg");
     }
+  });
+
+  it("gives way to the unit the document chose", () => {
+    expect(massUnitFor("in", 27, "kg")).toBe("kg");
+    expect(massUnitFor("mm", 12_000, "g")).toBe("g");
+    expect(formatMass(453.59237, "mm", { massUnit: "oz" })).toBe("16 oz");
   });
 
   it("uses the magnitude, so a negative never dodges the promotion", () => {
@@ -450,5 +461,15 @@ describe("formatAngle", () => {
     // mm to the document's unit) and an angle does not, so a unit parameter here
     // would be a conversion nobody can perform and a chance to get it wrong.
     expect(formatAngle(90)).toBe("90\u00b0");
+  });
+});
+
+describe("the decimals of a document", () => {
+  it("are kept, zeros and all, and never print a negative zero", () => {
+    expect(formatLength(50.8, "in", { decimalPlaces: 3 })).toBe("2.000 in");
+    expect(formatLength(12.5, "mm", { decimalPlaces: 0 })).toBe("13 mm");
+    expect(formatLength(-0.001, "mm", { decimalPlaces: 2 })).toBe("0.00 mm");
+    expect(formatMass(27, "mm", { decimalPlaces: 1 })).toBe("27.0 g");
+    expect(formatLength(50.8, "in", { decimalPlaces: "auto" })).toBe("2 in");
   });
 });

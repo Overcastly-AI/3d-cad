@@ -121,7 +121,8 @@ async function extrude(text: string, before: () => void, seed = {}) {
     editor: editor as never,
     features: server.features,
     setSelectedFeatureId: vi.fn(),
-    setEditorSaving: vi.fn(),
+    setSavingEditor: vi.fn(),
+    onClosedFailure: vi.fn(),
     setEditorError: vi.fn(),
     setEditor: vi.fn(),
     ...writes(),
@@ -185,7 +186,8 @@ describe("a formula another window has replaced", () => {
     });
     const still = {
       setSelectedFeatureId: vi.fn(),
-      setEditorSaving: vi.fn(),
+      setSavingEditor: vi.fn(),
+      onClosedFailure: vi.fn(),
       setEditorError,
       setEditor,
       ...writes(),

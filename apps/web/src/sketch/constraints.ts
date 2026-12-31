@@ -5,7 +5,7 @@
  * constraints, constraints into in-viewport glyphs (engineering-drawing
  * notation), and solver payloads into DRO feedback.
  */
-import type { LengthUnit } from "@loft/design";
+import type { NumberFormat, LengthUnit } from "@loft/design";
 import type { components } from "@loft/ts-client/gateway";
 
 import {
@@ -1535,15 +1535,14 @@ export function constraintGlyphs(
   offsetMm: number,
   solved?: ReadonlyMap<number, SolvedReadout>,
   unit: LengthUnit = "mm",
+  places?: NumberFormat,
 ): ConstraintGlyph[] {
   const byId = new Map(entities.map((e) => [e.id, e]));
   const glyphs: ConstraintGlyph[] = [];
   /** Every geometric (non-dimension) mark is driving-agnostic ink. */
   const geometric = { driven: false, expression: null } as const;
   constraints.forEach((constraint, index) => {
-    // The sketch frame's own pins carry no glyph: the user authored none of
-    // them, and a FIX mark standing permanently on the origin would be chrome
-    // describing the tool rather than the model (CLAUDE.md mandate 3a).
+    // The sketch frame's own pins carry no glyph: the user made none of them.
     if (isDatumPin(constraint)) return;
     switch (constraint.kind) {
       case "horizontal":
@@ -1574,7 +1573,13 @@ export function constraintGlyphs(
         glyphs.push({
           index,
           kind: constraint.kind,
-          label: formatDimensionLabel(constraint.kind, value, driven, unit),
+          label: formatDimensionLabel(
+            constraint.kind,
+            value,
+            driven,
+            unit,
+            places,
+          ),
           // Opposite side from H/V marks — annotations never stack.
           anchor:
             constraint.kind === "distance"
@@ -1610,6 +1615,7 @@ export function constraintGlyphs(
             readout?.value ?? constraint.value_mm,
             driven,
             unit,
+            places,
           ),
           anchor: layout.anchor,
           editable: true,
@@ -1622,14 +1628,8 @@ export function constraintGlyphs(
         const a = byId.get(constraint.a);
         const b = byId.get(constraint.b);
         if (a === undefined || b === undefined) return;
-        // Degrees ride `SolvedSketch.angles` and reach this builder through the
-        // SAME merged map as the linear readouts (`readoutIn` refuses a
-        // millimetre reading here, so the split's guarantee is kept by the
-        // lookup rather than by withholding the list). QA-R2: without it the
-        // label was the authored `value_deg` — true for a bare literal, and a
-        // LIE for an expression or a reference angle, where the solver holds a
-        // value the client never computed. Pre-solve it still falls back to the
-        // authored number, which is the best available reading then.
+        // The solved angle, as for lengths: for an expression or a reference
+        // angle the authored `value_deg` is not it. Unsolved, it is all there is.
         const readout = readoutIn(solved, index, "deg");
         const driven =
           readout !== undefined

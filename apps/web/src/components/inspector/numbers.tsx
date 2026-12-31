@@ -1,28 +1,38 @@
 /** A component's mass, size and volume, on every card that has them. */
 import {
   formatMass,
-  lengthUnitLabel,
   massUnitFor,
   PanelRow,
+  readoutUnit,
   volumeUnitLabel,
 } from "@loft/design";
 
 import type { ComponentNumbers } from "../../assembly/componentNumbers";
-import { formatExtents, formatVolume } from "../../lib/format";
-import { useDocumentLengthUnit } from "../../units/documentUnit";
+import { exactExtents, formatExtents, formatVolume } from "../../lib/format";
+import { useReadoutUnits } from "../../units/documentUnit";
 import { BigNumber, CARD_NOTE } from "./pieces";
 
-export function MassRow({ numbers }: { numbers: ComponentNumbers }) {
-  const unit = useDocumentLengthUnit();
+export function MassRow({
+  numbers,
+  label = "Mass",
+}: {
+  numbers: ComponentNumbers;
+  label?: string;
+}) {
+  const { unit, massUnit, places } = useReadoutUnits();
   return (
     <>
       {numbers.massG === null ? null : (
         <BigNumber
-          label="Mass"
-          unit={massUnitFor(unit, numbers.massG)}
+          label={label}
+          unit={massUnitFor(unit, numbers.massG, massUnit)}
           data-testid="selected-mass"
         >
-          {formatMass(numbers.massG, unit, { unitSuffix: false })}
+          {formatMass(numbers.massG, unit, {
+            massUnit,
+            decimalPlaces: places,
+            unitSuffix: false,
+          })}
         </BigNumber>
       )}
       {numbers.without === null ? null : (
@@ -35,16 +45,17 @@ export function MassRow({ numbers }: { numbers: ComponentNumbers }) {
 }
 
 export function SizeRows({ numbers }: { numbers: ComponentNumbers }) {
-  const unit = useDocumentLengthUnit();
+  const { unit, places } = useReadoutUnits();
   return (
     <>
       {numbers.box === null ? null : (
         <PanelRow
           label="Size"
-          unit={lengthUnitLabel(unit)}
+          unit={readoutUnit(unit, places)}
+          title={exactExtents(numbers.box, unit, places)}
           data-testid="selected-size"
         >
-          {formatExtents(numbers.box.min, numbers.box.max, unit)}
+          {formatExtents(numbers.box.min, numbers.box.max, unit, places)}
         </PanelRow>
       )}
       {numbers.volume === null ? null : (
@@ -53,7 +64,7 @@ export function SizeRows({ numbers }: { numbers: ComponentNumbers }) {
           unit={volumeUnitLabel(unit)}
           data-testid="selected-volume"
         >
-          {formatVolume(numbers.volume, unit)}
+          {formatVolume(numbers.volume, unit, places)}
         </PanelRow>
       )}
     </>

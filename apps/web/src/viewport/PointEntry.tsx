@@ -49,7 +49,7 @@ import { enteredFormula } from "../sketch/formulaUnits";
 import { planeToWorld, type PlaneBasis, type Point2D } from "../sketch/plane";
 import { opensACoordinate, pointEntryOpening } from "../sketch/pointEntry";
 import { useSketchStore } from "../sketch/store";
-import { useDocumentLengthUnit, useHeldUnit } from "../units/documentUnit";
+import { useHeldUnit, useReadoutUnits } from "../units/documentUnit";
 import {
   bufferDrawKey,
   bufferedText,
@@ -70,7 +70,7 @@ export function PointEntry({ basis }: { basis: PlaneBasis }) {
   const open = useSketchStore((state) => state.openPointEntry);
   const close = useSketchStore((state) => state.closePointEntry);
   const commit = useSketchStore((state) => state.commitPointEntry);
-  const partUnit = useDocumentLengthUnit();
+  const { unit: partUnit, places } = useReadoutUnits();
   const unit = useHeldUnit(partUnit, entry?.nonce);
   const { dimensions, names } = useDrawNames();
   const reading = {
@@ -287,7 +287,7 @@ export function PointEntry({ basis }: { basis: PlaneBasis }) {
                 }}
                 dimensions={dimensions}
                 error={invalid}
-                placeholder={sizeText(entry.anchor[axis], unit)}
+                placeholder={sizeText(entry.anchor[axis], unit, places)}
                 aria-label={`${label} in ${lengthUnitLabel(unit)}`}
                 data-testid={`point-entry-${axis}`}
                 inputRef={(node: HTMLInputElement | null) =>

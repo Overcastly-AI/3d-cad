@@ -5,7 +5,13 @@
  */
 // The units core alone: the package root pulls the Tailwind preset, which
 // Node (the e2e specs import the shortcut registry) cannot load.
-import { formatLength, type LengthUnit } from "@loft/design/units";
+import {
+  fixedDecimal,
+  formatLength,
+  fromMm,
+  type LengthUnit,
+} from "@loft/design/units";
+import type { NumberFormat } from "@loft/design/number-format";
 
 import type { DimensionKind } from "./constraints";
 
@@ -19,9 +25,18 @@ export function formatDimensionMm(value: number): string {
  * A sketch length (stored in mm) in the PART's unit, bare: the sketcher's
  * labels and cells read as every other length field does, so a 24 ft wall in
  * an inch part reads `288`, not `7315.2`. Millimetres keep the drawing's
- * two-decimal notation; other units take the length fields' precision.
+ * two-decimal notation; other units take the length fields' precision. A label
+ * takes the document's decimals; a cell that can be edited never does.
  */
-export function formatSketchLength(mm: number, unit: LengthUnit): string {
+export function formatSketchLength(
+  mm: number,
+  unit: LengthUnit,
+  places: NumberFormat = "auto",
+): string {
+  if (typeof places === "object") {
+    return formatLength(mm, unit, { unitSuffix: false, decimalPlaces: places });
+  }
+  if (places !== "auto") return fixedDecimal(fromMm(mm, unit), places);
   if (unit === "mm") return formatDimensionMm(mm);
   return formatLength(mm, unit, { unitSuffix: false, maxFractionDigits: 4 });
 }
@@ -38,11 +53,12 @@ export function formatDimensionLabel(
   value: number,
   driven: boolean,
   unit: LengthUnit = "mm",
+  places?: NumberFormat,
 ): string {
   const text =
     kind === "angle"
       ? formatDimensionMm(value)
-      : formatSketchLength(value, unit);
+      : formatSketchLength(value, unit, places);
   const core =
     kind === "radius"
       ? `R${text}`

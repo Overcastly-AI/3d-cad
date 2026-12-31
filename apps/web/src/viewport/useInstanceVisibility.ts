@@ -1,7 +1,7 @@
 /** Which components are hidden, ghosted or isolated in the assembly workspace. */
 import { useCallback, useMemo, useState } from "react";
 
-import type { InnerPart, InnerParts } from "../assembly/innerParts";
+import type { InnerParts, InnerRow } from "../assembly/innerParts";
 import {
   EMPTY_VISIBILITY,
   hiddenInstanceCount,
@@ -34,7 +34,7 @@ function onlyShown(
       ? instances[0]
       : instances.find(({ id }) => id === alone);
   if (only === undefined) return null;
-  const parts = inner.drawn([only.id]);
+  const parts = inner.drawn(only.id);
   const drawn = parts.filter(
     (id) => insideMode(state, only.id, id) !== "hidden",
   );
@@ -56,7 +56,7 @@ export function useInstanceVisibility(
     instanceIds
       .filter((id) => visibilityModeOf(visibility, id) !== "hidden")
       .reduce(
-        (sum, id) => sum + hiddenInstanceCount(visibility, inner.drawn([id])),
+        (sum, id) => sum + hiddenInstanceCount(visibility, inner.drawn(id)),
         0,
       );
   const isolatedName = useMemo(
@@ -77,7 +77,7 @@ export function useInstanceVisibility(
     (keep: string | readonly string[]) => {
       const kept = typeof keep === "string" ? [keep] : keep;
       // Whole: what was hidden inside is shown again.
-      const inside = kept.flatMap((id) => inner.drawn([id]));
+      const inside = kept.flatMap((id) => inner.drawn(id));
       setVisibility((state) =>
         isolateInstance(
           state,
@@ -108,43 +108,41 @@ export function useInstanceVisibility(
 
   // --- A component inside a sub-assembly -----------------------------------
 
-  const modeInside = (part: InnerPart): VisibilityMode => {
+  const modeInside = (row: InnerRow): VisibilityMode => {
     const modes = new Set(
-      inner
-        .drawn(part.path)
-        .map((id) => insideMode(visibility, part.componentId, id)),
+      inner.drawn(row).map((id) => insideMode(visibility, row.componentId, id)),
     );
     const [only] = modes;
     if (only === undefined)
-      return visibilityModeOf(visibility, part.componentId);
+      return visibilityModeOf(visibility, row.componentId);
     return modes.size === 1 ? only : "solid";
   };
-  const wholeOf = (part: InnerPart) => ({
-    id: part.componentId,
-    parts: inner.drawn([part.componentId]),
+  const wholeOf = (row: InnerRow) => ({
+    id: row.componentId,
+    parts: inner.drawn(row.componentId),
   });
-  const setModeInside = (part: InnerPart, mode: VisibilityMode) =>
+  const setModeInside = (row: InnerRow, mode: VisibilityMode) =>
     setVisibility((state) =>
-      withInsideMode(state, wholeOf(part), inner.drawn(part.path), mode),
+      withInsideMode(state, wholeOf(row), inner.drawn(row), mode),
     );
-  const toggleInside = (part: InnerPart) => {
-    const change = modeInside(part) === "hidden" ? "show" : "hidden";
+  const toggleInside = (row: InnerRow) => {
+    const change = modeInside(row) === "hidden" ? "show" : "hidden";
     setVisibility((state) =>
-      withInsideMode(state, wholeOf(part), inner.drawn(part.path), change),
+      withInsideMode(state, wholeOf(row), inner.drawn(row), change),
     );
   };
-  const isolateInside = (part: InnerPart) => {
-    const kept = inner.drawn(part.path);
+  const isolateInside = (row: InnerRow) => {
+    const kept = inner.drawn(row);
     if (kept.length === 0) return;
     setVisibility((state) => {
       const alone = isolateInstance(
         state,
-        [...instanceIds, ...wholeOf(part).parts],
-        [part.componentId, ...kept],
+        [...instanceIds, ...wholeOf(row).parts],
+        [row.componentId, ...kept],
       );
       // In one step more, so that a component whose every part is kept is
       // simply shown.
-      return withInsideMode(alone, wholeOf(part), kept, "solid");
+      return withInsideMode(alone, wholeOf(row), kept, "solid");
     });
   };
 

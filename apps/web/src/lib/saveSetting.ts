@@ -1,10 +1,8 @@
 /**
- * Saving a document's length unit under the save rule (`saveRule.ts`): one that
- * another window chose since is not replaced unseen, and a choice whose reply
- * was lost is this window's own.
+ * Saving one of a document's settings under the save rule (`saveRule.ts`): a
+ * value that another window chose since is not replaced unseen, and a choice
+ * whose reply was lost is this window's own.
  */
-import type { LengthUnit } from "@loft/design";
-
 import { isRefusal, isStale } from "../api/envelope";
 import { changedMeanwhile } from "./saveEdit";
 import {
@@ -15,19 +13,20 @@ import {
 } from "./saveOver";
 import { pressedAgain } from "./saveRule";
 
-/** The unit of a document at one version. */
-export interface UnitAt {
+/** A setting of a document at one version. */
+export interface SettingAt<T> {
   version: number;
-  unit: LengthUnit;
+  value: T;
 }
 
 /** What the last choice knew, in case it was never answered. */
-export interface LastUnit {
-  current: Basis<LengthUnit> | null;
+export interface LastChoice<T> {
+  current: Basis<T> | null;
 }
 
-export async function saveUnit({
+export async function saveSetting<T extends string | number>({
   doc,
+  what,
   last,
   shown,
   next,
@@ -36,39 +35,37 @@ export async function saveUnit({
 }: {
   /** The id of the document. */
   doc: string;
-  last: LastUnit;
-  /** The unit on screen, and the version it was read at. */
-  shown: UnitAt;
-  next: LengthUnit;
-  fetch: () => Promise<UnitAt>;
-  send: (unit: LengthUnit, version: number) => Promise<unknown>;
+  /** What it is called in a message: "The unit". */
+  what: string;
+  last: LastChoice<T>;
+  /** The value on screen, and the version it was read at. */
+  shown: SettingAt<T>;
+  next: T;
+  fetch: () => Promise<SettingAt<T>>;
+  send: (value: T, version: number) => Promise<unknown>;
 }): Promise<void> {
   const basis = pressedAgain(
-    last.current ?? basisOf(shown.unit),
-    shown.unit,
+    last.current ?? basisOf(shown.value),
+    shown.value,
     shown.version,
   );
   last.current = basis;
   try {
-    await saveOver<LengthUnit, LengthUnit, unknown>({
+    await saveOver<T, T, unknown>({
       doc,
       basis,
       cached: undefined,
       fetch: async () => {
-        const { version, unit } = await fetch();
-        return { version, now: unit };
+        const { version, value } = await fetch();
+        return { version, now: value };
       },
       changed: (opened, now) => opened !== now,
       holds: (sent, now) => sent === now,
       payload: () => next,
-      send: (version, unit) => send(unit, version),
+      send: (version, value) => send(value, version),
       landed: () => null,
       refusal: (now) =>
-        new ChangedElsewhereError(
-          "The unit",
-          now,
-          changedMeanwhile("The unit"),
-        ),
+        new ChangedElsewhereError(what, now, changedMeanwhile(what)),
       retry: (error) => isStale(error) || !isRefusal(error),
     });
   } catch (error) {

@@ -13,6 +13,7 @@
  * joint only its turn about the normal (its in-plane slide has no single
  * value), and a ball neither.
  */
+import { carpenterHint } from "../units/length";
 import {
   Button,
   NumberField,
@@ -105,6 +106,7 @@ export function JointDialog({
       label={label}
       unit={cellUnit}
       placeholder={placeholder}
+      hint={cellUnit === "°" ? null : carpenterHint(draft[key], unit)}
       data-testid={`joint-${key}`}
       value={draft[key]}
       error={invalid.has(key) ? "Not a number" : null}

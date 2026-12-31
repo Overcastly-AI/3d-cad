@@ -49,8 +49,8 @@ sends `{expected_tree_version}` and answers with the restored tree.
 - **Restoring** is one edit through the history ring: undo walks back to the
   tree before it, and no version is deleted. It writes back the features (with
   their ids), their order and suppression, the rollback bar, the parameters,
-  the materials and the appearances. The part's name, display unit and body
-  names are left as they are. The tree is validated with the import's `POST /features` rules first
+  the materials, the appearances and the document settings (length unit, mass
+  unit, decimals). The part's name and body names are left as they are. The tree is validated with the import's `POST /features` rules first
   (params are upcast), and a restore that would remove a drawing section view's
   cutting plane is refused like an undo (`409 part_restore_conflict`).
 - Caps: 100 versions a part and 128 MiB of version trees (canonical JSON, STEP
@@ -78,7 +78,9 @@ A zip holding only data. Members, in this order:
 properties {volume_mm3, area_mm2, bbox}}` or null, and `references` `[]`. There
 is no export time.
 
-`tree.json`: `name`, `length_unit`, `materials` (per-body entries sorted by
+`tree.json`: `name`, `length_unit`, `mass_unit`, `decimal_places`,
+`size_display`, `fraction_denominator` and `significant_digits` (each of the
+last five left out at its default), `materials` (per-body entries sorted by
 `base_feature_id`), `rollback_feature_id`, `parameters` (1.2, left out when the
 table is empty), and `features` in tree order, each `{id, name, type,
 param_version, suppressed, params}` plus, in 1.2, `expressions` and

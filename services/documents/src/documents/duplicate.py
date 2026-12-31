@@ -86,6 +86,7 @@ from documents.db import (
     Sheet,
     View,
 )
+from documents.db_document_settings import DOCUMENT_SETTINGS
 from documents.id_remap import (
     entry_ids,
     member_id_mapping,
@@ -160,7 +161,7 @@ async def duplicate_part(
         # two of them in different drawers of the same cabinet.
         folder_id=source.folder_id,
         name=copy_name(source.name, taken, max_length=PART_NAME_MAX_LENGTH),
-        length_unit=source.length_unit,
+        **{column: getattr(source, column) for column in DOCUMENT_SETTINGS},
         # Parameter rows are flat and hold no feature ids: they copy as they are.
         parameters=[dict(row) for row in source.parameters],
     )
@@ -271,7 +272,7 @@ async def duplicate_assembly(
         owner_id=owner_id,
         folder_id=source.folder_id,  # filed where its source is (see the part)
         name=copy_name(source.name, taken, max_length=ASSEMBLY_NAME_MAX_LENGTH),
-        length_unit=source.length_unit,
+        **{column: getattr(source, column) for column in DOCUMENT_SETTINGS},
     )
     session.add(copy)
     await session.flush()

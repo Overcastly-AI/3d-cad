@@ -7,6 +7,7 @@
  * stamp shows while the joint sits on a limit. The value is typed in the joint
  * dialog ("Edit joint"); Done or Esc puts the handle away.
  */
+import { exactLengths } from "../lib/format";
 import { formatLength, Panel, PanelActionCell, Stamp } from "@loft/design";
 
 import { formatDegrees } from "../assembly/joints";
@@ -16,7 +17,7 @@ import {
   type DriveTarget,
   gestureAtLimit,
 } from "../assembly/useJointDrive";
-import { useDocumentLengthUnit } from "../units/documentUnit";
+import { useReadoutUnits } from "../units/documentUnit";
 import { EditorCard } from "./EditorCard";
 
 export interface JointDriveCardProps {
@@ -45,9 +46,9 @@ export function JointDriveCard({
   onEdit,
   onDone,
 }: JointDriveCardProps) {
-  const unit = useDocumentLengthUnit();
+  const { unit, places } = useReadoutUnits();
   const deg = formatDegrees;
-  const mm = (n: number) => formatLength(n, unit);
+  const mm = (n: number) => formatLength(n, unit, { decimalPlaces: places });
   const live = (mode: "turn" | "slide", axis: DriveAxis) =>
     gesture !== null && gesture.mode === mode ? gesture.value : axis.value;
   const range = (axis: DriveAxis, show: (n: number) => string) => {
@@ -118,6 +119,11 @@ export function JointDriveCard({
         <p
           className="px-3 font-data text-lg tabular-nums text-brass"
           data-testid="joint-drive-value"
+          title={
+            target.lin === null
+              ? undefined
+              : exactLengths([live("slide", target.lin)], unit, places)
+          }
           aria-live="polite"
         >
           {readings.map((r) => r.text).join(" · ")}

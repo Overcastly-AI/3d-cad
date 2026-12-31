@@ -12,9 +12,10 @@ whole life in ``part_versions`` (never pruned; :class:`documents.db.PartVersion`
   ``part_version_limit``), never made room for by dropping an old one.
 * **Restore** writes the version's features, their order and suppression, the
   rollback bar and the parameter table back as ONE edit through the part's history ring
-  (:data:`documents.history.PART_HISTORY`), with the materials of its bodies
-  and the colors of its bodies and faces: the pre-restore tree is the undo step,
-  ``tree_version`` bumps under the usual stale guard, and no version is deleted.
+  (:data:`documents.history.PART_HISTORY`), with the materials of its bodies,
+  the colors of its bodies and faces and the document settings: the
+  pre-restore tree is the undo step, ``tree_version`` bumps under the usual
+  stale guard, and no version is deleted.
   The whole tree is validated first with the ``.loft`` import's
   ``POST /features`` rules (:func:`documents.loft_file.validated_rows`), params
   are upcast to the current version, and the same cross-document guard as
@@ -58,6 +59,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from documents import db, history
+from documents.db_document_settings import size_display_of, stored_places
 from documents.expansion import check_budget
 from documents.features import (
     commit_with_tree,
@@ -270,6 +272,10 @@ async def _version_state(
         )
     return {
         **materials,
+        "length_unit": tree.length_unit,
+        "mass_unit": tree.mass_unit,
+        "decimal_places": stored_places(tree.decimal_places),
+        **size_display_of(tree),
         "rollback_feature_id": (
             str(tree.rollback_feature_id)
             if tree.rollback_feature_id is not None

@@ -5,23 +5,23 @@
  */
 import { Button } from "@loft/design";
 
-import type { InnerPart } from "../assembly/innerParts";
+import type { InnerRow } from "../assembly/innerParts";
 import {
   type AskedInside,
   useAssemblyBrowserStore,
 } from "../features/assemblyBrowserStore";
 
 export function ElsewhereNotice({
-  part,
+  row,
   openOwner,
 }: {
   /** The picked one, or null when none is. */
-  part: InnerPart | null;
-  openOwner: (part: InnerPart) => void;
+  row: InnerRow | null;
+  openOwner: (row: InnerRow) => void;
 }) {
   const asked: AskedInside | null = useAssemblyBrowserStore((s) => s.elsewhere);
   const ask = useAssemblyBrowserStore((s) => s.askElsewhere);
-  if (part === null || asked === null) return null;
+  if (row === null || asked === null) return null;
   return (
     <div
       role="status"
@@ -29,10 +29,12 @@ export function ElsewhereNotice({
       className="absolute bottom-3 left-1/2 z-10 flex max-w-md -translate-x-1/2 flex-wrap items-center gap-2 rounded-sm border border-hairline bg-anvil px-3 py-2 font-body text-xs text-mist"
     >
       <span>
-        {`${part.name} is part of ${part.owner.name}. Open ${part.owner.name} to ${asked} it.`}
+        {row.is === "part"
+          ? `${row.name} is part of ${row.owner.name}. Open ${row.owner.name} to ${asked} it.`
+          : `These ${row.parts.length} are part of ${row.owner.name}. Open ${row.owner.name} to ${asked} them.`}
       </span>
-      <Button onClick={() => openOwner(part)} data-testid="done-elsewhere-open">
-        {`Open ${part.owner.name}`}
+      <Button onClick={() => openOwner(row)} data-testid="done-elsewhere-open">
+        {`Open ${row.owner.name}`}
       </Button>
       <Button onClick={() => ask(null)} data-testid="done-elsewhere-dismiss">
         Dismiss
