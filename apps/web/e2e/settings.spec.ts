@@ -49,7 +49,7 @@ test.describe("settings — 1440x900", () => {
     page,
   }) => {
     await seedSession(page);
-    await page.goto("/settings");
+    await page.goto("/settings/units");
     await page.getByTestId("settings-new-document-unit").selectOption("in");
 
     // A new part, filed from the register's own scribe line (filing a part
@@ -76,7 +76,7 @@ test.describe("settings — 1440x900", () => {
 
     // ...and the preference survives a reload, which is what makes it a
     // preference rather than a session accident.
-    await page.goto("/settings");
+    await page.goto("/settings/units");
     await page.reload();
     await expect(page.getByTestId("settings-new-document-unit")).toHaveValue(
       "in",
@@ -116,13 +116,17 @@ test.describe("settings — 1440x900", () => {
     await expect(reset).toBeDisabled();
 
     await page.getByTestId("settings-zoom-inverted").click();
+    await page.getByTestId("settings-nav-units").click();
+    // Each page restores its own.
+    await expect(reset).toBeDisabled();
     await page.getByTestId("settings-new-document-unit").selectOption("ft");
-    await expect(reset).toBeEnabled();
     await reset.click();
-
     await expect(page.getByTestId("settings-new-document-unit")).toHaveValue(
       "mm",
     );
+    await page.getByTestId("settings-nav-preferences").click();
+    await expect(reset).toBeEnabled();
+    await reset.click();
     await expect(page.getByTestId("settings-zoom-standard")).toHaveAttribute(
       "aria-pressed",
       "true",
@@ -144,7 +148,7 @@ test.describe("settings on the account", () => {
     browser,
   }) => {
     const account = await seedSession(page);
-    await page.goto("/settings");
+    await page.goto("/settings/units");
     await page.evaluate(
       ([key]) =>
         localStorage.setItem(
@@ -170,18 +174,21 @@ test.describe("settings on the account", () => {
         localStorage.setItem(key, JSON.stringify({ newDocumentUnit: "ft" })),
       LEGACY,
     );
-    await there.goto("/settings");
+    await there.goto("/settings/units");
     await expect(unit(there)).toHaveValue("in");
+    await there.getByTestId("settings-nav-preferences").click();
     await expect(there.getByTestId("settings-zoom-inverted")).toHaveAttribute(
       "aria-pressed",
       "true",
     );
+    await there.getByTestId("settings-nav-units").click();
     await unit(there).selectOption("cm");
     await there.getByTestId("nav-parts").click();
     await other.close();
 
     await page.reload();
     await expect(unit(page)).toHaveValue("cm");
+    await page.getByTestId("settings-nav-preferences").click();
     await expect(page.getByTestId("settings-zoom-inverted")).toHaveAttribute(
       "aria-pressed",
       "true",

@@ -15,12 +15,10 @@ import {
 import type { useOpenDrawing } from "../../assembly/useOpenDrawing";
 import { Breadcrumb } from "../../components/Breadcrumb";
 import { DocumentMenu } from "../../components/header/DocumentMenu";
-import {
-  DocumentSettingsDialog,
-  DocumentUnitButton,
-} from "../../components/header/DocumentSettingsDialog";
+import { DocumentSettings } from "../../components/header/DocumentSettingsDialog";
 import { PartOutput } from "../../components/header/PartOutput";
 import { TopBar } from "../../components/TopBar";
+import { openDocumentSettings } from "../../features/documentSettings";
 import { useOutputHold } from "../../features/output";
 import type { PartExportBinding } from "../../features/partExport";
 import { CHORD_SAVE_VERSION } from "../../shortcuts/registry";
@@ -29,7 +27,7 @@ import type { PartVersions } from "./usePartVersions";
 import type { TreeWrites } from "./useTreeWrites";
 
 export function PartHeader({
-  partDocument: { partId, part, mode, lengthUnit, queryClient },
+  partDocument: { partId, part, mode, queryClient },
   workspaceMode,
   activeCommand,
   partExport,
@@ -38,10 +36,7 @@ export function PartHeader({
   treeWrites: { freshTreeVersion, settings },
   onRollToEnd,
 }: {
-  partDocument: Pick<
-    PartDocument,
-    "partId" | "part" | "mode" | "lengthUnit" | "queryClient"
-  >;
+  partDocument: Pick<PartDocument, "partId" | "part" | "mode" | "queryClient">;
   workspaceMode: string | null;
   /** The open command's name, or null. */
   activeCommand: string | null;
@@ -53,7 +48,6 @@ export function PartHeader({
   onRollToEnd: (() => void) | undefined;
 }) {
   const navigate = useNavigate();
-  const [settingsOpen, setSettingsOpen] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const name = part.data?.name ?? "Part";
   // A sketch or a command that is still open is in no file yet.
@@ -121,7 +115,7 @@ export function PartHeader({
           testId="part-name"
           onRename={rename}
           renameBlocked={part.data === undefined ? "Loading the part…" : null}
-          onSettings={() => setSettingsOpen(true)}
+          onSettings={openDocumentSettings}
           error={error}
           onDismissError={() => setError(null)}
           sections={[
@@ -176,17 +170,7 @@ export function PartHeader({
           ]}
         />
       </Breadcrumb>
-      <DocumentUnitButton
-        unit={lengthUnit}
-        onOpen={() => setSettingsOpen(true)}
-      />
-      {settingsOpen ? (
-        <DocumentSettingsDialog
-          documentName={name}
-          settings={settings}
-          onClose={() => setSettingsOpen(false)}
-        />
-      ) : null}
+      <DocumentSettings documentName={name} settings={settings} />
     </TopBar>
   );
 }

@@ -85,7 +85,7 @@ export async function pickDocumentAction(
   await menu.getByTestId(testId).click();
 }
 
-/** Document settings > Length unit, from the unit button. */
+/** Document settings > Length unit, from the last word of the view bar. */
 export async function setUnit(page: Page, unit: string): Promise<void> {
   await page.getByTestId("document-unit").click();
   await page.getByTestId("document-unit-select").selectOption(unit);

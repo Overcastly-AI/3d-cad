@@ -1,9 +1,10 @@
 import { ToolButton, ViewFitIcon } from "@loft/design";
 
+import { UnitWord } from "../components/UnitWord";
 import { FIT_KEY } from "./useSketchFraming";
 
 /**
- * The sketcher's view rail: Fit, and only Fit (F-11).
+ * The sketcher's view rail: Fit (F-11), and the unit its sizes are typed in.
  *
  * The part rail's frame, icon and key, SEATED BESIDE THE REFERENCE CUBE — not
  * on the part rail's bottom-centre seat, and that is measured, not taste. In
@@ -53,6 +54,7 @@ export function SketchViewBar({ onFit }: { onFit: () => void }) {
           data-testid="sketch-view-fit"
           onClick={onFit}
         />
+        <UnitWord />
       </div>
     </div>
   );

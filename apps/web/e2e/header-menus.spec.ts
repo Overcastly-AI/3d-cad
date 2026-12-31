@@ -150,7 +150,6 @@ test.describe("the header at 1280", () => {
     await openCube(page, "Left-hand motor mount bracket, ".repeat(6).trim());
     for (const id of [
       "document-menu",
-      "document-unit",
       "part-export-button",
       "account-button",
     ]) {
@@ -267,6 +266,11 @@ test.describe("the header by finger", () => {
     await expect(page.getByTestId("document-unit-value")).toHaveText("in");
     await page.getByTestId("document-settings-close").tap();
     await expect(page.getByTestId("prop-volume")).toContainText("in³");
+    // The unit itself, and from there to what new documents start in.
+    await page.getByTestId("document-unit").tap();
+    await page.getByTestId("document-settings-new").tap();
+    await expect(page).toHaveURL(/\/settings\/units$/);
+    await expect(page.getByTestId("settings-new-document-unit")).toBeVisible();
   });
 });
 

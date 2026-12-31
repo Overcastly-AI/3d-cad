@@ -1083,7 +1083,6 @@ export function AssemblyPage() {
           mode={
             tool !== null ? mateToolLabel(tool) : addOpen ? "Add part" : null
           }
-          lengthUnit={lengthUnit}
           settings={settings}
           exporter={gatedExporter}
           exportBlockedReason={exportBlockedReason}

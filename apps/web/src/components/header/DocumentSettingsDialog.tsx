@@ -8,10 +8,16 @@ import {
   type MassUnitChoice,
   SelectField,
 } from "@loft/design";
+import { Link } from "@tanstack/react-router";
 import { useCallback, useEffect, useRef } from "react";
 
+import {
+  closeDocumentSettings,
+  useDocumentSettingsOpen,
+} from "../../features/documentSettings";
 import { useModalLayer } from "../../lib/modalGate";
 import type { DocumentSettingControls } from "../../lib/useDocumentSettings";
+import { usePreferencesStore } from "../../settings/preferences";
 import { containFocus } from "../dialogKeys";
 import { SizeDisplayFields } from "../SizeDisplayFields";
 
@@ -39,6 +45,7 @@ export function DocumentSettingsDialog({
   onClose: () => void;
 }) {
   const panelRef = useRef<HTMLDivElement>(null);
+  const newUnit = usePreferencesStore((state) => state.new_document_unit);
   useEffect(() => {
     const before = document.activeElement;
     panelRef.current?.querySelector("select")?.focus();
@@ -121,6 +128,17 @@ export function DocumentSettingsDialog({
             This is how values are shown. It never resizes the model or rounds
             what is stored. Everyone who opens this document sees it.
           </p>
+          <p className="font-body text-xs text-gauge">
+            New documents start in {lengthUnitLabel(newUnit)}.{" "}
+            <Link
+              to="/settings/units"
+              onClick={onClose}
+              data-testid="document-settings-new"
+              className="text-brass underline-offset-2 hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-brass"
+            >
+              Change that in Settings
+            </Link>
+          </p>
         </div>
         <footer className="flex justify-end border-t border-hairline px-4 py-2.5">
           <Button
@@ -137,30 +155,25 @@ export function DocumentSettingsDialog({
   );
 }
 
-/** The unit, always in sight; it opens the settings it belongs to. */
-export function DocumentUnitButton({
-  unit,
-  onOpen,
+/** The open document's settings, wherever they are opened from. */
+export function DocumentSettings({
+  documentName,
+  settings,
 }: {
-  unit: LengthUnit;
-  onOpen: () => void;
+  documentName: string;
+  settings: DocumentSettingControls;
 }) {
-  return (
-    <button
-      type="button"
-      aria-haspopup="dialog"
-      title="Document settings"
-      data-testid="document-unit"
-      onClick={onOpen}
-      className="inline-flex min-h-target shrink-0 items-center gap-2 rounded-sm border border-etch bg-carbide px-2.5 font-body text-sm text-gauge transition-colors duration-fast hover:border-gauge focus-visible:outline focus-visible:outline-2 focus-visible:outline-brass"
-    >
-      Units{" "}
-      <span
-        data-testid="document-unit-value"
-        className="font-semibold text-mist"
-      >
-        {lengthUnitLabel(unit)}
-      </span>
-    </button>
-  );
+  const open = useDocumentSettingsOpen((state) => state.open);
+  useEffect(() => {
+    useDocumentSettingsOpen.setState({ offered: true });
+    return () =>
+      useDocumentSettingsOpen.setState({ offered: false, open: false });
+  }, []);
+  return open ? (
+    <DocumentSettingsDialog
+      documentName={documentName}
+      settings={settings}
+      onClose={closeDocumentSettings}
+    />
+  ) : null;
 }

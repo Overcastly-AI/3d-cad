@@ -7,6 +7,7 @@ import type {
   MassUnitChoice,
 } from "@loft/design";
 import { act, fireEvent, render, screen } from "@testing-library/react";
+import type { ReactNode } from "react";
 import { describe, expect, it, vi } from "vitest";
 
 import { DocumentMenu } from "./DocumentMenu";
@@ -20,6 +21,10 @@ function open(onRename = vi.fn(async () => {})) {
   fireEvent.click(screen.getByRole("menuitem", { name: "Rename" }));
   return { field: screen.getByLabelText("Document name"), onRename };
 }
+
+vi.mock("@tanstack/react-router", () => ({
+  Link: ({ children }: { children: ReactNode }) => <a href="/">{children}</a>,
+}));
 
 describe("DocumentMenu", () => {
   it("renames in place on Enter, and trims", async () => {
