@@ -55,7 +55,7 @@ export function StepButtons({
               if (why === undefined) onTravel(to);
             }}
             className={cx(
-              "flex w-[26px] items-center justify-center [@media(pointer:coarse)]:w-9",
+              "flex w-[26px] items-center justify-center [@media(pointer:coarse)]:w-10",
               "motion-safe:transition-colors motion-safe:duration-fast",
               "focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brass",
               why === undefined
