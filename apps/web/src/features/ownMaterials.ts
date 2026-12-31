@@ -7,6 +7,7 @@
  * where the two differ, and only `updated` replaces the copy.
  */
 import { isInches, type LengthUnit } from "@loft/design";
+import { isLookKey, type LookKey, looks } from "@loft/design/looks";
 
 import type {
   Material,
@@ -213,11 +214,34 @@ export function updateText({ held, now }: OutdatedCopy): string {
     : `${name}. Density: ${typedDensity(held)} here, ${typedDensity(now)} there. Updating changes the weight of this part.`;
 }
 
+/** What another window made of a material while it was being edited here, and
+ * what saving does about it. */
+export function changedElsewhere(
+  before: CustomMaterial,
+  now: CustomMaterial,
+): string {
+  const look = (key: string) => (isLookKey(key) ? looks[key].label : key);
+  const parts: [string, string, string][] = [
+    ["name", before.name, now.name],
+    ["density", typedDensity(before), typedDensity(now)],
+    ["source", before.source_text ?? "", now.source_text ?? ""],
+    ["look", look(before.look), look(now.look)],
+  ];
+  const changed = parts
+    .filter(([, was, is]) => was !== is)
+    .map(([what, , is]) => `its ${what} is now ${is || "empty"}`);
+  const said = changed.length === 0 ? "" : `: ${changed.join(", ")}`;
+  return `This material was changed in another window${said}. Save again to replace that with what is here.`;
+}
+
+/** The look a new material starts with. */
+export const NEW_LOOK: LookKey = "steel_machined";
+
 /** What *from* gives a new material to start with. The library's density is
  * taken as it is kept, never rounded into another unit. */
 export function duplicateOf(
   from: KnownMaterial,
-  look: string,
+  look: LookKey,
   names: readonly string[],
 ): MaterialFields {
   const taken = new Set(names.map((name) => name.toLowerCase()));
@@ -226,7 +250,7 @@ export function duplicateOf(
     name = `${from.name.slice(0, 70)} copy ${n}`;
   }
   return from.copy !== undefined
-    ? { ...fieldsOf(from.copy), name }
+    ? { ...fieldsOf(from.copy), name, look }
     : {
         name,
         density_text: String(from.density_kg_m3),

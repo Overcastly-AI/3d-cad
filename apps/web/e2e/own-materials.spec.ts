@@ -150,6 +150,67 @@ test("your own material weighs as typed, and changes a part only when asked", as
   await context.close();
 });
 
+test("a new one is saved with the look it starts with, however long its name", async ({
+  page,
+}) => {
+  const { token } = await seedSession(page);
+  await open(page, await cube(page, token));
+  await page.getByTestId("material-pick").click();
+  await page.getByTestId("material-new").click();
+  const name = "W".repeat(80);
+  await fill(page, { name, density: "2810" });
+  await page.getByTestId("material-form-save").click();
+  await expect(mass(page)).toContainText("179.84", SLOW);
+
+  // The name stays inside its swatch and inside the card's button.
+  for (const one of [mine(page, name), page.getByTestId("material-pick")]) {
+    const over = await one.evaluate((button) => {
+      const { right } = button.getBoundingClientRect();
+      return [...button.querySelectorAll("span")].some((text) => {
+        const range = document.createRange();
+        range.selectNodeContents(text);
+        return range.getBoundingClientRect().right > right + 0.5;
+      });
+    });
+    expect(over).toBe(false);
+  }
+
+  // Changed in another window meanwhile: what is typed here stays, and the
+  // second Save goes through.
+  await page.getByTestId("material-edit").click();
+  await fill(page, { density: "2900", source: "Weighed" });
+  const headers = { Authorization: `Bearer ${token}` };
+  const url = "/api/v1/materials/mine";
+  const list = await page.request.get(url, { headers });
+  const { materials } = (await list.json()) as {
+    materials: { id: string; look: string }[];
+  };
+  const other = await page.request.put(`${url}/${materials[0]!.id}`, {
+    headers,
+    data: {
+      name,
+      density_text: "2700",
+      density_unit: "kg/m3",
+      look: materials[0]!.look,
+      source_text: "",
+      expected_version: 1,
+    },
+  });
+  expect(other.ok()).toBe(true);
+  await page.getByTestId("material-form-save").click();
+  await expect(page.getByRole("alert")).toContainText(
+    "its density is now 2700 kg/m³",
+    SLOW,
+  );
+  await expect(page.getByTestId("material-form-density")).toHaveValue("2900");
+  await expect(page.getByTestId("material-form-source")).toHaveValue("Weighed");
+  await page.getByTestId("material-form-save").click();
+  await expect(page.getByTestId("material-update")).toContainText(
+    "2810 kg/m³ here, 2900 kg/m³ there",
+    SLOW,
+  );
+});
+
 test("a library material is duplicated to edit, and deleting it leaves the part", async ({
   page,
 }) => {

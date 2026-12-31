@@ -6,12 +6,14 @@ import {
   createOwnMaterial,
   type CustomMaterial,
   deleteOwnMaterial,
+  fetchOwnMaterials,
   type MaterialFields,
   OWN_MATERIALS,
   updateOwnMaterial,
   type UserMaterial,
 } from "../api/ownMaterials";
-import { fieldsOf } from "../features/ownMaterials";
+import { isStale } from "../api/envelope";
+import { changedElsewhere, fieldsOf } from "../features/ownMaterials";
 
 export interface OpenForm {
   start: MaterialFields;
@@ -68,9 +70,21 @@ export function useOwnMaterialEdits() {
         if (editing === null) use(saved);
         return null;
       } catch (failed) {
-        // It may be stale: what another window made of it is read now.
-        void read();
-        return whyOf(failed);
+        if (editing === null || !isStale(failed)) return whyOf(failed);
+        // What was typed stays. Once the user has read what another window
+        // made of it, the next Save is against that version.
+        const mine = await client
+          .fetchQuery({
+            queryKey: OWN_MATERIALS,
+            queryFn: () => fetchOwnMaterials(),
+          })
+          .catch(() => []);
+        const latest = mine.find((one) => one.id === editing.id);
+        if (latest === undefined) return whyOf(failed);
+        setForm((open) =>
+          open !== null && open === form ? { ...open, editing: latest } : open,
+        );
+        return changedElsewhere(editing, latest);
       }
     },
     /** Keep a part's copy as the user's own, under the same id. */

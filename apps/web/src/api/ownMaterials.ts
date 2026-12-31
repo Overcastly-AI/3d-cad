@@ -3,7 +3,7 @@
 import type { components, GatewayClient } from "@loft/ts-client/gateway";
 
 import { gatewayClient } from "./client";
-import { envelopeMessage } from "./envelope";
+import { envelopeCode, envelopeMessage } from "./envelope";
 
 /** The copy of a material that a part holds. */
 export type CustomMaterial = components["schemas"]["CustomMaterial"];
@@ -19,6 +19,11 @@ export type MaterialFields = Required<
 >;
 
 export const OWN_MATERIALS = ["own-materials"] as const;
+
+/** It was changed since the edit began; `isStale` knows it by its name. */
+class StaleMaterialVersionError extends Error {
+  override name = "StaleMaterialVersionError";
+}
 
 const refuse = (error: unknown, otherwise: string) =>
   new Error(envelopeMessage(error, otherwise));
@@ -60,6 +65,11 @@ export async function updateOwnMaterial(
       body: { ...fields, expected_version: version },
     },
   );
+  if (envelopeCode(error) === "user_material_stale") {
+    throw new StaleMaterialVersionError(
+      envelopeMessage(error, "This material was changed in another window."),
+    );
+  }
   if (error !== undefined) {
     throw refuse(error, "The material could not be saved.");
   }

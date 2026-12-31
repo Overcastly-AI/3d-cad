@@ -47,6 +47,7 @@ import {
   duplicateOf,
   fieldsOf,
   type KnownMaterial,
+  NEW_LOOK,
   ownItems,
 } from "../features/ownMaterials";
 import { useReadoutUnits } from "../units/documentUnit";
@@ -245,7 +246,7 @@ export function MaterialPicker({
         name: "",
         density_text: "",
         density_unit: densityUnit,
-        look: chosen === undefined ? "steel" : lookOfMaterial(chosen),
+        look: chosen === undefined ? NEW_LOOK : lookOfMaterial(chosen),
         source_text: "",
       },
     });
@@ -604,7 +605,10 @@ export function MaterialPicker({
               <>
                 {edits.gone === null ? null : (
                   <div className="flex items-center gap-2">
-                    <p role="status" className={TEXT}>
+                    <p
+                      role="status"
+                      className={cx(TEXT, "min-w-0 break-words")}
+                    >
                       {`Deleted ${edits.gone.name}. Parts made of it keep it.`}
                     </p>
                     <button

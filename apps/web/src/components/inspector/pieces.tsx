@@ -90,10 +90,12 @@ export function MaterialButton({
       >
         <LookSwatch look={look} size="row" />
         <span className="min-w-0 grow">
-          <span className="block font-body text-sm text-mist">{name}</span>
+          <span className="block break-words font-body text-sm text-mist">
+            {name}
+          </span>
           {note == null ? null : (
             <span
-              className="block font-body text-xs text-gauge"
+              className="block break-words font-body text-xs text-gauge"
               data-testid={noteTestId}
             >
               {note}

@@ -201,7 +201,7 @@ export function BodyMaterials({
               <span className="block break-words font-body text-xs text-mist">
                 {row.name}
               </span>
-              <span className="block font-body text-xs text-gauge">
+              <span className="block break-words font-body text-xs text-gauge">
                 {member ? `${name} · From member` : name}
               </span>
             </span>

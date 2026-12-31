@@ -5,6 +5,7 @@ import type { CustomMaterial, UserMaterial } from "../api/ownMaterials";
 import { assignTo } from "./materialPick";
 import { sameAssignment } from "./materials";
 import {
+  changedElsewhere,
   copyOf,
   customKey,
   densityIn,
@@ -105,8 +106,16 @@ it("starts a duplicate from what it copies, under a free name", () => {
     look: "steel_machined",
     source_text: "ASM",
   });
-  expect(duplicateOf(knownCopy(held), "", ["mill plate COPY"])).toMatchObject({
+  expect(
+    duplicateOf(knownCopy(held), "steel_machined", ["mill plate COPY"]),
+  ).toMatchObject({
     name: "Mill plate copy 2",
     density_text: "2.81",
   });
+});
+
+it("says what another window changed, and what saving does", () => {
+  expect(changedElsewhere(held, { ...now, name: "Plate" })).toBe(
+    "This material was changed in another window: its name is now Plate, its density is now 2.90 g/cm³. Save again to replace that with what is here.",
+  );
 });
