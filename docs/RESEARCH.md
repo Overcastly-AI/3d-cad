@@ -652,84 +652,38 @@ The 22 s target was retired on 2026-10-16.
 - Without the pick evidence pass nothing is saved: the features then build the same
   lists themselves.
 
-### 15f. PERF-REUSE-LATER: carrying later features over after an early edit (prototype)
+### 15f. PERF-REUSE-LATER: carrying later features over after an early edit, rejected
 
-An early edit rebuilds everything after it. Most of those features do the same as
-before: the same walls in the same place. `services/geometry/benchmarks/
-reuse_later_features.py` asks how many, and whether that can be known beforehand.
-Nothing in the service uses it.
+**Decision (2026-12-31): not built.** An early edit rebuilds everything after it, and
+most of those features do the same as before. A prototype kept each feature as the
+faces it made and the holes it opened, and put them on the next build's body when
+none of its inputs had changed. It worked, and it is not worth having. The code is in
+the history (`services/geometry/benchmarks/reuse_*.py` at 87904d39).
 
-- **A feature may be reused when** its parameters and the features it reads are
-  unchanged (for a pattern or mirror, also the feature before it, which it copies
-  without saying so); its picks find the same geometry; nothing that changed is near
-  what it touched, where a face that moved counts over its whole area; the surfaces
-  it lands on are kept in the same form; every body has the same size; and no
-  earlier feature failed or came back.
-- **How much, CPU seconds** (2026-12-31, busy machine). Checking the rule and
-  putting the features back are not in these.
-
-  | Early edit | Bodies reused | Today | Without them |
-  | --- | --- | --- | --- |
-  | 200-feature tray, hole 3% smaller | 118 of 118 | 8.4 | 2.95 |
-  | 72-feature gearbox, a bearing boss | 21 of 30 | 2.5 | 1.0 |
-  | Gearbox, cavity depth | 4 of 30 | 2.5 | 2.2 |
-  | Tray, base 5% thicker | 0 of 123 | - | - |
-
-- **Was the rule right?** 300 random edits of the gearbox, a tray and a two-body
-  part with patterns, mirrors and fillets: "reuse" 7,103 times, none wrong. Compared
-  were surfaces, edges, tolerances, 2D curves, names and the report. The random
-  edits only build cold: they do not yet carry a feature over and go on from it.
-- **Each earlier rule failed on an input nobody had listed**, and only real builds
-  showed it: the feature a pattern copies, the plane under a sketch, and the size of
-  the body, which sets a drill's length and so where a hole's cylinder starts.
-  Features the parts do not use (rib, draft, sweep, sheet metal) must be left out
-  until they are read for such inputs and tested.
-- **Picks** need asking only of the faces that changed: 0.45 s for 46 features of the
-  tray, and never another answer than asking all of them.
-- **The published bytes can be equal.** Putting the edited hole into the finished
-  tray gave the cold build's mesh byte for byte, once the hole's edges were given
-  their 2D curves on the new face. Without that OCCT projects them again and a last
-  digit changes. STEP differed only in the sign of zero: a fillet rewrites `-0.` as
-  `0.` in faces it does not touch.
-- **Memory** to keep every feature's faces: 10 MB for the tray, 1 MB for the
-  gearbox; the cached builds take 17 and 2.4 MB.
-- **Meshing only the changed faces** saves 0.2 to 0.3 s of 0.9: the two large faces
-  with all the holes are most of the work.
-
-**Carried for real, in chains** (`reuse_carry.py`, `reuse_chains.py`; still nothing
-in the service). A feature is kept as the faces it made and the holes it opened,
-together with every face that shares an edge with them, and put on the body of the
-next build. Each build goes on from the last carried one and is compared with a cold
-one: mesh, STEP, tolerances, 2D curves, names, report, and every few steps a hole on
-a face picked then.
-
-- **40 chains, 567 edits, none wrong** (349 carried something, 3,021 features in
-  all; four parts; undo, redo, suppress, reorder,
-  a feature that breaks and heals, a restarted worker, lost checkpoints). The rule
-  that passed 300 single edits did not pass chains. It lacked: the whole reach of a
-  tool, not only what it changed; whether the body is one shell with nothing to
-  merge, which decides between the short and the long way; the body that is active
-  afterwards; picks that found nothing; and the names of repeated cuts.
-- **200-feature tray, hole 3% smaller: 3.64 s instead of 8.32** (CPU, taking turns),
-  121 of 123 features carried. The gearbox's first boss: 1.87 instead of 2.61,
-  because only 14 of its features can be put on another body by whole holes. The
-  first build pays about 1 s more on the tray for taking notes.
-- **Three allowances the chains made**, all now in the service, so the chains
-  compare the bytes themselves:
-  1. The sign of zero was ignored in the mesh. Now `kernel/zero_sign.py` writes
-     every zero without one.
-  2. The same in STEP. It is taken out of the writer's entities, not of its text,
-     because OCCT breaks long lines by their length.
-  3. Looking for a pick worked on a copy. OCCT raises the tolerance of every edge of
-     the wire it is given to the loosest one, and `faces.py::_region_of_wire` gave it
-     the body's own. Now it gives a copy, taken on the face's surface.
-
-  The first runs copied the wire wrongly and got no region at all, cold or carried,
-  so they never matched a pick by a face's outline. The numbers above are from the
-  run after that, on the service's own code and with no allowance.
+- **What it gave** (CPU s, early edit): 200-feature tray 3.6 to 4.0 instead of 8.3 to
+  8.9, 121 of 123 features carried; 72-feature gearbox 1.9 instead of 2.6, 14
+  carried. Taking the notes made opening the tray about 1 s slower.
+- **Was it right?** In the last run, yes: 40 chains, 567 edits, 349 of them carrying
+  something, none different from a cold build in mesh, STEP, tolerances, 2D curves,
+  names or report. About ten earlier wrong builds were each explained and fixed, but
+  the rule that passed 300 single edits had failed as soon as edits followed one
+  another.
+- **Why not.**
+  - The rule cannot be shown complete (the list below), so only the editor's view
+    could use it, with a cold build checking it afterwards. Everything stored or
+    exported would still wait for the cold build, and so would a pick, which often
+    comes right after an edit.
+  - The check needs a process of its own (776 MB on the tray) and brings one checked
+    edit to 12 to 13 CPU s instead of 9. While someone keeps editing no check ends.
+  - The tray still misses 3 s, and the gearbox gains about half a second.
+  - Comparing with a cold build misses a fault both share: for a while no pick could
+    be matched by its face's outline in either, and every chain passed.
+- **What it left in the service:** zero is written without a sign in the mesh and in
+  STEP (`kernel/zero_sign.py`), looking for a pick no longer changes the body
+  (`faces.py::_region_of_wire`), and a drill's length is rounded up to a power of two
+  (`hole.py::_drill_axis`).
 - **Ten inputs a feature has that its parameters do not name.** Each was found by a
-  wrong build, or by reading for the next one. Expect an eleventh: the rule alone may
-  not decide what leaves Loft.
+  wrong build, or by reading for the next one. Expect an eleventh.
   1. The feature before a pattern or mirror, which it copies; a whole-body one copies
      everything.
   2. The plane under a sketch.
