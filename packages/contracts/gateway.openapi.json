@@ -27828,6 +27828,12 @@
             "title": "Projection",
             "type": "string"
           },
+          "show_step_shape": {
+            "default": true,
+            "description": "Resting on a step of the timeline draws the part before it.",
+            "title": "Show Step Shape",
+            "type": "boolean"
+          },
           "show_timeline": {
             "default": true,
             "description": "A part shows its timeline.",
@@ -28039,6 +28045,17 @@
               }
             ],
             "title": "Projection"
+          },
+          "show_step_shape": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Show Step Shape"
           },
           "show_timeline": {
             "anyOf": [

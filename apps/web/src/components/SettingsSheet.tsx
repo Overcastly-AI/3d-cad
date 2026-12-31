@@ -172,6 +172,28 @@ export function SettingsSheet() {
           }
         />
         <SettingRow
+          note="Rest on a step of the timeline and the view shows the part before it, with what the step added in brass and what it cut in blue. On a touch screen, hold the step."
+          control={
+            <SegmentedControl
+              label="Show the part before a step"
+              value={prefs.show_step_shape ? "on" : "off"}
+              onChange={(value) => set("show_step_shape", value === "on")}
+              options={[
+                {
+                  value: "on",
+                  label: "On",
+                  "data-testid": "settings-step-shape-on",
+                },
+                {
+                  value: "off",
+                  label: "Off",
+                  "data-testid": "settings-step-shape-off",
+                },
+              ]}
+            />
+          }
+        />
+        <SettingRow
           note="Copies of one part share a row in the assembly's tree, with how many there are. Off, every component has a row of its own."
           control={
             <SegmentedControl
