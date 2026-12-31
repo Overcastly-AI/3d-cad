@@ -25,18 +25,49 @@ turn the view, scroll to zoom, right-drag to slide. Click anything.
 
 **15 minutes: this bracket, in mm.** Hover over a button to see its name.
 
+<!-- #region step-1 -->
+
 1. **Sketch** on **XY**: a rectangle 90 (X) x 60 (Y), centered on the origin
    (**Center rectangle**), and four Ø7 holes, each 10 from its two nearest edges.
    **Finish sketch**, then **Extrude** 10 up.
+
+<!-- #endregion step-1 -->
+
+<!-- #region step-2 -->
+
 2. On the plate's top face, sketch a Ø30 circle at the center. **Extrude** it 20.
+
+<!-- #endregion step-2 -->
+
+<!-- #region step-3 -->
+
 3. On top of that boss, sketch a Ø16 circle at the center. **Extrude** with
    **Cut** and the extent **Through All**, down through the plate.
+
+<!-- #endregion step-3 -->
+
+<!-- #region step-4 -->
+
 4. Click **Isometric view**. **Fillet** the plate's two upright corner edges on
    the FRONT side at 8. Leave the back corners square.
+
+<!-- #endregion step-4 -->
+
+<!-- #region step-5 -->
+
 5. Read the volume at the right, on the **Whole part** line: **60,291.24 mm³**.
+
+<!-- #endregion step-5 -->
+
+<!-- #region step-6 -->
+
 6. Now the plate must be 12 thick. Click **Extrude1** in the list at the left,
    then **Edit**, and change 10 to 12. The boss should ride up, still 20 tall,
-   and the volume should be **70,326.3 mm³**. If not, write down what you see.
+   and the volume should be **70,326.3 mm³**.
+
+<!-- #endregion step-6 -->
+
+If either volume is different, write down what you see.
 
 **10 minutes: a part of your own.** Pick something simple from your bench or your
 last job. It need not be finished. Stop when the time is up.

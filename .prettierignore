@@ -25,4 +25,5 @@ backups/
 # Build/venv output
 node_modules/
 dist/
+docs-site/.vitepress/cache/
 .venv/

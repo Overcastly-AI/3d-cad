@@ -18,6 +18,7 @@ packages/contracts  Generated OpenAPI schemas (pydantic → committed)
 packages/ts-client  Generated TypeScript client (never hand-edited)
 packages/design     Design tokens + primitives + fonts (source-only workspace)
 deploy/docker       Dockerfile + compose assets
+docs-site/          The user documentation site (VitePress); not published yet
 docs/               VISION, RESEARCH, ROADMAP, BACKLOG, QA reports
 .claude/            AI agent team: agents, skills, workflows
 ```

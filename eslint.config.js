@@ -7,6 +7,7 @@ export default tseslint.config(
     ignores: [
       "**/node_modules/**",
       "**/dist/**",
+      "docs-site/.vitepress/cache/**",
       "**/.venv/**",
       // Generated — never hand-edited, never linted (CLAUDE.md DRY rule).
       "packages/contracts/**",

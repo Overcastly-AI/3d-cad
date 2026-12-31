@@ -1,0 +1,20 @@
+{
+  "name": "@loft/docs-site",
+  "version": "0.0.0",
+  "private": true,
+  "description": "The user documentation site (VitePress). Its facts come from docs/ and README.md; see README.md here.",
+  "type": "module",
+  "scripts": {
+    "dev": "vitepress dev",
+    "build": "vitepress build",
+    "preview": "vitepress preview",
+    "typecheck": "tsc --noEmit"
+  },
+  "devDependencies": {
+    "@loft/design": "workspace:*",
+    "@types/node": "^22.0.0",
+    "typescript": "^5.8.0",
+    "vitepress": "^1.6.4",
+    "vue": "^3.5.0"
+  }
+}
