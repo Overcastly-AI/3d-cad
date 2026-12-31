@@ -272,7 +272,7 @@ export function PanelRow({
         {label}
       </span>
       <span
-        className="font-data text-sm text-mist text-right grow tabular-nums break-all"
+        className="font-data text-sm text-mist text-right min-w-0 grow tabular-nums break-words"
         title={title}
       >
         {children}

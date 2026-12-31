@@ -151,7 +151,9 @@ export function AssemblyInspectorPanel({
         value={view}
         onChange={onViewChange}
         options={VIEW_OPTIONS}
-        className="px-0.5"
+        size="dense"
+        // Clear of the panel's fold button above and its scroll mark beside.
+        className="pl-0.5 pr-2 pt-1.5"
       />
       {view === "solve" ? (
         <AssemblyInspector
