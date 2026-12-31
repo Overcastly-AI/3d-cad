@@ -18401,7 +18401,7 @@ export interface components {
             solids: "ready" | "later" | "failed";
             /**
              * Status
-             * @description How the step itself built. Anything but `ok` changes nothing, so only the shape before it is given
+             * @description How the step itself built. Only for `ok` is there more than the shape before it. A custom feature is `error` when one of its features failed; what its other features changed is then not given
              * @enum {string}
              */
             status: "ok" | "error" | "skipped" | "suppressed";

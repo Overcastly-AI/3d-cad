@@ -761,6 +761,8 @@ without work.
 - GEAR-LOFT-CUT-COST: the ruled helical gear takes 3.6-19 s (RESEARCH §15b).
 - BIG-PART-MESH: a real imported part's mesh payload is 142 MB; quantize or compress.
 - REBUILD-TIME-LIMIT-REPEAT: a feature that fails on a time limit is not cached, so its part is rebuilt slowly at every open.
+- STEP-SHAPE-TIME-LIMIT: a feature that hits its time limit makes every later hover on the timeline run it again.
+- STEP-SHAPE-S3-CHECK: with the S3 store, each cached hover answer downloads its meshes only to check that they exist.
 - ADMISSION-ONE-USER-FILLS: one user's heavy jobs can take all 8 places in a worker's queue; cap them per user.
 - ADMISSION-CACHED-COLD: cached and cold rebuilds share an average, so a cold burst looks cheap and times out.
 - STALE-OVERLAY: superseded overlay, measure and drawing requests are not aborted.

@@ -51,8 +51,9 @@ class StepShape(BaseModel):
 
     tree_version: int = Field(description="The version of the part this is of")
     status: Literal["ok", "error", "skipped", "suppressed"] = Field(
-        description="How the step itself built. Anything but `ok` changes nothing, "
-        "so only the shape before it is given"
+        description="How the step itself built. Only for `ok` is there more than the "
+        "shape before it. A custom feature is `error` when one of its features "
+        "failed; what its other features changed is then not given"
     )
     before_mesh_id: str | None = Field(
         description="The part before the step. Null means exactly one thing: there "
