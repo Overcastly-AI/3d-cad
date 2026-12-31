@@ -215,17 +215,7 @@ UI-RIGHT-PANEL (5), UI-SELECT-FACE (6).
       across a centerline for revolve profiles, and an infinite construction
       line. _Accept:_ a shaft's half-profile is dimensioned by its diameters.
 
-- [ ] **MATERIALS-MECHANICAL** (next free slot): the list has about ten materials a
-      machine shop uses and some twenty for buildings; nobody can add their own.
-      1. Add the common ones, each with a density and its source: aluminum 2024,
-      5052, 7075, cast A356; steel 4130, 4140, 1045, A36, tool steel; stainless 303,
-      316, 17-4; gray and ductile iron; bronze, copper; titanium Ti-6Al-4V; zinc,
-      magnesium; Delrin, polycarbonate, PEEK, PTFE, UHMW, PETG, TPU, acrylic, rubber.
-      2. Building products are listed only with Construction on (ADDONS-MATERIALS).
-      3. Your own material: name, density, look; saved to the account, copied into
-      the document that uses it. _Accept:_ a 7075 bracket's mass matches by hand; a
-      part with a custom material opens right in another account and from `.loft`.
-- [ ] **MATERIALS-TARGET** (after it): with the picker open, a click on a body in the
+- [ ] **MATERIALS-TARGET**: with the picker open, a click on a body in the
       view makes it the target, and a swatch can be dragged onto a body or face.
 - [ ] **DRAWING-RELEASED-COPY** (before 1.0): a sheet is redrawn from the part
       each time, so revision A changes when the part or its material does. Issuing
