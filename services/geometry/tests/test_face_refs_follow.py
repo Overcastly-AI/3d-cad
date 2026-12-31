@@ -30,8 +30,8 @@ from typing import Any
 
 import pytest
 from geometry.assembly.joint_origins import resolve_joint_origin
-from geometry.assembly.resolve import resolve_mate_geometry
 from geometry.assembly.protocol import AssemblyDefinitionError, ResolvedFace
+from geometry.assembly.resolve import resolve_mate_geometry
 from geometry.features import evaluate_tree
 from geometry.features.evaluate import TreeEvaluation
 from geometry.kernel.edges import annotated_edge_signatures, resolve_edge_durable
@@ -375,7 +375,7 @@ def test_an_edge_follows_its_two_faces() -> None:
             assert sig.end_a.x == sig.end_b.x == 30.0  # the wall between them
             continue
         at = edge.position_at(0.5)
-        assert at.Z == pytest.approx(10.0)
+        assert pytest.approx(10.0) == at.Z
         assert at.X >= 30.0
     assert tried == 4
 
@@ -402,7 +402,7 @@ def test_a_face_that_became_flush_with_another_answers_to_both_names(
     assert flush.body is not None
     face = LOW_TOP if first else B_TOP
     (found,) = resolve_faces(flush.body, [face], face_names=flush.face_names())
-    assert found.center().Z == pytest.approx(12.0)
+    assert pytest.approx(12.0) == found.center().Z
     assert found.area == pytest.approx(2400.0)
 
 

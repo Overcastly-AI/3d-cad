@@ -823,8 +823,10 @@ def _answer_for_vanished(
 def _faces_over(
     face: TopoDS_Shape, others: Sequence[tuple[int, TopoDS_Shape]]
 ) -> set[int]:
-    """Which of *others*, all on *face*'s surface, hold a point strictly inside
-    *face*."""
+    """Which of *others*, all on *face*'s surface, overlap it: a point strictly
+    inside one lies inside the other. Both are sampled, because either can be far
+    the larger (the tool of a cut through all is much taller than the wall it
+    leaves)."""
     near = [(i, other) for i, other in others if _near_any(face, [other])]
     if not near:
         return set()
@@ -832,12 +834,20 @@ def _faces_over(
     return {
         i
         for i, other in near
-        if any(
-            BRepClass_FaceClassifier(TopoDS.Face_s(other), p, _CLASSIFY_TOL).State()
-            == TopAbs_IN
-            for p in points
+        if _any_inside(points, other)
+        or _any_inside(
+            interior_points(TopoDS.Face_s(other), 9, spread=True),
+            face,
         )
     }
+
+
+def _any_inside(points: Sequence[object], face: TopoDS_Shape) -> bool:
+    return any(
+        BRepClass_FaceClassifier(TopoDS.Face_s(face), point, _CLASSIFY_TOL).State()  # pyright: ignore[reportArgumentType, reportCallIssue]
+        == TopAbs_IN
+        for point in points
+    )
 
 
 def _settle(
