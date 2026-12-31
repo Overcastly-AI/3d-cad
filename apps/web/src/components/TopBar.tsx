@@ -16,9 +16,11 @@ export interface TopBarProps {
    * one, the bar is a document's, and has a seat for its tools (`TopToolbar`).
    */
   actions?: ReactNode;
+  /** It has actions but names no document: the mark is still the way home. */
+  noDocument?: boolean;
 }
 
-export function TopBar({ children, actions }: TopBarProps) {
+export function TopBar({ children, actions, noDocument = false }: TopBarProps) {
   const persistError = useSessionStore((state) => state.persistError);
   const dismissPersistError = useSessionStore(
     (state) => state.dismissPersistError,
@@ -28,7 +30,7 @@ export function TopBar({ children, actions }: TopBarProps) {
   return (
     <>
       <Toolbar data-testid="topbar">
-        {inDocument ? null : (
+        {inDocument && !noDocument ? null : (
           <h1 className="flex px-1">
             <Link
               to="/"

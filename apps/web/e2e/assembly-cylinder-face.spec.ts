@@ -3,7 +3,9 @@ import { mkdirSync } from "node:fs";
 import { waitForSolved } from "./assemblyFlow";
 import { expect, type Page, test } from "./fixtures";
 import { gap, hoverUntil, readJoint } from "./jointFlow";
+import { installSceneProbe } from "./invariants";
 import { SCREENSHOT_DIR, seedSession } from "./support";
+import { screenOfOcct } from "./worldScreen";
 
 /**
  * ASM-CYL-FACE-ORIGIN — a shaft goes in a bore by clicking the two faces: the
@@ -261,6 +263,7 @@ test.describe("assembly picks on cylindrical faces", () => {
   }) => {
     test.setTimeout(300_000);
     mkdirSync(SHOTS, { recursive: true });
+    await installSceneProbe(page);
     const { idBlock, idScrew, resize } = await openVice(page);
 
     await page.keyboard.press("j");
@@ -285,9 +288,10 @@ test.describe("assembly picks on cylindrical faces", () => {
     await expect(page.getByTestId("mate-hud")).toContainText("origin B");
 
     // The thread's own wall, near the head.
-    const thread = await hoverUntil(
-      page,
-      cylinder("joint-origin", idScrew, "Shaft Ø12 axis midpoint"),
+    // (The axis runs behind the middle of the wall.)
+    const thread = await screenOfOcct(page, [90, 12.5, JOURNAL + 40 * 0.8]);
+    await page.mouse.move(thread.x, thread.y, { steps: 6 });
+    await expect(page.getByTestId("viewport")).toHaveAttribute(
       "data-joint-pick-hover",
       new RegExp(`^${idScrew}:cylinder-\\d+-end$`),
     );

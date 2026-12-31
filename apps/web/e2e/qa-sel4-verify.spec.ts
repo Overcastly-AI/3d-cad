@@ -18,6 +18,7 @@ import {
   seedSession,
   waitForFrames,
 } from "./support";
+import { pressTool } from "./tools";
 
 /**
  * SEL-4 QA VERIFICATION — the CHECKS the shipped `pick-affordance.spec.ts` does
@@ -830,7 +831,8 @@ test.describe("SEL-4 QA — the hole snap is EXACT and picks the nearest bore", 
     // Find a lit point where the placement overlay does NOT answer — i.e. a
     // point on some OTHER face of the plate — and click it. The drill point
     // must be unchanged: a raycast that resolved "any face" would move it.
-    const points = await litPoints(page, { step: 10 });
+    // From the bottom of the body up, where its sides are.
+    const points = (await litPoints(page, { step: 10 })).reverse();
     let other: Point | null = null;
     for (const point of points) {
       if (
@@ -1185,7 +1187,7 @@ test.describe("SEL-4 QA — TOUCH", () => {
     page,
   }) => {
     await openDensePlate(page);
-    await page.getByTestId("new-shell").click();
+    await pressTool(page, "new-shell", "finger");
     await expect(page.getByTestId("shell-editor")).toBeVisible();
     await page.getByTestId("shell-thickness").fill("2");
     const marks = page.locator('[data-testid^="shell-face-"]');
@@ -1231,7 +1233,7 @@ test.describe("SEL-4 QA — TOUCH", () => {
     page,
   }) => {
     await openDensePlate(page);
-    await page.getByTestId("new-fillet").click();
+    await pressTool(page, "new-fillet", "finger");
     await expect(page.getByTestId("fillet-editor")).toBeVisible();
     await page.getByTestId("fillet-mode-pick").click();
     const nodes = page.locator('[data-testid^="edge-pick-"]');

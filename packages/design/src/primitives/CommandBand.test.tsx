@@ -9,7 +9,13 @@
  */
 import "@testing-library/jest-dom/vitest";
 
-import { cleanup, render, screen, waitFor } from "@testing-library/react";
+import {
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+} from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
 
 import { CommandBand } from "./CommandBand";
@@ -297,6 +303,42 @@ describe("CommandBand with no room for its tools", () => {
     const band = renderFull(200);
     await waitFor(() => expect(band).toHaveAttribute("data-band-tier", "icon"));
     expect(folded(band)).toEqual([]);
+  });
+
+  it("gives up a group's rarer tools first, and the most used only then", async () => {
+    render(
+      <CommandBand data-testid="band">
+        <ToolGroup eyebrow="Modify" labelPriority={10}>
+          <ToolButton icon={<i />} label="Fillet" labelPriority={50} />
+          <ToolButton icon={<i />} label="Shell" active />
+          <ToolButton icon={<i />} label="Draft" />
+        </ToolGroup>
+      </CommandBand>,
+    );
+    const band = screen.getByTestId("band");
+    const group = screen.getByRole("group", { name: "Modify" });
+    (band.firstElementChild as HTMLElement).getBoundingClientRect = () =>
+      ({
+        width: { rare: 60, on: 40 }[group.dataset.folded ?? ""] ?? 100,
+      }) as DOMRect;
+    const at = async (width: number, folded: string | null) => {
+      Object.defineProperty(band, "clientWidth", {
+        value: width,
+        configurable: true,
+      });
+      band.firstElementChild?.appendChild(document.createElement("span"));
+      await waitFor(() =>
+        expect(group.getAttribute("data-folded")).toBe(folded),
+      );
+    };
+    await at(70, "rare");
+    // The keys walk what is left: Fillet, then the menu that has the rest.
+    const fillet = screen.getByRole("button", { name: /^Fillet/ });
+    fillet.focus();
+    fireEvent.keyDown(fillet, { key: "ArrowRight" });
+    expect(document.activeElement).toHaveAttribute("aria-haspopup", "menu");
+    await at(50, "on");
+    await at(120, null);
   });
 });
 

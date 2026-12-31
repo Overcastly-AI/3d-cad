@@ -103,6 +103,7 @@ export function ToolGroup({
     tools.length >= (namesOnly ? 1 : NAMED_FROM) ? tools.map(rowOf) : [];
   const items = [...rows, ...more];
   const hasMenu = eyebrow !== undefined && items.length > 0;
+  const rarer = tools.filter((tool) => tool.props.labelPriority === undefined);
   return (
     <div
       role="group"
@@ -116,10 +117,20 @@ export function ToolGroup({
             : "last"
           : undefined
       }
+      // Some tools are used most: with little room they stay, the rest fold.
+      data-keeps={
+        hasMenu &&
+        rows.length > 0 &&
+        !namesOnly &&
+        rarer.length > 0 &&
+        rarer.length < tools.length
+          ? ""
+          : undefined
+      }
       className={cx("flex items-center px-1", hasMenu && "relative", className)}
       {...rest}
     >
-      <div className="flex items-center [[data-folded=on]>&]:hidden">
+      <div className="flex items-center [[data-folded=on]>&]:hidden [[data-folded=rare]>&>button:not([data-label-priority])]:hidden">
         {children}
       </div>
       {hasMenu ? (
@@ -131,6 +142,7 @@ export function ToolGroup({
           items={items}
           active={moreActive}
           activeFolded={tools.some((tool) => tool.props.active === true)}
+          activeRare={rarer.some((tool) => tool.props.active === true)}
           data-testid={moreTestId}
         />
       ) : null}

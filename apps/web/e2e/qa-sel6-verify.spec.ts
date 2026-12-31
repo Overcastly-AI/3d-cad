@@ -14,6 +14,7 @@ import {
 import { VIEWPORT_CANVAS } from "./perception";
 import { litPoints, type Point } from "./reachability";
 import { waitForFrames } from "./support";
+import { pressTool } from "./tools";
 
 /**
  * SEL-6 QA VERIFICATION — written by qa-tester, independent of the builder.
@@ -152,8 +153,7 @@ async function stampAfterMove(
  * CLAUDE.md), and passed in the next quiet window unchanged.
  */
 async function armShellPick(page: Page): Promise<void> {
-  await expect(page.getByTestId("new-shell")).toBeEnabled({ timeout: 30_000 });
-  await page.getByTestId("new-shell").click();
+  await pressTool(page, "new-shell");
   await expect(page.getByTestId("shell-editor")).toBeVisible({
     timeout: 20_000,
   });

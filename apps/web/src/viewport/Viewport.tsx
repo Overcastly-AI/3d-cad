@@ -1502,9 +1502,10 @@ export function Viewport({
       {/*
         HUD strips sit above the in-canvas annotation overlays (drei Html,
         zIndexRange [20, 0] in ConstraintGlyphs). The wrapper is inert;
-        each strip re-enables its own pointer events.
+        each strip re-enables its own pointer events. One that says
+        `pointer-events-none` is text only, and the press goes to the view.
       */}
-      <div className="pointer-events-none absolute inset-0 z-hud [&>*]:pointer-events-auto">
+      <div className="pointer-events-none absolute inset-0 z-hud [&>:not(.pointer-events-none)]:pointer-events-auto">
         {/* The mate "select other" section (MATE-1). Self-gating: it draws
             nothing unless a mate pick has published a column with more than one
             candidate, so it costs the part and drawing workspaces nothing. */}

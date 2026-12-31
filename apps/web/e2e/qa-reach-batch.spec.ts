@@ -941,10 +941,17 @@ test.describe("REACH-1 QA — the offer rail's other 1280 guarantees", () => {
       { x: 400, y: 520 },
       { x: 700, y: 340 },
     );
-    await drawLine(page, at, { x: 0, y: 0 }, { x: 30, y: 10 });
-    await drawLine(page, at, { x: 0, y: 0 }, { x: 10, y: 30 });
-    await clickPlane(page, at, { x: 24, y: 8 });
-    await addPlane(page, at, { x: 8, y: 24 });
+    // As large as the view has room for above the origin, in whole mm.
+    const top = (await page.getByTestId("sketch-strip").boundingBox())!;
+    const fits = [1, 0.8, 0.6, 0.4, 0.2].find(
+      (k) => at({ x: 0, y: 30 * k }).y > top.y + top.height + 48,
+    );
+    expect(fits, "room above the origin").toBeDefined();
+    const mm = (x: number, y: number) => ({ x: x * fits!, y: y * fits! });
+    await drawLine(page, at, mm(0, 0), mm(30, 10));
+    await drawLine(page, at, mm(0, 0), mm(10, 30));
+    await clickPlane(page, at, mm(24, 8));
+    await addPlane(page, at, mm(8, 24));
     await expect(page.getByTestId("selection-readout")).toContainText("2 ent");
 
     // I is `collinear` in the sketch and `Mirror` in the model. Same window,
