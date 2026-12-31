@@ -38,6 +38,7 @@ from geometry.kernel.faces import (
     base_face_name,
     may_be,
     same_face_base,
+    was_called,
 )
 from geometry.kernel.tolerances import KERNEL_LINEAR_TOL_MM
 from geometry.kernel.types import BodyShape
@@ -398,7 +399,8 @@ def resolve_cylinder_faces(
     measured: dict[int, CylinderFace] = {}
     for index, face in enumerate(faces):
         axis = axes[index]
-        if axis is None or not may_be(names, index, name):
+        former = was_called(names, index, name)
+        if axis is None or not (former or may_be(names, index, name)):
             continue
         radius = axis[2]
         if not _on_line(axis, want_start, want):
@@ -423,6 +425,8 @@ def resolve_cylinder_faces(
             in_place.add(index)
         if same_radius and same_extent:
             exact.append(index)
+        elif former:
+            continue  # its old name is this face's only where the shape still fits
         elif at is None or same_extent:
             geometric.append(index)
         elif same_radius and overlaps:

@@ -702,10 +702,13 @@ def test_every_bracket_face_is_named_and_no_name_is_held_twice() -> None:
     flange1 = sorted(
         n for n in names if n is not None and n.startswith(f"{BR.FLANGE1_ID}:")
     )
-    assert flange1 == [
+    # The fold's end is flush with the base flange's side. Where the relief cut the
+    # side off, what is left of that joined face is the fold's own end.
+    side = face_name(BR.BASE_ID, "side:e3")
+    assert flange1 == sorted(
         face_name(BR.FLANGE1_ID, role)
-        for role in ("bend_inner", "bend_outer", "inner", "outer", "tip")
-    ]
+        for role in ("bend_inner", "bend_outer", f"cap:{side}", "inner", "outer", "tip")
+    )
     # Edge flange3's edge ends on Edge flange1's and Edge flange2's bends.
     reliefs = sorted(n for n in names if n is not None and ":relief:" in n)
     assert reliefs == sorted(

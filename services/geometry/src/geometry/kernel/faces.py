@@ -1001,7 +1001,8 @@ def _tiered(
     strict = [
         p
         for p, sig in enumerate(signatures)
-        if planar_signatures_match(sig, target) and may_be(names, p, name)
+        if planar_signatures_match(sig, target)
+        and (may_be(names, p, name) or was_called(names, p, name))
     ]
     named = _named_position(names, name)
     # The one face that holds the name comes before an unnamed one that happens to
@@ -1064,15 +1065,39 @@ def may_be(names: Sequence[str | None], position: int, name: str | None) -> bool
     """Whether the face at *position* may stand for a reference stored as
     *name* (the strict tier's name check, JOINT-STRICT-WRONG-HOLE): the body
     cannot name it, it answers to *name*, or it has *name*'s base and no OTHER
-    face answers to *name* exactly (then that other face is the picked one)."""
+    face answers to *name* exactly, or did until its first part was cut away (then
+    that other face is the picked one)."""
     held = names[position]
     if held is None or name is None or _answers_to(held, name):
         return True
     if not same_face_base(held, name):
         return False
     return not any(
+        _answers_to(other, name) or getattr(other, "former", None) == name
+        for p, other in enumerate(names)
+        if p != position
+    )
+
+
+def was_called(names: Sequence[str | None], position: int, name: str | None) -> bool:
+    """Whether the face at *position* was called *name* until the part that name
+    stood for was cut away (:class:`~geometry.kernel.naming.FaceName`'s ``former``),
+    and no OTHER face answers to *name*.
+
+    Such a reference was picked either before the cut, on the part that is gone, or
+    after it, on what is left. Only the shape can tell, so a caller asks this ONLY
+    of a face that still has exactly the stored one."""
+    if name is None or not has_former(names[position], name):
+        return False
+    return not any(
         _answers_to(other, name) for p, other in enumerate(names) if p != position
     )
+
+
+def has_former(held: str | None, name: str) -> bool:
+    """Whether *held*'s former name is *name*, up to a piece's qualifier."""
+    former: str | None = getattr(held, "former", None)
+    return former is not None and base_face_name(former) == base_face_name(name)
 
 
 def answers_to(held: str, name: str) -> bool:

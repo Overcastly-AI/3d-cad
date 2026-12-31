@@ -389,6 +389,16 @@ another makes one face with one name. The name that would vanish becomes an alia
 of the face its region lies in, if that is one face. A line that is deleted and
 drawn again is a new line, and a pick on its face is lost, as in Fusion 360.
 
+**A name lasts as long as its part.** Each name of a joined face keeps the region it
+stood for, and is dropped when the face no longer shares area with it: sample
+points first, the exact common area when none hits. Only `_Entry.aliases` holds the
+list (an assertion keeps a `FaceName` out), and an op that tilts the face drops it.
+The FIRST name can go too. The face is then called by one of the others, but it is
+carried under the old name, since split pieces, fillets and copies are named after
+it; a pick saved under the old name answers only while the face has exactly the
+stored shape (`was_called`). Renaming it outright moved 5 of 2,804 saved picks.
+`test_joined_face_every_feature.py` runs this through every feature.
+
 **A strict hit must agree with the name (JOINT-STRICT-WRONG-HOLE).** Identical
 geometry is not identity: moving a picked hole and adding another where it was
 landed a joint on the wrong hole with no error. So for a named ref, an exact
