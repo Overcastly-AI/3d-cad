@@ -52,6 +52,7 @@ from geometry.kernel.hole import (
     cut_scoped_bore_measured,
 )
 from geometry.kernel.naming import NameHook, OpHistory
+from geometry.kernel.tool_ends import ToolEnds, ends_along
 from geometry.kernel.types import BodyShape
 
 
@@ -253,10 +254,11 @@ def _evaluate_hole(
     # Capture the removal tool(s) for a following pattern / mirror of this hole
     # (FINDINGS #1). Rebuilt from the SAME pre-cut ``active`` body the cuts used, so
     # every tool is byte-identical to what was removed; the recess builders reuse the
-    # already-validated params (a bore diagonal is invariant to the seed bore, so the
-    # recess span matches). Pure geometry — the cut already succeeded above.
+    # already-validated params. Pure geometry — the cut already succeeded above.
     tools: list[Solid] = []
     tool_names: list[tuple[Face, str | None]] = []
+    ends: list[ToolEnds | None] = []
+    into = -plane.z_dir
     for instance, point in enumerate(points):
         bore = bore_tool(
             active,
@@ -271,6 +273,7 @@ def _evaluate_hole(
         labelled = OpHistory()
         label_hole_tool(labelled, bore, plane, "wall", "floor" if blind else None)
         tools.append(bore)
+        ends.append(ends_along(bore, into, mouth=True, ahead=not blind))
         if isinstance(hole_type, HoleCounterbore):
             recess = counterbore_tool(
                 active,
@@ -293,9 +296,13 @@ def _evaluate_hole(
             )
             label_hole_tool(labelled, recess, plane, "csink_cone", None)
             tools.append(recess)
+        if len(tools) > len(ends):
+            ends.append(ends_along(tools[-1], into, mouth=True, ahead=False))
         tool_names.extend(hole_names(item.id, labelled, instance))
-    state.record_cut_tools(item.id, tools, tool_names)
-    state.record_feature_tools(item.id, "cut", list(tools), names=state.last_cut_names)
+    state.record_cut_tools(item.id, tools, tool_names, ends)
+    state.record_feature_tools(
+        item.id, "cut", list(tools), names=state.last_cut_names, ends=ends
+    )
     return None
 
 
