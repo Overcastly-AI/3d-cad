@@ -27,6 +27,7 @@ from geometry.kernel.faces import (
     face_signature_dto,
     resolve_faces,
 )
+from geometry.kernel.naming import FaceName
 from loft_wire.features import EvaluateTreeRequest
 
 Tree = list[dict[str, Any]]
@@ -287,6 +288,52 @@ def test_a_flat_along_the_whole_path_outlives_every_path_curve() -> None:
         ]
         got = resolve_edge_durable(after.body, pick, face_names=after.face_names()).edge
         assert _near(got.center(), (0, -4, 0))
+
+
+def test_a_leg_cut_away_takes_its_name_off_the_flat_side() -> None:
+    """Up 30, then 40 along: the side facing -Y is one flat face on both legs, which
+    meet on the diagonal from (5, 25) to (-5, 35). A cut from z 25 up takes all of
+    the second leg: its name is gone from the flat, and the first leg's is not."""
+    tree = _sweep(_box(10, 10), _bent(30, 40))
+    whole = evaluate(tree)
+    flat = next(
+        f
+        for f in _faces(whole)
+        if f.normal_at(f.center()).Y < -0.99  # the only one that way
+    )
+    name = _name(whole, flat)
+    signature = face_signature_dto(flat, None)
+    assert isinstance(name, FaceName) and signature is not None
+    first, second = (
+        next(n for n in {str(name), *name.aliases} if n.endswith(f":e0:{leg}"))
+        for leg in ("p1", "p2")
+    )
+    cutter = [
+        _feature(6, "datum", kind="offset", base="XY", offset_mm=25.0),
+        _sketch(4, _box(200, 200), _ref(6)),
+        _feature(
+            5,
+            "extrude",
+            profile=_ref(4),
+            operation="cut",
+            direction="normal",
+            distance_mm=200.0,
+        ),
+    ]
+    cut = evaluate([*tree, *cutter])
+    assert cut.body is not None
+    names = cut.face_names()
+    pick = signature.model_copy(update={"topo_name": first})
+    (left,) = resolve_faces(cut.body, [pick], face_names=names)
+    assert left.area == pytest.approx(10 * 25)
+    with pytest.raises(SubshapeUnresolvedError):
+        gone = signature.model_copy(update={"topo_name": second})
+        resolve_faces(cut.body, [gone], face_names=names)
+
+
+def _faces(built: TreeEvaluation) -> list[Face]:
+    assert built.body is not None
+    return list(built.body.faces())
 
 
 def _near(at: Vector, want: tuple[float, float, float]) -> bool:

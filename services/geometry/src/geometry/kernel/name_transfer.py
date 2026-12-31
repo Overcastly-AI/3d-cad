@@ -18,14 +18,9 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 
 from build123d import Face
-from OCP.BRep import BRep_Tool
-from OCP.BRepClass import BRepClass_FaceClassifier
-from OCP.GeomAPI import GeomAPI_ProjectPointOnSurf
-from OCP.TopAbs import TopAbs_IN
-from OCP.TopoDS import TopoDS
 
-from geometry.kernel.naming import FaceName, box_of, interior_points
-from geometry.kernel.tolerances import KERNEL_LINEAR_TOL_MM
+from geometry.kernel.face_overlap import box_of, kept_copy, samples_inside
+from geometry.kernel.naming import FaceName
 from geometry.kernel.types import BodyShape
 
 
@@ -45,23 +40,8 @@ def _shares_region(raw: Face, made: Face) -> bool:
     legs of a path give one plane that differs in the last digits."""
     if raw.geom_type != made.geom_type:
         return False
-    return _reaches(raw, made) or _reaches(made, raw)
-
-
-def _reaches(face: Face, other: Face) -> bool:
-    target = TopoDS.Face_s(other.wrapped)
-    surface = BRep_Tool.Surface_s(target)
-    points = interior_points(TopoDS.Face_s(face.wrapped), 9, spread=True)
-    on = [
-        GeomAPI_ProjectPointOnSurf(point, surface).LowerDistance()
-        <= KERNEL_LINEAR_TOL_MM
-        for point in points
-    ]
-    return all(on) and any(
-        BRepClass_FaceClassifier(target, point, KERNEL_LINEAR_TOL_MM).State()
-        == TopAbs_IN
-        for point in points
-    )
+    a, b = raw.wrapped, made.wrapped
+    return samples_inside(a, b, all_on=True) or samples_inside(b, a, all_on=True)
 
 
 def names_onto(
@@ -75,6 +55,7 @@ def names_onto(
     """
     faces = solid.faces()
     found: list[set[tuple[tuple[int, ...], str]]] = [set() for _ in faces]
+    regions: list[dict[str, list[Face]]] = [{} for _ in faces]
     reached: set[int] = set()
     known: dict[int, list[int]] = {}
     for index, face in enumerate(faces):
@@ -94,6 +75,7 @@ def names_onto(
         if claim.name is not None:
             for index in hits:
                 found[index].add((claim.rank, claim.name))
+                regions[index].setdefault(claim.name, []).append(claim.face)
     new = [index for index in range(len(faces)) if index not in reached]
     end = rest if len(new) == 1 else None
     out: list[tuple[Face, str | None]] = []
@@ -103,5 +85,12 @@ def names_onto(
             out.append((face, None if index in reached else end))
             continue
         others = frozenset(names[1:]) - {names[0]}
-        out.append((face, FaceName(names[0], others) if others else names[0]))
+        if not others:
+            out.append((face, names[0]))
+            continue
+        stood = {
+            name: tuple(kept_copy(part.wrapped) for part in parts)
+            for name, parts in regions[index].items()
+        }
+        out.append((face, FaceName(names[0], others, stood)))
     return out

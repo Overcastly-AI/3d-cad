@@ -1003,9 +1003,11 @@ def _tiered(
         for p, sig in enumerate(signatures)
         if planar_signatures_match(sig, target) and may_be(names, p, name)
     ]
-    if strict:
-        return strict, "exact"
     named = _named_position(names, name)
+    # The one face that holds the name comes before an unnamed one that happens to
+    # lie exactly where the picked face lay.
+    if strict and (named is None or named in strict):
+        return strict, "exact"
     if named is not None:
         return [named], "named"
     allowed = [p for p in range(len(signatures)) if may_be(names, p, name)]

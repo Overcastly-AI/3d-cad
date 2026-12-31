@@ -104,7 +104,12 @@ def _whole_sides(
     several = len(pieces) > 1
     first = whole if several and str(name) in pieces else str(name)
     out = list(hook)
-    out[mine[0]] = (made, FaceName(first, (_all_names(name) | {whole}) - {first}))
+    names = _all_names(name) | {whole}
+    regions = dict(getattr(name, "regions", {}))
+    if regions:
+        # The whole side stands for every part of the face that came of it.
+        regions[whole] = tuple(f for n in pieces for f in regions.get(n, ()))
+    out[mine[0]] = (made, FaceName(first, names - {first}, regions))
     return out
 
 
