@@ -105,6 +105,7 @@ export function PartBrowserRail({
     | "commitRename"
     | "setRenamingId"
     | "reorderTree"
+    | "setTreeActionError"
     | "requestDeleteFeature"
     | "deleteFeatureFromKey"
     | "updatePlugins"
@@ -407,6 +408,7 @@ export function PartBrowserRail({
             }}
             renameError={renameError}
             onReorder={treeActions.reorderTree}
+            onNotMoved={treeActions.setTreeActionError}
             onUpdatePlugins={treeActions.updatePlugins}
             updatingPlugins={treeActions.updatingPlugins}
             skippedUpdates={treeActions.skippedUpdates}

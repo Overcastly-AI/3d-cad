@@ -8,12 +8,13 @@ import { type Object3D, Raycaster, Vector2 } from "three";
 
 import { type ComponentHit, componentUnder } from "./componentUnder";
 
-/** The component at a client pixel; `selectedId` wins a tie. */
+/** The component at a client pixel, where `selectedId` wins a tie, and what is
+ * drawn of it there: itself, or the part of a sub-assembly. */
 export type ComponentProbe = (
   clientX: number,
   clientY: number,
   selectedId: string | null,
-) => string | null;
+) => { componentId: string; occurrenceId: string } | null;
 
 /** What `InstanceMesh` writes on a body: the component, and the part of it. */
 export interface BodyMark {
@@ -59,11 +60,13 @@ export function AssemblyMenuProbe({
   const scene = useThree((state) => state.scene);
   const gl = useThree((state) => state.gl);
   useEffect(() => {
-    probeRef.current = (clientX, clientY, selectedId) =>
-      componentUnder(
-        bodiesAt({ camera, scene, gl }, clientX, clientY),
-        selectedId,
-      );
+    probeRef.current = (clientX, clientY, selectedId) => {
+      const bodies = bodiesAt({ camera, scene, gl }, clientX, clientY);
+      const componentId = componentUnder(bodies, selectedId);
+      if (componentId === null) return null;
+      const body = bodies.find((hit) => hit.componentId === componentId);
+      return { componentId, occurrenceId: body?.instanceId ?? componentId };
+    };
     return () => {
       probeRef.current = null;
     };

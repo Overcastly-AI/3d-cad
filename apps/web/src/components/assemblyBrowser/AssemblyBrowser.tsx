@@ -25,6 +25,7 @@ import type {
   ComponentGroups,
   Freedoms,
 } from "../../assembly/assemblyTree";
+import type { InnerRow, InnerParts } from "../../assembly/innerParts";
 import { jointLabels } from "../../assembly/joints";
 import {
   mateDetail,
@@ -56,6 +57,7 @@ import type { AssemblySolve } from "../../features/assemblySolve";
 import { matchesSearch } from "../../features/partBrowser";
 import { useDocumentLengthUnit } from "../../units/documentUnit";
 import {
+  hiddenInstanceCount,
   sharedMode,
   visibilityModeOf,
   type VisibilityMode,
@@ -71,6 +73,7 @@ import { ShortScrewNote } from "../ShortScrewNote";
 import { SubFaultNotes } from "../SubFaultNote";
 import { type MenuPlace, useMenuPress } from "../useMenuPress";
 import { type ComponentFacts, ComponentRow, CopiesRow, MateRow } from "./rows";
+import { insideTree } from "./insideTree";
 import { litThing } from "./litThing";
 
 /** What a row stands for, for its menu and its keys. */
@@ -84,9 +87,17 @@ export type AssemblyRowThing =
       instances: readonly InstanceResponse[];
     }
   | { is: "component"; instance: InstanceResponse }
+  /** A component of a sub-assembly, which is one of another document's. */
+  | { is: "inner"; row: InnerRow }
   | { is: "mate"; mate: MateResponse }
   | { is: "pattern"; pattern: PatternResponse }
   | { is: "mirror"; mirror: MirrorResponse };
+
+/** A row that only holds others: a click opens it. */
+const folds = (thing: AssemblyRowThing) =>
+  thing.is === "fold" ||
+  thing.is === "copies" ||
+  (thing.is === "inner" && thing.row.is === "set");
 
 export interface AssemblyBrowserProps {
   name: string;
@@ -98,6 +109,15 @@ export interface AssemblyBrowserProps {
   mates: readonly MateResponse[];
   patterns: readonly PatternResponse[];
   mirrors: readonly MirrorResponse[];
+  /** What is inside the sub-assemblies, read as their rows are opened. */
+  inner: InnerParts;
+  /** Why that cannot be read; "" while it is being read, null once it is. */
+  innerMissing: string | null;
+  /** The parts inside them that overlap another, by occurrence. */
+  clashingInside: {
+    measured: ReadonlySet<string>;
+    unverifiedOnly: ReadonlySet<string>;
+  };
   /** The name of the component a joint's end is on, or is inside. */
   componentName: (instanceId: string) => string;
   /** The component a joint's end is on, or is inside. */
@@ -136,6 +156,8 @@ export interface AssemblyBrowserProps {
   /** *was*: its whole name when the field opened. */
   onRename: (instanceId: string, was: string, name: string) => void;
   onToggleView: (instanceIds: readonly string[]) => void;
+  modeInside: (part: InnerRow) => VisibilityMode;
+  onToggleInside: (part: InnerRow) => void;
   onMenu: (key: string, thing: AssemblyRowThing, at: MenuPlace) => void;
 }
 
@@ -231,6 +253,8 @@ export function AssemblyBrowser(props: AssemblyBrowserProps) {
     selectedInstanceId,
     menuKey,
     commandOpen,
+    inner,
+    modeInside,
   } = props;
   const unit = useDocumentLengthUnit();
   const opened = useAssemblyBrowserStore((state) => state.open);
@@ -281,6 +305,12 @@ export function AssemblyBrowser(props: AssemblyBrowserProps) {
     const hidden = of.filter(
       ({ id }) => visibilityModeOf(visibility, id) === "hidden",
     ).length;
+    const hiddenInside = of
+      .filter(({ id }) => visibilityModeOf(visibility, id) !== "hidden")
+      .reduce(
+        (sum, { id }) => sum + hiddenInstanceCount(visibility, inner.drawn(id)),
+        0,
+      );
     return {
       grounded: howMany(of, (i) => i.grounded),
       loose: howMany(of, (i) => freedoms.has(i.id)),
@@ -300,7 +330,7 @@ export function AssemblyBrowser(props: AssemblyBrowserProps) {
         visibility,
         of.map((i) => i.id),
       ),
-      someHidden: hidden === of.length ? 0 : hidden,
+      someHidden: hidden === of.length ? 0 : hidden + hiddenInside,
     };
   };
 
@@ -312,6 +342,20 @@ export function AssemblyBrowser(props: AssemblyBrowserProps) {
       : group.instances[0]?.ref_document_kind === "assembly"
         ? ("sub-assembly" as const)
         : ("part" as const);
+  // One thing is selected, and it can be inside a sub-assembly.
+  const pickedRow = selectedInstanceId === null ? inner.at(picked) : null;
+  const inside = insideTree({
+    inner,
+    missing: props.innerMissing,
+    query,
+    filter,
+    isOpen: (key) => opened.get(key) ?? false,
+    modeOf: modeInside,
+    failedByComponent,
+    clashing: props.clashingInside,
+    picked: pickedRow,
+    rowState: (key) => rowState(key),
+  });
   const keepsInstance = (group: ComponentGroup, instance: InstanceResponse) => {
     if (!searching) return true;
     const { id } = instance;
@@ -322,7 +366,10 @@ export function AssemblyBrowser(props: AssemblyBrowserProps) {
       (filter === "loose" && freedoms.has(id)) ||
       (filter === "grounded" && instance.grounded) ||
       (filter === "hidden" && visibilityModeOf(visibility, id) === "hidden");
-    return inFilter && matchesSearch(query, instance.name, kindOf(group));
+    return (
+      (inFilter && matchesSearch(query, instance.name, kindOf(group))) ||
+      inside.found([id])
+    );
   };
   const place = (group: ComponentGroup) => {
     const kept = group.instances.filter((i) => keepsInstance(group, i));
@@ -394,8 +441,12 @@ export function AssemblyBrowser(props: AssemblyBrowserProps) {
   // Found by the name they share: the one row says it for all of them.
   const copiesOpen = ({ group, kept }: Placed) =>
     isOpen(copiesKey(group.key)) ||
-    (searching && kept.size < group.instances.length);
+    (searching &&
+      (kept.size < group.instances.length ||
+        group.instances.some(({ id }) => inside.found([id]))));
 
+  const holdsParts = (instance: InstanceResponse) =>
+    instance.ref_document_kind === "assembly";
   // --- THE ROWS BY KEY, TOP TO BOTTOM --------------------------------------
 
   const things = new Map<string, AssemblyRowThing>();
@@ -411,7 +462,10 @@ export function AssemblyBrowser(props: AssemblyBrowserProps) {
       name: row.name,
       level: row.level,
       open: row.open,
-      drawable: thing.is === "component" || thing.is === "copies",
+      drawable:
+        thing.is === "component" ||
+        thing.is === "copies" ||
+        thing.is === "inner",
     });
   };
   const addFold = (fold: AssemblyFold) =>
@@ -420,17 +474,33 @@ export function AssemblyBrowser(props: AssemblyBrowserProps) {
       { is: "fold", fold },
       { name: FOLD_NAME[fold], level: 1, open: foldOpen(fold) },
     );
+  const addInside = (path: readonly string[], level: number) =>
+    inside.eachRow(path, level, (row, at) =>
+      add(row.key, { is: "inner", row }, at),
+    );
+  const addComponent = (
+    instance: InstanceResponse,
+    name: string,
+    level: number,
+  ) => {
+    const key = componentKey(instance.id);
+    const open = holdsParts(instance)
+      ? inside.openAt(key, [instance.id])
+      : undefined;
+    add(
+      key,
+      { is: "component", instance },
+      { name, level, ...(open === undefined ? {} : { open }) },
+    );
+    if (open === true) addInside([instance.id], level + 1);
+  };
   const addGroups = (list: readonly Placed[], level: number) => {
     for (const placed of list) {
       const { group, kept } = placed;
       if (kept.size === 0) continue;
       const [only] = group.instances;
       if (group.instances.length === 1 && only !== undefined) {
-        add(
-          componentKey(only.id),
-          { is: "component", instance: only },
-          { name: group.name, level },
-        );
+        addComponent(only, group.numbered ? only.name : group.name, level);
         continue;
       }
       const open = copiesOpen(placed);
@@ -447,11 +517,7 @@ export function AssemblyBrowser(props: AssemblyBrowserProps) {
       if (!open) continue;
       for (const instance of group.instances) {
         if (!kept.has(instance.id)) continue;
-        add(
-          componentKey(instance.id),
-          { is: "component", instance },
-          { name: instance.name, level: level + 1 },
-        );
+        addComponent(instance, instance.name, level + 1);
       }
     }
   };
@@ -591,6 +657,23 @@ export function AssemblyBrowser(props: AssemblyBrowserProps) {
     });
   });
 
+  // The same for a part inside a sub-assembly, which the 3D view can pick too.
+  const pickedInside = pickedRow?.key ?? null;
+  useEffect(() => {
+    if (pickedRow === null) return;
+    const { holder, holderKey } = holdersOf(pickedRow.componentId);
+    unfold(holder?.fastener === true, holderKey);
+    setOpen(
+      [componentKey(pickedRow.componentId), ...inner.holders(pickedRow)],
+      true,
+    );
+    // Once for each pick, as above.
+  }, [pickedInside]);
+  useReveal(treeRef, pickedInside, () => {
+    if (pickedInside === null) return;
+    elementOf(pickedInside)?.scrollIntoView?.({ block: "nearest" });
+  });
+
   // F2 in the 3D view: the row can be folded away or left out by a search. It
   // is brought back first; the field waits until it can be seen.
   const renamingKey = renaming === null ? null : componentKey(renaming.id);
@@ -613,7 +696,7 @@ export function AssemblyBrowser(props: AssemblyBrowserProps) {
   const select = (key: string) => {
     const thing = things.get(key);
     if (thing === undefined) return;
-    if (thing.is === "fold" || thing.is === "copies") toggle(key);
+    if (folds(thing)) toggle(key);
     else if (thing.is === "component") props.onSelect(thing.instance.id);
     else {
       props.onSelect(null);
@@ -629,13 +712,14 @@ export function AssemblyBrowser(props: AssemblyBrowserProps) {
   const edit = (key: string) => {
     const thing = things.get(key);
     if (thing === undefined) return;
-    if (thing.is === "fold" || thing.is === "copies") toggle(key);
+    if (folds(thing)) toggle(key);
     else if (commandOpen) select(key);
     else props.onEdit(thing);
   };
   const toggleView = (key: string) => {
     const thing = things.get(key);
     if (thing?.is === "component") props.onToggleView([thing.instance.id]);
+    if (thing?.is === "inner") props.onToggleInside(thing.row);
     if (thing?.is === "copies")
       props.onToggleView(thing.instances.map((i) => i.id));
   };
@@ -694,8 +778,8 @@ export function AssemblyBrowser(props: AssemblyBrowserProps) {
   };
   const isFoldRow = useRef((key: string) => things.has(key));
   isFoldRow.current = (key) => {
-    const is = things.get(key)?.is;
-    return is === "fold" || is === "copies";
+    const thing = things.get(key);
+    return thing !== undefined && folds(thing);
   };
   const on = useMemo<RowActions>(() => {
     const none = () => {};
@@ -727,6 +811,7 @@ export function AssemblyBrowser(props: AssemblyBrowserProps) {
     mates,
     patterns,
     mirrors,
+    inner,
   });
   const keys = useBrowserKeys({
     rows: () => keyRows,
@@ -737,17 +822,21 @@ export function AssemblyBrowser(props: AssemblyBrowserProps) {
     select,
     edit,
     rename: () => {
-      if (lit?.is === "component" && !commandOpen)
+      if (commandOpen) return;
+      if (lit?.is === "component")
         rename({ id: lit.instance.id, was: lit.instance.name });
+      if (lit?.is === "inner")
+        useAssemblyBrowserStore.getState().askElsewhere("rename");
     },
     remove: () => {
       if (lit === null || commandOpen) return;
-      if (selectedKey !== null) passOn(selectedKey);
+      if (selectedKey !== null && lit.is !== "inner") passOn(selectedKey);
       props.onRemove(lit);
     },
     // As in the 3D view; with no component lit, the row with the keyboard.
     toggleView: (key) => {
       if (lit?.is === "component") props.onToggleView([lit.instance.id]);
+      else if (lit?.is === "inner") props.onToggleInside(lit.row);
       else if (lit?.is === "copies")
         props.onToggleView(lit.instances.map((i) => i.id));
       else toggleView(key);
@@ -835,10 +924,13 @@ export function AssemblyBrowser(props: AssemblyBrowserProps) {
   const componentRow = (
     instance: InstanceResponse,
     group: ComponentGroup,
-    level: 2 | 3 | 4,
+    level: number,
     listed: boolean,
   ) => {
     const alone = group.instances.length === 1;
+    const open = holdsParts(instance)
+      ? inside.openAt(componentKey(instance.id), [instance.id])
+      : undefined;
     return (
       <li
         key={instance.id}
@@ -853,22 +945,26 @@ export function AssemblyBrowser(props: AssemblyBrowserProps) {
           {...factsOf([instance])}
           level={level}
           id={instance.id}
-          name={alone ? partNameOf(instance.name) : instance.name}
+          name={
+            alone && !group.numbered ? partNameOf(instance.name) : instance.name
+          }
           fullName={instance.name}
           kind={kindOf(group)}
           copies={1}
+          open={open}
+          holdsSelected={open === false && inside.holdsPicked(instance.id)}
           renaming={renamingShown && renamingKey === componentKey(instance.id)}
         />
         {listed ? notesFor([instance], { parts: alone, own: true }) : null}
+        {listed && open === true ? inside.rows([instance.id], level + 1) : null}
       </li>
     );
   };
-  const groupRows = (list: readonly Placed[], level: 2 | 3, listed: boolean) =>
+  const groupRows = (list: readonly Placed[], level: number, listed: boolean) =>
     list.map((placed) => {
       const { group, kept } = placed;
       const [first] = group.instances;
       if (first === undefined) return null;
-      const inside = (level + 1) as 3 | 4;
       if (group.instances.length === 1)
         return componentRow(first, group, level, listed && kept.size > 0);
       const key = copiesKey(group.key);
@@ -893,7 +989,10 @@ export function AssemblyBrowser(props: AssemblyBrowserProps) {
             copies={group.instances.length}
             open={open}
             holdsSelected={
-              !open && group.instances.some((i) => i.id === selectedInstanceId)
+              !open &&
+              group.instances.some(
+                (i) => i.id === selectedInstanceId || inside.holdsPicked(i.id),
+              )
             }
           />
           {listed && kept.size > 0
@@ -904,7 +1003,7 @@ export function AssemblyBrowser(props: AssemblyBrowserProps) {
               componentRow(
                 instance,
                 group,
-                inside,
+                level + 1,
                 listed && open && kept.has(instance.id),
               ),
             )}

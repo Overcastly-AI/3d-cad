@@ -1,0 +1,29 @@
+{
+  "description": "A 40 x 30 x 2 pan with four flanges of four different heights (20/15/25/10), a corner relief at each corner, and nine holes in the base and all four flanges. The blank must carry every hole, and must be the pan's own hand: the unequal heights and off-center holes make a mirrored blank fail.",
+  "derivation": [
+    "Folded part: pan-four-corner-relieved, plus Through All holes: base Ø4 (8, 6) and Ø3 (33, 21); from the +X flange Ø4 at y 8, z 15 and from the -X flange Ø4 at y 22, z 14, each through both side flanges; from the +Y flange Ø4 at x 9, z 20, above the 10 mm -Y flange; from the -Y flange Ø3 at x 30, z 11, through the +Y flange too.",
+    "BA = (pi/2) * (3 + 0.44 * 2) = 6.094689747964188 mm. Tangent lines are at z = 2 + 3 = 5, so a hole at height z is z - 5 up its leg.",
+    "Seen from above, the base's corner sits at (15 + BA, 10 + BA). A hole on +X is at 15 + BA + 40 + BA + (z - 5); on -X at 15 - (z - 5); on +Y at 10 + BA + 30 + BA + (z - 5); on -Y at 10 - (z - 5).",
+    "Envelope: X = 40 + 20 + 15 + 2 BA; Y = 30 + 25 + 10 + 2 BA.",
+    "Area = pan-four-corner-relieved (4248.9840107638465) - 6 * pi * 2^2 - 3 * pi * 1.5^2. Volume = 8541.698991265663 - 2 * the same hole area."
+  ],
+  "tolerance": 1e-9,
+  "tolerance_rationale": "Closed-form positions; measured residuals are at most 1.5e-14 mm. The volume bound absorbs arc integration, as in pan-four-corner-relieved.",
+  "holes_mm": [
+    [5, 24.0946897479642, 2],
+    [6, 38.094689747964196, 2],
+    [29.0946897479642, 22.0946897479642, 2],
+    [30.0946897479642, 67.18937949592839, 2],
+    [51.094689747964196, 4, 1.5],
+    [51.094689747964196, 58.18937949592839, 1.5],
+    [54.094689747964196, 37.094689747964196, 1.5],
+    [76.18937949592839, 38.094689747964196, 2],
+    [77.18937949592839, 24.0946897479642, 2]
+  ],
+  "flat_length_mm": 87.18937949592839,
+  "bend_width_mm": 77.18937949592839,
+  "flat_area_mm2": 4152.380036665961,
+  "volume_mm3": 8348.491043069891,
+  "volume_tolerance": 1e-6,
+  "content_hash": "61c0a16061b9f42541b0538e472d4f467807ccec16f4fcc9a9cdfe88734655fb"
+}

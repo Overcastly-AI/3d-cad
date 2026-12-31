@@ -178,6 +178,12 @@ run or a live-app check (BENCH-3 is next). The "Why" text is kept current.
 Newest first. Each line's ID is in `docs/BACKLOG.md` or `git log --grep=<ID>`.
 Reverse any by editing its line.
 
+**2026-12-30 (founder: "Do what you need. You know best")**
+
+- Compact frame: header and ribbon are one row; Render and Export are one Output drawer on the right; Units is a page of Document settings, with the unit as the last word of the view bar (COMPACT, `docs/design/compact/`).
+- Timeline: direction A, a slim strip with folders, add and cut colors and play keys; a card says what each step did, pictures on it later (TIMELINE-2, `docs/design/timeline/`).
+- One file: a design owns its parts and each part keeps its own feature list; one list, Designs, in place of Parts and Assemblies; new screws are copied into the design; a changed linked part shows at once in every design that uses it (ONE-FILE, `docs/design/one-file/`).
+
 **2026-12-25 (founder)**
 
 - The Build group is an add-on, off by default and switched on per user. Parts that hold building features open, rebuild and edit either way (ADDONS-BUILD).

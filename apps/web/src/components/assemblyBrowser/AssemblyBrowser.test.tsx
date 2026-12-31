@@ -6,8 +6,14 @@
 import { act, fireEvent, render, screen } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-import type { InstanceResponse, MateResponse } from "../../api/assemblies";
+import type {
+  EvaluateAssemblyResult,
+  EvaluatedInstance,
+  InstanceResponse,
+  MateResponse,
+} from "../../api/assemblies";
 import { componentGroups } from "../../assembly/assemblyTree";
+import { innerParts, NO_INNER_PARTS } from "../../assembly/innerParts";
 import { useAssemblyBrowserStore } from "../../features/assemblyBrowserStore";
 import type { AssemblySolve } from "../../features/assemblySolve";
 import { AssemblyBrowser, type AssemblyBrowserProps } from "./AssemblyBrowser";
@@ -66,6 +72,11 @@ function show(more: Partial<AssemblyBrowserProps> = {}) {
     jointsFailed: false,
     freedoms: new Map(),
     componentOf: (id) => id,
+    inner: NO_INNER_PARTS,
+    innerMissing: null,
+    clashingInside: { measured: new Set(), unverifiedOnly: new Set() },
+    modeInside: () => "solid",
+    onToggleInside: vi.fn(),
     onRename: vi.fn(),
     outOfDate: new Set(),
     clashing: new Set(),
@@ -109,6 +120,25 @@ describe("AssemblyBrowser", () => {
     ]);
     fireEvent.click(row("Foot, 2 of them, some under-constrained"));
     expect(row("Foot <2>, under-constrained")).toBeInTheDocument();
+  });
+
+  it("tells copies apart when each has its own row", () => {
+    show({
+      groups: componentGroups(
+        INSTANCES,
+        (i) => i.name.startsWith("ISO"),
+        undefined,
+        undefined,
+        false,
+      ),
+    });
+    expect(names().slice(0, 5)).toEqual([
+      "Components, 4",
+      "Base, grounded",
+      "Foot <1>",
+      "Foot <2>",
+      "Fasteners, 1",
+    ]);
   });
 
   it("says what is wrong with a screw while its rows are folded away", () => {
@@ -302,5 +332,103 @@ describe("AssemblyBrowser", () => {
       await act(frame);
       expect(base()).toHaveFocus();
     });
+  });
+});
+
+describe("a sub-assembly opened in place", () => {
+  const leaf = (id: string, name: string) =>
+    ({
+      instance_id: id,
+      name,
+      part_key: `${name.replace(/ <.*/, "")}@tip`,
+    }) as EvaluatedInstance;
+  const assembly = (id: string, name: string, instances: EvaluatedInstance[]) =>
+    ({
+      ...leaf(id, name),
+      sub_assembly: { assembly_id: `doc-${id}`, instances },
+    }) as unknown as EvaluatedInstance;
+  const REQUEST = {
+    instances: [
+      assembly("w1", "Wheel <1>", [
+        leaf("rim", "Rim <1>"),
+        assembly("hub", "Hub <1>", [leaf("axle", "Axle <1>")]),
+      ]),
+    ],
+  };
+  const SOLVE = {
+    instances: [
+      { instance_id: "occ-rim", path: ["w1", "rim"] },
+      { instance_id: "occ-axle", path: ["w1", "hub", "axle"] },
+    ],
+  } as unknown as EvaluateAssemblyResult;
+  const inner = innerParts(REQUEST, SOLVE);
+  const wheel = {
+    ...instance("w1", "Wheel <1>"),
+    ref_document_kind: "assembly",
+  } as InstanceResponse;
+  const showWheel = (more: Partial<AssemblyBrowserProps> = {}) =>
+    show({
+      inner,
+      instances: [wheel],
+      groups: componentGroups([wheel], () => false),
+      mates: [],
+      ...more,
+    });
+  const open = (name: string) =>
+    fireEvent.keyDown(row(name), { key: "ArrowRight" });
+
+  it("lists its own components, a level at a time", () => {
+    showWheel();
+    expect(names().slice(0, 2)).toEqual([
+      "Components, 1",
+      "Wheel, sub-assembly",
+    ]);
+    open("Wheel, sub-assembly");
+    expect(names().slice(1, 4)).toEqual([
+      "Wheel, sub-assembly",
+      "Rim",
+      "Hub, sub-assembly",
+    ]);
+    open("Hub, sub-assembly");
+    expect(row("Axle")).toHaveAttribute("aria-level", "4");
+  });
+
+  it("picks the part and not the sub-assembly, and Delete asks about that part", () => {
+    const { props } = showWheel();
+    open("Wheel, sub-assembly");
+    fireEvent.click(row("Rim"));
+    expect(props.onSelect).toHaveBeenLastCalledWith(null);
+    expect(row("Rim")).toHaveAttribute("aria-selected", "true");
+    fireEvent.keyDown(row("Rim"), { key: "Delete" });
+    expect(props.onRemove).toHaveBeenCalledTimes(1);
+    expect(props.onRemove).toHaveBeenCalledWith({
+      is: "inner",
+      row: inner.rows(["w1"])[0],
+    });
+  });
+
+  it("opens down to a part picked in the 3D view, and to one a search finds", () => {
+    const { unmount } = showWheel();
+    act(() =>
+      useAssemblyBrowserStore
+        .getState()
+        .pick(inner.drawnAs("occ-axle")?.key ?? ""),
+    );
+    expect(row("Axle")).toHaveAttribute("aria-selected", "true");
+    unmount();
+    useAssemblyBrowserStore.setState({ open: new Map() });
+    showWheel();
+    act(() => useAssemblyBrowserStore.getState().setQuery("axle"));
+    expect(row("Axle")).toBeInTheDocument();
+    expect(screen.queryByRole("treeitem", { name: "Rim" })).toBeNull();
+  });
+
+  it("says it is still being read, or why it cannot be", () => {
+    const { unmount } = showWheel({ inner: NO_INNER_PARTS, innerMissing: "" });
+    open("Wheel, sub-assembly");
+    expect(screen.getByTestId("inner-empty")).toHaveTextContent("Loading…");
+    unmount();
+    showWheel({ inner: NO_INNER_PARTS, innerMissing: "Not found." });
+    expect(screen.getByTestId("inner-empty")).toHaveTextContent("Not found.");
   });
 });

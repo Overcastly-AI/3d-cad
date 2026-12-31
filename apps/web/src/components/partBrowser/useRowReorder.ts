@@ -1,6 +1,7 @@
 /**
  * Moving a feature in the build order (`PUT …/features/order`): drag its row,
- * Alt+Up / Alt+Down, or Move up / Move down in its menu. A feature takes the
+ * Alt+Up / Alt+Down, or Move up / Move down in its menu. The timeline does the
+ * same sideways: drag a mark, Alt+Left / Alt+Right, or its menu. A feature takes the
  * sketches under it along.
  *
  * Nothing in the list moves until the server accepts, so Escape restores the
@@ -27,6 +28,8 @@ import { useCancelKey, useGlobalKeys } from "../../lib/modalGate";
 import {
   KEY_REORDER_EARLIER,
   KEY_REORDER_LATER,
+  KEY_TIMELINE_EARLIER,
+  KEY_TIMELINE_LATER,
 } from "../../shortcuts/registry";
 import { firstOrderConflict, type OrderConflict } from "../featureOrder";
 
@@ -49,10 +52,12 @@ export interface RefusedPlace {
 /** Movement (px) that turns a press into a drag. */
 const DRAG_THRESHOLD = 4;
 
+/** By id: the part can be read again in mid-drag, and every row may move. */
 interface Drag {
-  readonly featureId: string;
-  readonly from: number;
-  readonly to: number;
+  readonly feature: FeatureResponse;
+  readonly target: FeatureResponse;
+  /** The side of the target it was aimed at. */
+  readonly after: boolean;
 }
 
 export function useRowReorder({
@@ -65,6 +70,8 @@ export function useRowReorder({
   onReorder,
   rowElement,
   onMoved,
+  onNotMoved,
+  axis = "y",
 }: {
   features: readonly FeatureResponse[];
   rows: readonly FeatureRowPlace[];
@@ -77,13 +84,17 @@ export function useRowReorder({
   rowElement: (featureId: string) => HTMLElement | null;
   /** The tree took the move: keep the keyboard on the row that moved. */
   onMoved: (featureId: string) => void;
+  /** The move was dropped because a feature it needs is gone: tell the user. */
+  onNotMoved: ((message: string) => void) | undefined;
+  /** Which way the build order runs: down the browser, along the timeline. */
+  axis?: "x" | "y";
 }) {
   const seats = useMemo(() => movableRows(rows), [rows]);
   const [drag, setDrag] = useState<Drag | null>(null);
   const [refused, setRefused] = useState<RefusedPlace | null>(null);
   const [busy, setBusy] = useState(false);
   /** A press that has not moved far enough to be a drag. */
-  const press = useRef<{ from: number; y: number } | null>(null);
+  const press = useRef<{ featureId: string; at: number } | null>(null);
   /** The click that ends a drag is not a selection. */
   const dragged = useRef(false);
   const enabled = onReorder !== undefined && seats.length > 1;
@@ -178,6 +189,27 @@ export function useRowReorder({
     [seats],
   );
 
+  /** Where the drag would land in the list as it is now, or null. */
+  const landing = (of: Drag): { from: number; to: number } | null => {
+    const from = seatOf(of.feature.id);
+    const at = seatOf(of.target.id);
+    if (from === -1 || at === -1) return null;
+    // Going down lands after the row, going up before it: on the other side it
+    // is the row next to it.
+    const to =
+      from === at || at > from === of.after ? at : of.after ? at + 1 : at - 1;
+    return { from, to };
+  };
+
+  // The row that was picked up is gone, and the end of the drag with it.
+  const lost = drag !== null && seatOf(drag.feature.id) === -1;
+  useEffect(() => {
+    if (drag === null || !lost) return;
+    press.current = null;
+    setDrag(null);
+    onNotMoved?.(`${drag.feature.name} was not moved. It is no longer there.`);
+  }, [drag, lost, onNotMoved]);
+
   /** One place up or down. A sketch under a feature moves with it, so not. */
   const nudge = useCallback(
     (featureId: string, delta: -1 | 1) => {
@@ -192,7 +224,7 @@ export function useRowReorder({
   // where Alt+Down opens the list, and not while a row is being renamed.
   useGlobalKeys(
     "move the selected feature in the build order",
-    enabled && selectedFeatureId !== null && !renaming
+    axis === "y" && enabled && selectedFeatureId !== null && !renaming
       ? (event) => {
           const delta = moveDelta(event);
           if (delta === null) return;
@@ -222,14 +254,19 @@ export function useRowReorder({
     { whileTyping: true },
   );
 
+  const along = (event: ReactPointerEvent) =>
+    axis === "y" ? event.clientY : event.clientX;
+
   /** The row under the pointer, or the nearest one. */
-  const seatAt = (clientY: number, fallback: number): number => {
+  const seatAt = (at: number, fallback: number): number => {
     let best = fallback;
     let bestDistance = Number.POSITIVE_INFINITY;
     seats.forEach((row, index) => {
       const box = rowElement(row.feature.id)?.getBoundingClientRect();
       if (box === undefined || box.height === 0) return;
-      const distance = Math.max(box.top - clientY, clientY - box.bottom, 0);
+      const [near, far] =
+        axis === "y" ? [box.top, box.bottom] : [box.left, box.right];
+      const distance = Math.max(near - at, at - far, 0);
       if (distance < bestDistance) {
         best = index;
         bestDistance = distance;
@@ -242,47 +279,76 @@ export function useRowReorder({
     dragged.current = false;
     // A finger scrolls the list; the menu moves the row on a tablet.
     if (!enabled || event.button !== 0 || event.pointerType === "touch") return;
-    if ((event.target as Element).closest("button, input") !== null) return;
-    const from = seatOf(featureId);
-    if (from === -1) return;
+    // A mark of the timeline is itself a button; a row only has some on it.
+    if (
+      axis === "y" &&
+      (event.target as Element).closest("button, input") !== null
+    )
+      return;
+    if (seatOf(featureId) === -1) return;
     event.currentTarget.setPointerCapture?.(event.pointerId);
-    press.current = { from, y: event.clientY };
+    press.current = { featureId, at: along(event) };
   };
   const move = (event: ReactPointerEvent<HTMLElement>) => {
     if (press.current === null) return;
-    const { from, y } = press.current;
-    if (drag === null && Math.abs(event.clientY - y) < DRAG_THRESHOLD) return;
+    const { featureId, at } = press.current;
+    if (drag === null && Math.abs(along(event) - at) < DRAG_THRESHOLD) return;
     dragged.current = true;
-    const to = seatAt(event.clientY, from);
-    const featureId = seats[from]?.feature.id;
-    if (featureId !== undefined && drag?.to !== to) {
+    const from = seatOf(featureId);
+    if (from === -1) return;
+    const to = seatAt(along(event), from);
+    const feature = seats[from]?.feature;
+    const target = seats[to]?.feature;
+    if (feature === undefined || target === undefined) return;
+    const after = to > from;
+    if (drag?.target.id !== target.id || drag.after !== after) {
       setRefused(null);
-      setDrag({ featureId, from, to });
+      setDrag({ feature, target, after });
     }
   };
   const end = () => {
+    // The row and the window both hear the release.
+    if (press.current === null) return;
     press.current = null;
     if (drag === null) return;
     setDrag(null);
-    attempt(drag.from, drag.to);
+    const place = landing(drag);
+    if (place !== null) attempt(place.from, place.to);
+    else if (!lost)
+      onNotMoved?.(
+        `${drag.feature.name} was not moved. ${drag.target.name}, where you dropped it, is no longer there.`,
+      );
   };
   const cancel = () => {
     press.current = null;
     setDrag(null);
   };
 
+  // A row the new list puts elsewhere loses the pointer it had captured, and
+  // the release can then be anywhere.
+  const endNow = useRef(end);
+  endNow.current = end;
+  const dragging = drag !== null;
+  useEffect(() => {
+    if (!dragging) return;
+    const released = () => endNow.current();
+    window.addEventListener("pointerup", released);
+    return () => window.removeEventListener("pointerup", released);
+  }, [dragging]);
+
+  const place = drag === null ? null : landing(drag);
   const dropping =
-    drag === null || drag.from === drag.to
+    drag === null || place === null || place.from === place.to
       ? null
       : {
-          targetId: seats[drag.to]?.feature.id ?? "",
-          after: drag.to > drag.from,
-          conflict: conflictAt(drag.from, drag.to),
+          targetId: drag.target.id,
+          after: drag.after,
+          conflict: conflictAt(place.from, place.to),
         };
 
   return {
     enabled,
-    draggingId: drag?.featureId ?? null,
+    draggingId: drag?.feature.id ?? null,
     dropping,
     refused,
     dismissRefusal: () => setRefused(null),
@@ -312,16 +378,23 @@ export function useRowReorder({
   };
 }
 
-/** Alt+Up / Alt+Down as a step, or null for any other key. */
-export function moveDelta(event: {
-  key: string;
-  altKey: boolean;
-  ctrlKey: boolean;
-  metaKey: boolean;
-}): -1 | 1 | null {
+/** Alt+Up / Alt+Down as a step (Left / Right along the timeline), or null. */
+export function moveDelta(
+  event: {
+    key: string;
+    altKey: boolean;
+    ctrlKey: boolean;
+    metaKey: boolean;
+  },
+  axis: "x" | "y" = "y",
+): -1 | 1 | null {
   if (!event.altKey || event.ctrlKey || event.metaKey) return null;
-  if (event.key === KEY_REORDER_EARLIER) return -1;
-  return event.key === KEY_REORDER_LATER ? 1 : null;
+  const [earlier, later] =
+    axis === "y"
+      ? [KEY_REORDER_EARLIER, KEY_REORDER_LATER]
+      : [KEY_TIMELINE_EARLIER, KEY_TIMELINE_LATER];
+  if (event.key === earlier) return -1;
+  return event.key === later ? 1 : null;
 }
 
 /** "Move Hole1 after Extrude1": named by the row it would land under. */

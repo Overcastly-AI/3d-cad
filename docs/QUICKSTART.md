@@ -296,9 +296,8 @@ them in the cut list. [`BUILDINGS.md`](./BUILDINGS.md) walks through B7, a
 
 ### Expectations before you scale up
 
-Parts up to ~50 features feel fine, ~100 is painful cold, and a first rebuild
-of a 200-feature tree takes ~26 s. [`docs/OPERATIONS.md`](./OPERATIONS.md) §6
-has the sizing tables.
+On 4 cores, the first rebuild of a 200-feature test part takes about 9 s.
+[`docs/OPERATIONS.md`](./OPERATIONS.md) §6 has the sizing tables.
 
 ---
 

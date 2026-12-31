@@ -136,3 +136,23 @@ describe("the DRO readout", () => {
     }
   });
 });
+
+const at = (n: number) => ({ x: n, y: n, z: n });
+
+describe("the document's decimals", () => {
+  it("are kept, zeros and all, in every readout", () => {
+    expect(formatVolume(1234.5, "mm", 2)).toBe("1,234.50");
+    expect(formatArea(645.16, "in", 3)).toBe("1.000");
+    expect(formatExtents(at(0), at(25.4), "in", 1)).toBe("1.0 × 1.0 × 1.0");
+    expect(formatVec3(at(1.26), "mm", 0)).toBe("1, 1, 1");
+    expect(formatDro(12.5, "mm", 1)).toBe("+12.5");
+  });
+
+  it("never print a negative zero", () => {
+    expect(formatVec3(at(-0.001), "mm", 2)).toBe("0.00, 0.00, 0.00");
+  });
+
+  it("still show an overlap too small for them", () => {
+    expect(formatOverlapVolume(0.02, "mm", 1)).toBe("2.0e-2");
+  });
+});

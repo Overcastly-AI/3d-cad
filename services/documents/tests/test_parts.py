@@ -120,6 +120,8 @@ def test_create_part_returns_full_dto(client: TestClient) -> None:
         # than a missing value, which is what a fresh part is.
         "folder_id",
         "length_unit",
+        "mass_unit",
+        "decimal_places",
         # What the part is made of (docs/design/materials.md) — always present,
         # empty until assigned, because mass is derived from it.
         "materials",

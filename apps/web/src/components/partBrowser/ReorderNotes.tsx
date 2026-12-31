@@ -27,8 +27,17 @@ export function DropLine({ conflict }: { conflict: OrderConflict | null }) {
   );
 }
 
+/** The reason under a row of the browser. */
+export function RefusedMove(props: Parameters<typeof RefusedNote>[0]) {
+  return (
+    <li className="my-1 ml-[38px] mr-3 border-l-2 border-flag pl-2.5">
+      <RefusedNote {...props} />
+    </li>
+  );
+}
+
 /** Kept after the drop, and focusable, so the reason can be read. */
-export function RefusedMove({
+export function RefusedNote({
   refused,
   onRepair,
   onDismiss,
@@ -39,7 +48,7 @@ export function RefusedMove({
 }) {
   const message = conflictMessage(refused.conflict);
   return (
-    <li className="my-1 ml-[38px] mr-3 border-l-2 border-flag pl-2.5">
+    <>
       <div
         role="alert"
         tabIndex={0}
@@ -69,6 +78,6 @@ export function RefusedMove({
           Leave it here
         </Button>
       </div>
-    </li>
+    </>
   );
 }

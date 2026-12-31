@@ -4,18 +4,21 @@
  *
  *   node docs/design/workspace-redesign/build.mjs          # write the HTML
  *   node docs/design/workspace-redesign/build.mjs --shots  # and the pictures
+ *   ... --in=docs/design/one-file                          # another folder's scenes.mjs
  */
 /* global process, console, document, getComputedStyle, innerWidth, innerHeight */
 import { readFileSync, writeFileSync, mkdirSync } from "node:fs";
 import { createRequire } from "node:module";
-import { dirname, join } from "node:path";
-import { fileURLToPath } from "node:url";
+import { dirname, join, resolve } from "node:path";
+import { fileURLToPath, pathToFileURL } from "node:url";
 
 import { css } from "./mock-css.mjs";
-import { scenes } from "./scenes.mjs";
 
-const here = dirname(fileURLToPath(import.meta.url));
-const root = join(here, "../../..");
+const own = dirname(fileURLToPath(import.meta.url));
+const root = join(own, "../../..");
+const other = process.argv.find((a) => a.startsWith("--in="))?.slice(5);
+const here = other ? resolve(other) : own;
+const { scenes } = await import(pathToFileURL(join(here, "scenes.mjs")).href);
 const web = createRequire(join(root, "apps/web/package.json"));
 const vite = createRequire(web.resolve("vite"));
 const { build } = vite("esbuild");

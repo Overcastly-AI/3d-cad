@@ -17,6 +17,7 @@ import type {
 import type { InstanceGeometry } from "../viewport/useInstanceGeometries";
 import type { SceneInstance } from "../viewport/AssemblyScene";
 import {
+  insideMode,
   visibilityModeOf,
   type VisibilityState,
 } from "../viewport/instanceVisibility";
@@ -102,7 +103,7 @@ export function buildSceneInstances(input: SceneInputs): SceneInstance[] {
           grounded: instance.grounded,
           transform: placementToScene(placement),
           geometry: geometryOf(row),
-          visibility,
+          visibility: insideMode(input.visibility, instance.id, part.id),
           groupId: instance.id,
           patternCopy: part.copy === true,
           ...coloursOf(part.partDocumentId, row),
@@ -134,10 +135,8 @@ export function buildSceneInstances(input: SceneInputs): SceneInstance[] {
     [...rows.values()].map((row) => [(row.path ?? []).join("/"), row]),
   );
   /** The part a copied sub-assembly's row repeats: the seed's, inside it. */
-  const seedPartOf = (seedId: string, path: readonly string[]): string => {
-    const own = byPath.get([seedId, ...path.slice(1)].join("/"));
-    return input.nested.get(own?.instance_id ?? "")?.partDocumentId ?? "";
-  };
+  const seedPartOf = (seedId: string, path: readonly string[]): string =>
+    byPath.get([seedId, ...path.slice(1)].join("/"))?.instance_id ?? "";
   const names = copyNames(
     input.instances,
     input.evaluation?.instances ?? [],
@@ -149,20 +148,27 @@ export function buildSceneInstances(input: SceneInputs): SceneInstance[] {
     if (seedId === undefined) continue;
     const seed = input.instances.find((i) => i.id === seedId);
     if (seed === undefined) continue;
+    const inside =
+      seed.ref_document_kind === "part"
+        ? null
+        : seedPartOf(seed.id, row.path ?? []);
     out.push({
       id: row.instance_id,
       name: names.get(row.instance_id) ?? seed.name,
       grounded: false,
       transform: placementToScene(row.placement),
       geometry: geometryOf(row),
-      visibility: visibilityModeOf(input.visibility, seed.id),
+      visibility:
+        inside === null
+          ? visibilityModeOf(input.visibility, seed.id)
+          : insideMode(input.visibility, seed.id, inside),
       groupId: seed.id,
       ...(row.pattern ? { patternId: row.pattern.pattern_id } : {}),
       patternCopy: true,
       ...coloursOf(
-        seed.ref_document_kind === "part"
+        inside === null
           ? seed.ref_document_id
-          : seedPartOf(seed.id, row.path ?? []),
+          : (input.nested.get(inside)?.partDocumentId ?? ""),
         row,
       ),
     });

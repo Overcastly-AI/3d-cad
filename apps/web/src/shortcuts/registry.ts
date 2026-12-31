@@ -318,6 +318,9 @@ export const KEY_REORDER_EARLIER = "ArrowUp";
  */
 export const KEY_DELETE = "Delete";
 export const KEY_REORDER_LATER = "ArrowDown";
+/** The same with Alt on a focused mark of the timeline, which runs sideways. */
+export const KEY_TIMELINE_EARLIER = "ArrowLeft";
+export const KEY_TIMELINE_LATER = "ArrowRight";
 
 /** How the sheet prints an arrow the handler names by its `event.key`. */
 const ARROW_GLYPH: Record<string, string> = {
@@ -484,7 +487,7 @@ export function shortcutGroups(): ShortcutGroup[] {
       // them. A row filed under a note that contradicts it teaches the wrong
       // thing.
       title: "Browser",
-      note: "On the lit row. Drag a row to move it; Shift+F10 opens its menu.",
+      note: "On the lit row, or a timeline mark (there Alt+←/→). Drag to move it; Shift+F10 opens its menu.",
       shortcuts: [
         // The two arrows share a row so Delete fits the 1280x800 card.
         {

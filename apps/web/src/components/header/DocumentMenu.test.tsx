@@ -1,4 +1,5 @@
 /** The menu on the document's name, and its rename field. */
+import type { DecimalPlaces, LengthUnit, MassUnitChoice } from "@loft/design";
 import { act, fireEvent, render, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 
@@ -58,13 +59,23 @@ describe("DocumentMenu", () => {
 });
 
 describe("DocumentSettingsDialog", () => {
-  it("applies a unit as it is chosen, and Escape closes it", () => {
-    const onUnit = vi.fn();
+  it("applies each choice as it is made, and Escape closes it", () => {
+    const setting = <T,>(value: T, error: string | null = null) => ({
+      value,
+      busy: false,
+      error,
+      choose: vi.fn<(value: T) => void>(),
+    });
+    const settings = {
+      length: setting<LengthUnit>("mm", "Not saved."),
+      mass: setting<MassUnitChoice>("auto"),
+      places: setting<DecimalPlaces>("auto"),
+    };
     const onClose = vi.fn();
     render(
       <DocumentSettingsDialog
         documentName="Bracket"
-        unit={{ value: "mm", busy: false, error: "Not saved.", choose: onUnit }}
+        settings={settings}
         onClose={onClose}
       />,
     );
@@ -72,7 +83,14 @@ describe("DocumentSettingsDialog", () => {
     expect(select).toHaveFocus();
     expect(screen.getByRole("alert")).toHaveTextContent("Not saved.");
     fireEvent.change(select, { target: { value: "in" } });
-    expect(onUnit).toHaveBeenCalledWith("in");
+    expect(settings.length.choose).toHaveBeenCalledWith("in");
+    const pick = (label: string, value: string) =>
+      fireEvent.change(screen.getByLabelText(label), { target: { value } });
+    pick("Mass unit", "oz");
+    expect(settings.mass.choose).toHaveBeenCalledWith("oz");
+    pick("Decimal places", "3");
+    pick("Decimal places", "0");
+    expect(settings.places.choose.mock.calls).toEqual([[3], [0]]);
     fireEvent.keyDown(select, { key: "Escape" });
     expect(onClose).toHaveBeenCalledOnce();
   });

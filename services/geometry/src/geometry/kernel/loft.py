@@ -62,6 +62,7 @@ from OCP.TopoDS import TopoDS, TopoDS_Shape
 
 from geometry.kernel.extrude import (
     ProfileNotClosedError,
+    ProfileUnsupportedError,
     build_profile_face,
     plane_point_to_world,
 )
@@ -93,8 +94,8 @@ def build_loft_section(plane: Plane, entities: Sequence[SketchEntity]) -> LoftSe
         ProfileNotClosedError: the section has no profile curve and is not a
             single apex point (empty, construction-only, or multiple points),
             or its curve entities do not close into a loop.
-        ProfileUnsupportedError: the section closes into more than one loop
-            (single-loop sections in v1, mirroring extrude/sweep).
+        ProfileUnsupportedError: the section closes into more than one loop: a
+            hole in it, or separate outlines (single-loop sections in v1).
     """
     non_construction = [entity for entity in entities if not entity.construction]
     curves = [
@@ -105,7 +106,16 @@ def build_loft_section(plane: Plane, entities: Sequence[SketchEntity]) -> LoftSe
         # and validates the single closed loop) and take its outer boundary as
         # the loft rail. A stray point entity contributes no edge, so a
         # circle+point section is a wire section, never an apex.
-        return build_profile_face(plane, entities).outer_wire()
+        face = build_profile_face(plane, entities)
+        if face.inner_wires():
+            # The skin follows one wire: taking only the outer one would build a
+            # solid plug where a tube was drawn, and call it ok (BENCH-3).
+            raise ProfileUnsupportedError(
+                "This loft section has a hole in it, and a loft follows one closed "
+                "outline per section. Draw the inside outlines in sketches of their "
+                "own, and give them a separate loft."
+            )
+        return face.outer_wire()
 
     points = [entity for entity in non_construction if isinstance(entity, SketchPoint)]
     if len(points) == 1:

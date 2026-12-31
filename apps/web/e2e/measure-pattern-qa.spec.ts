@@ -1,7 +1,7 @@
 import { expect, test, type Page } from "./fixtures";
 
 import { createPartViaApi, distinctCanvasColors, seedSession } from "./support";
-import { showFeature } from "./partBrowser";
+import { rollTo, showFeature } from "./partBrowser";
 
 /**
  * Adversarial QA for BACKLOG #6 (measure) + #7 (pattern), driving the REAL
@@ -202,8 +202,8 @@ test.describe("measure — edges & guards", () => {
       "Pick the second point or edge",
     );
 
-    // Roll the build back to before the extrude (slot 0 = after Sketch1).
-    await page.getByTestId("rollback-slot-0").click();
+    // Roll the build back to before the extrude (to its sketch).
+    await rollTo(page, 0);
 
     // The measure tool must disarm — the readout is gone, no orphan result,
     // and the tool button is no longer pressed. A stale pick index can never

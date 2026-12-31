@@ -55,8 +55,8 @@ export interface RowActions {
 
 export interface BrowserRowProps {
   rowKey: string;
-  /** 1 for a group, 2 for what it holds, 3 and 4 for what sits under that. */
-  level: 1 | 2 | 3 | 4;
+  /** 1 for a group, 2 for what it holds, 3 and up for what sits under that. */
+  level: number;
   name: string;
   /** The rest of what a screen reader hears: "extrude, failed". */
   said?: string;
@@ -105,12 +105,16 @@ const EYE: Record<VisibilityMode, typeof EyeIcon> = {
   hidden: EyeOffIcon,
 };
 
-const INDENT = {
-  1: "pl-0",
-  2: "pl-[14px]",
-  3: "pl-[28px]",
-  4: "pl-[42px]",
-} as const;
+/** By level. Past the last, rows line up: the panel has no room to go on. */
+const INDENT = [
+  "pl-0",
+  "pl-[14px]",
+  "pl-[28px]",
+  "pl-[42px]",
+  "pl-[56px]",
+  "pl-[70px]",
+  "pl-[84px]",
+] as const;
 
 /** Shown while the row is pointed at or focused, and always on a tablet. */
 const ON_POINT =
@@ -184,7 +188,7 @@ export function BrowserRow({
       className={cx(
         "group/row relative flex h-6 scroll-my-6 cursor-default select-none items-center font-body text-xs",
         "outline-none focus-visible:outline focus-visible:outline-1 focus-visible:-outline-offset-1 focus-visible:outline-brass",
-        INDENT[level],
+        INDENT[Math.min(level, INDENT.length) - 1],
         // Room for what shows on the right, so it never covers the name.
         hidden
           ? "pr-12"

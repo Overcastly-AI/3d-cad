@@ -49,7 +49,7 @@ from geometry.kernel import export_step_bytes
 from geometry.kernel.imports import import_step_solid
 from geometry.kernel.properties import (
     _checked_offset_moments,
-    _is_offset,
+    is_offset,
     isoline_rectangle,
     volume_properties,
 )
@@ -206,7 +206,7 @@ def test_the_inclined_case_is_the_shell_it_claims_to_be() -> None:
     """Guards R2-F2's xfail against failing for the wrong reason."""
     body = _inclined()
     assert (len(body.faces()), len(body.edges())) == (11, 24)
-    [wall] = [f for f in body.faces() if _is_offset(f)]
+    [wall] = [f for f in body.faces() if is_offset(f)]
     assert isoline_rectangle(wall) is None  # the fallback route, by construction
     # Wrong by the defect (~1e-3 mm^3), never by a missing cavity (~3000 mm^3).
     assert volume_properties(body).volume == pytest.approx(_inclined_truth(), abs=0.01)
@@ -242,7 +242,7 @@ def test_an_inclined_open_shell_has_no_edge_beyond_the_kernel_tolerance() -> Non
 )
 def test_a_sealed_spline_wall_takes_the_exact_route() -> None:
     body = _shelled(30.0, 10.0, 1.0, _golden_fit(), sealed=True)
-    [wall] = [f for f in body.faces() if _is_offset(f)]
+    [wall] = [f for f in body.faces() if is_offset(f)]
     assert _checked_offset_moments(wall, gp_Pnt(0, 0, 0)) is not None
 
 

@@ -6,13 +6,10 @@ import {
   Button,
   ExpandIcon,
   FastenerIcon,
-  formatMass,
   lengthUnitLabel,
-  massUnitFor,
   PanelRow,
   RenameIcon,
   SegmentedControl,
-  volumeUnitLabel,
 } from "@loft/design";
 import { useQuery } from "@tanstack/react-query";
 
@@ -29,10 +26,11 @@ import { useMadeOf } from "../../assembly/useMadeOf";
 import { componentPose } from "../../assembly/sceneInstances";
 import { isCustomRow } from "../../features/customFeature";
 import { materialName } from "../../features/materials";
-import { formatExtents, formatVec3, formatVolume } from "../../lib/format";
-import { useDocumentLengthUnit } from "../../units/documentUnit";
+import { formatVec3 } from "../../lib/format";
+import { useReadoutUnits } from "../../units/documentUnit";
 import type { VisibilityMode } from "../../viewport/instanceVisibility";
-import { BigNumber, CARD_ACTIONS, CARD_NOTE, PanelHead } from "./pieces";
+import { MassRow, SizeRows } from "./numbers";
+import { CARD_ACTIONS, PanelHead } from "./pieces";
 import { SHOW_AS } from "./showAs";
 
 export function ComponentCard({
@@ -57,7 +55,7 @@ export function ComponentCard({
   };
   onClear: () => void;
 }) {
-  const unit = useDocumentLengthUnit();
+  const { unit, places } = useReadoutUnits();
   const library = useQuery({
     queryKey: ["materials"],
     queryFn: () => fetchMaterials(),
@@ -88,20 +86,7 @@ export function ComponentCard({
         name={instance.name}
         onClear={onClear}
       />
-      {numbers.massG === null ? null : (
-        <BigNumber
-          label="Mass"
-          unit={massUnitFor(unit, numbers.massG)}
-          data-testid="selected-mass"
-        >
-          {formatMass(numbers.massG, unit, { unitSuffix: false })}
-        </BigNumber>
-      )}
-      {numbers.without === null ? null : (
-        <p className={CARD_NOTE} data-testid="selected-without">
-          {numbers.without}
-        </p>
-      )}
+      <MassRow numbers={numbers} />
       {!isPart || made === null ? null : made.length > 0 ? (
         <PanelRow label="Material" data-testid="selected-material">
           {made.map((key) => materialName(library.data ?? [], key)).join(", ")}
@@ -111,24 +96,7 @@ export function ComponentCard({
           None. Set it in the part.
         </PanelRow>
       ) : null}
-      {numbers.box === null ? null : (
-        <PanelRow
-          label="Size"
-          unit={lengthUnitLabel(unit)}
-          data-testid="selected-size"
-        >
-          {formatExtents(numbers.box.min, numbers.box.max, unit)}
-        </PanelRow>
-      )}
-      {numbers.volume === null ? null : (
-        <PanelRow
-          label="Volume"
-          unit={volumeUnitLabel(unit)}
-          data-testid="selected-volume"
-        >
-          {formatVolume(numbers.volume, unit)}
-        </PanelRow>
-      )}
+      <SizeRows numbers={numbers} />
       <PanelRow
         label="Position"
         unit={lengthUnitLabel(unit)}
@@ -137,6 +105,7 @@ export function ComponentCard({
         {formatVec3(
           componentPose(instance, evaluation, subPoses).position,
           unit,
+          places,
         )}
       </PanelRow>
       <SegmentedControl<VisibilityMode>

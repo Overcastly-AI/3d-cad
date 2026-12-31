@@ -63,7 +63,7 @@ export function styleInEffect(
 }
 
 export function useDisplayStyle(): DisplayStyle {
-  const preference = usePreferencesStore((state) => state.displayStyle);
+  const preference = usePreferencesStore((state) => state.display_style);
   const graphics = useGraphics();
   return styleInEffect(preference, graphics);
 }
@@ -95,7 +95,7 @@ export function DisplayStyleWatch() {
   const invalidate = useThree((state) => state.invalidate);
   const style = useDisplayStyle();
   const layers = useLookTextures((state) => state.layers);
-  const auto = usePreferencesStore((state) => state.displayStyle === "auto");
+  const auto = usePreferencesStore((state) => state.display_style === "auto");
   useEffect(() => {
     if (useGraphics.getState().known) return;
     useGraphics.setState({

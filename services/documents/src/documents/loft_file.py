@@ -60,7 +60,7 @@ from loft_wire.loft_file import (
 from loft_wire.materials import MaterialAssignment
 from loft_wire.parts import PART_NAME_MAX_LENGTH, PartResponse
 from loft_wire.signatures import STORED_REFERENCES
-from loft_wire.units import LengthUnit
+from loft_wire.units import LengthUnit, MassUnit
 from loft_wire.versions import MAX_PART_VERSIONS_TOTAL_BYTES
 from loft_wire.workspace import copy_name
 from py_kit import ConflictError, ValidationApiError, get_logger
@@ -77,6 +77,7 @@ from documents.custom_features import (
     expanded_size,
     refresh_expansions,
 )
+from documents.db_document_settings import stored_places
 from documents.duplicate import taken_names
 from documents.earlier import stored_members
 from documents.expansion import off_loop
@@ -155,6 +156,8 @@ async def build_loft_tree(session: AsyncSession, part: db.Part) -> LoftTree:
     return LoftTree(
         name=part.name,
         length_unit=cast(LengthUnit, part.length_unit),
+        mass_unit=cast(MassUnit, part.mass_unit),
+        decimal_places="auto" if part.decimal_places is None else part.decimal_places,
         materials=part_materials(stored),
         rollback_feature_id=part.rollback_feature_id,
         features=features,
@@ -580,6 +583,8 @@ async def import_loft(
         name=name,
         folder_id=None,
         length_unit=tree.length_unit,
+        mass_unit=tree.mass_unit,
+        decimal_places=stored_places(tree.decimal_places),
         materials=materials,
         body_names=remap_ids(
             [body.model_dump(mode="json") for body in tree.body_names], mapping

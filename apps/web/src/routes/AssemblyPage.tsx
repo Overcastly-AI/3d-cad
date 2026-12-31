@@ -14,9 +14,6 @@ import {
   fetchAssemblyGraph,
   type InstanceResponse,
   type Mate,
-  redoAssembly,
-  StaleAssemblyVersionError,
-  undoAssembly,
 } from "../api/assemblies";
 import type { ExportFormat } from "../api/exportPart";
 import { fetchAssemblyBom } from "../api/bom";
@@ -34,17 +31,16 @@ import {
 import { AssemblyBrowserRail } from "../assembly/AssemblyBrowserRail";
 import { useGlobalKeys } from "../lib/modalGate";
 import { ComponentCard } from "../components/inspector/ComponentCard";
+import { ElsewhereNotice } from "../components/ElsewhereNotice";
+import { InnerCard } from "../components/inspector/InnerCard";
 import { CopiesCard } from "../components/inspector/CopiesCard";
 import {
   pickedCopies,
   useAssemblyBrowserStore,
 } from "../features/assemblyBrowserStore";
-import {
-  HistoryErrorAlert,
-  historyResyncNotice,
-  type HistoryStepError,
-} from "../components/HistoryErrorAlert";
+import { HistoryErrorAlert } from "../components/HistoryErrorAlert";
 import { DocumentUnitProvider } from "../units/documentUnit";
+import { useOpeningProjection } from "../viewport/useOpeningProjection";
 import { JointHud } from "../components/JointHud";
 import { MateHud } from "../components/MateHud";
 import { MoveInstancePanel } from "../components/MoveInstancePanel";
@@ -77,7 +73,11 @@ import {
 import { componentClashIds, componentName } from "../assembly/subAssemblies";
 import { subFaultNotes } from "../assembly/subFaults";
 import { usePublishAssemblyModel } from "../assembly/usePublishAssemblyModel";
-import { useNestedSolve, useSubAssemblies } from "../assembly/useSubAssemblies";
+import {
+  useInnerParts,
+  useNestedSolve,
+  useSubAssemblies,
+} from "../assembly/useSubAssemblies";
 import { usePartColours } from "../assembly/usePartColours";
 import { usePartLooks } from "../assembly/usePartLooks";
 import {
@@ -93,7 +93,8 @@ import {
   useReleaseWhenSolved,
 } from "../assembly/useMoveSession";
 import { copyBlocker, useCopyComponent } from "../assembly/useCopyComponent";
-import { useAssemblyUnit } from "../assembly/useAssemblyUnit";
+import { useAssemblyHistory } from "../assembly/useAssemblyHistory";
+import { useAssemblySettings } from "../assembly/useAssemblySettings";
 import { useOpenDrawing } from "../assembly/useOpenDrawing";
 import { useFasteners } from "../assembly/useFasteners";
 import { useInterference } from "../assembly/useInterference";
@@ -115,9 +116,8 @@ import {
 import { deriveAssemblySolve } from "../features/assemblySolve";
 import { fetchAssemblyPartDocs } from "../features/assemblyPartDocs";
 import { FloatingPanel } from "../components/FloatingPanel";
-import { executeHistoryStep, signedInUserId } from "../lib/historyStep";
 import { isTypingTarget } from "../lib/isTypingTarget";
-import { type HistoryStep, undoRedoStep } from "../lib/undoRedoShortcut";
+import { undoRedoStep } from "../lib/undoRedoShortcut";
 import { useReducedMotion } from "../lib/useReducedMotion";
 import { useLastCommandStore } from "../shortcuts/lastCommand";
 import { moveBlocker } from "../assembly/assemblyMenus";
@@ -259,6 +259,12 @@ export function AssemblyPage() {
     [graph, partTrees, partMaterials, subs.ready, subs.requests],
   );
   const { nested, subPoses } = useNestedSolve(evaluation, evaluateRequest);
+  const { inner, missing: innerMissing } = useInnerParts(
+    assemblyId,
+    evaluateRequest,
+    evaluation,
+    subs.error,
+  );
   const colourInputs = {
     assemblyId,
     colours: partDocsQuery.data?.colours,
@@ -310,7 +316,7 @@ export function AssemblyPage() {
   // derives its claim from it.
   // ---------------------------------------------------------------------
   const { visibility, hiddenCount, isolatedName, ...viewVerbs } =
-    useInstanceVisibility(instances);
+    useInstanceVisibility(instances, inner);
   const { toggleVisibility, toggleSeveral, isolate, showAll } = viewVerbs;
 
   const [actionError, setActionError] = useState<string | null>(null);
@@ -453,6 +459,8 @@ export function AssemblyPage() {
   const pickedIds = useAssemblyBrowserStore((s) => s.pickedIds);
   const copies = useAssemblyBrowserStore(pickedCopies);
   const pick = useAssemblyBrowserStore((s) => s.pick);
+  const pickedRow = selectedInstanceId === null ? inner.at(picked) : null;
+  const litInView = pickedRow ? inner.drawn(pickedRow) : pickedIds;
   const selectInstance = useCallback((id: string) => {
     setSelectedInstanceId((current) => (current === id ? null : id));
   }, []);
@@ -514,12 +522,8 @@ export function AssemblyPage() {
     setActionError,
   );
 
-  const unit = useAssemblyUnit(
-    assemblyId,
-    lengthUnit,
-    docVersion,
-    refreshGraph,
-  );
+  const settings = useAssemblySettings(assemblyId, graph, refreshGraph);
+  useOpeningProjection(assemblyId);
 
   // Add part: seed the Nth instance APART along +X so a later mate visibly
   // snaps it in; auto-ground the very first instance (the assembly anchor).
@@ -585,8 +589,13 @@ export function AssemblyPage() {
 
   const handleDeleteInstance = useCallback(
     (instance: InstanceResponse) => {
-      if (selectedInstanceId === instance.id) setSelectedInstanceId(null);
-      return removeInstance(instance);
+      const was = selectedInstanceId === instance.id;
+      if (was) setSelectedInstanceId(null);
+      return removeInstance(instance).then((done) => {
+        // Refused: it is still there, and still what is selected.
+        if (!done && was && useAssemblyBrowserStore.getState().picked === null)
+          setSelectedInstanceId((now) => now ?? instance.id);
+      });
     },
     [removeInstance, selectedInstanceId],
   );
@@ -705,8 +714,6 @@ export function AssemblyPage() {
   const drawnInstances = fasteners.withoutReplaced(
     withoutPattern(sceneInstances, replacedPatternId),
   );
-  const canUndo = graph?.can_undo ?? false;
-  const canRedo = graph?.can_redo ?? false;
   /** Any graph mutation in flight — history must never race its version. */
   const mutationInFlight =
     busy ||
@@ -715,95 +722,31 @@ export function AssemblyPage() {
     fasteners.writing ||
     copying ||
     submitting ||
-    unit.busy ||
+    Object.values(settings).some((setting) => setting.busy) ||
     addingPartId !== null ||
     move.committing ||
     jointDialog.submitting ||
     drive.committing;
-  /** Which step is in flight (drives the honest hold caption), or null. */
-  const [historyStep, setHistoryStep] = useState<HistoryStep | null>(null);
-  const historyInFlight = useRef(false);
-  /** A non-stale undo/redo failure, surfaced in the viewport HUD. */
-  const [historyError, setHistoryError] = useState<HistoryStepError | null>(
-    null,
-  );
-
-  const runHistoryStep = useCallback(
-    (step: HistoryStep) => {
-      // One graph rewrite at a time: repeats (held chord / double click) AND
-      // any in-flight mutation are ignored until the write settles.
-      if (historyInFlight.current || mutationInFlight || graph === undefined) {
-        return;
-      }
-      historyInFlight.current = true;
-      setHistoryStep(step);
-      setHistoryError(null);
-      void (async () => {
-        try {
-          const outcome = await executeHistoryStep(step, {
-            // Mirror every other assembly mutation: echo the cached graph's
-            // token as the expected version.
-            version: () => docVersion,
-            run: (s, expected) =>
-              s === "undo"
-                ? undoAssembly(assemblyId, expected)
-                : redoAssembly(assemblyId, expected),
-            versionOf: (g) => g.doc_version,
-            // Boundary no-op (clean 200): adopt the echoed graph (fresh
-            // can_undo/can_redo) — doc_version is unchanged, so no downstream
-            // query refetches and no re-solve fires.
-            adoptNoOp: (g) =>
-              queryClient.setQueryData(["assembly", assemblyId], g),
-            onRestored: async () => {
-              // A REAL restore: the graph changed under the session — drop
-              // the mate-authoring picks/pending value and the selection (the
-              // assembly analog of the part page's measure-disarm hygiene,
-              // only after the version-changed discriminator confirms it),
-              // then resync through the shared invalidation path.
-              useMateAuthoringStore.getState().clear();
-              setSelectedInstanceId(null);
-              await refreshGraph();
-            },
-            isStale: (error) => error instanceof StaleAssemblyVersionError,
-            // Someone else moved the graph: the design doc's soft reload —
-            // resync quietly; the user re-issues against what they now see.
-            resync: () => refreshGraph(),
-            // A step that resolves after a sign-in as someone else is dropped,
-            // never adopted into the cache that was cleared for them
-            // (UNDO-REDO-USER-SWITCH-RACE-1).
-            owner: signedInUserId,
-          });
-          if (outcome.kind === "failed") {
-            setHistoryError({ step, message: outcome.message });
-          } else if (outcome.kind === "stale") {
-            // The step never ran — the graph moved in another window. Same
-            // reasoning as the part page: a quiet resync that changes what is
-            // on screen must say it did, or the user cannot tell their key
-            // from somebody else's edit.
-            setHistoryError(historyResyncNotice(step, "assembly"));
-          }
-        } finally {
-          historyInFlight.current = false;
-          setHistoryStep(null);
-        }
-      })();
-    },
-    [
-      mutationInFlight,
-      graph,
-      docVersion,
-      assemblyId,
-      queryClient,
-      refreshGraph,
-    ],
-  );
-
-  const triggerUndo = useCallback(() => {
-    if (canUndo) runHistoryStep("undo");
-  }, [canUndo, runHistoryStep]);
-  const triggerRedo = useCallback(() => {
-    if (canRedo) runHistoryStep("redo");
-  }, [canRedo, runHistoryStep]);
+  const {
+    canUndo,
+    canRedo,
+    historyStep,
+    historyError,
+    dismissHistoryError,
+    undo,
+    redo,
+    dropWaiting,
+  } = useAssemblyHistory({
+    assemblyId,
+    graph,
+    writing: mutationInFlight,
+    writeError: actionError,
+    refreshGraph,
+    onRestored: useCallback(() => {
+      useMateAuthoringStore.getState().clear();
+      setSelectedInstanceId(null);
+    }, []),
+  });
 
   // Move is offered for the selected component; a grounded one says why not.
 
@@ -919,24 +862,6 @@ export function AssemblyPage() {
 
   const canMate = instances.length >= 2;
   const canCheckInterference = evaluateRequest !== null && canMate;
-  useAssemblyKeys({
-    canMate,
-    canCheckInterference,
-    runInterference,
-    toggleTool,
-    selectedInstanceId,
-    copies,
-    hiddenCount,
-    isolate,
-    showAll,
-    toggleVisibility,
-    toggleSeveral,
-    selectedInstance,
-    startMove,
-    jointDialogOpen: jointDialog.open,
-    copyComponent,
-    toggleAdd,
-  });
 
   // One predicate owns "who holds Ctrl+Z right now": an armed mate tool or the
   // open part picker. Both the keyboard effect below and the band's disabled
@@ -962,19 +887,31 @@ export function AssemblyPage() {
   // text field (the mate value input, the picker's filter) keeps its NATIVE
   // undo — the typing-target guard is resolved inside the pure grammar helper.
   useEffect(() => {
-    if (historyLockReason !== null) return;
+    if (historyLockReason !== null) {
+      dropWaiting();
+      return;
+    }
     const onKeyDown = (event: KeyboardEvent) => {
       const step = undoRedoStep(event, isTypingTarget(event.target));
       if (step === null) return;
       // The chord is ours in the workspace even at a history bound — swallow
       // it so the browser never runs its own undo behind the tool.
       event.preventDefault();
-      if (step === "undo") triggerUndo();
-      else triggerRedo();
+      // A held key steps as fast as the steps are done, and stops with it.
+      if (event.repeat && (mutationInFlight || historyStep !== null)) return;
+      if (step === "undo") undo();
+      else redo();
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [historyLockReason, triggerUndo, triggerRedo]);
+  }, [
+    historyLockReason,
+    mutationInFlight,
+    historyStep,
+    undo,
+    redo,
+    dropWaiting,
+  ]);
 
   const onInstance =
     (act: (instance: InstanceResponse) => unknown) => (id: string) => {
@@ -991,6 +928,7 @@ export function AssemblyPage() {
     moving: movingInstance,
     writing: copyWriting,
     view: { visibility, hiddenCount, ...viewVerbs },
+    inner,
     jointDialog,
     drive,
     fasteners,
@@ -1010,6 +948,25 @@ export function AssemblyPage() {
     },
     adding: addOpen,
     checking: clashBusy,
+  });
+  useAssemblyKeys({
+    canMate,
+    canCheckInterference,
+    runInterference,
+    toggleTool,
+    selectedInstanceId,
+    copies,
+    hiddenCount,
+    inside: pickedRow === null ? null : menus.inside(pickedRow).actions,
+    isolate,
+    showAll,
+    toggleVisibility,
+    toggleSeveral,
+    selectedInstance,
+    startMove,
+    jointDialogOpen: jointDialog.open,
+    copyComponent,
+    toggleAdd,
   });
 
   // ---------------------------------------------------------------------
@@ -1110,7 +1067,7 @@ export function AssemblyPage() {
   );
 
   return (
-    <DocumentUnitProvider unit={lengthUnit}>
+    <DocumentUnitProvider unit={lengthUnit} document={graph?.assembly}>
       <div className="flex h-full flex-col">
         <AssemblyHeader
           assembly={graph?.assembly}
@@ -1120,7 +1077,7 @@ export function AssemblyPage() {
             tool !== null ? mateToolLabel(tool) : addOpen ? "Add part" : null
           }
           lengthUnit={lengthUnit}
-          unit={unit}
+          settings={settings}
           exporter={gatedExporter}
           exportBlockedReason={exportBlockedReason}
           exportGate={exportGate}
@@ -1137,8 +1094,8 @@ export function AssemblyPage() {
                 mutationInFlight ? "Waiting for the current edit…" : null
               }
               historyLockReason={historyLockReason ?? undefined}
-              onUndo={triggerUndo}
-              onRedo={triggerRedo}
+              onUndo={undo}
+              onRedo={redo}
               canAddPart={graph !== undefined}
               onAddPart={() => setAddOpen((open) => !open)}
               fastener={fasteners.band}
@@ -1284,9 +1241,13 @@ export function AssemblyPage() {
                   hiddenCount={hiddenCount}
                   onShowAll={showAll}
                 />
+                <ElsewhereNotice
+                  row={pickedRow}
+                  openOwner={(row) => menus.inside(row).actions.openOwner()}
+                />
                 <HistoryErrorAlert
                   error={historyError}
-                  onDismiss={() => setHistoryError(null)}
+                  onDismiss={dismissHistoryError}
                 />
                 {actionError ? (
                   <div
@@ -1334,7 +1295,7 @@ export function AssemblyPage() {
               reducedMotion={reducedMotion}
               selectedInstanceId={menus.menuInstanceId ?? selectedInstanceId}
               // An open command lights what it is about itself.
-              {...(command === null ? { alsoLit: pickedIds } : {})}
+              {...(command === null ? { alsoLit: litInView } : {})}
               onSelectInstance={selectInstance}
               overlaysByInstance={overlaysByInstance}
               clashingInstanceIds={clashIds.measured}
@@ -1373,6 +1334,9 @@ export function AssemblyPage() {
             graph={graph}
             graphError={graphQuery.error}
             nested={nested}
+            inner={inner}
+            innerMissing={innerMissing}
+            clashingInside={clashIds}
             solve={solve}
             partTrees={partTrees}
             partNames={partNames}
@@ -1422,6 +1386,13 @@ export function AssemblyPage() {
                     evaluation={evaluation}
                     visibility={visibility}
                     onVisibility={viewVerbs.setModeOfSeveral}
+                    onClear={() => pick(null)}
+                  />
+                ) : pickedRow !== null ? (
+                  <InnerCard
+                    row={pickedRow}
+                    inner={inner}
+                    view={menus.inside(pickedRow)}
                     onClear={() => pick(null)}
                   />
                 ) : selectedInstance === null ? null : (

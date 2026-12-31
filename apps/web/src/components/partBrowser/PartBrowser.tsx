@@ -89,6 +89,8 @@ import { useRowReorder, type FeatureOrderRefusal } from "./useRowReorder";
 export interface FeatureMoves {
   up: (() => void) | undefined;
   down: (() => void) | undefined;
+  /** Asked for on the timeline, where they go left and right. */
+  sideways?: true;
 }
 
 export interface PartBrowserProps {
@@ -138,6 +140,8 @@ export interface PartBrowserProps {
   renameError?: string | null;
   onReorder?:
     ((order: string[]) => Promise<FeatureOrderRefusal | null>) | undefined;
+  /** A dragged feature stays where it is, and why. */
+  onNotMoved?: ((message: string) => void) | undefined;
   /** Update out-of-date plugin features; `null` updates them all. */
   onUpdatePlugins?:
     ((featureIds: readonly string[] | null) => void) | undefined;
@@ -539,6 +543,7 @@ export function PartBrowser(props: PartBrowserProps) {
     selectedFeatureId,
     renaming: renamingKey !== null,
     onReorder,
+    onNotMoved: props.onNotMoved,
     rowElement: (id) => elementOf(featureKey(id)),
     onMoved: (id) => {
       // Only if the keyboard was on the tree: not out of an open editor.
@@ -1010,39 +1015,51 @@ export function PartBrowser(props: PartBrowserProps) {
                 const { id } = row.feature;
                 const dropHere = dropping?.targetId === id ? dropping : null;
                 const refusedHere = refused?.targetId === id ? refused : null;
-                return [
-                  row === firstRolledBack ? (
-                    <li
-                      key={`${id}:stop`}
-                      role="none"
-                      data-testid="browser-rolled-back"
-                      className="mx-3 mt-1 border-t border-dashed border-etch pt-0.5 font-body text-xs text-gauge"
-                    >
-                      Rolled back
-                    </li>
-                  ) : null,
-                  dropHere !== null && !dropHere.after ? (
-                    <DropLine key={`${id}:drop`} conflict={dropHere.conflict} />
-                  ) : null,
-                  refusedHere !== null && !refusedHere.after ? (
-                    <Keyed key={`${id}:refused`}>{refusal}</Keyed>
-                  ) : null,
-                  featureRow(row),
-                  <Keyed key={`${id}:notes`}>{notesFor(row)}</Keyed>,
-                  <Keyed key={`${id}:members`}>{memberRows(row)}</Keyed>,
-                  (under.get(id) ?? []).map((sketch) => [
-                    featureRow(sketch),
-                    <Keyed key={`${sketch.feature.id}:notes`}>
-                      {notesFor(sketch)}
-                    </Keyed>,
-                  ]),
-                  dropHere?.after === true ? (
-                    <DropLine key={`${id}:drop`} conflict={dropHere.conflict} />
-                  ) : null,
-                  refusedHere?.after === true ? (
-                    <Keyed key={`${id}:refused`}>{refusal}</Keyed>
-                  ) : null,
-                ];
+                // Keyed: a row that moves in the list keeps its element, and with
+                // it the pointer that is dragging it.
+                return (
+                  <Keyed key={id}>
+                    {[
+                      row === firstRolledBack ? (
+                        <li
+                          key={`${id}:stop`}
+                          role="none"
+                          data-testid="browser-rolled-back"
+                          className="mx-3 mt-1 border-t border-dashed border-etch pt-0.5 font-body text-xs text-gauge"
+                        >
+                          Rolled back
+                        </li>
+                      ) : null,
+                      dropHere !== null && !dropHere.after ? (
+                        <DropLine
+                          key={`${id}:drop`}
+                          conflict={dropHere.conflict}
+                        />
+                      ) : null,
+                      refusedHere !== null && !refusedHere.after ? (
+                        <Keyed key={`${id}:refused`}>{refusal}</Keyed>
+                      ) : null,
+                      featureRow(row),
+                      <Keyed key={`${id}:notes`}>{notesFor(row)}</Keyed>,
+                      <Keyed key={`${id}:members`}>{memberRows(row)}</Keyed>,
+                      (under.get(id) ?? []).map((sketch) => [
+                        featureRow(sketch),
+                        <Keyed key={`${sketch.feature.id}:notes`}>
+                          {notesFor(sketch)}
+                        </Keyed>,
+                      ]),
+                      dropHere?.after === true ? (
+                        <DropLine
+                          key={`${id}:drop`}
+                          conflict={dropHere.conflict}
+                        />
+                      ) : null,
+                      refusedHere?.after === true ? (
+                        <Keyed key={`${id}:refused`}>{refusal}</Keyed>
+                      ) : null,
+                    ]}
+                  </Keyed>
+                );
               })}
             </ul>
           </li>

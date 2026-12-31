@@ -14,41 +14,51 @@ import { mateInstanceIds } from "./mates";
 import { partNameOf } from "./partFailures";
 
 /** One part, and every component that is a copy of it. */
-export interface ComponentGroup {
+export interface ComponentGroup<T = InstanceResponse> {
   readonly key: string;
   /** The part's name. A component alone is shown by its own name instead. */
   readonly name: string;
   readonly fastener: boolean;
   /** In the order they were added; never empty. */
-  readonly instances: readonly InstanceResponse[];
+  readonly instances: readonly T[];
+  /** A copy listed by itself while others are too: its row keeps the number. */
+  readonly numbered?: true;
 }
 
-export interface ComponentGroups {
-  readonly parts: readonly ComponentGroup[];
-  readonly fasteners: readonly ComponentGroup[];
+export interface ComponentGroups<T = InstanceResponse> {
+  readonly parts: readonly ComponentGroup<T>[];
+  readonly fasteners: readonly ComponentGroup<T>[];
 }
 
 /**
  * The component rows, in order of first use. Copies of one part share a row.
  * Library screws of one size are written into the project more than once, so
  * those are matched by their designation and by what they are made of, which is
- * said where one size comes in several.
+ * said where one size comes in several. With *identical* off (a setting), every
+ * component has its own row.
  */
-export function componentGroups(
-  instances: readonly InstanceResponse[],
-  isFastener: (instance: InstanceResponse) => boolean,
-  documentName: (instance: InstanceResponse) => string | undefined = () =>
-    undefined,
-  materialOf: (instance: InstanceResponse) => string | undefined = () =>
-    undefined,
-): ComponentGroups {
+export function componentGroups<
+  T extends Pick<
+    InstanceResponse,
+    "id" | "name" | "ref_document_id" | "ref_document_kind"
+  >,
+>(
+  instances: readonly T[],
+  isFastener: (instance: T) => boolean,
+  documentName: (instance: T) => string | undefined = () => undefined,
+  materialOf: (instance: T) => string | undefined = () => undefined,
+  identical = true,
+): ComponentGroups<T> {
+  const copies = new Map<string, number>();
   const groups = new Map<
     string,
     {
       name: string;
       fastener: boolean;
       material?: string | undefined;
-      instances: InstanceResponse[];
+      /** What its copies have in common. */
+      same: string;
+      instances: T[];
     }
   >();
   for (const instance of instances) {
@@ -56,24 +66,35 @@ export function componentGroups(
     // A copy can be renamed; the row they share keeps the part's name.
     const name = documentName(instance) ?? partNameOf(instance.name);
     const material = fastener ? materialOf(instance) : undefined;
-    const key = fastener
+    const same = fastener
       ? `fastener:${name}:${material ?? ""}`
       : `${instance.ref_document_kind}:${instance.ref_document_id}`;
+    copies.set(same, (copies.get(same) ?? 0) + 1);
+    const key = identical ? same : `alone:${instance.id}`;
     const group = groups.get(key);
     if (group === undefined) {
-      groups.set(key, { name, fastener, material, instances: [instance] });
+      groups.set(key, {
+        name,
+        fastener,
+        material,
+        same,
+        instances: [instance],
+      });
     } else group.instances.push(instance);
   }
   const sizes = new Map<string, number>();
   for (const { name, fastener } of groups.values())
     if (fastener) sizes.set(name, (sizes.get(name) ?? 0) + 1);
-  const all = [...groups].map(([key, { name, material, ...group }]) => ({
+  const all = [...groups].map(([key, { name, material, same, ...group }]) => ({
     key,
     name:
       group.fastener && (sizes.get(name) ?? 0) > 1
         ? `${name}, ${material ?? "no material"}`
         : name,
     ...group,
+    ...(!identical && (copies.get(same) ?? 0) > 1
+      ? { numbered: true as const }
+      : {}),
   }));
   return {
     parts: all.filter((group) => !group.fastener),

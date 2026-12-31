@@ -66,6 +66,7 @@ from loft_wire.features import MAX_PATTERN_COUNT
 from geometry.kernel.boolean_guard import ChainVolume, guarded_variadic
 from geometry.kernel.lumps import assemble_lumps
 from geometry.kernel.removal import removal_reaches_body
+from geometry.kernel.stitch import stitch_cuts
 from geometry.kernel.types import BodyShape
 
 #: Minimum magnitude (mm-agnostic) for a direction/axis vector to define a
@@ -275,6 +276,9 @@ def _cut_and_finalize(
         PatternError: the OCCT cut failed or removed the entire body.
         PatternDisjointError: the cut changed the body's lump count.
     """
+    if chain is not None and (stitched := stitch_cuts(body, tools, chain.volume)):
+        cut, chain.volume = stitched
+        return cut
     lump_count = len(body.solids())
 
     def finish(solids: list[Solid]) -> BodyShape:

@@ -12,6 +12,7 @@ import {
   DistanceIcon,
   FastenerIcon,
   FixedIcon,
+  FolderIcon,
   HazardIcon,
   JointIcon,
   MirrorIcon,
@@ -31,13 +32,30 @@ type RowState = Pick<BrowserRowProps, "rowKey" | "level" | "tabStop" | "on"> & {
   lit?: boolean;
 };
 
-export type ComponentKind = "part" | "sub-assembly" | "fastener";
+export type ComponentKind =
+  | "part"
+  | "sub-assembly"
+  | "fastener"
+  /** Rows for several, inside a sub-assembly. */
+  | "fasteners"
+  | "pattern"
+  | "mirror";
 
 const COMPONENT_ICON: Record<ComponentKind, ReactNode> = {
   part: <BodyIcon size={16} />,
   "sub-assembly": <AssemblyIcon size={16} />,
   fastener: <FastenerIcon size={16} />,
+  fasteners: <FolderIcon size={16} />,
+  pattern: <PatternIcon size={16} />,
+  mirror: <MirrorIcon size={16} />,
 };
+/** Said by the row's name already. */
+const NAMED = new Set<ComponentKind>([
+  "part",
+  "fasteners",
+  "pattern",
+  "mirror",
+]);
 
 /** What is true of one component, or of every copy behind one row. */
 export interface ComponentFacts {
@@ -72,6 +90,7 @@ export const ComponentRow = memo(function ComponentRow({
   open,
   holdsSelected = false,
   renaming = false,
+  inside = false,
   grounded,
   loose,
   moves,
@@ -91,14 +110,19 @@ export const ComponentRow = memo(function ComponentRow({
     /** More than one: this row stands for all of them. */
     copies: number;
     open?: boolean | undefined;
-    /** Folded over the selected copy. */
+    /** Folded over the selected copy, or over a part inside. */
     holdsSelected?: boolean;
     renaming?: boolean;
+    /** It belongs to a sub-assembly: *id* is the path down to it. */
+    inside?: boolean;
   }) {
   const shared = copies > 1;
+  // A mirror of one component still holds a copy, not itself.
+  const counted = shared || (NAMED.has(kind) && kind !== "part");
+  const prefix = inside ? "inner" : shared ? "copies" : "instance";
   const said = [
-    shared ? `${copies} of them` : "",
-    kind === "part" ? "" : kind,
+    counted ? `${copies} of them` : "",
+    NAMED.has(kind) ? "" : kind,
     some(grounded, "grounded"),
     some(loose, "under-constrained"),
     failed ? "failed" : "",
@@ -125,12 +149,10 @@ export const ComponentRow = memo(function ComponentRow({
       bad={failed}
       dim={view === "hidden" || outOfDate !== null}
       view={view}
-      count={shared ? `×${copies}` : undefined}
-      testId={shared ? `copies-select-${id}` : `instance-select-${id}`}
-      toggleTestId={shared ? `copies-toggle-${id}` : undefined}
-      viewTestId={
-        shared ? `copies-visibility-${id}` : `instance-visibility-${id}`
-      }
+      count={counted ? `×${copies}` : undefined}
+      testId={`${prefix}-select-${id}`}
+      toggleTestId={open === undefined ? undefined : `${prefix}-toggle-${id}`}
+      viewTestId={`${prefix}-visibility-${id}`}
       end={
         <>
           {someHidden > 0 ? <Word>{someHidden} hidden</Word> : null}

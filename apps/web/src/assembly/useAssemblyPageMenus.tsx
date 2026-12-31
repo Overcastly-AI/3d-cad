@@ -7,6 +7,7 @@ import { useNavigate } from "@tanstack/react-router";
 import { useEffect } from "react";
 
 import type { InstanceResponse, MateResponse } from "../api/assemblies";
+import { useAssemblyBrowserStore } from "../features/assemblyBrowserStore";
 import { useLastCommandStore } from "../shortcuts/lastCommand";
 import {
   visibilityModeOf,
@@ -16,6 +17,8 @@ import {
 import type { AssemblyCommand } from "./assemblyCommands";
 import { useEditInPlace } from "./InContextIssues";
 import { isJoint, jointLabels } from "./joints";
+import type { InnerActions } from "./assemblyMenus";
+import type { InnerParts, InnerRow } from "./innerParts";
 import { mateLabel, mateTags, mateToolLabel } from "./mates";
 import { isParametricMate, useMateAuthoringStore } from "./mateStore";
 import { usePatternPickStore } from "./patternStore";
@@ -49,7 +52,13 @@ export interface AssemblyPageMenusInput extends Pick<
     setVisibilityMode: (id: string, mode: VisibilityMode) => void;
     isolate: (id: string) => void;
     showAll: () => void;
+    modeInside: (row: InnerRow) => VisibilityMode;
+    setModeInside: (row: InnerRow, mode: VisibilityMode) => void;
+    toggleInside: (row: InnerRow) => void;
+    isolateInside: (row: InnerRow) => void;
   };
+  /** What is inside the sub-assemblies. */
+  inner: InnerParts;
   jointDialog: JointDialogApi;
   drive: JointDriveApi;
   fasteners: FastenersApi;
@@ -98,7 +107,8 @@ function driveBlocker(
 }
 
 export function useAssemblyPageMenus(page: AssemblyPageMenusInput) {
-  const { instances, mates, command, view, drive, fasteners, writing } = page;
+  const { instances, mates, command, view, drive, fasteners, writing, inner } =
+    page;
   const navigate = useNavigate();
   const editInPlace = useEditInPlace(page.assemblyId);
   const tool = useMateAuthoringStore((s) => s.tool);
@@ -124,20 +134,66 @@ export function useAssemblyPageMenus(page: AssemblyPageMenusInput) {
     if (checking) note("assembly", "interference");
   }, [checking, note]);
 
-  const openDocument = (instance: InstanceResponse) =>
-    void (instance.ref_document_kind === "assembly"
+  const openDocument = (kind: "part" | "assembly", id: string) =>
+    void (kind === "assembly"
       ? navigate({
           to: "/assemblies/$assemblyId",
-          params: { assemblyId: instance.ref_document_id },
+          params: { assemblyId: id },
         })
-      : navigate({
-          to: "/parts/$partId",
-          params: { partId: instance.ref_document_id },
-        }));
+      : navigate({ to: "/parts/$partId", params: { partId: id } }));
+
+  const { setSelected } = page;
+  /** The same for what is inside a sub-assembly. */
+  const inside = (
+    row: InnerRow,
+  ): { visibility: VisibilityMode; actions: InnerActions } => {
+    // Copies of one part are opened as that part.
+    const [first] = row.is === "set" ? row.parts : [row];
+    const alike =
+      row.is === "part" || row.kind === "copies" ? (first ?? null) : null;
+    const own = row.is === "part" && !row.copy ? row : null;
+    const [occurrenceId] = own === null ? [] : inner.drawn(own);
+    return {
+      visibility: view.modeInside(row),
+      actions: {
+        open:
+          alike === null || alike.kind === "fastener"
+            ? null
+            : {
+                kind: alike.kind,
+                run: () =>
+                  openDocument(
+                    alike.kind === "part" ? "part" : "assembly",
+                    alike.documentId,
+                  ),
+              },
+        editInPlace:
+          own?.kind === "part" && occurrenceId !== undefined
+            ? () => editInPlace(own.documentId, occurrenceId)
+            : null,
+        select:
+          row.is === "part"
+            ? null
+            : () => {
+                setSelected(null);
+                useAssemblyBrowserStore.getState().pick(row.key);
+              },
+        openOwner: () => openDocument("assembly", row.owner.documentId),
+        toggleVisibility: () => view.toggleInside(row),
+        isolate: () => view.isolateInside(row),
+        setVisibility: (mode) => view.setModeInside(row, mode),
+      },
+    };
+  };
 
   /** What can be done with a component: its menu, and the right panel. */
-  const component: AssemblyMenusInput["component"] = (instance) => {
+  const component: AssemblyMenusInput["component"] = (
+    instance,
+    occurrenceId,
+  ) => {
     const { id } = instance;
+    const pointed =
+      occurrenceId === undefined ? null : inner.drawnAs(occurrenceId);
     const fastener = fasteners.editable(instance);
     return {
       state: {
@@ -150,7 +206,13 @@ export function useAssemblyPageMenus(page: AssemblyPageMenusInput) {
         // A library fastener's own part is read-only.
         ...(fastener
           ? { editFastener: () => fasteners.openEdit(instance) }
-          : { open: () => openDocument(instance) }),
+          : {
+              open: () =>
+                openDocument(
+                  instance.ref_document_kind,
+                  instance.ref_document_id,
+                ),
+            }),
         ...(!fastener && instance.ref_document_kind === "part"
           ? { editInPlace: () => editInPlace(instance.ref_document_id, id) }
           : {}),
@@ -167,6 +229,17 @@ export function useAssemblyPageMenus(page: AssemblyPageMenusInput) {
         pattern: () => page.patterns.createFrom(id),
         mirror: () => page.mirrors.createFrom(id),
         remove: () => void page.remove(instance),
+        ...(pointed === null
+          ? {}
+          : {
+              selectInside: {
+                name: pointed.name,
+                run: () => {
+                  setSelected(null);
+                  useAssemblyBrowserStore.getState().pick(pointed.key);
+                },
+              },
+            }),
       },
     };
   };
@@ -177,6 +250,10 @@ export function useAssemblyPageMenus(page: AssemblyPageMenusInput) {
     selectedInstanceId: page.selectedInstanceId,
     setSelected: page.setSelected,
     dropPress: page.dropPress,
+    drawnInside: (key) => {
+      const row = inner.at(key);
+      return row === null ? [] : inner.drawn(row);
+    },
     partsList: page.partsList,
     showAll: view.hiddenCount > 0 ? view.showAll : null,
     command:
@@ -222,5 +299,5 @@ export function useAssemblyPageMenus(page: AssemblyPageMenusInput) {
       };
     },
   });
-  return { ...menus, component };
+  return { ...menus, component, inside };
 }

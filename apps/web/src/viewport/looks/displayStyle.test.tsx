@@ -55,7 +55,7 @@ beforeEach(() => {
     later.push({ at: now + cost, run }),
   );
   vi.stubGlobal("cancelAnimationFrame", () => undefined);
-  usePreferencesStore.setState({ displayStyle: "auto" });
+  usePreferencesStore.setState({ display_style: "auto" });
   useGraphics.setState({ known: true, limit: null });
   render(<DisplayStyleWatch />);
 });

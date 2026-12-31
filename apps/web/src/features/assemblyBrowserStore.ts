@@ -29,6 +29,19 @@ export const componentKey = (instanceId: string) => `component:${instanceId}`;
 export const mateKey = (mateId: string) => `mate:${mateId}`;
 export const patternKey = (patternId: string) => `pattern:${patternId}`;
 export const mirrorKey = (mirrorId: string) => `mirror:${mirrorId}`;
+/** A component inside a sub-assembly, by the instance ids down to it. */
+export const innerKey = (path: readonly string[]) => `inner:${path.join("/")}`;
+export const innerPath = (key: string | null): readonly string[] | null =>
+  key?.startsWith("inner:") === true
+    ? (key.slice("inner:".length).split("|")[0] ?? "").split("/")
+    : null;
+/** A row for several of the components at *path*, by what they share. */
+export const innerSetKey = (path: readonly string[], what: string) =>
+  `${innerKey(path)}|${what}`;
+
+/** What was asked of a component inside a sub-assembly that only its own
+ * assembly can do. */
+export type AskedInside = "remove" | "rename";
 
 interface AssemblyBrowserState {
   assemblyId: string | null;
@@ -44,6 +57,9 @@ interface AssemblyBrowserState {
   renaming: { id: string; was: string } | null;
   /** A row to scroll to and focus as soon as it is on screen. */
   focusRequest: string | null;
+  /** Something was asked of the picked row that is done in another document:
+   * the page says where, until something else is picked. */
+  elsewhere: AskedInside | null;
   setAssembly: (assemblyId: string) => void;
   setOpen: (keys: string | readonly string[], open: boolean) => void;
   setQuery: (query: string) => void;
@@ -53,6 +69,7 @@ interface AssemblyBrowserState {
   pick: (key: string | null, instanceIds?: readonly string[]) => void;
   rename: (component: { id: string; was: string } | null) => void;
   requestFocus: (key: string | null) => void;
+  askElsewhere: (asked: AskedInside | null) => void;
 }
 
 const SHOWING_ALL = { query: "", filter: "all" as AssemblyFilter };
@@ -64,6 +81,7 @@ const FRESH = {
   pickedIds: NOTHING,
   renaming: null,
   focusRequest: null,
+  elsewhere: null,
 };
 
 export const useAssemblyBrowserStore = create<AssemblyBrowserState>(
@@ -86,10 +104,11 @@ export const useAssemblyBrowserStore = create<AssemblyBrowserState>(
     clearSearch: () => set(SHOWING_ALL),
     pick: (picked, pickedIds = NOTHING) => {
       if (picked === null && get().picked === null) return;
-      set({ picked, pickedIds });
+      set({ picked, pickedIds, elsewhere: null });
     },
     rename: (renaming) => set({ renaming }),
     requestFocus: (focusRequest) => set({ focusRequest }),
+    askElsewhere: (elsewhere) => set({ elsewhere }),
   }),
 );
 

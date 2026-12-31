@@ -94,6 +94,7 @@ import { useHoleSettingsStore } from "../../features/holeSettings";
 import { pluginErrorSentence } from "../../features/customFeature";
 import { useHeldUnit } from "../../units/documentUnit";
 import type { EditorFormulas } from "./useEditorFormulas";
+import type { OpenEditor } from "./openEditor";
 import type { PartDocument } from "./usePartDocument";
 import type { PartBody } from "./usePartBody";
 import type { FeatureCatalog } from "./useFeatureCatalog";
@@ -104,7 +105,7 @@ import {
   basisOf,
   ChangedElsewhereError,
 } from "../../lib/saveOver";
-import { writeOverFeature } from "./writeFromFresh";
+import { FeatureChangedError, writeOverFeature } from "./writeFromFresh";
 
 /**
  * The envelope with the editor's formulas whose fields it carries (none:
@@ -130,7 +131,7 @@ type FeatureSubmitParams = Pick<PartDocument, "partId" | "lengthUnit"> &
   Pick<FeatureCatalog, "features"> &
   Pick<
     EditorSeat,
-    "setSelectedFeatureId" | "setEditorSaving" | "setEditorError" | "setEditor"
+    "setSelectedFeatureId" | "setSavingEditor" | "setEditorError" | "setEditor"
   > &
   Pick<
     TreeWrites,
@@ -138,7 +139,24 @@ type FeatureSubmitParams = Pick<PartDocument, "partId" | "lengthUnit"> &
     | "beginTreeWrite"
     | "endTreeWrite"
     | "noteWrittenTreeVersion"
-  >;
+  > & {
+    /** A save failed after its editor was closed: say it outside the editors. */
+    onClosedFailure: (message: string) => void;
+  };
+
+function failureSentence(error: unknown, fallback: string): string {
+  if (error instanceof FeatureWriteError)
+    return pluginErrorSentence(error.code, error.message);
+  return error instanceof Error ? error.message : fallback;
+}
+
+/** *name*, counted on past the names in *taken*. */
+function freeName(name: string, taken: ReadonlySet<string>): string {
+  const [, stem = name, count = "1"] = /^(.*?)(\d+)$/.exec(name) ?? [];
+  let next = name;
+  for (let n = Number(count) + 1; taken.has(next); n += 1) next = `${stem}${n}`;
+  return next;
+}
 
 export function useFeatureSubmit({
   partId,
@@ -147,13 +165,14 @@ export function useFeatureSubmit({
   editor,
   features,
   setSelectedFeatureId,
-  setEditorSaving,
+  setSavingEditor,
   setEditorError,
   setEditor,
   refreshTreeAndBody,
   beginTreeWrite,
   endTreeWrite,
   noteWrittenTreeVersion,
+  onClosedFailure,
 }: FeatureSubmitParams) {
   // The shared save path for either body-affecting feature: read the freshest
   // tree_version, retry once on a stale-version race, then invalidate the tree
@@ -176,9 +195,17 @@ export function useFeatureSubmit({
   useEffect(() => {
     created.current = basisOf<FeatureResponse>(null);
   }, [creating]);
-  // One write at a time: two commits in one breath (a double Enter, OK and
-  // Enter together) must not create the feature twice.
-  const inFlight = useRef(false);
+  // Two commits in one breath (a double Enter, OK and Enter together) must not
+  // create the feature twice: an opening of an editor is saved once.
+  const taken = useRef(new WeakSet<OpenEditor>());
+  // One write at a time: the next waits for the reply, not for the rebuild.
+  const lastWrite = useRef<Promise<void>>(Promise.resolve());
+  // Created, but not in the tree this window has read yet.
+  const unlisted = useRef(new Set<string>());
+  // A reply is for the editor that was saved, which may be closed by then and
+  // another one open.
+  const openNow = useRef(editor);
+  openNow.current = editor;
   const runFeatureSave = useCallback(
     (
       createEnvelope: (version: number) => FeatureCreate,
@@ -189,9 +216,13 @@ export function useFeatureSubmit({
       /** Runs once the server has accepted the write, before the refresh. */
       onSaved?: () => void,
     ) => {
-      if (inFlight.current) return;
-      inFlight.current = true;
-      setEditorSaving(true);
+      const saved = editor;
+      if (saved === null || taken.current.has(saved)) return;
+      taken.current.add(saved);
+      const isOpen = () => openNow.current === saved;
+      const done = () =>
+        setSavingEditor((saving) => (saving === saved ? null : saving));
+      setSavingEditor(saved);
       setEditorError(null);
       // The editor's formulas ride on the envelope (PART-PARAMETERS step 8).
       const session = formulaSession;
@@ -216,8 +247,17 @@ export function useFeatureSubmit({
       // The body on screen is superseded from HERE, not from when the reply
       // lands — see the tree-write block above.
       beginTreeWrite();
+      const turn = lastWrite.current;
+      let answered = () => {};
+      lastWrite.current = new Promise((resolve) => (answered = resolve));
+      let name =
+        features.find((one) => one.id === featureId)?.name ??
+        createEnvelope(0).name;
+      let listed: string | null = null;
       void (async () => {
         try {
+          await turn;
+          if (isCreate) name = freeName(name, unlisted.current);
           const attempt = async (
             version: number,
             _: unknown,
@@ -226,7 +266,10 @@ export function useFeatureSubmit({
             isCreate && basis.opened === null
               ? createFeature(
                   partId,
-                  withFormulas(createEnvelope(version), formulasIn(unit)),
+                  withFormulas(
+                    { ...createEnvelope(version), name },
+                    formulasIn(unit),
+                  ),
                 )
               : updateFeature(
                   partId,
@@ -244,16 +287,40 @@ export function useFeatureSubmit({
           // denominator, in hand a full refetch before either cache has it.
           noteWrittenTreeVersion(response.tree_version);
           onSaved?.();
-          setSelectedFeatureId(response.feature.id);
-          // The command saved: its picks are a real selection now (preselect
-          // rule 3), so the close below must not drop them.
-          usePreselectStore.getState().settle();
-          // A shaded fillet/chamfer preview of what was just saved stays up
-          // until the rebuilt body is drawn.
-          useBlendPreviewStore.getState().land(partId);
-          setEditor(null);
+          if (isCreate) {
+            listed = response.feature.name;
+            unlisted.current.add(listed);
+          }
+          if (isOpen()) {
+            setSelectedFeatureId(response.feature.id);
+            // The command saved: its picks are a real selection now (preselect
+            // rule 3), so the close below must not drop them.
+            usePreselectStore.getState().settle();
+            // A shaded fillet/chamfer preview of what was just saved stays up
+            // until the rebuilt body is drawn.
+            useBlendPreviewStore.getState().land(partId);
+            setEditor(null);
+          }
+          done();
+          answered();
           await refreshTreeAndBody();
         } catch (error) {
+          // It can be OK'd again.
+          taken.current.delete(saved);
+          done();
+          answered();
+          if (!isOpen()) {
+            onClosedFailure(
+              `Saving ${name} failed. ${
+                error instanceof FeatureChangedError
+                  ? "It was changed after you opened it, so nothing was saved."
+                  : failureSentence(error, fallbackMessage)
+              }`,
+            );
+            if (error instanceof ChangedElsewhereError)
+              await refreshTreeAndBody();
+            return;
+          }
           if (error instanceof ChangedElsewhereError) {
             // The next OK is from a user who knows.
             acknowledge(basis, error.now as FeatureResponse | null);
@@ -276,22 +343,17 @@ export function useFeatureSubmit({
               sentence.charAt(0).toUpperCase() + sentence.slice(1),
             );
           } else {
-            setEditorError(
-              error instanceof FeatureWriteError
-                ? pluginErrorSentence(error.code, error.message)
-                : error instanceof Error
-                  ? error.message
-                  : fallbackMessage,
-            );
+            setEditorError(failureSentence(error, fallbackMessage));
           }
         } finally {
-          inFlight.current = false;
-          setEditorSaving(false);
+          if (listed !== null) unlisted.current.delete(listed);
           endTreeWrite();
         }
       })();
     },
     [
+      editor,
+      features,
       formulaSession,
       readIn,
       partId,
@@ -300,6 +362,7 @@ export function useFeatureSubmit({
       beginTreeWrite,
       endTreeWrite,
       noteWrittenTreeVersion,
+      onClosedFailure,
     ],
   );
 

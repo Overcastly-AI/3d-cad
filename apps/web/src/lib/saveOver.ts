@@ -4,7 +4,7 @@
  * One rule for every form that does it (`saveRule.ts`): what is stored must still
  * be what the user was shown, or what this window sent itself.
  */
-import { isRefusal } from "../api/envelope";
+import { isRefusal, isStale } from "../api/envelope";
 import { noteOwnVersion, ownVersions } from "../api/ownWrites";
 import { changedElsewhereMessage } from "./changedElsewhere";
 import {
@@ -61,7 +61,8 @@ export interface SaveOver<T, P, R> {
   /** The answer when the payload turns out to be stored already. */
   landed: (at: StoredAt<T>) => R;
   refusal: (now: T) => ChangedElsewhereError<T>;
-  /** Whether a failed write is worth one more try from a fresh read. */
+  /** Whether a failed write is worth one more try from a fresh read. By default
+   * one the server refused for another reason than its version is not. */
   retry?: (error: unknown) => boolean;
   /** The basis changed: called before a save is sent, as the tab may die waiting
    * for the reply, and when it is refused. */
@@ -88,7 +89,7 @@ export async function saveOver<T, P, R>({
   send,
   landed,
   refusal,
-  retry = () => true,
+  retry = (error) => isStale(error) || !isRefusal(error),
   noted,
 }: SaveOver<T, P, R>): Promise<R> {
   const set = (next: Basis<T>) => {
@@ -99,7 +100,7 @@ export async function saveOver<T, P, R>({
   const isOurs = () => {
     if (basis.sentAt !== null) noteOwnVersion(doc, basis.sentAt + 1);
   };
-  const attempt = async (found: StoredAt<T>): Promise<R> => {
+  const attempt = async (found: StoredAt<T>, fresh: boolean): Promise<R> => {
     let at: StoredAt<T> = { ...found, own: ownVersions(doc) };
     let added = false;
     if (basis.opened === null) {
@@ -130,6 +131,9 @@ export async function saveOver<T, P, R>({
       (added || verdict === "ours" || changed(opened, now)) &&
       holds(body, now, opened)
     ) {
+      // Only the server can say that: an older read this window still has may
+      // hold what the user put back since.
+      if (!fresh) return attempt(await fetch(), true);
       set(basisOf(now));
       return landed(at);
     }
@@ -156,7 +160,7 @@ export async function saveOver<T, P, R>({
   const enough = basis.opened !== null || cached?.rows !== undefined;
   const known = basis.sentAt === null && enough ? cached : undefined;
   try {
-    return await attempt(known ?? (await fetch()));
+    return await attempt(known ?? (await fetch()), known === undefined);
   } catch (error) {
     // What this window had read may itself be behind: ask before refusing.
     const again =
@@ -164,7 +168,7 @@ export async function saveOver<T, P, R>({
         ? known !== undefined
         : retry(error);
     if (!again) throw error;
-    return attempt(await fetch());
+    return attempt(await fetch(), true);
   }
 }
 
