@@ -182,6 +182,11 @@ UI-RIGHT-PANEL (5), UI-SELECT-FACE (6).
       with what the step added or cut (founder). _Accept:_ on a 40-step part the
       outline is there within 0.5 s once warm, the camera and undo don't move,
       and a real edit is no slower.
+      Measured 2026-12-31 (processor time, nothing prepared): gearbox, 35 steps,
+      earlier shape 0.32 s + added and cut piece 0.18 s + mesh 0.03 s (medians;
+      worst step 0.82 s in all). 200-feature part, 10 steps: 1.7 + 0.5 + 0.06 s,
+      worst 8.4 s. So prepare the steps near the pointer, not the whole part, and
+      above about 100 features show the faces the step made until the shape is ready.
 - [ ] **NUMBER-FORMAT**: sizes as decimals, fractions of an inch or significant
       digits; fractions typed in any size field (closes B7-MIXED-FRACTION).
 
