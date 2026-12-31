@@ -310,7 +310,7 @@ export function DrawingPage() {
           : null;
   useOutputHold(
     lockReason ??
-      (editingDimension !== null
+      (propertiesOf !== null
         ? "Finish the dimension first"
         : notes.onSheet.moving !== null
           ? "Finish the note first"

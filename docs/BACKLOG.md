@@ -505,7 +505,7 @@ without work.
 - TYPED-POINT-FREE: a typed X / Y start point leaves no dimension, so the profile stays at DOF 2; Fusion dimensions it (BENCH-3).
 - CLOSING-LINE-REDUNDANT: the H/V inferred on a line that closes a dimensioned chain makes the sketch over-constrained (BENCH-3).
 - TYPED-LENGTH-NO-HV: a typed length from an off-grid point gets no H/V, so the line is about 1° off unless 90 is typed (BENCH-3).
-- DEV-FIRST-KEY: on the dev server only, the first key of a typed line can be dropped (StrictMode mounts the cell twice); production builds are fine.
+- DEV-FIRST-KEY: on the dev server only, keys of a typed line can be dropped while the machine is busy (StrictMode mounts the cell twice): the closed-profile test fails there on main too, and passes 10 of 10 on a production build under the same load. Run the browser tests on the production build (`vite preview` with `E2E_NO_VITE=1`): truer to what people use, and lighter.
 - DRAW-BOX-PREVIEW: a size typed mid-drag is not previewed, and a click while typing drops the text.
 - DRAW-BOX-MODIFY-FIELDS: the offset, fillet and chamfer boxes in the sketcher take numbers only, not formulas.
 - DRAWBOX-W-ONLY: typing only W before the pointer moves silently places nothing.
