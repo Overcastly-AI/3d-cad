@@ -624,6 +624,22 @@ The 22 s target was retired on 2026-10-16.
   person or a reference can see (`LOFT_TOUCHED_ALL=1`: every golden).
   `LOFT_STITCH=0` turns it off.
 
+### 15e. PERF-PICK-SIGNATURES: edges measured from their curve, faces not carried
+
+- **Edges.** A pick is compared with every edge of the body. An edge's signature is
+  now read from its curve once: 58 to 21 microseconds, the same bits as build123d's
+  sampling on 103,074 edges of the goldens. On the 200-feature part that is about
+  0.2 s of an open.
+- **Faces: carrying them was built and rejected.** A face still the same OCCT shape
+  after an operation can keep its measurements. It was right: 1,097 builds, no bit
+  different. But it saved about 0.3 s of 11 s, for 144 lines that hold only while
+  OCCT never changes a kept face in place.
+- **Do not follow a fillet's working copy by position.** It comes back from another
+  process with some last digits changed (29 values on the goldens), and a retry can
+  move a seam: one copy had another number of edges.
+- Without the pick evidence pass nothing is saved: the features then build the same
+  lists themselves.
+
 ## 16. Shell corners: sharp by default, rounded where stored
 
 **Decision (SHELL-SHARP-DEFAULT).** SolidWorks, Onshape and Fusion 360 shell
