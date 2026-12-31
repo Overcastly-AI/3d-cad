@@ -44,6 +44,8 @@ it goes in the queue behind the item in hand, and you say so.
    e2e test is a fault in Loft until its trace shows otherwise: read the trace
    before you touch the test. When CI is red, no new work starts until one agent has been
    given the job of making it green.
+   After the LAST merge, `python3 scripts/e2e-shard-plan.py --check-manifest`
+   must list no unmeasured spec: four new ones turned a green run red.
 6. **Record.** Tick the item and add the reports' Notes to `docs/BACKLOG.md`.
    Keep the "Now" line in `docs/ROADMAP.md` true. Do this in one small commit.
 7. **Report** to the founder: what shipped and the evidence first, then the
