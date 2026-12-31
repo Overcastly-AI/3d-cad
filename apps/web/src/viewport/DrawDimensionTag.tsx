@@ -88,6 +88,8 @@ import {
   bufferDrawKey,
   bufferedText,
   startsAFormula,
+  startsAName,
+  startsANumber,
   type DrawKeyBuffer,
 } from "./drawDimensionKeys";
 import {
@@ -96,9 +98,6 @@ import {
   sizeText,
   useDrawNames,
 } from "./drawTag";
-
-/** Keys that start a value in the ARMED strip: digits, a decimal point. */
-const STARTS_A_VALUE = /^[0-9.]$/;
 
 /** Cells nobody has typed in. */
 const NO_TEXTS: CellTexts = { draft: "", byKey: {} };
@@ -207,6 +206,8 @@ export function DrawDimensionTag({ basis }: { basis: PlaneBasis }) {
    * (LINE-LENGTH-TAB): a number typed after it is a second value.
    */
   const tabbed = useRef<{ draft: string; text: string } | null>(null);
+  /** What each cell held when it was last refused. */
+  const refused = useRef<string[]>([]);
   /** The drag whose size box has begun taking keys (`dragSizing`). */
   const [typingIn, setTypingIn] = useState<string | null>(null);
   /** Each cell's text as React last saw it: it drives the `fx` mark and hint. */
@@ -302,6 +303,7 @@ export function DrawDimensionTag({ basis }: { basis: PlaneBasis }) {
         enteredFormula(formula, "length", unit, partUnit, dimensions),
       );
       if (!drawCellsOk(cells)) {
+        refused.current = fields.map((_, index) => textOf(index));
         setErrors({ draft: key, byKey: cells.errors });
         invalidate();
         return false;
@@ -409,9 +411,11 @@ export function DrawDimensionTag({ basis }: { basis: PlaneBasis }) {
           shiftKey: event.shiftKey,
           // A line's next segment does NOT own the keyboard outright: the
           // chain is open for as long as the tool is, and `r`, `c`, `d` must
-          // still switch tools mid-chain. A digit starts its value.
+          // still switch tools mid-chain. A digit or a capital starts its value.
           formula:
-            live === null && store.tool !== "line" ? "always" : "started",
+            (live === null && store.tool !== "line") || startsAName(event)
+              ? "always"
+              : "started",
         });
         if (outcome.kind === "ignored") return;
         event.preventDefault();
@@ -450,7 +454,7 @@ export function DrawDimensionTag({ basis }: { basis: PlaneBasis }) {
       const opens =
         live === null && store.tool !== "line"
           ? startsAFormula(event.key)
-          : STARTS_A_VALUE.test(event.key);
+          : startsANumber(event.key) || startsAName(event);
       if (!opens && event.key !== "Tab") return;
       // Focus DURING keydown and let the BROWSER deliver the character to the
       // newly-focused cell; inserting it by hand is what loses it (DIM-1).
@@ -645,7 +649,13 @@ export function DrawDimensionTag({ basis }: { basis: PlaneBasis }) {
                       const afterTab =
                         tab?.draft === draftKey && text.startsWith(tab.text);
                       if (tab !== null && !afterTab) tabbed.current = null;
-                      if (cellErrors[field.key] !== undefined && !afterTab) {
+                      // The refused text replayed into a new cell is no edit.
+                      const edited = refused.current[index] !== text;
+                      if (
+                        cellErrors[field.key] !== undefined &&
+                        !afterTab &&
+                        edited
+                      ) {
                         setErrors({ draft: "", byKey: {} });
                       }
                     }}

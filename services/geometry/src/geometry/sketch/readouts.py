@@ -1,4 +1,4 @@
-"""The per-dimension readouts a solved sketch payload carries.
+"""The status and per-dimension readouts a solved sketch payload carries.
 
 Moved out of :mod:`geometry.sketch.planegcs_solver` unchanged (FILE-SIZE-
 RATCHET, SKETCH-FILLET-KEEP-DIMS). ``SATISFIED_TOL_MM`` is that module's
@@ -15,12 +15,28 @@ from geometry.sketch.schemas import (
     DimensionConstraint,
     SketchConstraint,
     SketchEntity,
+    SketchSolveStatus,
     SolvedAngle,
     SolvedDimension,
 )
 
 #: :data:`geometry.sketch.planegcs_solver.SATISFIED_TOL_MM`.
 SATISFIED_TOL_MM = 1e-7
+
+
+def solve_status(
+    *, solved: bool, conflicting: bool, redundant: bool, dof: int
+) -> SketchSolveStatus:
+    """Precedence documented on :data:`~geometry.sketch.schemas.SketchSolveStatus`."""
+    if conflicting:
+        return "conflicting"
+    if redundant:
+        return "overconstrained"
+    if not solved:
+        return "diverged"
+    if dof > 0:
+        return "underconstrained"
+    return "converged"
 
 
 def dimension_readouts(

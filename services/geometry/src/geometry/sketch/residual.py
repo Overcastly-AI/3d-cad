@@ -80,6 +80,8 @@ from geometry.sketch.point_distance import (
     point_table_lookups,
 )
 from geometry.sketch.point_distance import residual as point_dimension_residual
+from geometry.sketch.projected import entity_point_names
+from geometry.sketch.readouts import SATISFIED_TOL_MM
 from geometry.sketch.schemas import (
     AngleConstraint,
     CoincidentConstraint,
@@ -102,6 +104,7 @@ from geometry.sketch.schemas import (
     SketchArc,
     SketchCircle,
     SketchConstraint,
+    SketchDefinition,
     SketchEntity,
     SketchLine,
     SymmetricConstraint,
@@ -735,3 +738,57 @@ def worst_residual(
     ):
         worst = max(worst, residual)
     return worst
+
+
+def submitted_points(
+    entities: list[SketchEntity],
+) -> dict[tuple[str, str], tuple[float, float]]:
+    """``(entity id, point name)`` -> coordinate, over a list of entities."""
+    return {
+        (entity.id, name): (point.x, point.y)
+        for entity in entities
+        for name, point in entity_point_names(entity)
+    }
+
+
+def violated_constraints(
+    sketch: SketchDefinition,
+    entities: list[SketchEntity],
+    driving_values: dict[int, float],
+    frames: dict[int, AngleFrame],
+) -> list[int]:
+    """Indices of the constraints the solved geometry does not satisfy.
+
+    Measured from the ENTITIES, by :func:`geometry.sketch.residual`, so the one
+    predicate answers this for the payload and for every settle hold. It began
+    (SOLVE-1) as a check on DRIVING DIMENSIONS only — the reasoning being that a
+    payload may not report a number the geometry beside it contradicts — and the
+    narrowness was the defect, not the reasoning: a payload may not ship geometry
+    ANY of its constraints contradicts, and a relational constraint is no less
+    load-bearing than a dimension for having no readout.
+
+    **planegcs's own verdict is not sufficient to close this, which is why the
+    check exists at the payload level and not only inside the settle.** Found
+    2026-08-22 by a randomised sweep over 400 generated sketches: on a sketch
+    carrying both ``parallel`` and ``perpendicular`` between the same two lines
+    — flatly unsatisfiable — ``diagnose()`` returns ``conflicting=[]`` and
+    ``solve()`` returns ``SolveStatus.Success``, and the service shipped
+    ``status="underconstrained"`` with the two lines at 67 degrees to each
+    other. Seven of the 155 solvable sketches in that sweep shipped a violated
+    constraint the same way. The solver's STATUS is a self-report exactly as its
+    residual is; the geometry is the evidence.
+    """
+    return [
+        index
+        for index, residual in geometric_residuals(
+            sketch.constraints,
+            entities,
+            # A ``fixed`` constraint pins a point to the coordinate the AUTHOR
+            # submitted, so its reference is the input sketch, never the solved
+            # entities — against those it would be trivially satisfied.
+            submitted_points(sketch.entities),
+            driving_values,
+            frames,
+        )
+        if residual > SATISFIED_TOL_MM
+    ]

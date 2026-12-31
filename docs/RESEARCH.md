@@ -68,6 +68,18 @@ Rules the solver keeps:
   names.
 - **A settle refines the plain solve and never re-orients it.** If an entity
   would run backwards relative to the plain solve, the plain solve is used.
+- **An edited dimension never turns an edge round unless it has to
+  (SOLVE-STEP-FLIP).** A big step (50 -> 60) could put a 1 mm edge on its other
+  side with every constraint true. When a solve reverses an edge
+  (`geometry.sketch.dimension_walk`), the changed dimensions are walked from the
+  drawn values in steps instead, and that answer is used if it reverses fewer
+  edges and still satisfies everything. The first step is shorter than the
+  shortest reversed edge, the next aims at the end from where the first points,
+  and only a step that fails or reverses an edge is halved. The number of solves
+  is capped, never the time. A solve that reverses nothing is untouched. The over-defined check never walks, because it only asks whether
+  subsets solve (one check took 95 s). _Rejected:_ always walking, which is
+  slower and gains nothing where no edge reversed; even steps throughout, which
+  took 4 s on a seven-line sketch.
 - **Every constraint is verified against the shipped geometry** by an
   independent residual (`geometry.sketch.residual`). planegcs's own status is
   not evidence. A violated constraint is `sketch_conflicting`, and the input is
@@ -639,6 +651,50 @@ The 22 s target was retired on 2026-10-16.
   move a seam: one copy had another number of edges.
 - Without the pick evidence pass nothing is saved: the features then build the same
   lists themselves.
+
+### 15f. PERF-REUSE-LATER: carrying later features over after an early edit (prototype)
+
+An early edit rebuilds everything after it. Most of those features do the same as
+before: the same walls in the same place. `services/geometry/benchmarks/
+reuse_later_features.py` asks how many, and whether that can be known beforehand.
+Nothing in the service uses it.
+
+- **A feature may be reused when** its parameters and the features it reads are
+  unchanged (for a pattern or mirror, also the feature before it, which it copies
+  without saying so); its picks find the same geometry; nothing that changed is near
+  what it touched, where a face that moved counts over its whole area; the surfaces
+  it lands on are kept in the same form; every body has the same size; and no
+  earlier feature failed or came back.
+- **How much, CPU seconds** (2026-12-31, busy machine). Checking the rule and
+  putting the features back are not in these.
+
+  | Early edit | Bodies reused | Today | Without them |
+  | --- | --- | --- | --- |
+  | 200-feature tray, hole 3% smaller | 118 of 118 | 8.4 | 2.95 |
+  | 72-feature gearbox, a bearing boss | 21 of 30 | 2.5 | 1.0 |
+  | Gearbox, cavity depth | 4 of 30 | 2.5 | 2.2 |
+  | Tray, base 5% thicker | 0 of 123 | - | - |
+
+- **Was the rule right?** 300 random edits of the gearbox, a tray and a two-body
+  part with patterns, mirrors and fillets: "reuse" 7,103 times, none wrong. Compared
+  were surfaces, edges, tolerances, 2D curves, names and the report. The random
+  edits only build cold: they do not yet carry a feature over and go on from it.
+- **Each earlier rule failed on an input nobody had listed**, and only real builds
+  showed it: the feature a pattern copies, the plane under a sketch, and the size of
+  the body, which sets a drill's length and so where a hole's cylinder starts.
+  Features the parts do not use (rib, draft, sweep, sheet metal) must be left out
+  until they are read for such inputs and tested.
+- **Picks** need asking only of the faces that changed: 0.45 s for 46 features of the
+  tray, and never another answer than asking all of them.
+- **The published bytes can be equal.** Putting the edited hole into the finished
+  tray gave the cold build's mesh byte for byte, once the hole's edges were given
+  their 2D curves on the new face. Without that OCCT projects them again and a last
+  digit changes. STEP differs only in the sign of zero: a fillet rewrites `-0.` as
+  `0.` in faces it does not touch. Writing STEP without the sign settles it.
+- **Memory** to keep every feature's faces: 10 MB for the tray, 1 MB for the
+  gearbox; the cached builds take 17 and 2.4 MB.
+- **Meshing only the changed faces** saves 0.2 to 0.3 s of 0.9: the two large faces
+  with all the holes are most of the work.
 
 ## 16. Shell corners: sharp by default, rounded where stored
 

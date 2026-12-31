@@ -28,7 +28,8 @@ from typing import Literal
 from geometry.sketch.expression import evaluate_driving_dimensions
 from geometry.sketch.fitted_spline import with_fit_names
 from geometry.sketch.offset_chain import place_offsets
-from geometry.sketch.planegcs_solver import plain_solve, violated_constraints
+from geometry.sketch.planegcs_solver import plain_solve
+from geometry.sketch.residual import violated_constraints
 from geometry.sketch.schemas import (
     AngleConstraint,
     CoincidentConstraint,
@@ -140,7 +141,7 @@ class _Probe:
             if index in self.values
         }
         subset = self.sketch.model_copy(update={"constraints": constraints})
-        system, solved = plain_solve(subset, values)
+        system, solved = plain_solve(subset, values, walk=False)
         redundant: set[int] | None = None
         if direction == 0.0:
             diagnosis = system.gcs.diagnose()

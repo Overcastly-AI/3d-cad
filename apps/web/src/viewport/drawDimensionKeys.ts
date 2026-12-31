@@ -38,17 +38,34 @@
  * puts it in the first cell", not "typing anything"). Auto-focusing the cell
  * instead would have taken every key and quietly broken that.
  *
- * Two exceptions, both QA-RECT-BOX-NAMES: once a value has begun, the rest of
+ * Exceptions (QA-RECT-BOX-NAMES, and `startsAName` for a capital): once a value has begun, the rest of
  * it (letters included: `2*W`) is the value's, not the tools'; and while a
  * rectangle or circle is still being dragged its size box owns the keyboard
  * outright, as Fusion's does, so `W` is the parameter and not the Point tool.
  */
 
-/** Characters that open a value — the same set the mounted strip accepts. */
-const VALUE_CHARACTER = /^[0-9.]$/;
+/**
+ * Characters that open a value. A size is never negative, but its minus is
+ * still ours: dropped, `-26` would read 26. Kept, the box says why it refuses.
+ */
+const VALUE_CHARACTER = /^[-0-9.]$/;
 
-/** ...and a coordinate, which can be negative (typed X / Y, G2). */
-const SIGNED_VALUE_CHARACTER = /^[-0-9.]$/;
+/** Does `key` start a number in a draw box? */
+export function startsANumber(key: string): boolean {
+  return VALUE_CHARACTER.test(key);
+}
+
+/**
+ * Does this key start a parameter's name where plain letters are shortcuts (a
+ * line chain, a typed point)? Shortcuts are pressed plain, so a capital is
+ * typing: `H-26` is the parameter H. With Caps Lock on, a capital says nothing.
+ */
+export function startsAName(event: {
+  key: string;
+  getModifierState: (key: "CapsLock") => boolean;
+}): boolean {
+  return /^[A-Z]$/.test(event.key) && !event.getModifierState("CapsLock");
+}
 
 /**
  * Characters of a FORMULA (`W/2 + 5`, QA-RECT-BOX-NAMES): a parameter or
@@ -60,7 +77,7 @@ const FORMULA_CHARACTER = /^[-+*/^()A-Za-z0-9_. ]$/;
 
 /** Does `key` start a value in a size box that takes formulas outright? */
 export function startsAFormula(key: string): boolean {
-  return /^[A-Za-z0-9_.(]$/.test(key);
+  return /^[-A-Za-z0-9_.(]$/.test(key);
 }
 
 /** Typing captured before the size cells existed, addressed by cell index. */
@@ -132,8 +149,6 @@ export function bufferDrawKey(
     draftId: string;
     fieldCount: number;
     shiftKey?: boolean;
-    /** The cells take a signed value (a coordinate), so a minus is ours. */
-    signed?: boolean;
     /**
      * When a formula's letters are ours: `"started"` once the cell being
      * typed holds text, `"always"` while a gesture's size box owns the keys.
@@ -145,7 +160,6 @@ export function bufferDrawKey(
     draftId,
     fieldCount,
     shiftKey = false,
-    signed = false,
     formula = "started",
   } = options;
   if (fieldCount < 1) return IGNORED;
@@ -192,7 +206,7 @@ export function bufferDrawKey(
   const base = current ?? empty(draftId, fieldCount);
   const text = base.text[base.index] ?? "";
   const started = formula === "always" ? true : text !== "";
-  const opens = (signed ? SIGNED_VALUE_CHARACTER : VALUE_CHARACTER).test(key);
+  const opens = startsANumber(key);
   const continues =
     started &&
     FORMULA_CHARACTER.test(key) &&

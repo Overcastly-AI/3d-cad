@@ -95,9 +95,8 @@ from geometry.sketch.planegcs_solver import (
     SATISFIED_TOL_MM,
     _GcsBuild,  # pyright: ignore[reportPrivateUsage]
     _restarted_without_the_collapse,  # pyright: ignore[reportPrivateUsage]
-    _submitted_points,  # pyright: ignore[reportPrivateUsage]
 )
-from geometry.sketch.residual import worst_residual
+from geometry.sketch.residual import submitted_points, worst_residual
 from geometry.sketch.solver import SketchDefinitionError
 from planegcs import SolveStatus as GcsSolveStatus
 
@@ -111,7 +110,7 @@ def worst_residual_of(sketch: SketchDefinition, shipped: list[SketchEntity]) -> 
     the input sketch — measured against the solved entities it would be trivially
     satisfied, which is the mistake that makes a residual check self-verifying.
     """
-    submitted = _submitted_points(sketch.entities)
+    submitted = submitted_points(sketch.entities)
     return worst_residual(
         sketch.constraints,
         shipped,

@@ -275,9 +275,9 @@ def test_the_work_is_capped_whatever_the_size(monkeypatch: pytest.MonkeyPatch) -
     """A 450-line conflict once took eight whole solves, 80 s, to say nothing."""
     spent: list[int] = []
 
-    def solve(part: SketchDefinition, values: dict[int, float]) -> Any:
+    def solve(part: SketchDefinition, values: dict[int, float], *, walk: bool) -> Any:
         spent.append(overdefined.solve_cost(len(part.entities)))
-        return plain_solve(part, values)
+        return plain_solve(part, values, walk=walk)
 
     monkeypatch.setattr(overdefined, "plain_solve", solve)
     for sides in (24, 48, 60, 450):

@@ -199,10 +199,9 @@ from geometry.sketch.degenerate import DEGENERATE_ARC_RADIUS_MM, DEGENERATE_RADI
 from geometry.sketch.expression import evaluate_driving_dimensions
 from geometry.sketch.planegcs_solver import (
     SATISFIED_TOL_MM,
-    _submitted_points,  # pyright: ignore[reportPrivateUsage]
     plain_solve,
 )
-from geometry.sketch.residual import worst_residual
+from geometry.sketch.residual import submitted_points, worst_residual
 
 SOLVER: SketchSolver = PlanegcsSketchSolver()
 
@@ -496,7 +495,7 @@ def shipped_residual(sketch: SketchDefinition, shipped: list[SketchEntity]) -> f
     the input sketch — against the solved entities it would be trivially
     satisfied, which is the mistake that makes a residual check self-verifying.
     """
-    submitted = _submitted_points(sketch.entities)
+    submitted = submitted_points(sketch.entities)
     return worst_residual(
         sketch.constraints,
         shipped,
