@@ -40,7 +40,6 @@ from loft_wire.drawings import (
     MeasuredDimension,
     ProjectedViewEdge,
 )
-from loft_wire.topo_names import rename_in_occurrences
 
 _ROW, _LOW, _MID = 30.0, 10.0, 20.0
 _TOL = 1e-4
@@ -802,7 +801,7 @@ class Pair:
         instances = [
             {
                 "instance_id": _id(500 + n),
-                "part_key": f"copy-{n}" if n in self.copied else "part",
+                "part_key": f"{_id(601 + n) if n in self.copied else _id(600)}@tip",
                 "features": self._tree(n),
                 "placement": {
                     "position": {"x": x, "y": y, "z": 0.0},
@@ -812,19 +811,19 @@ class Pair:
             }
             for n, (x, y) in ((n, self.where[n]) for n in self.order)
         ]
-        assembly = {
+        assembly: dict[str, Any] = {
             "assembly_id": _PART_ID,
             "version": 1,
             "instances": instances,
             "mates": [],
         }
-        if self.read_through:
-            ids = {_id(500 + n): mapping for n, mapping in self.copied.items()}
-            dims = [
-                dataclasses.replace(
-                    d, dimension=rename_in_occurrences(d.dimension, ids)
-                )
-                for d in dims
+        if self.copied and self.read_through:
+            assembly["part_copies"] = [
+                {
+                    "part_id": _id(601 + n),
+                    "sources": [{"part_id": _id(600), "ids": mapping}],
+                }
+                for n, mapping in self.copied.items()
             ]
         return _compose(("top", "front"), dims, assembly=assembly)
 

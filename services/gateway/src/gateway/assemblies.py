@@ -41,12 +41,13 @@ from loft_wire.assemblies import (
     MateCreate,
     MateMutationResponse,
 )
-from loft_wire.design_parts import ComponentCreate
+from loft_wire.design_parts import ComponentCreate, PartCopyHere, PartSaveOut
 from loft_wire.joints import MateUpdate
 
 from gateway.affinity import forward_geometry
 from gateway.assembly_patterns import resolved_counts
 from gateway.auth import CurrentUser
+from gateway.db import User
 from gateway.parts import DEPENDENCY_CONFLICT_RESPONSE, forward_documents
 from gateway.ratelimit import COMPUTE_RATE_LIMIT
 from gateway.upstream import raise_upstream_error
@@ -405,6 +406,54 @@ async def create_component(
     if upstream.status_code != status.HTTP_201_CREATED:
         raise_upstream_error(upstream, service=_SERVICE)
     return ComponentMutationResponse.model_validate_json(upstream.content)
+
+
+async def _move_part(
+    http_request: Request,
+    user: User,
+    path: str,
+    request: PartSaveOut | PartCopyHere,
+) -> AssemblyGraphResponse:
+    upstream = await forward_documents(
+        http_request,
+        user,
+        "POST",
+        f"/api/v1/assemblies/{path}",
+        request.model_dump_json(),
+    )
+    if upstream.status_code != status.HTTP_200_OK:
+        raise_upstream_error(upstream, service=_SERVICE)
+    return AssemblyGraphResponse.model_validate_json(upstream.content)
+
+
+@router.post("/{assembly_id}/parts/{part_id}/save-out")
+async def save_part_out(
+    assembly_id: uuid.UUID,
+    part_id: uuid.UUID,
+    request: PartSaveOut,
+    user: CurrentUser,
+    http_request: Request,
+) -> AssemblyGraphResponse:
+    """Save one of the design's own parts as a part of its own, under a name and in a
+    folder: the same part, which the design shows linked from then on. One undo step;
+    the undo takes it back, unless another assembly uses it by then (`notice`)."""
+    path = f"{assembly_id}/parts/{part_id}/save-out"
+    return await _move_part(http_request, user, path, request)
+
+
+@router.post("/{assembly_id}/parts/{part_id}/copy-here")
+async def copy_part_here(
+    assembly_id: uuid.UUID,
+    part_id: uuid.UUID,
+    request: PartCopyHere,
+    user: CurrentUser,
+    http_request: Request,
+) -> AssemblyGraphResponse:
+    """Give the design its own copy of a linked part: every component that showed the
+    part shows the copy, joints included. The part itself stays as it is. One undo
+    step."""
+    path = f"{assembly_id}/parts/{part_id}/copy-here"
+    return await _move_part(http_request, user, path, request)
 
 
 @router.delete("/{assembly_id}/instances/{instance_id}")

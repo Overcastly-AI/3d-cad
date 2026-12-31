@@ -1,4 +1,4 @@
-"""What belongs to a design (documents migration 0043, docs/design/one-file).
+"""What belongs to a design (documents migrations 0043 and 0045, docs/design/one-file).
 
 A design is an assembly that owns parts of its own. An owned row's
 ``design_id`` is the assembly it belongs to; an ordinary part or assembly has
@@ -8,8 +8,10 @@ at the file-size limit.
 """
 
 import uuid
+from typing import Any
 
 import sqlalchemy as sa
+from sqlalchemy.dialects import postgresql
 from sqlalchemy.orm import Mapped, mapped_column
 
 #: Appended to the name rules' conditions: they count ordinary rows only.
@@ -24,6 +26,17 @@ class InDesign:
     #: deletes one deletes them first (:mod:`documents.own_parts`).
     design_id: Mapped[uuid.UUID | None] = mapped_column(
         sa.Uuid(), sa.ForeignKey("assemblies.id"), nullable=True
+    )
+
+
+class DesignPart(InDesign):
+    """And the one only ``parts`` has."""
+
+    #: ``{"design": id, "sources": [{"part_id": id, "ids": {theirs: this part's}}]}``:
+    #: where the copy was made, and every part it comes from, itself or through other
+    #: copies (:mod:`documents.part_copies`). Fixed when it is made. NULL: no such copy.
+    copied_from: Mapped[dict[str, Any] | None] = mapped_column(
+        sa.JSON().with_variant(postgresql.JSONB(), "postgresql")
     )
 
 

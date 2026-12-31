@@ -1694,8 +1694,10 @@ new document kind.
   source except the ISO 273 clearances. Bodies use nominal (maximum) sizes. M6
   nuts are 5.2 high (ISO 4032), not DIN 934's 5.0.
 - **Insert.** Each picked rim gets an instance on a rigid joint, in one write.
-  The oldest part with the same specification is reused, so three holes are one
-  line of quantity 3.
+  A part with the same specification that the design already has, its own or
+  linked, is reused, so three holes are one line of quantity 3. A new one belongs
+  to the design (docs/design/one-file); before 2026-12-31 it was filed in a
+  "Fasteners" folder, and those stay as they are.
 - **Size** comes from the hole: its thread if tapped, else the ISO 273 clearance
   range, else the tapping bore range (ISO 965-2). **Length** is always from the
   standard's list: the clamped stack plus a nut and two threads, or one diameter

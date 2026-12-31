@@ -3585,6 +3585,30 @@
         "title": "ConcentricMate",
         "type": "object"
       },
+      "CopySource": {
+        "description": "A part this one was copied from, itself or through other copies.",
+        "properties": {
+          "ids": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "description": "That part's feature (or generated member) id -> this part's",
+            "title": "Ids",
+            "type": "object"
+          },
+          "part_id": {
+            "format": "uuid",
+            "title": "Part Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "part_id",
+          "ids"
+        ],
+        "title": "CopySource",
+        "type": "object"
+      },
       "CustomMaterial": {
         "description": "The copy a document holds.",
         "properties": {
@@ -5943,6 +5967,15 @@
             "title": "Mirrors",
             "type": "array"
           },
+          "part_copies": {
+            "description": "Parts that are copies of others: a reference picked on one is read on the other (:mod:`loft_wire.part_copies`). Omitted while empty.",
+            "items": {
+              "$ref": "#/components/schemas/PartCopy"
+            },
+            "maxItems": 2000,
+            "title": "Part Copies",
+            "type": "array"
+          },
           "patterns": {
             "description": "Component patterns (ASM-A3), expanded after the solve in order_index order. Omitted while empty, so a request without patterns dumps exactly as before they existed.",
             "items": {
@@ -6912,6 +6945,15 @@
             },
             "maxItems": 500,
             "title": "Part Appearances",
+            "type": "array"
+          },
+          "part_copies": {
+            "description": "Parts that are copies of others: a reference picked on one is read on the other (:mod:`loft_wire.part_copies`). Omitted while empty.",
+            "items": {
+              "$ref": "#/components/schemas/PartCopy"
+            },
+            "maxItems": 2000,
+            "title": "Part Copies",
             "type": "array"
           },
           "patterns": {
@@ -11457,6 +11499,29 @@
           "part_key"
         ],
         "title": "PartAppearances",
+        "type": "object"
+      },
+      "PartCopy": {
+        "description": "A part made by copying another into a design, and what it was copied from.",
+        "properties": {
+          "part_id": {
+            "format": "uuid",
+            "title": "Part Id",
+            "type": "string"
+          },
+          "sources": {
+            "items": {
+              "$ref": "#/components/schemas/CopySource"
+            },
+            "title": "Sources",
+            "type": "array"
+          }
+        },
+        "required": [
+          "part_id",
+          "sources"
+        ],
+        "title": "PartCopy",
         "type": "object"
       },
       "PathSketchCurve": {

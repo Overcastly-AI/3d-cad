@@ -47,7 +47,7 @@ from __future__ import annotations
 
 import re
 import uuid
-from collections.abc import Iterable, Sequence
+from collections.abc import Iterable, Iterator, Mapping, Sequence
 from dataclasses import dataclass, field, replace
 
 import numpy as np
@@ -91,9 +91,10 @@ from loft_wire.omitted_occurrences import (
     OmittedOccurrences,
     OmittedPart,
 )
+from loft_wire.part_copies import PartCopy, PartFamily, models_onto_shown
 from py_kit.errors import ValidationApiError
 
-from geometry.assembly.in_context import solve_in_context
+from geometry.assembly.in_context import part_id_of, solve_in_context
 from geometry.assembly.mirrors import (
     MirrorSeed,
     MirrorSource,
@@ -680,10 +681,53 @@ def solve_assembly(request: EvaluateAssemblyRequest) -> SolvedAssembly:
         solve,
         lambda solved: solved.occurrences,
         lambda solved, key: solved.parts[key].face_names(),
+        part_family(request),
     )
     if not run.statuses:
         return run.solved
     return replace(run.solved, in_context=run.statuses)
+
+
+def part_family(request: EvaluateAssemblyRequest) -> PartFamily:
+    """The copies *request* and every sub-assembly in it know of."""
+
+    def copies(level: EvaluateAssemblyRequest) -> Iterator[PartCopy]:
+        yield from level.part_copies
+        for inst in level.instances:
+            if inst.sub_assembly is not None:
+                yield from copies(inst.sub_assembly)
+
+    return PartFamily(copies(request))
+
+
+def ids_shown(
+    family: PartFamily, occurrences: Iterable[Occurrence]
+) -> dict[str, Mapping[str, str]]:
+    """For each occurrence that shows a relative of other parts: their ids -> the
+    ids of the part it shows (an opposite-hand part's are its source's)."""
+    if not family:
+        return {}
+    return family.ids_by_occurrence(
+        (occ.occurrence_id, part_id_of(source_part_key(occ.part_key)))
+        for occ in occurrences
+    )
+
+
+def _onto_shown(
+    request: EvaluateAssemblyRequest, occurrences: list[Occurrence]
+) -> EvaluateAssemblyRequest:
+    """*request* with its joints, patterns and mirrors naming the faces of the parts
+    the occurrences show now (:mod:`loft_wire.part_copies`)."""
+    ids = ids_shown(part_family(request), occurrences)
+    if not ids:
+        return request
+    return request.model_copy(
+        update={
+            "mates": models_onto_shown(request.mates, ids),
+            "patterns": models_onto_shown(request.patterns, ids),
+            "mirrors": models_onto_shown(request.mirrors, ids),
+        }
+    )
 
 
 def _solve(
@@ -696,6 +740,7 @@ def _solve(
     at one version)."""
     _evaluate_unique_parts(request, parts)
     occurrences = _seed_occurrences(request, parts, subs)
+    request = _onto_shown(request, occurrences)
 
     # Once per unique part, like its evaluation; only a part some mate names
     # needs them, and an unmated assembly pays nothing.

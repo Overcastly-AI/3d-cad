@@ -495,6 +495,53 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/assemblies/{assembly_id}/parts/{part_id}/copy-here": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Copy Here
+         * @description Give the design its own copy of a linked part (module docstring).
+         *
+         *     One undo step. The part itself, its versions and its drawings stay as they are.
+         *     409 ``part_in_design`` for a part that is already the design's, 422
+         *     ``stale_assembly_version``.
+         */
+        post: operations["copy_here_api_v1_assemblies__assembly_id__parts__part_id__copy_here_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/assemblies/{assembly_id}/parts/{part_id}/save-out": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Save Out
+         * @description Save one of the design's own parts as a part of its own (module docstring).
+         *
+         *     One undo step. 409 ``part_is_linked`` for a part that is not the design's, 409
+         *     ``part_name_taken`` where the name is in use, 422 ``stale_assembly_version``.
+         */
+        post: operations["save_out_api_v1_assemblies__assembly_id__parts__part_id__save_out_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/assemblies/{assembly_id}/patterns": {
         parameters: {
             query?: never;
@@ -2541,10 +2588,20 @@ export interface components {
              */
             mirrors?: components["schemas"]["MirrorResponse"][];
             /**
+             * Notice
+             * @description What an undo could not take back, in a sentence for the user: a part saved out of the design stays its own when another file uses it by then. Said once, by that undo. Omitted otherwise.
+             */
+            notice?: string | null;
+            /**
              * Own Parts
              * @description The placed parts that belong to this design, by name: they are deleted and copied with it. Every other component is linked. Omitted while empty.
              */
             own_parts?: components["schemas"]["OwnPart"][];
+            /**
+             * Part Copies
+             * @description Which parts were made here by copying a linked one, for the evaluation request to carry as it is. Omitted while empty.
+             */
+            part_copies?: components["schemas"]["PartCopy"][];
             /**
              * Patterns
              * @description The assembly's component patterns, in order (ASM-A3). Omitted while empty, so an assembly without patterns reads as before.
@@ -3619,6 +3676,24 @@ export interface components {
              * @default 5
              */
             waste_percent: number;
+        };
+        /**
+         * CopySource
+         * @description A part this one was copied from, itself or through other copies.
+         */
+        CopySource: {
+            /**
+             * Ids
+             * @description That part's feature (or generated member) id -> this part's
+             */
+            ids: {
+                [key: string]: string;
+            };
+            /**
+             * Part Id
+             * Format: uuid
+             */
+            part_id: string;
         };
         /**
          * CountInput
@@ -5499,6 +5574,11 @@ export interface components {
              * @description Component mirrors (ASM-MIRROR-COMPONENT), placed after the patterns in order_index order. Omitted while empty.
              */
             mirrors?: components["schemas"]["EvaluatedMirror"][];
+            /**
+             * Part Copies
+             * @description Parts that are copies of others: a reference picked on one is read on the other (:mod:`loft_wire.part_copies`). Omitted while empty.
+             */
+            part_copies?: components["schemas"]["PartCopy"][];
             /**
              * Patterns
              * @description Component patterns (ASM-A3), expanded after the solve in order_index order. Omitted while empty, so a request without patterns dumps exactly as before they existed.
@@ -9709,6 +9789,31 @@ export interface components {
             bodies?: components["schemas"]["BodyName"][];
         };
         /**
+         * PartCopy
+         * @description A part made by copying another into a design, and what it was copied from.
+         */
+        PartCopy: {
+            /**
+             * Part Id
+             * Format: uuid
+             */
+            part_id: string;
+            /** Sources */
+            sources: components["schemas"]["CopySource"][];
+        };
+        /**
+         * PartCopyHere
+         * @description ``POST /assemblies/{id}/parts/{part_id}/copy-here``: the design gets its own
+         *     copy of a linked part, and every component that showed the part shows the copy.
+         */
+        PartCopyHere: {
+            /**
+             * Expected Version
+             * @description Optimistic-concurrency guard (design §1.2)
+             */
+            expected_version: number;
+        };
+        /**
          * PartCreate
          * @description Create a part owned by the calling user.
          */
@@ -10031,6 +10136,28 @@ export interface components {
              * Format: date-time
              */
             updated_at: string;
+        };
+        /**
+         * PartSaveOut
+         * @description ``POST /assemblies/{id}/parts/{part_id}/save-out``: one of the design's own
+         *     parts becomes a part of its own, and the design shows it linked.
+         */
+        PartSaveOut: {
+            /**
+             * Expected Version
+             * @description Optimistic-concurrency guard (design §1.2)
+             */
+            expected_version: number;
+            /**
+             * Folder Id
+             * @description The parts folder to file it in; null is unfiled
+             */
+            folder_id?: string | null;
+            /**
+             * Name
+             * @description What to call it. A name taken in the folder is refused (409 `part_name_taken`)
+             */
+            name: string;
         };
         /**
          * PartUpdate
@@ -15356,6 +15483,84 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["AssemblyResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    copy_here_api_v1_assemblies__assembly_id__parts__part_id__copy_here_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Authenticated user id, forwarded by the gateway (documents is internal and trusts this header). */
+                "X-Loft-User"?: string | null;
+            };
+            path: {
+                assembly_id: string;
+                part_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PartCopyHere"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AssemblyGraphResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    save_out_api_v1_assemblies__assembly_id__parts__part_id__save_out_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Authenticated user id, forwarded by the gateway (documents is internal and trusts this header). */
+                "X-Loft-User"?: string | null;
+            };
+            path: {
+                assembly_id: string;
+                part_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PartSaveOut"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AssemblyGraphResponse"];
                 };
             };
             /** @description Validation Error */
