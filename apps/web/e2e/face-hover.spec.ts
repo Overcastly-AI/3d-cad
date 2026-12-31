@@ -1,11 +1,13 @@
 import { expect, test, type Page } from "./fixtures";
 
+import { installSceneProbe, waitForCameraStill } from "./invariants";
 import {
   SCREENSHOT_DIR,
   createPartViaApi,
   distinctCanvasColors,
   seedSession,
 } from "./support";
+import { screenOfOcct } from "./worldScreen";
 
 /**
  * SEL-1 / spec A1 (`docs/design/pre-selection.md` §1, §6) — hovering a body
@@ -369,6 +371,7 @@ async function captureBoreHover(
   page: Page,
   width: "desktop" | "laptop",
 ): Promise<void> {
+  await installSceneProbe(page);
   const part = await seedBoredPart(page);
   await page.goto(`/parts/${part.id}`);
   await expect(page.getByTestId("prop-volume")).toContainText(/\d/, {
@@ -384,43 +387,57 @@ async function captureBoreHover(
   // Find the bore wall by ADDRESSING it, not by guessing a coordinate — the
   // fit's zoom is not fixed run to run, so a hard-coded point is a flake. The
   // bore's mouth is the one place on this body where a face appears as an
-  // ISLAND: a run of samples whose ordinal differs from an identical ordinal on
-  // both sides of it. Nothing else on a bored plate has that shape, and it
-  // needs no assumption about where the fit put the part.
+  // ISLAND: a run of samples on one face with one other face at both its ends.
+  // Nothing else on a bored plate has that shape, and it needs no assumption
+  // about where the fit put the part. The steps come from the mouth's size on
+  // screen, so several rows cross it, each with several samples.
   await page.mouse.move(box.x + box.width / 2, box.y + box.height * 0.42);
   await expect(viewport).toHaveAttribute("data-hovered-face", /^\d+$/, {
     timeout: 10_000,
   });
-  const COLS = 40;
-  const ROWS = 24;
-  const at = (col: number, row: number) => ({
-    x: box.x + box.width * (0.1 + (0.8 * col) / COLS),
-    y: box.y + box.height * (0.1 + (0.8 * row) / ROWS),
-  });
-  let island: { col: number; row: number } | null = null;
+  await waitForCameraStill(page);
+  const { x: cx, y: cy } = CIRCLE_R5.entities[0]!.center;
+  const { radius } = CIRCLE_R5.entities[0]!;
+  const rim = await Promise.all(
+    Array.from({ length: 24 }, (_, i) => (i / 12) * Math.PI).map((turn) =>
+      screenOfOcct(page, [
+        cx + radius * Math.cos(turn),
+        cy + radius * Math.sin(turn),
+        12,
+      ]),
+    ),
+  );
+  const span = (axis: "x" | "y") =>
+    Math.max(...rim.map((p) => p[axis])) - Math.min(...rim.map((p) => p[axis]));
+  const step = { x: span("x") / 8, y: span("y") / 3 };
+  let target: { x: number; y: number } | null = null;
   // Row by row, stopping at the first island — the bore sits in the upper half
   // of an isometric fit, so the scan usually ends well before the last row.
-  for (let row = 0; row <= ROWS && island === null; row += 1) {
-    const line: (number | null)[] = [];
-    for (let col = 0; col <= COLS; col += 1) {
-      const point = at(col, row);
-      await page.mouse.move(point.x, point.y);
-      line.push(await hoveredFace(page));
+  for (
+    let y = box.y + box.height * 0.1;
+    y <= box.y + box.height * 0.9 && target === null;
+    y += step.y
+  ) {
+    const runs: { face: number | null; from: number; to: number }[] = [];
+    for (
+      let x = box.x + box.width * 0.1;
+      x <= box.x + box.width * 0.9;
+      x += step.x
+    ) {
+      await page.mouse.move(x, y);
+      const face = await hoveredFace(page);
+      const run = runs.at(-1);
+      if (run !== undefined && run.face === face) run.to = x;
+      else runs.push({ face, from: x, to: x });
     }
-    for (let col = 2; col <= COLS - 2 && island === null; col += 1) {
-      const here = line[col];
-      const left = line[col - 2];
-      const right = line[col + 2];
-      if (here !== null && left !== null && left === right && here !== left) {
-        island = { col, row };
-      }
-    }
+    const island = runs.find((run, i) => {
+      const left = runs[i - 1]?.face ?? null;
+      return run.face !== null && left !== null && left === runs[i + 1]?.face;
+    });
+    if (island !== undefined) target = { x: (island.from + island.to) / 2, y };
   }
-  expect(island, "the bore wall was never addressed").not.toBeNull();
-  const target = at(
-    (island as { col: number; row: number }).col,
-    (island as { col: number; row: number }).row,
-  );
+  expect(target, "the bore wall was never addressed").not.toBeNull();
+  if (target === null) return;
   await page.mouse.move(target.x, target.y);
   await expect(viewport).toHaveAttribute("data-hovered-face", /^\d+$/, {
     timeout: 10_000,
