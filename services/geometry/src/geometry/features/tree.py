@@ -64,9 +64,8 @@ from geometry.features.failures import (
     suppressed_reference,
 )
 from geometry.features.ref_naming import note_picks
-from geometry.features.state import (
-    EvaluationState,
-)
+from geometry.features.state import EvaluationState
+from geometry.features.sweep_names import once_nameless
 from geometry.kernel import (
     attribute_faces,
     combine_properties,
@@ -861,7 +860,8 @@ def _dispatch_one(
         clean = left_state_untouched(item, error)
         refuse(explain_failure(item, error, state))
         return clean
-    mark_alike(item.id, state.topo_names, names_before)
+    state.once_nameless |= once_nameless(item)
+    mark_alike(item.id, state.topo_names, names_before, state.once_nameless)
     results.append(
         FeatureResult(
             feature_id=item.id,

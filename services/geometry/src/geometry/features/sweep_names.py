@@ -22,6 +22,7 @@ import uuid
 from collections.abc import Sequence
 
 from build123d import Edge, Face, Plane, Solid, Vector, Wire
+from loft_wire.features import EvaluatedFeatureInput, ExtrudeParamsV1
 from loft_wire.sketch import SketchEntity
 
 from geometry.features.naming_hooks import curve_ids, entity_ids, prism_names
@@ -199,3 +200,15 @@ def trimmed_names(
 
 def _ranked(hook: NameHook) -> list[RawName]:
     return [RawName(made, name, (rank,)) for rank, (made, name) in enumerate(hook)]
+
+
+def once_nameless(item: EvaluatedFeatureInput) -> frozenset[str]:
+    """The ids *item*'s faces are named by, if it is of the kinds this module names:
+    before that, they had no names (:func:`~geometry.kernel.naming.mark_alike`)."""
+    params = item.feature.params
+    if item.feature.type == "sweep" or (
+        isinstance(params, ExtrudeParamsV1)
+        and (params.extent in ("to_next", "to_face") or bool(params.twist_angle_deg))
+    ):
+        return frozenset(str(i) for i in (item.id, item.naming_id) if i is not None)
+    return frozenset()

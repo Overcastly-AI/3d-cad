@@ -745,6 +745,7 @@ without work.
 - EDGE-REF-CONCENTRIC: over-refuses hole rims on resize and circles on unnamed operations.
 - Naming: a merged coplanar face's name can flip with dimensions (it answers to both since FACE-REF-JUMP), and `_containing` checks only 3 points.
 - FACE-REF-DRAFT-JOINED: after a draft tilts a joined face, nothing says which part of it was whose: the second name is dropped, but if the first part is then cut away, a pick on it still takes what is left.
+- FACE-COLOR-SWEEP-FLUSH-WALL: a color stored before sweeps had names is reported gone or ambiguous when the sweep stands against a block with one wall in the plane of the block's side (5 faces in the one such part tried). It has to be set again; no other face takes it.
 - FACE-REF-SEAM-BAND: two full-turn cylinders or spheres with turned seams that share only a thin band can read as sharing nothing, so a name is dropped that could have stayed.
 - FACE-REF-PIECES-PLANE: a sketch on a face that is now in several pieces is ambiguous, though all of them lie on one plane.
 - FACE-REF-PIECE-GONE: a pick on one piece of a split face takes the last piece left of that face, on the same plane, when its own piece is gone.

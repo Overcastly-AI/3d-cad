@@ -368,6 +368,9 @@ class EvaluationState:
     topo_names: dict[uuid.UUID, BodyNames] = field(
         default_factory=dict[uuid.UUID, BodyNames]
     )
+    #: The features so far whose faces once had no names
+    #: (:func:`~geometry.features.sweep_names.once_nameless`).
+    once_nameless: frozenset[str] = frozenset()
     #: The volume of each body's CURRENT shape, where one is known, keyed like
     #: :attr:`bodies`: the operand volumes the boolean integrity guard bounds a
     #: result by (:mod:`geometry.kernel.boolean_guard`). A guarded boolean

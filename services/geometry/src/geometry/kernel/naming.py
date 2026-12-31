@@ -82,6 +82,7 @@ from geometry.kernel.face_lineage import (
     digest_of,
     face_spot,
     place_mark,
+    spelled_out,
 )
 from geometry.kernel.face_overlap import (
     CLASSIFY_TOL,
@@ -641,9 +642,15 @@ def mark_alike(
     feature_id: uuid.UUID,
     topo_names: dict[uuid.UUID, BodyNames],
     before: Mapping[uuid.UUID, BodyNames],
+    once_nameless: frozenset[str] = frozenset(),
 ) -> None:
     """After feature *feature_id*: give every face that has neither a name nor a
     past of its own a mark in its past (:mod:`geometry.kernel.face_lineage`).
+
+    *once_nameless*: the ids of the sweeps, twists and trimmed extrudes so far. Their
+    faces had no names at first, nor did what was made from those faces (a copy, a
+    chamfer, a piece one of them bounds), and colors were stored under their marks.
+    Each keeps the mark it had then, beside its name, so those colors still find it.
 
     *before* is *topo_names* as the feature found it: only the bodies it touched
     are read, and only a feature that leaves such a face costs more than a look.
@@ -651,7 +658,24 @@ def mark_alike(
     so a body moved to another's place does not pass for it.
     """
     touched = [b for b, names in topo_names.items() if names is not before.get(b)]
-    if not any(e.name is None for b in touched for e in topo_names[b]._entries):  # pyright: ignore[reportPrivateUsage]
+    known: dict[str, bool] = {}
+
+    def had_none(name: str | None) -> bool:
+        """Whether a face with this name had none before those features named theirs."""
+        if name is None:
+            return True
+        if not once_nameless or "~" in name:
+            return False  # a mark is what a face without a name had
+        if name not in known:
+            text = " ".join((name, *spelled_out(name).values()))
+            known[name] = any(one in text for one in once_nameless)
+        return known[name]
+
+    if not any(
+        had_none(e.name)
+        for b in touched
+        for e in topo_names[b]._entries  # pyright: ignore[reportPrivateUsage]
+    ):
         return
     holders: dict[HeldName, list[_Entry]] = {}
     for names in topo_names.values():
@@ -662,14 +686,15 @@ def mark_alike(
     todo: list[tuple[uuid.UUID, int, HeldName | None, HeldName]] = []
     for body_id in touched:
         for index, entry in enumerate(topo_names[body_id]._entries):  # pyright: ignore[reportPrivateUsage]
-            if entry.name is not None:
+            if not had_none(entry.name):
                 continue
-            if any(len(holders[name]) == 1 for name in entry.past):
+            past = {held for held in entry.past if not had_none(held[1])}
+            if any(len(holders[name]) == 1 for name in past):
                 continue
-            if entry.past:
+            if past:
                 # The name the fewest share; the text settles a tie.
                 shared = min(
-                    entry.past,
+                    past,
                     key=lambda held: (len(holders[held]), len(held[1]), held),
                 )
                 alike[shared] = holders[shared]
