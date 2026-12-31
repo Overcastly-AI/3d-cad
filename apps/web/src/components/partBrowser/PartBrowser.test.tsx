@@ -1169,13 +1169,12 @@ describe("PartBrowser reorder", () => {
     (by) => {
       /** The rows as listed: each feature, then the sketches under it. */
       const listed = () =>
-        screen
-          .getAllByTestId("feature-row")
-          .map((item) =>
-            within(item)
-              .getByRole("treeitem", { hidden: true })
-              .dataset["rowKey"]!.replace("feature:", ""),
-          );
+        screen.getAllByTestId("feature-row").map((item) =>
+          // Not by role: that reads every style, in some sixty renders.
+          item
+            .querySelector<HTMLElement>('[role="treeitem"]')!
+            .dataset["rowKey"]!.replace("feature:", ""),
+        );
       let legal = 0;
       for (let seed = 1; seed <= 4; seed += 1) {
         const features = randomTree(seeded(seed), 7);
