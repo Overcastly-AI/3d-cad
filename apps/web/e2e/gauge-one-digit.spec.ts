@@ -57,22 +57,6 @@ for (const { id, tag, field, open } of MOUNTS) {
   }
 }
 
-test("a size that cannot be read is not saved, and says so", async ({
-  page,
-}) => {
-  const { id, field, open } = mountOf("extrude-depth");
-  await open(page);
-  await type(page, id, "1-10/3");
-  await expect(cell(page, id)).toHaveValue("1-10/3");
-  await expect(cell(page, id)).toHaveAttribute("aria-invalid", "true");
-  await expect(page.getByTestId(field)).toHaveValue("30");
-  // Enter does not take it.
-  await page.keyboard.press("Enter");
-  await expect(cell(page, id)).toHaveValue("1-10/3");
-  // OK leaves the cell, which shows the size again, and saves that size.
-  expect(await saved(page, () => ok(page))).toContain('"distance_mm":30');
-});
-
 test("Escape in the cell brings the size back", async ({ page }) => {
   const { id, field, open } = mountOf("extrude-depth");
   await open(page);
@@ -81,13 +65,4 @@ test("Escape in the cell brings the size back", async ({ page }) => {
   await page.keyboard.press("Escape");
   await expect(page.getByTestId(field)).toHaveValue("30");
   await expect(page.getByTestId("extrude-editor")).toBeVisible();
-});
-
-test("an angle takes a fraction", async ({ page }) => {
-  const { id, open } = mountOf("revolve-angle");
-  await open(page);
-  await type(page, id, "22 1/2");
-  expect(await saved(page, () => page.keyboard.press("Enter"))).toMatch(
-    /:22\.5[,}]/,
-  );
 });

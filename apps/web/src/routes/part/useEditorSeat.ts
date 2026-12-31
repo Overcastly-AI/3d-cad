@@ -7,6 +7,7 @@
 
 import { useCallback, useMemo, useState } from "react";
 
+import { useHeldWhileTyping } from "../../features/gaugeFields";
 import { type DraftGaugeState } from "../../components/DraftEditor";
 import { type HoleGaugeState } from "../../components/HoleEditor";
 import { type RevolveGaugeState } from "../../components/RevolveEditor";
@@ -216,6 +217,16 @@ export function useEditorSeat({ setEditorState, features }: EditorSeatParams) {
     },
     [endGaugeSession],
   );
+  // Kept while a gauge's cell is typed in, so the gauge stays under the text.
+  const heldDiameterMm = useHeldWhileTyping(holeGauge?.diameterMm ?? null);
+  const heldDepthMm = useHeldWhileTyping(holeGauge?.depthMm ?? null);
+  const heldHole = useMemo(
+    () =>
+      holeGauge === null
+        ? null
+        : { diameterMm: heldDiameterMm, depthMm: heldDepthMm },
+    [holeGauge, heldDiameterMm, heldDepthMm],
+  );
   return {
     selectedFeatureId,
     setSelectedFeatureId,
@@ -228,13 +239,13 @@ export function useEditorSeat({ setEditorState, features }: EditorSeatParams) {
     setEditorError,
     rollbackBusy,
     setRollbackBusy,
-    extrudePreview,
+    extrudePreview: useHeldWhileTyping(extrudePreview),
     setExtrudePreview,
     extrudeDepthOverride,
     handleExtrudeDrag,
-    filletRadiusMm,
+    filletRadiusMm: useHeldWhileTyping(filletRadiusMm),
     setFilletRadiusMm,
-    chamferDistanceMm,
+    chamferDistanceMm: useHeldWhileTyping(chamferDistanceMm),
     setChamferDistanceMm,
     filletRadiusOverride,
     filletRadiusGauge,
@@ -243,11 +254,11 @@ export function useEditorSeat({ setEditorState, features }: EditorSeatParams) {
     edgeGaugeAnchors,
     shellThicknessOverride,
     shellThicknessGauge,
-    shellThicknessMm,
+    shellThicknessMm: useHeldWhileTyping(shellThicknessMm),
     setShellThicknessMm,
     datumOffsetOverride,
     datumOffsetGauge,
-    datumGaugeSeed,
+    datumGaugeSeed: useHeldWhileTyping(datumGaugeSeed),
     setDatumGaugeSeed,
     datumAnglePreview,
     setDatumAnglePreview,
@@ -255,21 +266,21 @@ export function useEditorSeat({ setEditorState, features }: EditorSeatParams) {
     handleRevolveDrag,
     draftAngleOverride,
     handleDraftDrag,
-    revolveGauge,
+    revolveGauge: useHeldWhileTyping(revolveGauge),
     setRevolveGauge,
-    draftGauge,
+    draftGauge: useHeldWhileTyping(draftGauge),
     setDraftGauge,
     patternCountOverride,
     patternCountGauge,
     patternSpacingOverride,
     patternSpacingGauge,
-    patternPreview,
+    patternPreview: useHeldWhileTyping(patternPreview),
     setPatternPreview,
     holeDiameterOverride,
     holeDiameterGauge,
     holeDepthOverride,
     holeDepthGauge,
-    holeGauge,
+    holeGauge: heldHole,
     setHoleGauge,
     setEditor,
   };

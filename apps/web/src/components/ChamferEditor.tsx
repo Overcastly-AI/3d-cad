@@ -224,6 +224,7 @@ export function ChamferEditor({
               kind="length"
               pointer="/distance_mm"
               data-testid="chamfer-distance"
+              gauge="chamfer-distance"
               autoFocus
               value={form.distanceInput}
               error={distanceError(form.distanceInput, unit)}

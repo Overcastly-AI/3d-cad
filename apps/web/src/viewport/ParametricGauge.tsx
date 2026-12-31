@@ -129,13 +129,7 @@ import {
   type GaugeCell,
   type LengthTrack,
   tagWidth,
-  openedCell,
-  revertTyped,
-  isUnread,
-  isWrong,
   trackStep,
-  typeText,
-  type TypingState,
 } from "./gaugeText";
 import { gaugePose, projectedSpineLength, spineLength } from "./gaugePose";
 import {
@@ -147,6 +141,7 @@ import {
 } from "./instruments";
 import { Segments } from "./overlaySegments";
 import { useAskQueue } from "./useAskQueue";
+import { useGaugeCell } from "./useGaugeCell";
 
 export interface ParametricGaugeProps {
   /** What this drives. Required. e.g. "Extrude depth". Becomes the slider name. */
@@ -155,7 +150,8 @@ export interface ParametricGaugeProps {
   tagLabel: string;
   /** The owner's value. The gauge never owns it. */
   value: number;
-  /** Ask the owner for a new one. Fires on drag, key, and applied typing. */
+  /** Ask the owner for a new one. Fires on drag and key; typing goes to the
+   * panel's field. */
   onChange: (value: number) => void;
   /** Geometry + arithmetic. Injected, never switched on. */
   track: LengthTrack;
@@ -770,75 +766,23 @@ export function ParametricGauge({
 
   // --- THE PRECISION FALLBACK: the readout IS the input ----------------------
 
-  const [typing, setTyping] = useState<TypingState | null>(null);
-  /**
-   * The same thing, readable SYNCHRONOUSLY.
-   *
-   * Two digits pressed in quick succession arrive as two separate events before
-   * React has committed the first one's state, so a window listener gated on
-   * `typing` fires TWICE and the second `openCell` replaces the first
-   * character: MEASURED as `18` typed and `8` in the cell — the newest half of
-   * the input winning and the oldest silently discarded. Exactly the lost
-   * update the ask-queue exists for, one layer up, and it fails the same way:
-   * intermittently, and only when somebody types at a normal speed.
-   */
-  const typingRef = useRef<TypingState | null>(null);
   const gripRef = useRef<HTMLDivElement | null>(null);
-  const cellRefs = useRef<(HTMLInputElement | null)[]>([]);
-  const cells = useMemo<GaugeCell[]>(
-    () =>
-      companion === undefined
-        ? [{ tagLabel, value: shown, onChange: ask, track, min, max }]
-        : [
-            { tagLabel, value: shown, onChange: ask, track, min, max },
-            companion,
-          ],
-    [companion, tagLabel, shown, ask, track, min, max],
-  );
-
-  /**
-   * Open a cell on its own value. The NUMBER DOES NOT MOVE ON SCREEN:
-   * `DimensionTagCell` renders readout and input at the same place in the same
-   * face, so this reads as "the readout became typeable" rather than as a field
-   * appearing, and that is the whole point of reusing the cell.
-   */
-  const openCell = useCallback(
-    (cell: 0 | 1) => {
-      const target = cells[cell];
-      if (target === undefined) return;
-      focusPending.current = true;
-      typingRef.current = openedCell(cell, target);
-      setTyping(typingRef.current);
-    },
-    [cells],
-  );
-
-  const closeCell = useCallback((focusGrip: boolean) => {
-    typingRef.current = null;
-    setTyping(null);
-    if (focusGrip) gripRef.current?.focus();
-  }, []);
-
-  /**
-   * FOCUS THE CELL FROM ITS OWN REF CALLBACK, NOT FROM AN EFFECT HERE.
-   *
-   * MEASURED, and it is a trap worth knowing for anything imperative inside a
-   * drei `Html`: **`Html` renders its children into a SEPARATE React root**
-   * (`ReactDOM.createRoot(el)` in `@react-three/drei/web/Html.js`), so that
-   * root's commit is not ordered against this component's effects. A
-   * `useEffect` here that reads `cellRefs.current[cell]` therefore runs BEFORE
-   * the input exists and reads `undefined` — which it did: the cell opened with
-   * the right value, in the right place, and never took the caret, so the
-   * second digit went to whatever had focus before. Nothing throws and the DOM
-   * looks perfect.
-   *
-   * The ref callback runs in the CHILD root's own commit, which is by
-   * definition the moment the node exists. The pending flag makes it fire once
-   * per OPEN rather than on every re-render — a bare `node?.focus()` in a ref
-   * would reset the caret to the end on every keystroke, which is the same
-   * class of defect one layer down.
-   */
-  const focusPending = useRef(false);
+  const cells = useMemo<GaugeCell[]>(() => {
+    const own = { tagLabel, field: gaugeId, value: shown, track };
+    return companion === undefined ? [own] : [own, companion];
+  }, [companion, gaugeId, tagLabel, shown, track]);
+  const {
+    typing,
+    typingRef,
+    typedField,
+    cellRefs,
+    focusPending,
+    openCell,
+    closeCell,
+    typeInCell,
+    revertCell,
+    refused,
+  } = useGaugeCell(gaugeId, cells, gripRef);
 
   /**
    * CONTRACT α — the digit handoff is a WINDOW listener, and it goes through
@@ -858,7 +802,9 @@ export function ParametricGauge({
       ? null
       : (event: KeyboardEvent) => {
           const open = typingRef.current;
-          if (!claimGaugeDigit(event, gripRef.current, open !== null)) return;
+          // A refused cell can be open without the caret; a digit starts afresh.
+          const appends = open !== null && focusPending.current;
+          if (!claimGaugeDigit(event, gripRef.current, appends)) return;
           // APPEND rather than re-open when the cell is already up. Reaching
           // here with a cell open means the CARET HAS NOT ARRIVED YET: drei
           // `Html` commits its children in a separate React root, so between
@@ -874,8 +820,8 @@ export function ParametricGauge({
           // (the second press went to the grip, which has no use for it, and
           // vanished). The sketcher's promise is "type a digit and it goes in
           // the cell"; half of a two-digit number is not that promise.
-          if (open === null) openCell(0);
-          onCellInput((open?.text ?? "") + event.key, open?.cell ?? 0);
+          if (!appends && !openCell(0)) return;
+          typeInCell((appends ? open.text : "") + event.key, open?.cell ?? 0);
         },
     // CAPTURE, for the same reason `ProposalNote` uses it: this has to run
     // before a bubble listener that claims the same key. Plain
@@ -913,10 +859,8 @@ export function ParametricGauge({
       if (from !== null) ask(track.clamp(from));
       return true;
     }
-    const open = typingRef.current;
-    if (open !== null) {
-      revertTyped(cells[open.cell] as GaugeCell, open);
-      closeCell(true);
+    if (typingRef.current !== null) {
+      revertCell();
       return true;
     }
     // NOTHING IN FLIGHT, so DECLINE and the key goes on to the command's own
@@ -926,20 +870,19 @@ export function ParametricGauge({
     // `CancelHandler` in lib/modalGate.ts). An Escape pressed inside that task
     // used to be spent here doing nothing, and the command stayed open.
     return false;
-  }, [ask, cells, closeCell, finishDrag, track]);
+  }, [ask, finishDrag, revertCell, track, typingRef]);
 
   useCancelKey("drag", grabbed || typing !== null ? revertInnermost : null, {
     whileTyping: true,
   });
 
-  /** Enter, from the grip or a cell. Text that is no value is not accepted. */
+  /** Enter, from the grip or a cell. Typed text saves when the panel's OK would. */
   const submitTyped = useCallback(() => {
-    const open = typingRef.current;
-    const target = open === null ? undefined : cells[open.cell];
-    if (open !== null && target && isUnread(target.track, open.text)) return;
+    const { okReady } = useCommandActionStore.getState();
+    if (typingRef.current !== null && (refused() || !okReady)) return;
     closeCell(false);
     requestSubmit();
-  }, [cells, closeCell, requestSubmit]);
+  }, [closeCell, refused, requestSubmit, typingRef]);
 
   const onKeyDown = useCallback(
     (event: ReactKeyboardEvent<HTMLDivElement>) => {
@@ -966,8 +909,7 @@ export function ParametricGauge({
       // gauge (CRAFT-9c); the pattern's count gauge had the same trap. Tab
       // simply moves on from a gauge that has nowhere to put it.
       if (event.key === "Tab" && !event.shiftKey && tag !== "none") {
-        event.preventDefault();
-        openCell(0);
+        if (openCell(0)) event.preventDefault();
         return;
       }
       const next = track.nudge(readBase(), event.key, event.shiftKey);
@@ -989,6 +931,8 @@ export function ParametricGauge({
         return;
       }
       if (event.key === "Tab") {
+        // It stays, marked, and the browser moves the keyboard on.
+        if (refused()) return;
         const back = event.shiftKey;
         const next = back ? cell - 1 : cell + 1;
         if (next < 0) {
@@ -1006,19 +950,16 @@ export function ParametricGauge({
         closeCell(false);
       }
     },
-    [cells.length, closeCell, openCell, submitTyped],
+    [cells.length, closeCell, openCell, refused, submitTyped],
   );
 
-  const onCellInput = useCallback(
-    (text: string, cell: 0 | 1) => {
-      const target = cells[cell];
-      if (target === undefined) return;
-      const open = typingRef.current ?? openedCell(cell, target);
-      typingRef.current = typeText(target, open, text);
-      setTyping(typingRef.current);
-    },
-    [cells],
-  );
+  // The arrow can leave the view for a long value (`400` on a 20 mm cube). The
+  // tag then waits where it was: out of view it is hidden, which takes the
+  // keyboard from its cell with half the number typed.
+  const tagAt = useRef(apex);
+  const ahead = apex.clone().project(camera);
+  const inView = Math.max(...ahead.toArray().map(Math.abs)) < 1;
+  if (typing === null || inView) tagAt.current = apex;
 
   // --- THE HIT SLEEVE, AND THE TAG'S SIDE, WRITTEN FROM THE FRAME LOOP -------
 
@@ -1200,8 +1141,9 @@ export function ParametricGauge({
     return {
       label: cell.tagLabel,
       width: tagWidth(typing.text),
-      hint: cell.track.length?.echo(typing.text),
-      "aria-invalid": isWrong(cell.track, typing.text),
+      hint: typedField?.hint,
+      "aria-invalid": (typedField?.error ?? null) !== null,
+      title: typedField?.error ?? undefined,
       // UNCONTROLLED: the BROWSER owns the text, and `typingRef` is the only
       // copy code reads. There is deliberately no `value` prop here.
       //
@@ -1235,12 +1177,14 @@ export function ParametricGauge({
         node.setSelectionRange(end, end);
       },
       onChange: (event: ChangeEvent<HTMLInputElement>) => {
-        onCellInput(event.target.value, i);
+        typeInCell(event.target.value, i);
       },
       onKeyDown: (event: ReactKeyboardEvent<HTMLInputElement>) => {
         onCellKeyDown(event, i);
       },
-      onBlur: () => closeCell(false),
+      onBlur: () => {
+        if (!refused()) closeCell(false);
+      },
     };
   };
 
@@ -1472,7 +1416,7 @@ export function ParametricGauge({
            all, which is exactly how the first browser run failed. The STRIP
            re-enables pointer events for itself, because it is now a control. */
         <Html
-          position={apex}
+          position={tagAt.current}
           zIndexRange={GRIP_Z_RANGE}
           style={{ pointerEvents: "none" }}
         >

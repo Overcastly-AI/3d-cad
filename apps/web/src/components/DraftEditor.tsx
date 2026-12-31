@@ -265,6 +265,7 @@ export function DraftEditor({
               kind="angle"
               pointer="/angle_deg"
               data-testid="draft-angle"
+              gauge="draft-angle"
               autoFocus
               value={form.angleInput}
               error={angleError(form.angleInput)}

@@ -72,6 +72,7 @@ import {
   useFormulaSessionStore,
   useParameterScopeStore,
 } from "../features/fieldFormulas";
+import { publishGaugeField } from "../features/gaugeFields";
 import { formatParameterValue } from "../features/parameters";
 import { storedLengthInput } from "../features/storedNumber";
 import { useDocumentLengthUnit } from "../units/documentUnit";
@@ -134,6 +135,8 @@ export interface ValueFieldProps extends Omit<
    * not the document's: the sketcher's dimension box, whose literals are mm.
    */
   lengthUnit?: LengthUnit;
+  /** The gauge in the view whose cell types into this field. */
+  gauge?: string;
 }
 
 /**
@@ -186,6 +189,7 @@ export function ValueField({
   tagWidth,
   tagUnit,
   lengthUnit,
+  gauge,
   ...rest
 }: ValueFieldProps) {
   const unit = useDocumentLengthUnit();
@@ -494,6 +498,32 @@ export function ValueField({
           : pointer === undefined
             ? fallbackHint
             : null;
+
+  // The gauge's cell types here, and shows what this field says of it.
+  const write = useRef<(text: string) => void>(() => undefined);
+  useLayoutEffect(() => {
+    write.current = (text) => {
+      if (input.current !== null) input.current.value = text;
+      setCompletion(null);
+      take(text);
+    };
+  });
+  useLayoutEffect(() => {
+    if (gauge === undefined) return;
+    publishGaugeField(gauge, {
+      text: display,
+      error: shownError,
+      hint,
+      write: (text) => write.current(text),
+    });
+  }, [gauge, display, shownError, hint]);
+  useLayoutEffect(
+    () =>
+      gauge === undefined
+        ? undefined
+        : () => publishGaugeField(gauge, undefined),
+    [gauge],
+  );
 
   const open = completion !== null && listStyle !== null;
   const cellProps = {
