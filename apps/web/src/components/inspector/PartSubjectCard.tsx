@@ -39,6 +39,8 @@ import {
 } from "../../features/face";
 import type { MadeFaces } from "../../routes/part/usePickOverlays";
 import type { Appearances } from "../../routes/part/useAppearances";
+import type { DensityUnit } from "../../api/ownMaterials";
+import { densityUnitFor } from "../../features/ownMaterials";
 import { useReadoutUnits } from "../../units/documentUnit";
 import type { VisibilityMode } from "../../viewport/instanceVisibility";
 import { materialLook, storedLook } from "../../viewport/looks/lookTypes";
@@ -136,9 +138,9 @@ function BodyCard({
         <>
           <MaterialButton
             label="Material"
-            look={materialLook(row.material).look}
+            look={materialLook(row.material, material.assignment.custom).look}
             name={materialName(material.library, row.material) ?? "No material"}
-            note={bodyMaterialNote(row, material)}
+            note={bodyMaterialNote(row, material, densityUnitFor(unit))}
             value={row.material}
             onClick={() => material.onOpenPicker(body.baseFeatureId)}
             data-testid="selected-material"
@@ -171,8 +173,9 @@ function BodyCard({
 function bodyMaterialNote(
   row: BodyMaterialRow,
   { library, assignment }: MaterialControls,
+  unit: DensityUnit,
 ): string | null {
-  const density = densityOf(library, row.material);
+  const density = densityOf(library, row.material, unit);
   if (row.override !== null) return density;
   const from = noOverrideLabel(row, assignment.default_material ?? null);
   return (
@@ -316,7 +319,11 @@ function FaceCard({
       />
       <MaterialButton
         label={one ? "Appearance of this face" : "Appearance of these faces"}
-        look={own[0] ? storedLook(own[0]).look : materialLook(made).look}
+        look={
+          own[0]
+            ? storedLook(own[0]).look
+            : materialLook(made, material.assignment.custom).look
+        }
         name={label ?? "Same as the body"}
         note={label === null ? materialName(material.library, made) : null}
         onClick={() => onFaceLook(faces.map((face) => face.index))}

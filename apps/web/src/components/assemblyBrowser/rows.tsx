@@ -138,7 +138,6 @@ export const ComponentRow = memo(function ComponentRow({
     counted ? `${copies} of them` : "",
     NAMED.has(kind) ? "" : kind,
     unmade?.toLowerCase() ?? "",
-    linked ? "linked" : "",
     some(grounded, "grounded"),
     some(loose, "under-constrained"),
     failed ? "failed" : "",
@@ -150,6 +149,7 @@ export const ComponentRow = memo(function ComponentRow({
     outOfDate ?? "",
     view === "hidden" ? "hidden" : view === "ghost" ? "see-through" : "",
     someHidden > 0 ? `${someHidden} hidden` : "",
+    linked ? "linked" : "",
   ];
   return (
     <BrowserRow

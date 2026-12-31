@@ -1,4 +1,4 @@
-import { turnOnAddons } from "./addons";
+import { buildTool, turnOnAddons } from "./addons";
 import type { Page } from "@playwright/test";
 
 import { expect, test } from "./fixtures";
@@ -110,7 +110,7 @@ test.describe("Deck — the B1 deck from one feature", () => {
     await expect(rows).toHaveCount(0);
 
     // Build > Deck: the generated form, in the part's inches.
-    const tool = page.getByTestId(`plugin-tool-${PLUGIN}`);
+    const tool = await buildTool(page, PLUGIN);
     await expect(tool).toBeEnabled({ timeout: 30_000 });
     await expect(tool).toHaveAccessibleName(/^Deck/);
     await tool.click();

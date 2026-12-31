@@ -20,6 +20,7 @@ import {
   seedSession,
   waitForFrames,
 } from "./support";
+import { screenOfOcct } from "./worldScreen";
 
 test.use({ viewport: { width: 1280, height: 800 }, deviceScaleFactor: 2 });
 
@@ -28,9 +29,13 @@ const W = 100;
 const D = 70;
 const H = 30;
 const BORE_R = 18;
-/** Where the opening view shows the top face, and the bore's far wall. */
-const TOP_AT = { x: 470, y: 332 };
-const BORE_AT = { x: 640, y: 337 };
+/** On the top face, clear of the bore; and high on the bore's far wall. */
+const TOP_AT = [12, D / 2, H] as const;
+const BORE_AT = [
+  W / 2 - BORE_R * Math.SQRT1_2,
+  D / 2 + BORE_R * Math.SQRT1_2,
+  H - 4,
+] as const;
 const SEALING = "c2552e";
 const MACHINED = "2e6db4";
 
@@ -107,7 +112,8 @@ async function painted(page: Page): Promise<{ red: number; blue: number }> {
 const reds = async (page: Page) => (await painted(page)).red;
 const blues = async (page: Page) => (await painted(page)).blue;
 
-async function clickAt(page: Page, at: { x: number; y: number }) {
+async function clickAt(page: Page, point: readonly [number, number, number]) {
+  const at = await screenOfOcct(page, point);
   await page.mouse.move(at.x - 5, at.y - 5);
   await page.mouse.move(at.x, at.y, { steps: 4 });
   await waitForFrames(page, 3);

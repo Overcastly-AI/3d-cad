@@ -96,7 +96,7 @@ export interface RailDockProps {
 }
 
 /**
- * Dock anything that used to sit at `left-editor top-3` — the regeneration and
+ * Dock anything that used to sit at `left-editor top-2` — the regeneration and
  * rebuild notices, the partial-body stamp, the mate HUD. They are the SAME seat
  * the editors took, so leaving them floating would have left the defect in
  * place for four surfaces and just moved it off the one the founder happened to
@@ -119,7 +119,7 @@ export function RailDock({ side = "left", children }: RailDockProps) {
       className={cx(
         "pointer-events-auto w-editor max-w-full shrink-0",
         rail === null &&
-          cx("absolute top-3", side === "right" ? "right-3" : "left-editor"),
+          cx("absolute top-2", side === "right" ? "right-2" : "left-editor"),
       )}
     >
       {children}
@@ -158,6 +158,9 @@ export function ChromeRail({ side, children }: ChromeRailProps) {
   useEffect(() => {
     if (node === null || typeof ResizeObserver === "undefined") return;
     const observer = new ResizeObserver(() => {
+      // Nor does a tool: its card is wider than the panel it stands in for,
+      // and opening one must leave the view where the hand is about to go.
+      if (seat?.querySelector("[data-editor-card]") != null) return;
       const box = node.getBoundingClientRect();
       const next: Rect = {
         x: box.x,
@@ -173,7 +176,7 @@ export function ChromeRail({ side, children }: ChromeRailProps) {
     });
     observer.observe(node);
     return () => observer.disconnect();
-  }, [node]);
+  }, [node, seat]);
 
   // TWO deliberate sizing choices, both measured rather than guessed:
   //
@@ -182,7 +185,7 @@ export function ChromeRail({ side, children }: ChromeRailProps) {
   // shrinks to is ~120px. A fixed 320 would keep charging the fit for a column
   // nobody can see, and would swallow clicks in the empty half of it.
   //
-  // `top-3 bottom-*` (not `max-h-*`) so the column's height is DEFINITE. With a
+  // `top-2 bottom-*` (not `max-h-*`) so the column's height is DEFINITE. With a
   // max-height only, the rail's height is auto during layout, and a flex child's
   // percentage basis or cap then resolves against an indefinite height — CSS
   // falls back to content size, silently. Measured: the feature tree's 591px of
@@ -191,12 +194,16 @@ export function ChromeRail({ side, children }: ChromeRailProps) {
   const className = useMemo(
     () =>
       cx(
-        "pointer-events-none absolute top-3 z-panel flex w-fit min-h-0 flex-col gap-2",
-        "max-w-[calc(100%-1.5rem)]",
+        "pointer-events-none absolute top-2 z-panel flex w-fit min-h-0 flex-col gap-2",
+        "max-w-[calc(100%-1rem)]",
         // The same clearances the floating cards clamp to, as anchors: the left
         // column stops above the bottom HUD lane, the right one above the
         // in-canvas reference cube (covering the view gizmo is a 3a defect).
-        side === "left" ? "bottom-hud-lane left-3" : "bottom-cube-band right-3",
+        side === "left"
+          ? "bottom-hud-lane left-2"
+          : // A tool has the whole column: what is only read goes away until it
+            // is done. A panel being worked in (`data-holds`) stays.
+            "bottom-cube-band right-2 [&:has(>[data-rail-seat]>[data-editor-card])>[data-viewport-chrome]:not([data-holds])]:hidden",
       ),
     [side],
   );

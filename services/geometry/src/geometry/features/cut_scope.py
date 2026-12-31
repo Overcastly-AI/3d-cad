@@ -34,6 +34,7 @@ from geometry.kernel import (
 )
 from geometry.kernel.boolean_guard import MeasuredBody
 from geometry.kernel.naming import NameHook
+from geometry.kernel.tool_ends import ToolEnds
 from geometry.kernel.types import BodyShape
 
 _MISSED_ALL = (
@@ -97,6 +98,7 @@ def cut_scoped_bodies(
     feature_id: uuid.UUID,
     scope: CutBodies,
     generated: NameHook = (),
+    ends: Sequence[ToolEnds | None] = (),
 ) -> FeatureError | None:
     """Cut every *tools* member from each body of *scope* it meets.
 
@@ -164,8 +166,8 @@ def cut_scoped_bodies(
     if state.active_body_id not in cuts:
         state.active_body_id = next(iter(cuts))
     state.cut_bodies_met = list(cuts)
-    state.record_cut_tools(feature_id, list(tools), generated)
+    state.record_cut_tools(feature_id, list(tools), generated, ends)
     state.record_feature_tools(
-        feature_id, "cut", list(tools), names=state.last_cut_names
+        feature_id, "cut", list(tools), names=state.last_cut_names, ends=ends
     )
     return None

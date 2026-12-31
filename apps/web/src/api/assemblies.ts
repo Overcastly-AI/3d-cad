@@ -348,6 +348,63 @@ export async function createComponent(
   return data;
 }
 
+/** A part that was not saved out, with the server's code for why. */
+export class PartSaveOutError extends Error {
+  constructor(
+    message: string,
+    readonly code: string | null,
+  ) {
+    super(message);
+    this.name = "PartSaveOutError";
+  }
+}
+
+/** Make one of the assembly's own parts a file of its own, which it links to. */
+export async function savePartOut(
+  assemblyId: string,
+  partId: string,
+  expectedVersion: number,
+  name: string,
+  folderId: string | null,
+  client: GatewayClient = gatewayClient,
+): Promise<AssemblyGraphResponse> {
+  const { data, error } = await client.POST(
+    "/api/v1/assemblies/{assembly_id}/parts/{part_id}/save-out",
+    {
+      params: { path: { assembly_id: assemblyId, part_id: partId } },
+      body: { expected_version: expectedVersion, name, folder_id: folderId },
+    },
+  );
+  if (error !== undefined)
+    throw asRefusal(
+      error,
+      new PartSaveOutError(
+        envelopeMessage(error, "The part could not be saved."),
+        envelopeCode(error),
+      ),
+    );
+  return data;
+}
+
+/** Give the assembly its own copy of a part it links to. */
+export async function copyPartHere(
+  assemblyId: string,
+  partId: string,
+  expectedVersion: number,
+  client: GatewayClient = gatewayClient,
+): Promise<AssemblyGraphResponse> {
+  const { data, error } = await client.POST(
+    "/api/v1/assemblies/{assembly_id}/parts/{part_id}/copy-here",
+    {
+      params: { path: { assembly_id: assemblyId, part_id: partId } },
+      body: { expected_version: expectedVersion },
+    },
+  );
+  if (error !== undefined)
+    throw graphWriteError(error, "The part could not be copied here.");
+  return data;
+}
+
 /** Add a part or sub-assembly instance (201; 422 on a stale version or cycle). */
 export async function createInstance(
   assemblyId: string,

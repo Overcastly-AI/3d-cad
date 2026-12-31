@@ -134,6 +134,7 @@ from OCP.TopTools import (
 )
 
 from geometry.kernel.degenerate import find_half_wall
+from geometry.kernel.occt_lists import items_of
 
 Points = NDArray[np.float64]
 
@@ -588,7 +589,7 @@ class _Nearest:
                     or kept_faces.Contains(owners.Last())
                     or (
                         owners.Size() > 2
-                        and any(kept_faces.Contains(face) for face in owners)
+                        and any(kept_faces.Contains(face) for face in items_of(owners))
                     )
                 )
             return shapes, flags
@@ -1293,7 +1294,7 @@ class ShellDefinition:
             if BRep_Tool.Degenerated_s(edge):
                 continue
             intervals = analysis.Type(edge)
-            if not any(interval.Type() == concave for interval in intervals):
+            if not any(interval.Type() == concave for interval in items_of(intervals)):
                 continue
             owners = ancestry.FindFromIndex(index)
             walls = [

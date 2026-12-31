@@ -60,7 +60,7 @@ from loft_wire.versions import (
 from sqlalchemy.dialects import postgresql
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 
-from documents.db_design import ORDINARY, InDesign, design_table_args
+from documents.db_design import ORDINARY, DesignPart, InDesign, design_table_args
 from documents.db_document_settings import DocumentSettings
 from documents.db_drawing_setup import (
     SheetReleaseColumns,
@@ -244,7 +244,7 @@ def _filed_name_indexes(table: str, ordinary: str = "") -> tuple[sa.Index, ...]:
     )
 
 
-class Part(DocumentSettings, InDesign, Base):
+class Part(DocumentSettings, DesignPart, Base):
     """A part — the root of a (future) parametric feature tree.
 
     ``owner_id`` is the gateway-verified user id (see
@@ -1494,5 +1494,6 @@ class PriceBookEntryRow(Base):
 
 
 from documents.db_addons import UserAddon as UserAddon  # noqa: E402, I001
+from documents.db_user_materials import UserMaterialRow as UserMaterialRow  # noqa: E402
 from documents.db_user_settings import UserSettingsRow as UserSettingsRow  # noqa: E402
 from documents.db_drawing_history import DrawingSnapshot as DrawingSnapshot  # noqa: E402

@@ -251,7 +251,7 @@ describe("Flyout — a toggle row (Section view under INSPECT ▾)", () => {
   function renderToggle(checked: boolean) {
     return render(
       <Flyout
-        variant="eyebrow"
+        variant="group"
         label="Inspect"
         active={checked}
         data-testid="inspect-more"

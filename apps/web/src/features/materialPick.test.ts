@@ -36,6 +36,12 @@ const library = [
     density_kg_m3: 7870,
   },
   {
+    key: "stainless_17_4ph",
+    name: "Stainless (17-4 PH)",
+    group: "Stainless steel",
+    density_kg_m3: 7800,
+  },
+  {
     key: "titanium_6al_4v",
     name: "Titanium (Ti-6Al-4V)",
     group: "Titanium",
@@ -58,6 +64,15 @@ const library = [
 ] as Material[];
 
 describe("finding", () => {
+  it.each(["17-4ph", "17-4 PH", "174ph", "17-4"])(
+    "finds 17-4 by %s",
+    (query) => {
+      const found = groupItems(materialItems(library), query);
+      expect(found.flatMap((one) => one.items.map((item) => item.key))).toEqual(
+        ["stainless_17_4ph"],
+      );
+    },
+  );
   const found = (query: string) =>
     groupItems(materialItems(library), query).map(({ family, items }) => [
       family,
@@ -68,6 +83,7 @@ describe("finding", () => {
     expect(found("")).toEqual([
       ["Aluminum", ["aluminium_6061"]],
       ["Carbon and alloy steel", ["steel_1018"]],
+      ["Stainless steel", ["stainless_17_4ph"]],
       ["Titanium", ["titanium_6al_4v"]],
       ["Wood", ["white_oak", "western_red_cedar"]],
     ]);

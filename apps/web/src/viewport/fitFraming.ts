@@ -24,6 +24,8 @@
  * testable without a GPU, and the camera rig stays a thin applicator.
  */
 
+import { layout } from "@loft/design/tokens";
+
 /** A rectangle in CSS pixels, relative to the canvas's top-left corner. */
 export interface Rect {
   x: number;
@@ -338,7 +340,10 @@ export function targetShift(
  * has to answer to what covers the pixels — not to where the markup happens to
  * sit.
  */
-export function measureChrome(container: Element): {
+export function measureChrome(
+  container: Element,
+  what: "boxes" | "fit" = "boxes",
+): {
   canvas: Rect;
   obstructions: Obstruction[];
 } {
@@ -351,12 +356,23 @@ export function measureChrome(container: Element): {
     if (rect.width <= 0 || rect.height <= 0) continue;
     // Stepped aside for the Output drawer: it covers nothing.
     if (getComputedStyle(node).visibility === "hidden") continue;
+    const { side } = railSide(node);
+    // For a FIT only: a tool's card is wider than the panel beside it or in its
+    // place. An open rail is charged as wide as that card from the start, so
+    // opening a tool neither moves the view nor covers the model. (A rail whose
+    // panel is shut gives its room back, and a wider panel is charged in full.)
+    const width =
+      what === "fit" &&
+      node.matches('[data-viewport-chrome^="rail-"]') &&
+      rect.width >= layout.inspectorWidth
+        ? Math.max(rect.width, layout.editorCardWidth)
+        : rect.width;
     obstructions.push({
-      x: rect.x - box.x,
+      x: (side === "right" ? rect.right - width : rect.x) - box.x,
       y: rect.y - box.y,
-      width: rect.width,
+      width,
       height: rect.height,
-      ...railSide(node),
+      ...(side === undefined ? {} : { side }),
     });
   }
   return { canvas, obstructions };

@@ -21,7 +21,7 @@ from loft_wire.lumber import (
     LumberProfile,
     stock_lengths_ft,
 )
-from loft_wire.materials import MaterialKey
+from loft_wire.materials import MaterialRef
 from loft_wire.price_book import (
     PriceBookEntry,
     PriceBookResponse,
@@ -69,7 +69,7 @@ PRICE_PRECEDENCE: Final[tuple[PriceUnit, ...]] = ("each", "linear_foot", "board_
 
 def _price_stock(
     entries: Mapping[PriceKey, PriceBookEntry],
-    material: MaterialKey,
+    material: MaterialRef,
     lumber: LumberProfile,
     options: Sequence[tuple[int, ...]],
 ) -> tuple[int, PriceUnit, tuple[int, ...]] | None:

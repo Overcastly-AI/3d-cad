@@ -215,6 +215,7 @@ from geometry.kernel.fillet_isolation import BlendTimedOut, CpuMeter, run_isolat
 from geometry.kernel.healing import HealingError, clean_shape, conform_solid
 from geometry.kernel.lumps import assemble_lumps, group_faces_by_lump
 from geometry.kernel.naming import OpHistory
+from geometry.kernel.occt_lists import items_of
 from geometry.kernel.offset_edges import tighten_offset_edges
 from geometry.kernel.properties import volume_properties
 from geometry.kernel.provenance import surface_key
@@ -1110,7 +1111,7 @@ def _concave_edge_count(body: Solid, thickness_mm: float) -> int:
     return sum(
         any(
             interval.Type() == ChFiDS_TypeOfConcavity.ChFiDS_Concave
-            for interval in analysis.Type(edge.wrapped)
+            for interval in items_of(analysis.Type(edge.wrapped))
         )
         for edge in body.edges()
     )

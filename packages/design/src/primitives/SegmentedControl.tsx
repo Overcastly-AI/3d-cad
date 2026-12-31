@@ -102,10 +102,10 @@ export function SegmentedControl<T extends string>({
               type="button"
               aria-pressed={selected}
               aria-label={name}
-              // With the caption line gone the group name must still reach a
-              // POINTER, not only a screen reader — same string, no second
-              // source of truth.
-              title={hideLabel ? name : undefined}
+              // For the POINTER what `aria-label` is for a screen reader: the
+              // group where the caption line is gone, and the whole of a name
+              // that was cut.
+              title={hideLabel || option.label.length > 14 ? name : undefined}
               data-testid={option["data-testid"]}
               disabled={disabled}
               onClick={() => onChange(option.value)}
@@ -118,7 +118,7 @@ export function SegmentedControl<T extends string>({
                 // "CENTRO…" while KEPT sat in 40 px of air.
                 dense
                   ? "min-h-target-dense min-w-0 flex-auto gap-1 px-1.5"
-                  : "flex-1 gap-1.5 px-3 py-1.5",
+                  : "min-w-0 flex-auto gap-1.5 px-2 py-1.5",
                 "transition-colors duration-fast hover:bg-carbide",
                 "focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brass",
                 "disabled:opacity-40 disabled:pointer-events-none",
@@ -133,8 +133,8 @@ export function SegmentedControl<T extends string>({
               ) : null}
               <span
                 className={cx(
-                  "font-display text-2xs uppercase",
-                  dense ? "truncate tracking-[0.04em]" : "tracking-[0.12em]",
+                  "truncate font-display text-2xs uppercase",
+                  dense ? "tracking-[0.04em]" : "tracking-[0.12em]",
                 )}
               >
                 {option.label}

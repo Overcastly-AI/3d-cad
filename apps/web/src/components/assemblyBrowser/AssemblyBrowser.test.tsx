@@ -3,7 +3,13 @@
  * is claimed of a joint while the solve on screen is of an older graph. The
  * whole page is driven in `e2e/assembly-tree.spec.ts`.
  */
-import { act, fireEvent, render, screen } from "@testing-library/react";
+import {
+  act,
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+} from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import type {
@@ -71,7 +77,8 @@ function show(more: Partial<AssemblyBrowserProps> = {}) {
     mirrorStates: new Map(),
     jointsFailed: false,
     freedoms: new Map(),
-    ownParts: new Set(),
+    // All of them, so a row says "linked" only where a test is about that.
+    ownParts: new Set(INSTANCES.map((i) => i.ref_document_id)),
     unmade: new Map(),
     componentOf: (id) => id,
     inner: NO_INNER_PARTS,
@@ -124,7 +131,7 @@ describe("AssemblyBrowser", () => {
     expect(row("Foot <2>, under-constrained")).toBeInTheDocument();
   });
 
-  it("marks what is linked, where some of it is the assembly's own", () => {
+  it("marks what is linked, also where everything is", () => {
     show({ ownParts: new Set(["Base"]) });
     expect(row("Base, grounded")).toBeInTheDocument();
     expect(row("Foot, 2 of them, linked")).toBeInTheDocument();
@@ -134,6 +141,9 @@ describe("AssemblyBrowser", () => {
       "Linked: it has a file of its own",
     );
     expect(screen.queryByTestId("instance-linked-base")).toBeNull();
+    cleanup();
+    show({ ownParts: new Set() });
+    expect(row("Base, grounded, linked")).toBeInTheDocument();
   });
 
   it("says a new component is empty, and no more than that", () => {
@@ -408,11 +418,11 @@ describe("a sub-assembly opened in place", () => {
     showWheel();
     expect(names().slice(0, 2)).toEqual([
       "Components, 1",
-      "Wheel, sub-assembly",
+      "Wheel, sub-assembly, linked",
     ]);
-    open("Wheel, sub-assembly");
+    open("Wheel, sub-assembly, linked");
     expect(names().slice(1, 4)).toEqual([
-      "Wheel, sub-assembly",
+      "Wheel, sub-assembly, linked",
       "Rim",
       "Hub, sub-assembly",
     ]);
@@ -422,7 +432,7 @@ describe("a sub-assembly opened in place", () => {
 
   it("picks the part and not the sub-assembly, and Delete asks about that part", () => {
     const { props } = showWheel();
-    open("Wheel, sub-assembly");
+    open("Wheel, sub-assembly, linked");
     fireEvent.click(row("Rim"));
     expect(props.onSelect).toHaveBeenLastCalledWith(null);
     expect(row("Rim")).toHaveAttribute("aria-selected", "true");
@@ -452,7 +462,7 @@ describe("a sub-assembly opened in place", () => {
 
   it("says it is still being read, or why it cannot be", () => {
     const { unmount } = showWheel({ inner: NO_INNER_PARTS, innerMissing: "" });
-    open("Wheel, sub-assembly");
+    open("Wheel, sub-assembly, linked");
     expect(screen.getByTestId("inner-empty")).toHaveTextContent("Loading…");
     unmount();
     showWheel({ inner: NO_INNER_PARTS, innerMissing: "Not found." });

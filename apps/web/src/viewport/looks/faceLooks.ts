@@ -4,6 +4,7 @@
  * corner, whatever else shares the mesh.
  */
 import type { MaterialKey } from "../../api/materials";
+import type { CustomMaterial } from "../../api/ownMaterials";
 import type {
   BodyAppearance,
   FaceAppearance,
@@ -50,11 +51,16 @@ export function lookOfFace(looks: MeshLooks, face: number): DrawnLook {
 export function bodyLooks(
   bodies: readonly { base_feature_id: string; material?: MaterialKey | null }[],
   appearances: readonly BodyAppearance[],
+  copies: readonly CustomMaterial[],
 ): BodyLook[] {
   const stored = new Map(appearances.map((a) => [a.base_feature_id, a]));
   return bodies.map((body) => ({
     id: body.base_feature_id,
-    look: bodyLook(stored.get(body.base_feature_id), body.material ?? null),
+    look: bodyLook(
+      stored.get(body.base_feature_id),
+      body.material ?? null,
+      copies,
+    ),
   }));
 }
 
@@ -63,6 +69,7 @@ export function placedLooks(
   placed: ResolvedAppearances,
   appearances: readonly BodyAppearance[],
   faceAppearances: readonly FaceAppearance[],
+  copies: readonly CustomMaterial[],
 ): MeshLooks {
   const own = new Map<number, DrawnLook>();
   for (const [face, index] of winningEntries(placed.entries)) {
@@ -71,7 +78,7 @@ export function placedLooks(
   }
   return {
     kind: "faces",
-    bodies: bodyLooks(placed.bodies ?? [], appearances),
+    bodies: bodyLooks(placed.bodies ?? [], appearances, copies),
     faceBodies: placed.face_bodies ?? [],
     own,
   };

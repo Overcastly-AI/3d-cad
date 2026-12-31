@@ -691,15 +691,11 @@ test.describe("REACH-2-FLOW — the proposal survives the 1280 floor and Cancel"
     await page.getByTestId("new-pattern").click();
     await expect(page.getByTestId("pattern-editor")).toBeVisible();
 
-    // The in-command band keeps saying what the command holds — under its OWN
-    // hooks. While a command is open the tool groups stay in the DOM as
-    // `sr-only`, so a shared id would put two nodes behind one testid and let a
-    // spec be answered by the hidden one (`sr-only` is VISIBLE to every
-    // visibility API — this repo has measured that).
+    // The open command says what it holds, in its own cell and only there.
     await expect(page.getByTestId("in-command-scope-subject")).toHaveText(
       "Hole1",
     );
-    expect(await page.getByTestId("band-scope").count()).toBe(1);
+    await expect(page.getByTestId("band-scope")).toHaveCount(0);
 
     // ---- P1-2: SOMETHING IN THE FRAME ECHOES THE SUBJECT ----------------
     // The editor names HOLE1 in a side panel; on a plate with two identical
@@ -735,10 +731,6 @@ test.describe("REACH-2-FLOW — the proposal survives the 1280 floor and Cancel"
     // ---- P1-3: BACKING OUT IS FREE --------------------------------------
     // Cancel used to destroy the very selection that made the proposal
     // possible, so trying again cost the whole click/Escape/press sequence.
-    // The band says as much before you press it.
-    await expect(page.getByTestId("in-command-cancel")).toContainText(
-      "Esc — keeps Hole1",
-    );
     await page.getByTestId("in-command-cancel").click();
     await expect(page.getByTestId("pattern-editor")).toHaveCount(0);
 

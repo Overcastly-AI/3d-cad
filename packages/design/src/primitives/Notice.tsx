@@ -97,7 +97,7 @@ export function Notice({
       </Stamp>
       <p
         className={cx(
-          "min-w-0 font-body text-xs text-mist",
+          "min-w-0 break-words font-body text-xs text-mist",
           stacked ? "col-span-2 row-start-2" : "grow",
         )}
       >

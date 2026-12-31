@@ -13,7 +13,7 @@
  *  - a text field or select keeps its own Tab stop: it needs the arrows;
  *  - an open menu's rows, and a sheet hung from the bar
  *    (`data-band-overlay`), are not the bar's buttons;
- *  - a visually hidden (`sr-only`) group is skipped, so focus never goes
+ *  - a visually hidden (`sr-only`) or folded group is skipped, so focus never goes
  *    somewhere it cannot be seen.
  */
 import {
@@ -25,7 +25,7 @@ import {
 } from "react";
 
 const NOT_MEMBERS =
-  '[role="menu"], [role="dialog"], [role="alertdialog"], [data-band-overlay], .sr-only, [hidden]';
+  '[role="menu"], [role="dialog"], [role="alertdialog"], [data-band-overlay], .sr-only, [data-folded="on"] > :first-child, [data-folded="rare"] > :first-child > button:not([data-label-priority]), [hidden]';
 
 function belongs(bar: HTMLElement, button: HTMLElement): boolean {
   const outside = button.closest(NOT_MEMBERS);
@@ -80,7 +80,7 @@ export function useRovingTabStop(barRef: RefObject<HTMLElement | null>): {
       childList: true,
       subtree: true,
       attributes: true,
-      attributeFilter: ["disabled"],
+      attributeFilter: ["disabled", "data-folded"],
     });
     return () => {
       bar.removeEventListener("focusin", onFocusIn);

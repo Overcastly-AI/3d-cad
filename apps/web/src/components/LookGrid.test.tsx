@@ -68,6 +68,41 @@ describe("LookGrid", () => {
     }
   });
 
+  it("opens at what is chosen, until the user moves in it", () => {
+    const rect = vi
+      .spyOn(HTMLElement.prototype, "getBoundingClientRect")
+      .mockImplementation(function (this: HTMLElement) {
+        const at = this.dataset.pick === "white_oak" ? 2000 : 0;
+        return { top: at, height: at === 0 ? 400 : 100 } as DOMRect;
+      });
+    try {
+      const grid = (items: PickItem<string>[]) => (
+        <LookGrid
+          kind="material"
+          items={items}
+          current="white_oak"
+          disabled={false}
+          busy={false}
+          empty=""
+          onTry={vi.fn()}
+          onPutBack={vi.fn()}
+          onPick={vi.fn()}
+          onEscape={vi.fn()}
+        />
+      );
+      const { rerender, container } = render(grid([]));
+      rerender(grid(ITEMS));
+      const view = container.querySelector(".overflow-y-auto") as HTMLElement;
+      expect(view.scrollTop).toBe(1850);
+      view.scrollTop = 10;
+      fireEvent.wheel(screen.getByTestId("picker-grid"));
+      rerender(grid([...ITEMS]));
+      expect(view.scrollTop).toBe(10);
+    } finally {
+      rect.mockRestore();
+    }
+  });
+
   it("applies on a click, remembers it, and says its density", () => {
     const calls = open();
     const oak = screen.getByRole("button", { name: "White oak, 770 kg/m³" });

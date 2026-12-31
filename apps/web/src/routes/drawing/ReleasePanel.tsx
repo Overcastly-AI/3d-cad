@@ -19,7 +19,7 @@ import {
   type SheetEdit,
 } from "../../drawing/release";
 
-const UNITS = [
+export const UNITS = [
   { value: "mm" as const, label: "mm", "data-testid": "sheet-unit-mm" },
   { value: "in" as const, label: "Inch", "data-testid": "sheet-unit-in" },
 ];

@@ -18,7 +18,7 @@ from loft_wire.face_appearances import (
     FaceAppearanceList,
 )
 from loft_wire.features import EvaluateTreeRequest
-from loft_wire.materials import MaterialKey
+from loft_wire.materials import MaterialRef
 
 
 class ResolveAppearancesRequest(BaseModel):
@@ -61,7 +61,7 @@ class ResolvedBody(BaseModel):
     base_feature_id: uuid.UUID = Field(
         description="Id of the feature (or plugin member) that created the body"
     )
-    material: MaterialKey | None = Field(
+    material: MaterialRef | None = Field(
         description="What the body is made of; null when nothing says"
     )
 

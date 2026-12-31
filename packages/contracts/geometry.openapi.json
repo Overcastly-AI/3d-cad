@@ -977,6 +977,10 @@
                 "type": "string"
               },
               {
+                "pattern": "^custom:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+                "type": "string"
+              },
+              {
                 "type": "null"
               }
             ],
@@ -1001,76 +1005,84 @@
             "type": "string"
           },
           "material": {
-            "description": "Material for THIS body only",
-            "enum": [
-              "steel_1018",
-              "stainless_304",
-              "aluminium_6061",
-              "brass_c360",
-              "abs",
-              "pla",
-              "nylon_6",
-              "spf_lumber",
-              "dfl_lumber",
-              "southern_pine_pt",
-              "white_oak",
-              "lvl",
-              "glulam_dfl",
-              "osb",
-              "plywood",
-              "steel_a992",
-              "concrete",
-              "pvc",
-              "glass",
-              "steel_a615",
-              "steel_f1554",
-              "gypsum",
-              "melamine",
-              "xps_foam",
-              "fibre_cement",
-              "western_red_cedar",
-              "asphalt_shingle",
-              "polypropylene",
-              "aluminium_3105",
-              "steel_fastener",
-              "aluminium_2024",
-              "aluminium_5052",
-              "aluminium_7075",
-              "aluminium_a356",
-              "steel_1045",
-              "steel_a36",
-              "steel_4130",
-              "steel_4140",
-              "stainless_303",
-              "stainless_316",
-              "stainless_17_4",
-              "tool_steel_a2",
-              "tool_steel_d2",
-              "tool_steel_o1",
-              "tool_steel_h13",
-              "iron_gray",
-              "iron_ductile",
-              "bronze_c932",
-              "bronze_c954",
-              "bronze_c510",
-              "copper_c110",
-              "titanium_grade_2",
-              "titanium_6al_4v",
-              "zinc_zamak_3",
-              "magnesium_az31b",
-              "acetal",
-              "polycarbonate",
-              "acrylic",
-              "peek",
-              "ptfe",
-              "hdpe",
-              "uhmw_pe",
-              "petg",
-              "tpu",
-              "rubber_neoprene"
+            "anyOf": [
+              {
+                "enum": [
+                  "steel_1018",
+                  "stainless_304",
+                  "aluminium_6061",
+                  "brass_c360",
+                  "abs",
+                  "pla",
+                  "nylon_6",
+                  "spf_lumber",
+                  "dfl_lumber",
+                  "southern_pine_pt",
+                  "white_oak",
+                  "lvl",
+                  "glulam_dfl",
+                  "osb",
+                  "plywood",
+                  "steel_a992",
+                  "concrete",
+                  "pvc",
+                  "glass",
+                  "steel_a615",
+                  "steel_f1554",
+                  "gypsum",
+                  "melamine",
+                  "xps_foam",
+                  "fibre_cement",
+                  "western_red_cedar",
+                  "asphalt_shingle",
+                  "polypropylene",
+                  "aluminium_3105",
+                  "steel_fastener",
+                  "aluminium_2024",
+                  "aluminium_5052",
+                  "aluminium_7075",
+                  "aluminium_a356",
+                  "steel_1045",
+                  "steel_a36",
+                  "steel_4130",
+                  "steel_4140",
+                  "stainless_303",
+                  "stainless_316",
+                  "stainless_17_4",
+                  "tool_steel_a2",
+                  "tool_steel_d2",
+                  "tool_steel_o1",
+                  "tool_steel_h13",
+                  "iron_gray",
+                  "iron_ductile",
+                  "bronze_c932",
+                  "bronze_c954",
+                  "bronze_c510",
+                  "copper_c110",
+                  "titanium_grade_2",
+                  "titanium_6al_4v",
+                  "zinc_zamak_3",
+                  "magnesium_az31b",
+                  "acetal",
+                  "polycarbonate",
+                  "acrylic",
+                  "peek",
+                  "ptfe",
+                  "hdpe",
+                  "uhmw_pe",
+                  "petg",
+                  "tpu",
+                  "rubber_neoprene"
+                ],
+                "type": "string"
+              },
+              {
+                "pattern": "^custom:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+                "type": "string"
+              }
             ],
-            "title": "Material",
-            "type": "string"
+            "description": "Material for THIS body only: a library key, or 'custom:<id>' for one in the assignment's `custom`",
+            "title": "Material"
           }
         },
         "required": [
@@ -3573,6 +3585,93 @@
         "title": "ConcentricMate",
         "type": "object"
       },
+      "CopySource": {
+        "description": "A part this one was copied from, itself or through other copies.",
+        "properties": {
+          "ids": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "description": "That part's feature (or generated member) id -> this part's",
+            "title": "Ids",
+            "type": "object"
+          },
+          "part_id": {
+            "format": "uuid",
+            "title": "Part Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "part_id",
+          "ids"
+        ],
+        "title": "CopySource",
+        "type": "object"
+      },
+      "CustomMaterial": {
+        "description": "The copy a document holds.",
+        "properties": {
+          "density_kg_m3": {
+            "description": "The typed density in kg/m^3",
+            "exclusiveMinimum": 0.0,
+            "maximum": 25000.0,
+            "title": "Density Kg M3",
+            "type": "number"
+          },
+          "density_text": {
+            "description": "The density as typed, a plain number: '0.101'",
+            "maxLength": 20,
+            "pattern": "^([0-9]+(\\.[0-9]*)?|\\.[0-9]+)$",
+            "title": "Density Text",
+            "type": "string"
+          },
+          "density_unit": {
+            "description": "The unit it was typed in",
+            "enum": [
+              "kg/m3",
+              "g/cm3",
+              "lb/in3"
+            ],
+            "title": "Density Unit",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "look": {
+            "description": "The look it is drawn with, by its key",
+            "pattern": "^[a-z][a-z0-9_]{0,63}$",
+            "title": "Look",
+            "type": "string"
+          },
+          "name": {
+            "maxLength": 80,
+            "minLength": 1,
+            "title": "Name",
+            "type": "string"
+          },
+          "source_text": {
+            "default": "",
+            "description": "Where the density is from, in the person's words",
+            "maxLength": 200,
+            "title": "Source Text",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "density_text",
+          "density_unit",
+          "look",
+          "id",
+          "density_kg_m3"
+        ],
+        "title": "CustomMaterial",
+        "type": "object"
+      },
       "CylinderFaceAxisRef": {
         "description": "``kind: \"cylinder_face\"`` \u2014 the AXIS of a picked cylindrical face.\n\nFusion, SolidWorks and Onshape all take a hole's or shaft's cylindrical face\nas a circular pattern's axis. ``signature`` is the stage-1\n:class:`~loft_wire.signatures.CylindricalFaceSignature` the overlay reports\nfor the face, resolved against the body on every rebuild (exactly one match,\nor ``subshape_unresolved`` / ``subshape_ambiguous``). ``anchor`` is the\nbody-affecting feature the pick was made on; it joins the dependency graph\nlike an edge reference's ``feature_id``.",
         "properties": {
@@ -5868,6 +5967,15 @@
             "title": "Mirrors",
             "type": "array"
           },
+          "part_copies": {
+            "description": "Parts that are copies of others: a reference picked on one is read on the other (:mod:`loft_wire.part_copies`). Omitted while empty.",
+            "items": {
+              "$ref": "#/components/schemas/PartCopy"
+            },
+            "maxItems": 2000,
+            "title": "Part Copies",
+            "type": "array"
+          },
           "patterns": {
             "description": "Component patterns (ASM-A3), expanded after the solve in order_index order. Omitted while empty, so a request without patterns dumps exactly as before they existed.",
             "items": {
@@ -6837,6 +6945,15 @@
             },
             "maxItems": 500,
             "title": "Part Appearances",
+            "type": "array"
+          },
+          "part_copies": {
+            "description": "Parts that are copies of others: a reference picked on one is read on the other (:mod:`loft_wire.part_copies`). Omitted while empty.",
+            "items": {
+              "$ref": "#/components/schemas/PartCopy"
+            },
+            "maxItems": 2000,
+            "title": "Part Copies",
             "type": "array"
           },
           "patterns": {
@@ -10195,6 +10312,15 @@
             "title": "Bodies",
             "type": "array"
           },
+          "custom": {
+            "description": "A whole copy of every material of the user's own that is named above; left out while there is none. An edit of the original does not change it.",
+            "items": {
+              "$ref": "#/components/schemas/CustomMaterial"
+            },
+            "maxItems": 200,
+            "title": "Custom",
+            "type": "array"
+          },
           "default_material": {
             "anyOf": [
               {
@@ -10265,6 +10391,10 @@
                   "tpu",
                   "rubber_neoprene"
                 ],
+                "type": "string"
+              },
+              {
+                "pattern": "^custom:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
                 "type": "string"
               },
               {
@@ -11369,6 +11499,29 @@
           "part_key"
         ],
         "title": "PartAppearances",
+        "type": "object"
+      },
+      "PartCopy": {
+        "description": "A part made by copying another into a design, and what it was copied from.",
+        "properties": {
+          "part_id": {
+            "format": "uuid",
+            "title": "Part Id",
+            "type": "string"
+          },
+          "sources": {
+            "items": {
+              "$ref": "#/components/schemas/CopySource"
+            },
+            "title": "Sources",
+            "type": "array"
+          }
+        },
+        "required": [
+          "part_id",
+          "sources"
+        ],
+        "title": "PartCopy",
         "type": "object"
       },
       "PathSketchCurve": {
@@ -13046,6 +13199,10 @@
                   "tpu",
                   "rubber_neoprene"
                 ],
+                "type": "string"
+              },
+              {
+                "pattern": "^custom:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
                 "type": "string"
               },
               {

@@ -13,6 +13,7 @@ import {
   soleMaterial,
   unassignedBodies,
   unassignedNotice,
+  sameAssignment,
   withBodyMaterial,
   withDefaultMaterial,
 } from "./materials";
@@ -289,6 +290,36 @@ describe("noOverrideLabel — a member's own material is named, never 'No materi
     );
     expect(noOverrideLabel({ ...row, override: "lvl" }, null)).toBe(
       "No material",
+    );
+  });
+});
+
+describe("a material of the user's own", () => {
+  const plate = {
+    id: "11111111-1111-4111-8111-111111111111",
+    name: "Mill plate",
+    density_text: "2.81",
+    density_unit: "g/cm3" as const,
+    density_kg_m3: 2810,
+    look: "steel_machined",
+    source_text: "",
+  };
+  const held = {
+    default_material: null,
+    bodies: [{ base_feature_id: "a", material: `custom:${plate.id}` }],
+    custom: [plate],
+  };
+
+  it("stays in the part when another body, or the part, is changed", () => {
+    expect(withBodyMaterial(held, "b", "steel_1018").custom).toEqual([plate]);
+    expect(withDefaultMaterial(held, "steel_1018").custom).toEqual([plate]);
+  });
+
+  it("makes a new density a change, though nothing is renamed", () => {
+    const newer = { ...plate, density_text: "2.9", density_kg_m3: 2900 };
+    expect(sameAssignment(held, { ...held, custom: [newer] })).toBe(false);
+    expect(sameAssignment(held, { ...held, custom: [{ ...plate }] })).toBe(
+      true,
     );
   });
 });

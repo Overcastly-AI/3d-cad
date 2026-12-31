@@ -19,6 +19,7 @@ import {
 const steel: LookPreview = {
   kind: "material",
   bodies: new Map([["a", "steel_1018"]]),
+  copies: [],
 };
 const red = { finish: "custom" as const, color: "#c00000" };
 const blue = { finish: "custom" as const, color: "#0000c0" };

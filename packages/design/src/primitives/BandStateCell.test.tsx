@@ -10,15 +10,8 @@ import { describe, expect, it, vi } from "vitest";
 import { BandStateCell } from "./BandStateCell";
 
 describe("BandStateCell", () => {
-  it("puts the eyebrow over the value and inks the value in brass", () => {
-    render(
-      <BandStateCell
-        eyebrow="Scope"
-        value="Hole1"
-        valueTestId="v"
-        marker="▸"
-      />,
-    );
+  it("puts the kind before the value and inks the value in brass", () => {
+    render(<BandStateCell eyebrow="Scope" value="Hole1" valueTestId="v" />);
     expect(screen.getByText("Scope")).toBeInTheDocument();
     const value = screen.getByTestId("v");
     expect(value).toHaveTextContent("Hole1");
@@ -26,9 +19,7 @@ describe("BandStateCell", () => {
   });
 
   it("renders no retraction when the state cannot be retired from here", () => {
-    render(
-      <BandStateCell eyebrow="In command" value="Pattern" valueTestId="v" />,
-    );
+    render(<BandStateCell value="Pattern" valueTestId="v" />);
     expect(screen.queryByRole("button")).toBeNull();
   });
 
@@ -53,12 +44,5 @@ describe("BandStateCell", () => {
     );
     button.click();
     expect(onClear).toHaveBeenCalledTimes(1);
-  });
-
-  it("marks nothing when no marker is given — one glyph, one relationship", () => {
-    const { container } = render(
-      <BandStateCell eyebrow="Scope" value="Hole1" valueTestId="v" />,
-    );
-    expect(container.querySelectorAll("[aria-hidden]")).toHaveLength(0);
   });
 });

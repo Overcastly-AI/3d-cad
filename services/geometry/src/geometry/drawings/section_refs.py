@@ -81,6 +81,7 @@ from geometry.kernel.faces import (
     base_face_name,
 )
 from geometry.kernel.naming import FaceName, edge_name
+from geometry.kernel.occt_lists import items_of
 from geometry.kernel.provenance import surface_key
 from geometry.kernel.types import BodyShape
 
@@ -331,7 +332,7 @@ def hole_rims(body: BodyShape) -> list[bool | None]:
     for edge in body.edges():
         verdict: bool | None = None
         if edge.geom_type == GeomType.CIRCLE and beside.Contains(edge.wrapped):
-            for shape in beside.FindFromKey(edge.wrapped):
+            for shape in items_of(beside.FindFromKey(edge.wrapped)):
                 i = at.get(index.FindIndex(shape))
                 hollow = None if i is None else _hollow(faces[i])
                 if hollow is not None:
@@ -396,7 +397,7 @@ def _cut_edges(
         edge = edges[i]
         walls = [
             Face(TopoDS.Face_s(shape))
-            for shape in beside.FindFromKey(edge.wrapped)
+            for shape in items_of(beside.FindFromKey(edge.wrapped))
             if not kept.Contains(shape)
         ]
         if len(walls) != 1:
@@ -471,7 +472,7 @@ def _name_cuts(
         for vertex in r.edge.vertices():
             if math.dist((vertex.X, vertex.Y, vertex.Z), _t(at)) > _TOL_MM:
                 continue
-            for shape in around.FindFromKey(vertex.wrapped):
+            for shape in items_of(around.FindFromKey(vertex.wrapped)):
                 j = position.get(index.FindIndex(shape))
                 if j is not None and j != r.index and j in by_index:
                     others.add(j)

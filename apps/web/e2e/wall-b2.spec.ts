@@ -1,4 +1,4 @@
-import { turnOnAddons } from "./addons";
+import { buildTool, turnOnAddons } from "./addons";
 import {
   type CutRow,
   expectSolved,
@@ -58,7 +58,7 @@ test.describe("Wall — a B2 wall from one feature", () => {
     await expect(rows).toHaveCount(0);
 
     // Build > Wall: the generated form, in the part's inches, at B2's wall.
-    const tool = page.getByTestId(`plugin-tool-${PLUGIN}`);
+    const tool = await buildTool(page, PLUGIN);
     await expect(tool).toBeEnabled({ timeout: 30_000 });
     await expect(tool).toHaveAccessibleName(/^Wall/);
     await tool.click();

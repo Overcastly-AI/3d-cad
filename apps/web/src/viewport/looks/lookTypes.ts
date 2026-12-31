@@ -7,7 +7,8 @@ import {
 } from "@loft/design/looks";
 import type { Look, LookKey } from "@loft/design/looks";
 
-import type { MaterialKey } from "../../api/materials";
+import type { LibraryMaterialKey, MaterialKey } from "../../api/materials";
+import type { CustomMaterial } from "../../api/ownMaterials";
 import type { AppearanceFinish } from "../../api/parts";
 
 export interface DrawnLook {
@@ -29,7 +30,8 @@ export interface StoredLook {
 }
 
 // Both fail the typecheck when a material or a finish has no look.
-const OF_MATERIAL: Readonly<Record<MaterialKey, LookKey>> = materialLooks;
+const OF_MATERIAL: Readonly<Record<LibraryMaterialKey, LookKey>> =
+  materialLooks;
 const OF_FINISH: Readonly<Record<AppearanceFinish, LookKey>> = finishLooks;
 
 export const lookOf = (drawn: DrawnLook): Look => looks[drawn.look];
@@ -38,8 +40,17 @@ export const isClear = (drawn: DrawnLook): boolean =>
   (lookOf(drawn).opacity ?? 1) < 1;
 
 /** The look a material gives a body that has no appearance of its own. */
-export function materialLook(material: MaterialKey | null): DrawnLook {
-  const look = material === null ? "unassigned" : OF_MATERIAL[material];
+export function materialLook(
+  material: MaterialKey | null,
+  /** The part's own copies of the user's materials. */
+  copies: readonly CustomMaterial[] = [],
+): DrawnLook {
+  const own = copies.find((copy) => `custom:${copy.id}` === material)?.look;
+  const look =
+    (isLookKey(own)
+      ? own
+      : (OF_MATERIAL as Readonly<Record<string, LookKey>>)[material ?? ""]) ??
+    "unassigned";
   return { look, color: looks[look].color, turned: false };
 }
 
@@ -57,9 +68,10 @@ export function storedLook(stored: StoredLook): DrawnLook {
 export const bodyLook = (
   stored: StoredLook | null | undefined,
   material: MaterialKey | null,
+  copies: readonly CustomMaterial[] = [],
 ): DrawnLook => {
-  if (stored == null) return materialLook(material);
+  if (stored == null) return materialLook(material, copies);
   return stored.material_look === true
-    ? { ...materialLook(material), turned: stored.turned === true }
+    ? { ...materialLook(material, copies), turned: stored.turned === true }
     : storedLook(stored);
 };

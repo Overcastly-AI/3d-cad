@@ -116,7 +116,7 @@ export function framingOf(
   container: Element | null,
 ): { canvas: Rect; free: Rect } | null {
   if (container === null) return null;
-  const { canvas, obstructions } = measureChrome(container);
+  const { canvas, obstructions } = measureChrome(container, "fit");
   if (canvas.width <= 0 || canvas.height <= 0) return null;
   return { canvas, free: unobstructedRect(canvas, obstructions) };
 }

@@ -8,11 +8,8 @@
  */
 import { type LookKey, looks, surfaces } from "@loft/design/looks";
 
-import type {
-  Material,
-  MaterialAssignment,
-  MaterialKey,
-} from "../api/materials";
+import type { MaterialAssignment, MaterialKey } from "../api/materials";
+import type { CustomMaterial } from "../api/ownMaterials";
 import {
   type DrawnLook,
   lookOf,
@@ -24,6 +21,7 @@ import {
   withBodyMaterial,
   withDefaultMaterial,
 } from "./materials";
+import { holding, type KnownMaterial, tidy } from "./ownMaterials";
 
 /** One thing to pick: a material, or a look. */
 export interface PickItem<K extends string> {
@@ -55,13 +53,16 @@ const FAMILIES = [
 
 /** The served materials, each with the look it gives. */
 export function materialItems(
-  library: readonly Material[],
+  library: readonly KnownMaterial[],
 ): PickItem<MaterialKey>[] {
   return library.map((material) => ({
     key: material.key,
     name: material.name,
     family: material.group,
-    look: materialLook(material.key).look,
+    look: materialLook(
+      material.key,
+      material.copy === undefined ? [] : [material.copy],
+    ).look,
     words: [material.name, material.group, ...(material.also ?? [])].join(" "),
     density: material.density_kg_m3,
   }));
@@ -70,10 +71,10 @@ export function materialItems(
 /** The materials to list: building products only with the Construction add-on,
  * and those *inUse* always. */
 export const listedMaterials = (
-  library: readonly Material[],
+  library: readonly KnownMaterial[],
   construction: boolean,
-  inUse: ReadonlySet<MaterialKey>,
-): Material[] =>
+  inUse: { has: (key: MaterialKey) => boolean },
+): KnownMaterial[] =>
   library.filter(
     (material) =>
       construction || material.construction !== true || inUse.has(material.key),
@@ -122,10 +123,13 @@ export function groupItems<K extends string>(
   query: string,
 ): { family: string; items: PickItem<K>[] }[] {
   const words = plain(query).split(/\s+/).filter(Boolean);
+  // A grade is typed with or without its space: `17-4ph` is `17-4 PH`.
+  const found = (text: string, run: string) => (word: string) =>
+    text.includes(word) || (/\d/.test(word) && run.includes(word));
   const groups = new Map<string, PickItem<K>[]>();
   for (const item of items) {
     const text = plain(item.words);
-    if (!words.every((word) => text.includes(word))) continue;
+    if (!words.every(found(text, text.replace(/\s+/g, "")))) continue;
     const group = groups.get(item.family);
     if (group === undefined) groups.set(item.family, [item]);
     else group.push(item);
@@ -143,11 +147,16 @@ export function assignTo(
   assignment: MaterialAssignment,
   targets: PickTargets,
   material: MaterialKey | null,
+  /** What *material* is, when it is one of the user's own. */
+  copy?: CustomMaterial,
 ): MaterialAssignment {
-  if (targets === null) return withDefaultMaterial(assignment, material);
-  return targets.reduce<MaterialAssignment>(
-    (next, id) => withBodyMaterial(next, id, material),
-    assignment,
+  const held = holding(assignment, copy);
+  if (targets === null) return withDefaultMaterial(held, material);
+  return tidy(
+    targets.reduce<MaterialAssignment>(
+      (next, id) => withBodyMaterial(next, id, material),
+      held,
+    ),
   );
 }
 

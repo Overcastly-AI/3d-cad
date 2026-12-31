@@ -328,9 +328,7 @@ export function AssemblyBrowser(props: AssemblyBrowserProps) {
         0,
       );
     return {
-      // Where every part is linked there is nothing to tell apart.
-      linked:
-        ownParts.size > 0 && of.every((i) => !ownParts.has(i.ref_document_id)),
+      linked: of.every((i) => !ownParts.has(i.ref_document_id)),
       unmade: sameWord(of.map((i) => unmade.get(i.ref_document_id))),
       grounded: howMany(of, (i) => i.grounded),
       loose: howMany(of, (i) => freedoms.has(i.id)),

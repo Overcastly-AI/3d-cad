@@ -82,6 +82,7 @@ from documents.duplicate import taken_names
 from documents.earlier import stored_members
 from documents.expansion import off_loop
 from documents.features import (
+    check_readable,
     part_appearances,
     part_body_names,
     part_face_appearances,
@@ -95,6 +96,7 @@ from documents.id_remap import (
     naming_ids_of_copy,
     portable_overrides,
     remap_ids,
+    remap_materials,
 )
 from documents.parameters import resolved_rows, stored_parameters
 from documents.parts import Principal, get_owned_part
@@ -418,7 +420,7 @@ def remap_tree(tree: LoftTree, mapping: dict[str, str]) -> LoftTree:
                 None
                 if tree.materials is None
                 else MaterialAssignment.model_validate(
-                    remap_ids(tree.materials.model_dump(mode="json"), mapping)
+                    remap_materials(tree.materials.model_dump(mode="json"), mapping)
                 )
             ),
             "rollback_feature_id": (
@@ -500,13 +502,15 @@ def tree_size(tree: LoftTree) -> int:
 def version_row(part_id: uuid.UUID, version: LoftVersion) -> db.PartVersion:
     """The stored row of *version*; its sha256 over the canonical ``.loft`` bytes."""
     tree_bytes, _ = encode_tree(version.tree)
+    stored = version.tree.model_dump(mode="json")
+    LoftTree.model_validate(stored)  # every list of versions reads it so
     return db.PartVersion(
         part_id=part_id,
         seq=version.seq,
         name=version.name,
         message=version.message,
         author=version.author,
-        tree=version.tree.model_dump(mode="json"),
+        tree=stored,
         tree_sha256=sha256_hex(tree_bytes),
         size_bytes=tree_size(version.tree),
         feature_count=len(version.tree.features),
@@ -563,7 +567,7 @@ async def import_loft(
         None
         if tree.materials is None
         else MaterialAssignment.model_validate(
-            remap_ids(tree.materials.model_dump(mode="json"), mapping)
+            remap_materials(tree.materials.model_dump(mode="json"), mapping)
         ).model_dump(mode="json")
     )
     # Validate the WHOLE tree before writing anything (the POST /features
@@ -603,6 +607,9 @@ async def import_loft(
         parameters=parameters,
         tree_version=1,
     )
+    check_readable(part)
+    # Built, and so checked, before anything is stored.
+    version_rows = [version_row(part.id, version) for version in versions]
     try:
         session.add(part)
         await session.flush()  # the part row before its FK-dependent features
@@ -619,8 +626,7 @@ async def import_loft(
                 )
         if tree.rollback_feature_id is not None:
             part.rollback_feature_id = new_id[tree.rollback_feature_id]
-        for version in versions:
-            session.add(version_row(part.id, version))
+        session.add_all(version_rows)
         await session.commit()
     except IntegrityError:
         # A name or an id taken by a concurrent write since the checks above.

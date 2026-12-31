@@ -55,6 +55,7 @@ NOW = datetime(2026, 7, 15, 12, 0, 0, tzinfo=UTC)
 
 ASSEMBLY = uuid.UUID("00000000-0000-0000-0000-0000000000a5")
 INSTANCE_A = uuid.UUID("00000000-0000-0000-0000-0000000000b1")
+PART = uuid.UUID("00000000-0000-0000-0000-0000000000c1")
 INSTANCE_B = uuid.UUID("00000000-0000-0000-0000-0000000000b2")
 
 
@@ -197,6 +198,9 @@ def _echo_documents(seen: list[httpx.Request]) -> Handler:
                     update={"doc_version": 4, "can_undo": False, "can_redo": True}
                 )
                 return httpx.Response(200, content=restored.model_dump_json())
+            if path.endswith(("/save-out", "/copy-here")):
+                moved = _graph(owner_id).model_copy(update={"notice": "Said once."})
+                return httpx.Response(200, content=moved.model_dump_json())
             if path.endswith("/instances"):
                 body = InstanceMutationResponse(
                     instance=_instance(INSTANCE_A), doc_version=1
@@ -295,6 +299,8 @@ def _envelope(body: dict[str, Any]) -> dict[str, Any]:
         ("DELETE", f"/api/v1/assemblies/{ASSEMBLY}"),
         ("POST", f"/api/v1/assemblies/{ASSEMBLY}/instances"),
         ("POST", f"/api/v1/assemblies/{ASSEMBLY}/components"),
+        ("POST", f"/api/v1/assemblies/{ASSEMBLY}/parts/{PART}/save-out"),
+        ("POST", f"/api/v1/assemblies/{ASSEMBLY}/parts/{PART}/copy-here"),
         ("PATCH", f"/api/v1/assemblies/{ASSEMBLY}/instances/{INSTANCE_A}"),
         (
             "DELETE",
@@ -372,6 +378,30 @@ def test_new_component_passthrough(db_url: str, seen: list[httpx.Request]) -> No
     [upstream] = seen
     assert upstream.headers[PRINCIPAL_HEADER] == user_id
     assert json.loads(upstream.content) == {"expected_version": 0, "name": "Leaf"}
+
+
+@pytest.mark.parametrize(
+    ("verb", "body"),
+    [
+        ("save-out", {"expected_version": 3, "name": "Leaf", "folder_id": None}),
+        ("copy-here", {"expected_version": 3}),
+    ],
+)
+def test_part_moves_passthrough(
+    db_url: str, seen: list[httpx.Request], verb: str, body: dict[str, Any]
+) -> None:
+    path = f"/api/v1/assemblies/{ASSEMBLY}/parts/{PART}/{verb}"
+    with make_client(db_url, _echo_documents(seen)) as client:
+        user_id, bearer = _register(client)
+        response = client.post(path, json=body, headers=bearer)
+
+    assert response.status_code == 200, response.text
+    graph = AssemblyGraphResponse.model_validate(response.json())
+    assert graph.notice == "Said once."
+    [upstream] = seen
+    assert upstream.url.path == path
+    assert upstream.headers[PRINCIPAL_HEADER] == user_id
+    assert json.loads(upstream.content) == body
 
 
 def test_get_assembly_graph_passthrough(db_url: str, seen: list[httpx.Request]) -> None:

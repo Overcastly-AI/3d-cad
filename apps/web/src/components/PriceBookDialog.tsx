@@ -32,7 +32,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 
-import type { MaterialKey, MaterialLibrary } from "../api/materials";
+import type { LibraryMaterialKey, MaterialLibrary } from "../api/materials";
 import { fetchMaterialLibrary } from "../api/materials";
 import {
   BOOK_CHANGED,
@@ -54,7 +54,7 @@ import { containFocus } from "./dialogKeys";
 
 /** The line a blank price was clicked on: what the new row starts as. */
 export interface PriceBookSeed {
-  material: MaterialKey;
+  material: LibraryMaterialKey;
   /** The profile as the cut list names it ("2x10", "5/4x6", "7/16 OSB"). */
   profile: string;
   /** A lumber line's stock length (ft); null for a sheet line. */
@@ -86,7 +86,7 @@ type RowKind = "lumber" | "sheet" | "unit" | "item";
 interface DraftRow {
   id: number;
   kind: RowKind;
-  material: MaterialKey;
+  material: LibraryMaterialKey;
   profile: PriceProfileKey;
   unit: PriceUnit;
   stockLengthFt: number;
@@ -104,7 +104,7 @@ const STOCK_OPTIONS = STOCK_LENGTHS_FT.map((ft) => ({
   value: String(ft),
   label: `${ft} ft`,
 }));
-const DEFAULT_MATERIAL: MaterialKey = "southern_pine_pt";
+const DEFAULT_MATERIAL: LibraryMaterialKey = "southern_pine_pt";
 const DEFAULT_PROFILE: LumberProfileKey = "us_2x4";
 const DEFAULT_STOCK_FT = 8;
 const DEFAULT_SHEET: SheetSizeKey = "4x8";
@@ -139,7 +139,7 @@ function kindOf(
 function pricedItems(library: MaterialLibrary | undefined): {
   key: PriceProfileKey;
   name: string;
-  material: MaterialKey;
+  material: LibraryMaterialKey;
   price_unit: PriceUnit;
   stock_length_ft: number | null;
   group: string;
@@ -148,7 +148,7 @@ function pricedItems(library: MaterialLibrary | undefined): {
     ...(library?.foundation_items ?? []).map((i) => ({
       key: i.key as PriceProfileKey,
       name: i.name,
-      material: i.material as MaterialKey,
+      material: i.material as LibraryMaterialKey,
       price_unit: i.price_unit as PriceUnit,
       stock_length_ft: i.stock_length_ft ?? null,
       group: "Foundation",
@@ -156,7 +156,7 @@ function pricedItems(library: MaterialLibrary | undefined): {
     ...(library?.casework_items ?? []).map((i) => ({
       key: i.key as PriceProfileKey,
       name: i.name,
-      material: (i.materials[0] ?? "steel_1018") as MaterialKey,
+      material: (i.materials[0] ?? "steel_1018") as LibraryMaterialKey,
       price_unit: i.unit as PriceUnit,
       stock_length_ft: null,
       group: "Casework",
@@ -165,7 +165,7 @@ function pricedItems(library: MaterialLibrary | undefined): {
     ...(library?.siding_products ?? []).map((i) => ({
       key: i.key as PriceProfileKey,
       name: i.name,
-      material: i.material as MaterialKey,
+      material: i.material as LibraryMaterialKey,
       price_unit: i.price_unit as PriceUnit,
       stock_length_ft: i.stock_length_ft ?? null,
       group: "Siding",
@@ -175,7 +175,7 @@ function pricedItems(library: MaterialLibrary | undefined): {
     ...(library?.roofing_items ?? []).map((i) => ({
       key: i.key as PriceProfileKey,
       name: i.name,
-      material: i.material as MaterialKey,
+      material: i.material as LibraryMaterialKey,
       price_unit: i.price_unit as PriceUnit,
       stock_length_ft: i.stock_length_ft ?? null,
       group: "Roofing",
@@ -543,7 +543,7 @@ export function PriceBookDialog({ seed, onClose }: PriceBookDialogProps) {
     }
     return { profile: key, kind: "lumber" };
   };
-  const materialName = (key: MaterialKey) =>
+  const materialName = (key: LibraryMaterialKey) =>
     library.data?.materials.find((m) => m.key === key)?.name ?? key;
   const loadError = book.error ?? library.error;
 
@@ -675,7 +675,8 @@ export function PriceBookDialog({ seed, onClose }: PriceBookDialogProps) {
                           data-testid="price-book-material"
                           onChange={(event) =>
                             update(row.id, {
-                              material: event.target.value as MaterialKey,
+                              material: event.target
+                                .value as LibraryMaterialKey,
                             })
                           }
                         />

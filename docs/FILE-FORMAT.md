@@ -3,8 +3,8 @@
 A `.loft` file is one Loft part as a file you own: the whole parametric feature
 tree, which any Loft can import back into an editable part, plus a cached STEP
 body that any CAD tool can open, and the part's named versions. Format version
-**1.2** (1.0: parts; 1.1: named versions; 1.2: parameters and formulas; see
-Versioning). Assemblies come later.
+**1.2** (1.0: parts; 1.1: named versions; 1.2: parameters and formulas), or 2.0
+for a part with a material of the user's own; see Versioning. Assemblies come later.
 
 Code: `packages/loft-wire/src/loft_wire/loft_file.py` (the format),
 `packages/loft-wire/src/loft_wire/versions.py` (the version API types),
@@ -184,6 +184,13 @@ to skip them).
 | 1.0     | parts: `manifest.json`, `tree.json`, `blobs/`, `cache/body.step`  |                                                             |
 | 1.1     | `versions/index.json`, `versions/<seq>.tree.json`                 | 1.0: imports the part without its versions                  |
 | 1.2     | `parameters`, feature `expressions`, `dimension_expressions`      | 1.1: imports the numbers, without the table or any formula  |
+| 2.0     | `materials.custom`: the user's own materials                      | 1.2: refuses the file and says to upgrade                   |
+
+- **2.0 is written only for a part, or a version of it, made of a material of the
+  user's own.** `materials.custom` holds a whole copy of each (`id`, `name`,
+  `density_text` and `density_unit` as typed, `density_kg_m3`, `look`,
+  `source_text`) and a body names one as `custom:<id>`. A 1.x reader cannot know
+  what such a body weighs. Every other part is still written as 1.2.
 
 - **A 1.1 Loft opening a 1.2 file** takes the newer-minor path: the manifest
   reads, there are no new members, and `tree.json` and the version trees

@@ -25,6 +25,7 @@ export function ModelerPage() {
   return (
     <div className="flex h-full flex-col">
       <TopBar
+        noDocument
         actions={
           <ModelOutput
             testIdPrefix="export"

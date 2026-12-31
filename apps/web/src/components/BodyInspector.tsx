@@ -260,7 +260,12 @@ export function BodyStatus({ build }: Pick<BodyInspectorProps, "build">) {
   const readout = bodyStatusReadout(build);
   return (
     <div
-      className="flex min-h-target flex-wrap items-center gap-x-2 border border-t-0 border-hairline bg-anvil px-3 py-1"
+      // Up to date is what is expected: said to a screen reader, not shown.
+      className={
+        readout.status === "up-to-date"
+          ? "sr-only"
+          : "flex min-h-target-dense flex-wrap items-center gap-x-2 border border-t-0 border-hairline bg-anvil px-3 py-0.5"
+      }
       data-testid="body-titleblock-footer"
     >
       <span className="sr-only">Status</span>

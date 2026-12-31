@@ -43,6 +43,7 @@ from geometry.kernel.provenance import FaceProvenanceRecorder
 from geometry.kernel.removal import Bounds, shape_bounds
 from geometry.kernel.resolution import ResolutionTally
 from geometry.kernel.stitch import StitchedSolid, stitched_holds
+from geometry.kernel.tool_ends import ToolEnds
 from geometry.kernel.types import BodyShape
 from geometry.sheet_metal import (
     BendProvenance,
@@ -123,6 +124,9 @@ class RecordedToolGroup:
     #: ``(feature id, group index)`` of the feature that first applied this group;
     #: set by :meth:`EvaluationState.record_feature_tool_groups` when absent.
     origin: tuple[uuid.UUID, int] | None = None
+    #: Each cutting tool's ends, for its copies (:mod:`geometry.kernel.tool_ends`);
+    #: empty when none has any.
+    ends: tuple[ToolEnds | None, ...] = ()
     #: What each tool's faces are copies of, for tools a ``body``-scope pattern
     #: placed, whose copies are described and never named
     #: (:attr:`~geometry.kernel.naming.BodyNames.copies`). A repeat describes its own
@@ -301,6 +305,9 @@ class EvaluationState:
     #: (:attr:`~geometry.kernel.naming.BodyNames.copies`). Replaced whole, never
     #: mutated.
     last_cut_names: tuple[list[str | None] | None, ...] = ()
+    #: Each of :attr:`last_cut_tools`' ends (:mod:`geometry.kernel.tool_ends`), or
+    #: empty.
+    last_cut_ends: tuple[ToolEnds | None, ...] = ()
     #: The feature id that produced :attr:`last_cut_tools`, and the body those
     #: tools were cut FROM. The pattern compares the id against
     #: :attr:`prev_body_feature_id`; BOTH readers require the recorded body to still
@@ -445,7 +452,11 @@ class EvaluationState:
         return [None] * len(body.faces()) if names is None else names.face_names(body)
 
     def record_cut_tools(
-        self, feature_id: uuid.UUID, tools: list[Solid], generated: NameHook = ()
+        self,
+        feature_id: uuid.UUID,
+        tools: list[Solid],
+        generated: NameHook = (),
+        ends: Sequence[ToolEnds | None] = (),
     ) -> None:
         """Record the removal tool(s) an ok CUT feature just subtracted.
 
@@ -469,10 +480,12 @@ class EvaluationState:
         real, separate improvement — filed in BACKLOG, not smuggled in here.)
 
         *generated* is the feature's naming hook; the tools' face names are taken
-        from it (they name a repeat's faces and never change what it cuts).
+        from it (they name a repeat's faces and never change what it cuts). *ends*
+        are the tools' ends, which a copy is fitted to its body by.
         """
         self.last_cut_tools = tools
         self.last_cut_names = tuple(tool_face_names(tools, generated))
+        self.last_cut_ends = tuple(ends)
         self.last_cut_feature_id = feature_id
         self.last_cut_body_id = self.active_body_id
 
@@ -484,6 +497,7 @@ class EvaluationState:
         generated: NameHook = (),
         *,
         names: Sequence[list[str | None] | None] | None = None,
+        ends: Sequence[ToolEnds | None] = (),
     ) -> None:
         """Record ONE feature's reflectable contribution (mirror-semantics §2b).
 
@@ -493,14 +507,14 @@ class EvaluationState:
         always describes material actually applied to :attr:`active_body_id`.
         *generated* is the feature's naming hook; each tool's face names are
         taken from it, so a repeat of the tool can name its copies. A cut passes
-        *names*, the ones :meth:`record_cut_tools` already took.
+        *names*, the ones :meth:`record_cut_tools` already took, and its *ends*.
         """
         if feature_id not in self.tool_scope_ids:
             return
         if names is None:
             names = tool_face_names(tools, generated)
         self.record_feature_tool_groups(
-            feature_id, [RecordedToolGroup(op, tools, list(names))]
+            feature_id, [RecordedToolGroup(op, tools, list(names), ends=tuple(ends))]
         )
 
     def record_feature_tool_groups(

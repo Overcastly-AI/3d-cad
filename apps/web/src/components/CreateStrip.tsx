@@ -23,36 +23,31 @@ import {
 } from "@loft/design";
 import type { FlyoutItem, ToolProposal, VerbGlyphProps } from "@loft/design";
 import type { ReactNode } from "react";
-import { useCallback, useEffect, useRef, useState } from "react";
+import {
+  type MouseEvent,
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+} from "react";
 
 import { useCommandActionStore } from "../features/commandActions";
 import { verbHint, verbLabel } from "../features/patternScope";
 import { useCancelKey, useGlobalKeys } from "../lib/modalGate";
 import { KEY_PARAMETERS, partVerbKey } from "../shortcuts/registry";
+import { BandOverlay } from "./BandOverlay";
 import { HistoryGroup } from "./HistoryGroup";
 import type { NextStepProposal, NextStepTool } from "./nextStep";
 
 /**
- * Which groups keep their words when the band runs out of room (higher holds
- * on longer — `CommandBand` guarantee #3). Ordered by INFORMATION PER PIXEL,
- * measured on this band at the icon tier vs the labeled one:
- *
- *   Inspect       +37px   the cheapest words on the band, and its one tool is
- *                         a MODE you toggle rather than a feature you add — a
- *                         distinction the caliper glyph does not draw.
- *   Create       +407px   the family a newcomer reaches for before the icons
- *                         are learned, so it is the first VERB group to earn
- *                         its width.
- *   Modify       +444px   same class as Create, reached once the tool set is
- *                         already familiar.
- *   Sheet metal  +524px   the widest labels on the band for a family that is
- *                         inert on every part that is not sheet metal — last
- *                         to earn 524px.
- *
- * History is icon-only by construction (frontend-qa 07-17 P2), so it has no
- * words to shed and sits at the default.
+ * Which words stay when the row runs out of room (higher stays longer): first
+ * the one every part starts with, then the few a hand goes to most, then whole
+ * groups. The lowest group is also the first to fold into its menu.
  */
 const LABEL_PRIORITY = {
+  first: 60,
+  common: 50,
+  measure: 40,
   inspect: 30,
   create: 20,
   modify: 10,
@@ -542,6 +537,30 @@ export function CreateStrip({
   // An open command scopes the whole band: every tool locks with one honest
   // reason, so no click can discard the open command's picks (Track C P1).
   const locked = activeCommand != null && activeCommand !== "";
+
+  // A command opened by key gives the keyboard back to the tool it came from
+  // (to its menu's button, for a row of a menu) when it ends. Not one opened
+  // with the mouse: that hand is on the view, and Enter must not start it again.
+  const pressed = useRef<HTMLElement | null>(null);
+  const openedFrom = useRef<HTMLElement | null>(null);
+  const rememberTool = (event: MouseEvent<HTMLDivElement>) => {
+    if (event.detail !== 0) return;
+    const button = (event.target as Element).closest("button");
+    const menu = button?.closest('[role="menu"]');
+    const tool = menu == null ? button : menu.previousElementSibling;
+    pressed.current = tool instanceof HTMLElement ? tool : null;
+    // Only for the command this very press opens.
+    window.setTimeout(() => (pressed.current = null));
+  };
+  useEffect(() => {
+    if (locked) {
+      openedFrom.current = pressed.current;
+      return;
+    }
+    const tool = openedFrom.current;
+    openedFrom.current = null;
+    if (tool !== null && document.activeElement === document.body) tool.focus();
+  }, [locked]);
   const lockReason = locked ? `Finish ${activeCommand} first` : undefined;
   /** The tooltip's second line: the lock reason wins, else the gate reason. */
   const captionFor = (ready: boolean, reason: string): string | undefined =>
@@ -891,7 +910,7 @@ export function CreateStrip({
       aria-label="Create"
       data-testid="create-strip"
       data-command={activeCommand ?? undefined}
-      className="flex items-stretch"
+      className="flex min-w-0 grow items-stretch"
     >
       {/* The native file picker — kept in the DOM (hidden, non-tabbable) and
           triggered by the Import button, so a `.step`/`.stp` choice streams
@@ -920,29 +939,21 @@ export function CreateStrip({
       {locked ? (
         <div
           data-testid="in-command"
-          className="flex grow items-stretch"
+          data-band-yields
+          className="flex min-w-0 grow items-stretch"
           role="group"
           aria-label={`In command: ${activeCommand}`}
         >
           <BandStateCell
-            eyebrow="In command"
-            marker="▸"
             value={activeCommand}
             valueTestId="in-command-name"
+            className="shrink-0"
           />
-          <span aria-hidden className="my-2 w-px bg-hairline" />
           {/* The scope survives the command (REACH-2-FLOW P1-2/P1-3): the tree
               selection that named the subject is no longer thrown away at the
               door, so the band can keep saying what the open command is acting
               on while it is open — the same cell, in the same place, before
               and during. */}
-          {/* DISTINCT test hooks from the resting cell below, deliberately:
-              while a command is open the tool groups stay in the DOM (they go
-              `sr-only`, so the a11y tree and the lock survive), which means BOTH
-              cells exist at once. Sharing an id would make `getByTestId` a
-              strict-mode violation for the next spec that reaches for it — and,
-              worse, would let a spec assert the in-command cell and be answered
-              by the hidden one. */}
           {scopeSubject !== null ? (
             <BandStateCell
               eyebrow="Scope"
@@ -951,16 +962,12 @@ export function CreateStrip({
               data-testid="in-command-scope"
             />
           ) : null}
-          <div className="ml-auto flex items-stretch divide-x divide-hairline border-l border-hairline">
+          {/* Never moved or covered: a long name above is cut instead, and OK is as
+              wide as its longer caption. */}
+          <div className="ml-auto flex shrink-0 items-stretch divide-x divide-hairline border-l border-hairline">
             <BandActionCell
               label="Cancel"
-              // FB-13, and P1-3's other half: a key that might discard your work
-              // makes people hesitate. Cancel now KEEPS the selection that armed
-              // the command, so say so — the caption is the only place a user
-              // learns that backing out is free.
-              caption={
-                scopeSubject === null ? "Esc" : `Esc — keeps ${scopeSubject}`
-              }
+              caption="Esc"
               data-testid="in-command-cancel"
               onClick={onCommandCancel}
             />
@@ -969,6 +976,7 @@ export function CreateStrip({
               caption={okReady ? "Enter" : "Finish the form"}
               accent
               disabled={!okReady}
+              className="min-w-[8.75rem]"
               data-testid="in-command-ok"
               onClick={onCommandOk}
             />
@@ -977,6 +985,7 @@ export function CreateStrip({
       ) : null}
 
       <div
+        onClickCapture={rememberTool}
         data-testid="tool-groups"
         className={
           locked ? "sr-only" : "flex items-stretch divide-x divide-hairline"
@@ -1031,6 +1040,7 @@ export function CreateStrip({
           <ToolButton
             icon={<VerbGlyph verb="sketch" />}
             showLabel
+            labelPriority={LABEL_PRIORITY.first}
             label="Sketch"
             shortcut={verbKey("sketch")}
             data-testid="new-sketch"
@@ -1059,6 +1069,7 @@ export function CreateStrip({
               captionFor(canExtrude && treeReady, "Draw a sketch to extrude"),
             )}
             showLabel
+            labelPriority={LABEL_PRIORITY.common}
             label="Extrude"
             shortcut={verbKey("extrude")}
             data-testid="new-extrude"
@@ -1126,44 +1137,6 @@ export function CreateStrip({
           />
         </ToolGroup>
 
-        {/* THE SCOPE CELL — the proposal's visible channel, and the reason it
-            is a band CELL and not a tool label (REACH-2-FLOW P1-1). At
-            1280x800 the band has measured Create/Modify into the icon tier, so
-            `verbLabel()`'s "Repeat Hole1" — the entire visible payload of the
-            proposal — is shed and only a hover tooltip survives. A hover-only
-            proposal fails the flow mandate's first test ("the next step is
-            visible from the current state"), so the subject moves OUT of the
-            shed-able label tier and into a cell of its own, which no tier
-            touches.
-
-            Seated immediately before MODIFY because that is the group whose
-            verbs it renames — adjacency is what makes it read as their caption
-            rather than as a fifth readout. It is not inside the group's eyebrow
-            for the same reason it is not on the buttons: six of the eight tools
-            here (fillet, chamfer, shell, draft, hole, combine) act on picked
-            faces and edges, not on the tree row, and a heading that claimed
-            otherwise would be a lie for most of the row.
-
-            It renders only when there IS a subject, so the resting band pays
-            nothing for it, and it is retractable — a chip announcing a state
-            with no way out is the dead end mandate rule 4 names.
-
-            It costs 104px, so at 1280 a held scope can take a group's words;
-            the `x` gives them back in one click. */}
-        {scopeSubject !== null ? (
-          <div className="flex items-stretch">
-            <BandStateCell
-              eyebrow="Scope"
-              value={scopeSubject}
-              valueTestId="band-scope-subject"
-              data-testid="band-scope"
-              onClear={onClearScope}
-              clearLabel={`Clear ${scopeSubject} — pattern and mirror go back to the whole body`}
-              clearTestId="band-scope-clear"
-            />
-          </div>
-        ) : null}
-
         <ToolGroup
           eyebrow="Modify"
           labelPriority={LABEL_PRIORITY.modify}
@@ -1178,6 +1151,7 @@ export function CreateStrip({
               captionFor(filletReady, "Create a body first"),
             )}
             showLabel
+            labelPriority={LABEL_PRIORITY.common}
             label="Fillet"
             shortcut={verbKey("fillet")}
             data-testid="new-fillet"
@@ -1259,6 +1233,7 @@ export function CreateStrip({
               captionFor(holeReady, "Create a body first"),
             )}
             showLabel
+            labelPriority={LABEL_PRIORITY.common}
             label="Hole"
             shortcut={verbKey("hole")}
             data-testid="new-hole"
@@ -1370,6 +1345,7 @@ export function CreateStrip({
           <ToolButton
             icon={<VerbGlyph verb="measure" />}
             showLabel
+            labelPriority={LABEL_PRIORITY.measure}
             label="Measure"
             shortcut="M"
             active={measuring}
@@ -1408,6 +1384,25 @@ export function CreateStrip({
           />
         </ToolGroup>
       </div>
+
+      {/* What Pattern and Mirror act on, over the view and never in the row: a
+          feature is picked with every click, and the tools must not move for
+          it. Without their words those two verbs no longer say it, so this is
+          what does; the open command says it in its own cell, above. */}
+      {scopeSubject !== null && !locked ? (
+        <BandOverlay className="left-editor max-w-xs border border-hairline bg-anvil">
+          <BandStateCell
+            eyebrow="Scope"
+            value={scopeSubject}
+            valueTestId="band-scope-subject"
+            data-testid="band-scope"
+            className="min-h-target pr-1"
+            onClear={onClearScope}
+            clearLabel={`Clear ${scopeSubject} — pattern and mirror go back to the whole body`}
+            clearTestId="band-scope-clear"
+          />
+        </BandOverlay>
+      ) : null}
     </div>
   );
 }

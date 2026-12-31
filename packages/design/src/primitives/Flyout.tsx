@@ -58,6 +58,8 @@ export interface FlyoutItem {
    * name, and the vocabulary a CAD user already reads at a glance.
    */
   requires?: string;
+  /** A second line on a row that cannot be used now: why, as a sentence. */
+  note?: string | undefined;
   /**
    * A row that TOGGLES a view state (Section view on/off) rather than opening
    * a command. Defined, the row is a `menuitemcheckbox` carrying
@@ -73,22 +75,19 @@ export interface FlyoutItem {
 export interface FlyoutProps {
   /** Group name on the trigger (e.g. "Geometric"). */
   label: string;
-  /** Group glyph on the trigger (not drawn by the `eyebrow` variant). */
+  /** Group glyph on the trigger (not drawn by the `group` variant). */
   icon?: ReactNode;
   /**
    * `tool` (default): a band control in its own right, with glyph, label and caret.
    *
-   * `eyebrow`: the trigger IS a `ToolGroup`'s eyebrow ("CREATE ▾"), Fusion's
-   * group-name dropdown holding the group's low-frequency verbs. The eyebrow
-   * is already on the band, so the menu costs the band a caret rather than a
-   * cell, and its word is the group's name, which no label tier sheds. The
-   * menu hangs from the nearest positioned ancestor (`ToolGroup` makes itself
-   * one), so it drops below the whole group instead of over its tools.
+   * `group`: the caret at the end of a `ToolGroup`, which opens all of the
+   * group's tools by name. When the band folds the group away, the group's
+   * name joins the caret and the menu is the group.
    */
-  variant?: "tool" | "eyebrow";
+  variant?: "tool" | "group";
   /**
    * The trigger's accessible name and tooltip, when it must say more than
-   * `label`: an eyebrow trigger is "More Create tools", not "Create", which is
+   * `label`: a group's caret is "More Create tools", not "Create", which is
    * already the group's own name.
    */
   triggerLabel?: string;
@@ -101,6 +100,10 @@ export interface FlyoutProps {
    * menu does not vanish from the band once the menu closes.
    */
   active?: boolean;
+  /** One of the group's hidden tools is armed: said only while it is folded. */
+  activeFolded?: boolean;
+  /** The same, for the tools a group gives up first. */
+  activeRare?: boolean;
   "data-testid"?: string | undefined;
 }
 
@@ -128,11 +131,13 @@ export function Flyout({
   items,
   eyebrow,
   active = false,
+  activeFolded = false,
+  activeRare = false,
   variant = "tool",
   triggerLabel,
   "data-testid": testid,
 }: FlyoutProps) {
-  const isEyebrow = variant === "eyebrow";
+  const isGroup = variant === "group";
   const name = triggerLabel ?? label;
   const [open, setOpen] = useState(false);
   /**
@@ -278,9 +283,8 @@ export function Flyout({
         if (open && to !== null && !event.currentTarget.contains(to as Node))
           setOpen(false);
       }}
-      // The eyebrow variant is deliberately NOT a positioned box: its menu
-      // anchors to the enclosing `ToolGroup`, below the group's tools.
-      className={isEyebrow ? "flex" : "relative flex items-stretch"}
+      // A group's menu hangs from the whole group (`ToolGroup` is positioned).
+      className={isGroup ? "flex" : "relative flex items-stretch"}
     >
       <button
         ref={triggerRef}
@@ -296,35 +300,29 @@ export function Flyout({
           "group/tt relative inline-flex select-none items-center rounded-sm",
           "transition-colors duration-fast",
           "focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brass",
-          isEyebrow
-            ? // The eyebrow's own metrics (`ToolGroup`), so a group reads the
-              // same with or without a menu: a caret and a hover ink are all
-              // the menu adds.
-              cx(
-                "gap-0.5 px-1 pb-0.5 font-display text-2xs uppercase tracking-[0.16em]",
-                // No hover ink while armed: it would hide the state under the
-                // pointer that has just switched it on.
-                open || active ? "text-brass" : "text-gauge hover:text-mist",
+          isGroup
+            ? cx(
+                "min-h-8 min-w-target-dense justify-center font-body text-sm hover:bg-carbide",
+                "[[data-folded=on]_&]:gap-1.5 [[data-folded=on]_&]:px-2 [[data-folded=on]_&]:text-mist",
+                open && "bg-carbide",
+                active ? "text-brass" : "text-gauge",
+                activeFolded && "[[data-folded=on]_&]:text-brass",
+                activeRare && "[[data-folded=rare]_&]:text-brass",
               )
             : cx(
-                "gap-1.5 py-1.5",
-                // Same ≥32px target and the same padding step as `ToolButton`
-                // takes when its enclosing group sheds — one band row, one
-                // hover geometry.
-                "min-h-8 px-2.5 [[data-labels=off]_&]:px-1.5 hover:bg-carbide",
+                "min-h-8 gap-0.5 px-1 hover:bg-carbide",
                 open && "bg-carbide",
                 active ? "text-brass" : "text-mist",
               ),
         )}
         data-active={active ? "true" : undefined}
       >
-        {isEyebrow ? (
-          // The group's name is never shed: it is the eyebrow every tier keeps.
-          <span>{label}</span>
+        {isGroup ? (
+          <span className="hidden [[data-folded=on]_&]:inline">{label}</span>
         ) : (
           <>
             <span className="flex shrink-0 items-center">{icon}</span>
-            <span className="font-display text-2xs uppercase tracking-[0.12em] [[data-labels=off]_&]:hidden">
+            <span className="font-body text-sm [[data-labels=off]_&]:hidden">
               {label}
             </span>
           </>
@@ -333,17 +331,17 @@ export function Flyout({
           aria-hidden
           className={cx(
             "flex shrink-0 items-center motion-safe:transition-transform motion-safe:duration-fast",
-            !isEyebrow && "text-gauge",
+            !isGroup && "text-gauge",
             open && "rotate-180",
           )}
         >
-          <CaretDownIcon size={isEyebrow ? 10 : 12} />
+          <CaretDownIcon size={12} />
         </span>
         {/* Not while the menu is down: the stamp and the menu occupy the same
             strip of viewport, and a tooltip over an open menu is noise. */}
         {open ? null : <ToolStamp label={name} />}
         {/* The armed scribe, the same line `ToolButton` draws. */}
-        {active && !isEyebrow ? (
+        {active && !isGroup ? (
           <span
             aria-hidden
             data-scribe
@@ -377,7 +375,10 @@ export function Flyout({
           {items.map((item, index) => {
             // An unavailable row shows what it needs; a live one shows nothing
             // extra, because the answer to "can I use this?" is then just yes.
-            const unmet = item.available === false ? item.requires : undefined;
+            const unmet =
+              item.available === false && item.requires !== undefined
+                ? `needs ${item.requires}`
+                : item.note;
             const name = item["aria-label"] ?? item.label;
             return (
               <button
@@ -398,9 +399,7 @@ export function Flyout({
                 // and colour alone is never a channel (WCAG 1.4.1) — a screen
                 // reader gets the same fact in words, and `aria-label` would
                 // otherwise hide the visible line entirely.
-                aria-label={
-                  unmet === undefined ? name : `${name} — needs ${unmet}`
-                }
+                aria-label={unmet === undefined ? name : `${name} — ${unmet}`}
                 data-available={
                   item.available === undefined
                     ? undefined
@@ -435,7 +434,7 @@ export function Flyout({
                       aria-hidden
                       className="mt-0.5 block font-data text-2xs leading-none text-gauge"
                     >
-                      needs {unmet}
+                      {unmet}
                     </span>
                   )}
                 </span>

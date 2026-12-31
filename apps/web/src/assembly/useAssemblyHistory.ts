@@ -60,7 +60,9 @@ export function useAssemblyHistory({
   const run = useCallback(
     async (step: HistoryStep, expected: number) => {
       setHistoryStep(step);
-      setHistoryError(null);
+      // What an earlier step had to leave is still news: pressing on for it is
+      // not reading it.
+      setHistoryError((now) => (now?.tone === "kept" ? now : null));
       try {
         const outcome = await executeHistoryStep(step, {
           version: () => expected,
@@ -82,6 +84,8 @@ export function useAssemblyHistory({
                 version: Math.max(next.version, g.doc_version),
               })),
             );
+            if (g.notice != null)
+              setHistoryError({ step, tone: "kept", message: g.notice });
             await refreshGraph();
           },
           isStale: (error) => error instanceof StaleAssemblyVersionError,

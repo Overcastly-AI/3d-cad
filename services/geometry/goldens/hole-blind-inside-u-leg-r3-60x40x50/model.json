@@ -1,0 +1,177 @@
+{
+  "part_id": "00000000-0000-0000-0000-000000001501",
+  "tree_version": 1,
+  "features": [
+    {
+      "id": "00000000-0000-0000-0000-000000000001",
+      "feature": {
+        "type": "sketch",
+        "version": 1,
+        "params": {
+          "plane": {
+            "kind": "datum_plane",
+            "plane": "XZ"
+          },
+          "entities": [
+            {
+              "id": "e1",
+              "kind": "line",
+              "start": {
+                "x": 0.0,
+                "y": 0.0
+              },
+              "end": {
+                "x": 60.0,
+                "y": 0.0
+              }
+            },
+            {
+              "id": "e2",
+              "kind": "line",
+              "start": {
+                "x": 60.0,
+                "y": 0.0
+              },
+              "end": {
+                "x": 60.0,
+                "y": 50.0
+              }
+            },
+            {
+              "id": "e3",
+              "kind": "line",
+              "start": {
+                "x": 60.0,
+                "y": 50.0
+              },
+              "end": {
+                "x": 50.0,
+                "y": 50.0
+              }
+            },
+            {
+              "id": "e4",
+              "kind": "line",
+              "start": {
+                "x": 50.0,
+                "y": 50.0
+              },
+              "end": {
+                "x": 50.0,
+                "y": 10.0
+              }
+            },
+            {
+              "id": "e5",
+              "kind": "line",
+              "start": {
+                "x": 50.0,
+                "y": 10.0
+              },
+              "end": {
+                "x": 10.0,
+                "y": 10.0
+              }
+            },
+            {
+              "id": "e6",
+              "kind": "line",
+              "start": {
+                "x": 10.0,
+                "y": 10.0
+              },
+              "end": {
+                "x": 10.0,
+                "y": 50.0
+              }
+            },
+            {
+              "id": "e7",
+              "kind": "line",
+              "start": {
+                "x": 10.0,
+                "y": 50.0
+              },
+              "end": {
+                "x": 0.0,
+                "y": 50.0
+              }
+            },
+            {
+              "id": "e8",
+              "kind": "line",
+              "start": {
+                "x": 0.0,
+                "y": 50.0
+              },
+              "end": {
+                "x": 0.0,
+                "y": 0.0
+              }
+            }
+          ],
+          "constraints": []
+        }
+      }
+    },
+    {
+      "id": "00000000-0000-0000-0000-000000000002",
+      "feature": {
+        "type": "extrude",
+        "version": 1,
+        "params": {
+          "profile": {
+            "kind": "feature",
+            "feature_id": "00000000-0000-0000-0000-000000000001"
+          },
+          "distance_mm": 40.0,
+          "operation": "add",
+          "direction": "reverse"
+        }
+      }
+    },
+    {
+      "id": "00000000-0000-0000-0000-000000000003",
+      "feature": {
+        "type": "hole",
+        "version": 1,
+        "params": {
+          "face": {
+            "kind": "subshape",
+            "feature_id": "00000000-0000-0000-0000-000000000002",
+            "subshape_type": "face",
+            "selector": {
+              "selector_version": 1,
+              "signature": {
+                "subshape_type": "face",
+                "surface": "plane",
+                "normal": {
+                  "x": 1.0,
+                  "y": 0.0,
+                  "z": 0.0
+                },
+                "centroid": {
+                  "x": 10.0,
+                  "y": 20.0,
+                  "z": 30.0
+                },
+                "area_mm2": 1600.0
+              }
+            }
+          },
+          "position": {
+            "x": 10.0,
+            "y": 20.0,
+            "z": 30.0
+          },
+          "diameter_mm": 6.0,
+          "depth": {
+            "kind": "blind",
+            "depth_mm": 5.0
+          }
+        }
+      }
+    }
+  ],
+  "linear_deflection": 0.1
+}

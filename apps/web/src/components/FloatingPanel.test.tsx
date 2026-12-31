@@ -1,7 +1,7 @@
 /**
  * FloatingPanel's sash (CUT-LIST-PANEL): a resizable panel says how far it
  * can go (`aria-valuemin`/`aria-valuemax`), and a frame too narrow for its
- * 640 px floor beside the 320 px tree shrinks the panel instead of letting it
+ * 640 px floor beside the 264 px tree shrinks the panel instead of letting it
  * run over the tree or out of the frame.
  */
 import { act, fireEvent, render, screen } from "@testing-library/react";
@@ -30,15 +30,15 @@ afterEach(() => {
 
 describe("resizeBounds", () => {
   it("floors at the token and ceils at the frame less the tree", () => {
-    expect(resizeBounds(640, 1280)).toEqual({ floor: 640, ceiling: 936 });
-    expect(resizeBounds(640, 984)).toEqual({ floor: 640, ceiling: 640 });
+    expect(resizeBounds(640, 1280)).toEqual({ floor: 640, ceiling: 1000 });
+    expect(resizeBounds(640, 920)).toEqual({ floor: 640, ceiling: 640 });
   });
 
   it("shrinks the floor in a frame too narrow for the panel and the tree", () => {
-    expect(resizeBounds(640, 900)).toEqual({ floor: 556, ceiling: 556 });
-    // Never below the inspector's 320, nor wider than the frame.
-    expect(resizeBounds(640, 500)).toEqual({ floor: 320, ceiling: 320 });
-    expect(resizeBounds(640, 300)).toEqual({ floor: 276, ceiling: 276 });
+    expect(resizeBounds(640, 900)).toEqual({ floor: 620, ceiling: 620 });
+    // Never below the inspector's 264, nor wider than the frame.
+    expect(resizeBounds(640, 500)).toEqual({ floor: 264, ceiling: 264 });
+    expect(resizeBounds(640, 300)).toEqual({ floor: 264, ceiling: 264 });
   });
 });
 
@@ -62,29 +62,29 @@ describe("FloatingPanel resizable", () => {
     setFrame(1280);
     const sash = renderPanel();
     expect(sash).toHaveAttribute("aria-valuemin", "640");
-    expect(sash).toHaveAttribute("aria-valuemax", "936");
+    expect(sash).toHaveAttribute("aria-valuemax", "1000");
     expect(sash).toHaveAttribute("aria-valuenow", "640");
     fireEvent.keyDown(sash, { key: "End" });
-    expect(sash).toHaveAttribute("aria-valuenow", "936");
+    expect(sash).toHaveAttribute("aria-valuenow", "1000");
     const panel = sash.parentElement!;
-    expect(panel.style.width).toBe("936px");
+    expect(panel.style.width).toBe("1000px");
     fireEvent.keyDown(sash, { key: "Home" });
     expect(sash).toHaveAttribute("aria-valuenow", "640");
     expect(panel.style.width).toBe("");
   });
 
-  it("narrows with a frame under 984 px, and a drag follows it", () => {
+  it("narrows with a frame under 920 px, and a drag follows it", () => {
     setFrame(1280);
     const sash = renderPanel();
     fireEvent.keyDown(sash, { key: "End" });
     setFrame(900);
-    expect(sash).toHaveAttribute("aria-valuemin", "556");
-    expect(sash).toHaveAttribute("aria-valuemax", "556");
-    expect(sash).toHaveAttribute("aria-valuenow", "556");
-    expect(sash.parentElement!.style.width).toBe("556px");
+    expect(sash).toHaveAttribute("aria-valuemin", "620");
+    expect(sash).toHaveAttribute("aria-valuemax", "620");
+    expect(sash).toHaveAttribute("aria-valuenow", "620");
+    expect(sash.parentElement!.style.width).toBe("620px");
     setFrame(1280);
     // The drag is remembered while the frame is wide enough for it.
-    expect(sash).toHaveAttribute("aria-valuenow", "936");
+    expect(sash).toHaveAttribute("aria-valuenow", "1000");
   });
 });
 

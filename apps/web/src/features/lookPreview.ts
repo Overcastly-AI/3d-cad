@@ -12,6 +12,7 @@
 import { create } from "zustand";
 
 import type { BodyLumpInfo, MaterialKey } from "../api/materials";
+import type { CustomMaterial } from "../api/ownMaterials";
 import type { BodyAppearance, ResolvedAppearances } from "../api/parts";
 import type { MeshLooks } from "../viewport/looks/faceLooks";
 import { storedLook } from "../viewport/looks/lookTypes";
@@ -24,8 +25,12 @@ import {
 import { placedTints, winningEntries } from "./faceAppearances";
 
 export type LookPreview =
-  /** What each body would be made of. */
-  | { kind: "material"; bodies: ReadonlyMap<string, MaterialKey | null> }
+  /** What each body would be made of, and the user's own among them. */
+  | {
+      kind: "material";
+      bodies: ReadonlyMap<string, MaterialKey | null>;
+      copies: readonly CustomMaterial[];
+    }
   /** Bodies in another look; null is their material's own. */
   | {
       kind: "bodies";

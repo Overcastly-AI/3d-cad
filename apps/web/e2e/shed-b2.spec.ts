@@ -1,4 +1,4 @@
-import { turnOnAddons } from "./addons";
+import { buildTool, turnOnAddons } from "./addons";
 import { expect, test } from "./fixtures";
 import {
   type CutRow,
@@ -87,7 +87,7 @@ test.describe("B2 shed — from Build features only", () => {
 
     // The Build row's Wall, four times, drawn clockwise round the slab.
     for (const [index, [x, y, direction, length]] of WALLS.entries()) {
-      const tool = page.getByTestId("plugin-tool-loft.wall");
+      const tool = await buildTool(page, "loft.wall");
       await expect(tool).toBeEnabled({ timeout: 30_000 });
       await tool.click();
       await expect(editor).toContainText("New Wall");

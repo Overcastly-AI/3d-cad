@@ -62,7 +62,9 @@ export function forgetInMemory(): void {
   made = null;
 }
 
-const DOCUMENT_IDS = ["part_id", "assembly_id", "drawing_id"] as const;
+/** Whose version a write answers. An assembly's write may name one of its parts
+ * in the address too, so the assembly is asked for first. */
+const DOCUMENT_IDS = ["assembly_id", "part_id", "drawing_id"] as const;
 
 const numberIn = (body: unknown, ...keys: string[]): number | null => {
   if (typeof body !== "object" || body === null) return null;

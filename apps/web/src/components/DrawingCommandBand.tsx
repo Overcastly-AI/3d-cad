@@ -200,7 +200,7 @@ export function DrawingCommandBand({
   return (
     <div className="flex items-stretch divide-x divide-hairline">
       <HistoryGroup ready {...history} />
-      <div className="flex items-center gap-3 px-3">
+      <div className="flex items-center gap-2 px-2">
         {hasLayout ? (
           <Readout
             label={SOURCE_KIND_LABEL[sourceKind]}
@@ -213,6 +213,8 @@ export function DrawingCommandBand({
           // would have broken twenty green specs to say the same thing.
           <SelectField
             label="Source"
+            hideLabel
+            title="What the sheet shows"
             options={sourceOptions}
             value={selectedSourceId ?? ""}
             disabled={noSources || busy}
@@ -223,18 +225,22 @@ export function DrawingCommandBand({
         )}
         <SelectField
           label="Size"
+          hideLabel
+          title="Paper size"
           options={sizeOptions}
           value={sizeValue}
           disabled={busy}
           data-testid="drawing-size-select"
-          className="w-[10rem]"
+          className="w-[12rem]"
           onChange={(event) =>
             onSelectSize(event.currentTarget.value as SheetSize)
           }
         />
-        <div className="flex items-end gap-2">
+        <div className="flex items-center gap-2">
           <SelectField
             label="Scale"
+            hideLabel
+            title="Scale"
             options={scaleOptions}
             value={scaleValue}
             disabled={busy}
@@ -380,7 +386,7 @@ export function DrawingCommandBand({
   );
 }
 
-/** A quiet label-over-value readout — the post-layout state of a picker. */
+/** What the sheet shows, once it is laid out and no longer a choice. */
 function Readout({
   label,
   value,
@@ -391,13 +397,12 @@ function Readout({
   testId: string;
 }) {
   return (
-    <div className="flex flex-col justify-center">
-      <span className="font-display text-2xs uppercase tracking-[0.16em] text-gauge">
-        {label}
-      </span>
-      <span data-testid={testId} className="font-data text-sm text-mist">
-        {value}
-      </span>
-    </div>
+    <span
+      title={`${label}: ${value}`}
+      className="max-w-[11rem] truncate font-body text-sm text-gauge"
+    >
+      <span className="sr-only">{label} </span>
+      <span data-testid={testId}>{value}</span>
+    </span>
   );
 }

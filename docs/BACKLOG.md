@@ -215,17 +215,12 @@ UI-RIGHT-PANEL (5), UI-SELECT-FACE (6).
       across a centerline for revolve profiles, and an infinite construction
       line. _Accept:_ a shaft's half-profile is dimensioned by its diameters.
 
-- [ ] **MATERIALS-MECHANICAL** (next free slot): the list has about ten materials a
-      machine shop uses and some twenty for buildings; nobody can add their own.
-      1. Add the common ones, each with a density and its source: aluminum 2024,
-      5052, 7075, cast A356; steel 4130, 4140, 1045, A36, tool steel; stainless 303,
-      316, 17-4; gray and ductile iron; bronze, copper; titanium Ti-6Al-4V; zinc,
-      magnesium; Delrin, polycarbonate, PEEK, PTFE, UHMW, PETG, TPU, acrylic, rubber.
-      2. Building products are listed only with Construction on (ADDONS-MATERIALS).
-      3. Your own material: name, density, look; saved to the account, copied into
-      the document that uses it. _Accept:_ a 7075 bracket's mass matches by hand; a
-      part with a custom material opens right in another account and from `.loft`.
-- [ ] **MATERIALS-TARGET** (after it): with the picker open, a click on a body in the
+- [ ] **FACE-REF-JUMPS** (blocking, being fixed): a sketch on a face can move to
+      another face after an edit and still report ok, because the match trusts a
+      face's shape over its name. Pads 10 and 12 high, sizes swapped: a boss on the
+      second stays at 12. _Accept:_ no reference ever resolves to another face in
+      random edits; one that is gone says so.
+- [ ] **MATERIALS-TARGET**: with the picker open, a click on a body in the
       view makes it the target, and a swatch can be dragged onto a body or face.
 - [ ] **DRAWING-RELEASED-COPY** (before 1.0): a sheet is redrawn from the part
       each time, so revision A changes when the part or its material does. Issuing
@@ -383,6 +378,7 @@ without work.
 - QUEUED-OK-ESCAPE: Escape after an OK that is still waiting for an earlier save does not cancel it; the edit is saved.
 - QUEUED-OK-TAB-CLOSE: closing the tab while an OK waits loses that edit without a warning (no `beforeunload`).
 - UNDO-NOTICE-WORDS: after the first of two waiting undos ran and the second was dropped, the notice says nothing was undone.
+- COPY-HERE-SUB: "Make a copy here" copies a linked part, not a linked sub-assembly (docs/design/one-file, slice 2).
 - PART-UNDO-SECOND-PRESS: on a part, a second Ctrl+Z pressed while the first is still being saved is dropped; the assembly page now queues it (read in the code, not tested).
 - SOLVING-STUCK-ONCE: once, on an overloaded machine, one part request had no answer for about 29 s and the assembly panel stayed on "Solving..."; not seen again in three repeats.
 - PICK-HIDDEN-MARKS: Draft and Fillet mark hidden faces, but a click there takes the face in front (BENCH-3).
@@ -469,6 +465,7 @@ without work.
 
 ### Appearance
 
+- FOLDER-DELETE-RACE: deleting a folder while a part is made in it or saved out to it can answer 500 (nothing is lost), or say the name is taken.
 - APPEARANCE-FACE-COPIES: a body copied by a mirror or pattern starts uncolored; Fusion's take the seed's colors.
 - APPEARANCE-JOINED-WALL: a face joined from two features takes the older one's name, so its color can follow the older feature.
 - APPEARANCE-UNNAMED-FACES: the color of a face with no name is kept but not shown once its feature moves.
@@ -752,6 +749,11 @@ without work.
 - LIP-SEAM-UNIFY: a lip flush with a wall keeps a seam face per wall (34 faces where 19 would do).
 - KERNEL-FAR-CUT-ISLANDS: a stored cut with nested loops over 300 in from the origin now keeps its island; say so in the release notes.
 - KERNEL-HOLE-POKE-TOLERANCE: an inner loop poking out by under 1e-4 mm now counts as contained.
+- COPY-POCKET-CLOSED: a pattern or mirror can leave a cut, blind or through-all, closed inside thicker material, and says nothing.
+- DIM-ARC-END: a point-to-point dimension on an arc's end, made through the API, can measure from the arc's other end (`_endpoint`, `drawings/measure.py`); take the end nearest the stored point.
+- COPY-SKIN: a copy more than 0.01 mm under its face, from a roughly typed API direction, is closed by a thin skin.
+- COPY-SKIN-EXTRUDE: an extruded cut's copy a hair under its face leaves a skin over it; holes no longer do (`kernel/tool_ends.py`).
+- RELIEF-REACH: a corner relief cuts from the base to the body's box, so it could reach sheet folded back under the base (read, not reproduced).
 - PERF-LOCAL-REMAINING: at 200 features a local hole costs about 114 ms, fillets 226 ms, publish 1.8 s (RESEARCH §15b).
 - PERF-LOCAL-SCOPE: `boolean`, mirror and pattern still use the whole-body boolean.
 - PERF-LOCAL-HOLE-POCKET: a hole's pocket and body can come from different booleans when the guard retries.

@@ -31,6 +31,7 @@ from typing import Any
 
 import pytest
 from loft_wire import loft_file
+from loft_wire.custom_materials import CustomMaterial, custom_key, density_of
 from loft_wire.geometry import BoundingBox
 from loft_wire.loft_file import (
     BODY_STEP_PATH,
@@ -47,6 +48,7 @@ from loft_wire.loft_file import (
     read_loft,
     sha256_hex,
 )
+from loft_wire.materials import MaterialAssignment
 
 FIXTURE = Path(__file__).parent / "fixtures" / "golden-v1.loft"
 GOLDEN = Path(__file__).parent / "fixtures" / "golden-v1.1.loft"
@@ -541,11 +543,47 @@ def test_invalid_tree_is_refused() -> None:
 
 
 def test_newer_major_format_is_refused() -> None:
-    data = _zip(_with_manifest(lambda m: m.update(format_version="2.0")))
+    data = _zip(_with_manifest(lambda m: m.update(format_version="3.0")))
     with pytest.raises(LoftFileError) as caught:
         read_loft(data)
     assert caught.value.code == "loft_format_too_new"
     assert "Upgrade Loft" in caught.value.message
+
+
+def test_only_a_file_with_a_material_of_the_users_own_needs_a_newer_loft() -> None:
+    """A 1.x Loft cannot weigh such a part, so it is told to upgrade; every other
+    file stays one it opens."""
+    plain = _golden_tree()
+    own = CustomMaterial(
+        id=uuid.UUID(int=7),
+        name="Bar stock",
+        density_text="0.101",
+        density_unit="lb/in3",
+        density_kg_m3=density_of("0.101", "lb/in3"),
+        look="aluminum_machined",
+    )
+    made = plain.model_copy(
+        update={
+            "materials": MaterialAssignment(
+                default_material=custom_key(own.id), custom=[own]
+            )
+        }
+    )
+    version = _golden_versions()[0].model_copy(update={"tree": made})
+
+    def written(tree: LoftTree, versions: list[LoftVersion]) -> tuple[str, LoftTree]:
+        data = pack_part(
+            document_id=uuid.UUID(int=1),
+            tree=tree,
+            loft_version="0.1.0",
+            versions=versions,
+        )
+        manifest = json.loads(_members(data)[MANIFEST_PATH])
+        return manifest["format_version"], read_loft(data).tree
+
+    assert written(plain, [])[0] == "1.2"
+    assert written(made, []) == ("2.0", made)
+    assert written(plain, [version])[0] == "2.0"
 
 
 def test_newer_minor_format_is_read_ignoring_what_it_adds() -> None:

@@ -78,23 +78,23 @@ describe("CommandBand — one Tab stop", () => {
   it("is a toolbar whose first button alone takes Tab, sheets apart", () => {
     render(<Band />);
     expect(screen.getByRole("toolbar")).toHaveAccessibleName("Tools");
-    expect(stops()).toEqual(["More Create tools", "Sheet button"]);
+    expect(stops()).toEqual(["Sketch", "Sheet button"]);
     expect(screen.getByLabelText("Scale").tabIndex).toBe(0);
   });
 
   it("walks with Left and Right, wraps, and jumps with Home and End", () => {
     render(<Band />);
-    button("More Create tools").focus();
+    button("Extrude").focus();
     press("ArrowRight");
-    expect(button("Sketch")).toHaveFocus();
+    expect(button("More Create tools")).toHaveFocus();
     press("End");
     expect(button("STEP")).toHaveFocus();
     press("ArrowRight");
-    expect(button("More Create tools")).toHaveFocus();
+    expect(button("Sketch")).toHaveFocus();
     press("ArrowLeft");
     expect(button("STEP")).toHaveFocus();
     press("Home");
-    expect(button("More Create tools")).toHaveFocus();
+    expect(button("Sketch")).toHaveFocus();
   });
 
   it("stops on a gated tool, so its reason is read", () => {
@@ -175,8 +175,8 @@ describe("an open band menu owns Escape and Delete", () => {
     render(<Band allDisabled />);
     button("More Create tools").focus();
     fireEvent.click(button("More Create tools"));
-    press("ArrowRight");
-    expect(button("Sketch")).toHaveFocus();
+    press("ArrowLeft");
+    expect(button("Extrude")).toHaveFocus();
     expect(screen.queryByRole("menu")).toBeNull();
   });
 });

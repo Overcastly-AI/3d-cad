@@ -11,6 +11,7 @@ import {
   seedSession,
   waitForFrames,
 } from "./support";
+import { pressTool } from "./tools";
 
 /**
  * SEL-7 QA VERIFICATION — written by qa-tester, independent of the builder.
@@ -216,8 +217,7 @@ async function coordinates(page: Page): Promise<{ x: string; y: string }> {
 
 /** Open Hole and drill-arm the plate's top face; returns that face. */
 async function armOnPlateTop(page: Page): Promise<OfferedFace> {
-  await expect(page.getByTestId("new-hole")).toBeEnabled({ timeout: 60_000 });
-  await page.getByTestId("new-hole").click();
+  await pressTool(page, "new-hole");
   await expect(page.getByTestId("hole-editor")).toBeVisible();
   await expect(
     page.locator('[data-testid^="plane-pick-face-"]').first(),

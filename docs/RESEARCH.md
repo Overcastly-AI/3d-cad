@@ -652,49 +652,101 @@ The 22 s target was retired on 2026-10-16.
 - Without the pick evidence pass nothing is saved: the features then build the same
   lists themselves.
 
-### 15f. PERF-REUSE-LATER: carrying later features over after an early edit (prototype)
+### 15f. PERF-REUSE-LATER: carrying later features over after an early edit, rejected
 
-An early edit rebuilds everything after it. Most of those features do the same as
-before: the same walls in the same place. `services/geometry/benchmarks/
-reuse_later_features.py` asks how many, and whether that can be known beforehand.
-Nothing in the service uses it.
+**Decision (2026-12-31): not built.** An early edit rebuilds everything after it, and
+most of those features do the same as before. A prototype kept each feature as the
+faces it made and the holes it opened, and put them on the next build's body when
+none of its inputs had changed. It worked, and it is not worth having. The code is in
+the history (`services/geometry/benchmarks/reuse_*.py` at 87904d39).
 
-- **A feature may be reused when** its parameters and the features it reads are
-  unchanged (for a pattern or mirror, also the feature before it, which it copies
-  without saying so); its picks find the same geometry; nothing that changed is near
-  what it touched, where a face that moved counts over its whole area; the surfaces
-  it lands on are kept in the same form; every body has the same size; and no
-  earlier feature failed or came back.
-- **How much, CPU seconds** (2026-12-31, busy machine). Checking the rule and
-  putting the features back are not in these.
+- **What it gave** (CPU s, early edit): 200-feature tray 3.6 to 4.0 instead of 8.3 to
+  8.9, 121 of 123 features carried; 72-feature gearbox 1.9 instead of 2.6, 14
+  carried. Taking the notes made opening the tray about 1 s slower.
+- **Was it right?** In the last run, yes: 40 chains, 567 edits, 349 of them carrying
+  something, none different from a cold build in mesh, STEP, tolerances, 2D curves,
+  names or report. About ten earlier wrong builds were each explained and fixed, but
+  the rule that passed 300 single edits had failed as soon as edits followed one
+  another.
+- **Why not.**
+  - The rule cannot be shown complete (the list below), so only the editor's view
+    could use it, with a cold build checking it afterwards. Everything stored or
+    exported would still wait for the cold build, and so would a pick, which often
+    comes right after an edit.
+  - The check needs a process of its own (776 MB on the tray) and brings one checked
+    edit to 12 to 13 CPU s instead of 9. While someone keeps editing no check ends.
+  - The tray still misses 3 s, and the gearbox gains about half a second.
+  - Comparing with a cold build misses a fault both share: for a while no pick could
+    be matched by its face's outline in either, and every chain passed.
+- **What it left in the service:** zero is written without a sign in the mesh and in
+  STEP (`kernel/zero_sign.py`), and looking for a pick no longer changes the body
+  (`faces.py::_region_of_wire`). Rounding a drill's length up was taken back: a
+  pattern cuts with the recorded tool, and the longer one reached a shelf above.
+- **Ten inputs a feature has that its parameters do not name.** Each was found by a
+  wrong build, or by reading for the next one. Expect an eleventh.
+  1. The feature before a pattern or mirror, which it copies; a whole-body one copies
+     everything.
+  2. The plane under a sketch.
+  3. The size of the body, which sets a drill's length.
+  4. The whole reach of a tool, not only what it changed.
+  5. Whether the body is one shell or hollow.
+  6. Whether the body is tidy (sound wires, nothing to merge, no offset faces). With
+     4 and 5 this decides the short or the long way, and so the order of the faces.
+  7. The body that is active afterwards.
+  8. Picks that found nothing on the active body, and the names of the faces picked.
+  9. The names of repeated cuts (`BodyNames.copies`).
+  10. Tolerances near the tool, raised in place by an earlier feature.
 
-  | Early edit | Bodies reused | Today | Without them |
-  | --- | --- | --- | --- |
-  | 200-feature tray, hole 3% smaller | 118 of 118 | 8.4 | 2.95 |
-  | 72-feature gearbox, a bearing boss | 21 of 30 | 2.5 | 1.0 |
-  | Gearbox, cavity depth | 4 of 30 | 2.5 | 2.2 |
-  | Tray, base 5% thicker | 0 of 123 | - | - |
+### 15g. PERF-EVERY-STEP: where an early edit's time goes, and OCCT lists
 
-- **Was the rule right?** 300 random edits of the gearbox, a tray and a two-body
-  part with patterns, mirrors and fillets: "reuse" 7,103 times, none wrong. Compared
-  were surfaces, edges, tolerances, 2D curves, names and the report. The random
-  edits only build cold: they do not yet carry a feature over and go on from it.
-- **Each earlier rule failed on an input nobody had listed**, and only real builds
-  showed it: the feature a pattern copies, the plane under a sketch, and the size of
-  the body, which sets a drill's length and so where a hole's cylinder starts.
-  Features the parts do not use (rib, draft, sweep, sheet metal) must be left out
-  until they are read for such inputs and tested.
-- **Picks** need asking only of the faces that changed: 0.45 s for 46 features of the
-  tray, and never another answer than asking all of them.
-- **The published bytes can be equal.** Putting the edited hole into the finished
-  tray gave the cold build's mesh byte for byte, once the hole's edges were given
-  their 2D curves on the new face. Without that OCCT projects them again and a last
-  digit changes. STEP differs only in the sign of zero: a fillet rewrites `-0.` as
-  `0.` in faces it does not touch. Writing STEP without the sign settles it.
-- **Memory** to keep every feature's faces: 10 MB for the tray, 1 MB for the
-  gearbox; the cached builds take 17 and 2.4 MB.
-- **Meshing only the changed faces** saves 0.2 to 0.3 s of 0.9: the two large faces
-  with all the holes are most of the work.
+**The 3 s gate for a 200-feature part is missed, and stays as written.** An early
+edit of the tray rebuilds about 190 features. Three seconds is about 14 ms for each,
+and one takes about 40 ms now. No single step is to blame: what remains is many small
+passes over the whole body (checks, booleans, picks, names, copies, mesh), none over
+a quarter of the time. Carrying features over (§15f) was the one large saving, and it
+could not be shown to be right.
+
+- **Loops over OCCT lists.** `for face in map.FindFromKey(edge)` costs 230
+  microseconds before the first item, because the bindings build an iterator type on
+  every call. `First`, `Last` and `RemoveFirst` take about one. These loops were 37%
+  of the gearbox's edit, 3% of the bracket's and 0.4% of the tray's.
+  `kernel/occt_lists.py::items_of` reads a list without one. Two tests in
+  `test_occt_list_loops.py` and a guard in `conftest.py` refuse a new loop.
+- **Benchmark:** `services/geometry/bench/edit_bench.py` takes CPU seconds for
+  opening, an early edit and the pointer's edge list, on the tray (200 features), the
+  gearbox (72) and a motor bracket (30).
+
+| CPU s, before -> after `items_of` | Open | Early edit | Edge list |
+| --- | --- | --- | --- |
+| Tray, 200 features | 8.9 -> 8.9 | 9.7 -> 8.9 (noise 8.5 to 13.7) | 0.67 -> 0.18 |
+| Gearbox, 72 | 2.70 -> 1.93 | 2.59 -> 1.61 | 0.21 -> 0.06 |
+| Bracket, 30 | 0.96 -> 0.97 | 0.97 -> 0.89 | 0.14 -> 0.03 |
+
+Medians of three, both versions taking turns on a busy machine. The mesh ids are the
+same before and after.
+
+### 15h. DRILL-FROM-FACE: a hole starts at its face, a copy fits its body
+
+**Decision (2026-12-31).** A hole's tool starts in the plane of its face, as in Fusion
+360 and SolidWorks and as our own extruded cuts do. It once started a body diagonal
+in front of the face, to spare OCCT a boolean with two faces in one plane, and cut
+whatever stood there: the other leg of a U, or a shelf over a pattern's copy. Every
+feature said `ok`.
+
+- **Why not a little above the face.** That nicks a wall beside the hole, and leaves
+  a step 0.01 mm high for the next fillet to fail on. OCCT cuts from the plane
+  itself exactly: under a wall, on the line where a round leaves the face, over a
+  slope, at an edge, 4 m from the origin (`tests/test_drill_from_face.py`).
+- **What it leaves standing.** Where a wall or an inside round lies over part of the
+  mouth, it stays, as in both programs. A drill could not make that hole.
+- **A copy looks at its two ends again** (`kernel/tool_ends.py`), because the body may
+  have grown since the tool was made.
+  - A through-all copy is lengthened until it leaves the body, as a hole drilled
+    there now would. The same goes for extruded Through All cuts.
+  - A hole's copy up to 0.01 mm under a face is moved onto it. A pattern direction
+    typed with few digits puts it there, and the skin would close the hole.
+- **A blind copy deep under a thicker place is a closed pocket**, as an extruded cut's
+  copy already is, and as in both programs.
 
 ## 16. Shell corners: sharp by default, rounded where stored
 
@@ -1694,8 +1746,10 @@ new document kind.
   source except the ISO 273 clearances. Bodies use nominal (maximum) sizes. M6
   nuts are 5.2 high (ISO 4032), not DIN 934's 5.0.
 - **Insert.** Each picked rim gets an instance on a rigid joint, in one write.
-  The oldest part with the same specification is reused, so three holes are one
-  line of quantity 3.
+  A part with the same specification that the design already has, its own or
+  linked, is reused, so three holes are one line of quantity 3. A new one belongs
+  to the design (docs/design/one-file); before 2026-12-31 it was filed in a
+  "Fasteners" folder, and those stay as they are.
 - **Size** comes from the hole: its thread if tapped, else the ISO 273 clearance
   range, else the tapping bore range (ISO 965-2). **Length** is always from the
   standard's list: the clamped stack plus a nut and two threads, or one diameter

@@ -166,7 +166,7 @@ test.describe("FLOW-A2 — leaving a sketch with unsaved work", () => {
     await openPartFromRegister(page, "Crumb");
     await drawFourEntities(page);
 
-    await page.getByTestId("breadcrumb-register").click();
+    await page.getByTestId("home-link").click();
     const prompt = page.getByTestId("leave-sketch-prompt");
     await expect(prompt).toBeVisible();
     await expect(page.getByTestId("leave-sketch-entities")).toHaveText("4");
@@ -245,7 +245,7 @@ test.describe("FLOW-A2 — leaving a sketch with unsaved work", () => {
     const strip = page.getByTestId("draw-dimensions");
     await expect(strip).toHaveAttribute("data-state", "armed");
 
-    await page.getByTestId("breadcrumb-register").click();
+    await page.getByTestId("home-link").click();
     const prompt = page.getByTestId("leave-sketch-prompt");
     await expect(prompt).toBeVisible();
     // Still armed BEHIND the dialog — the state the committed FLOW-A2
@@ -299,7 +299,7 @@ test.describe("FLOW-A2 — leaving a sketch with unsaved work", () => {
       return route.continue();
     });
 
-    await page.getByTestId("breadcrumb-register").click();
+    await page.getByTestId("home-link").click();
     await expect(page.getByTestId("leave-sketch-prompt")).toBeVisible();
     await page.getByTestId("leave-sketch-save").click();
     await expect(page.getByTestId("leave-sketch-save")).toHaveAttribute(
@@ -332,7 +332,7 @@ test.describe("FLOW-A2 — leaving a sketch with unsaved work", () => {
     // thing people click through without reading.
     await seedPart(page, "Clean");
     await openPartFromRegister(page, "Clean");
-    await page.getByTestId("breadcrumb-register").click();
+    await page.getByTestId("home-link").click();
     await expect(page.getByTestId("part-row").first()).toBeVisible({
       timeout: 30_000,
     });

@@ -11,7 +11,8 @@ does and does not carry is stated in :mod:`documents.duplicate`.
 import uuid
 from collections.abc import Mapping, Sequence
 from copy import deepcopy
-from dataclasses import dataclass
+from dataclasses import dataclass, field
+from typing import Any
 
 from loft_wire.face_appearances import remap_face_appearances
 from sqlalchemy import select
@@ -19,6 +20,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from documents import db
 from documents.db_document_settings import DOCUMENT_SETTINGS
+from documents.features import check_readable
 from documents.id_remap import (
     Elsewhere,
     entry_ids,
@@ -26,6 +28,7 @@ from documents.id_remap import (
     naming_ids_of_copy,
     portable_overrides,
     remap_ids,
+    remap_materials,
 )
 
 
@@ -39,6 +42,8 @@ class TreeCopy:
     new_id: Mapping[uuid.UUID, uuid.UUID]
     #: Old id -> new id: every feature, and every member a plugin generated.
     mapping: Mapping[str, str]
+    #: Params to write instead of a feature's stored ones, by feature id.
+    params: Mapping[uuid.UUID, Any] = field(default_factory=dict[uuid.UUID, Any])
 
 
 async def read_tree(session: AsyncSession, source: db.Part) -> TreeCopy:
@@ -97,13 +102,14 @@ async def write_tree(
     # (`bodies[].base_feature_id`), so they must follow the new ids or the copy
     # silently falls back to the default material (and the wrong mass).
     stored = portable_overrides(source, entries)
-    copy.materials = remap_ids(stored.materials, mapping)
+    copy.materials = remap_materials(stored.materials, mapping)
     # Body renames are keyed the same way (BODY-NAMES), and so are appearances.
     copy.body_names = remap_ids(stored.body_names, mapping)
     copy.appearances = remap_ids(stored.appearances, mapping)
     copy.face_appearances = remap_face_appearances(
         stored.face_appearances, dict(mapping)
     )
+    check_readable(copy)
     session.add(copy)
     await session.flush()  # the part row must exist before its features
     session.add_all(
@@ -114,7 +120,11 @@ async def write_tree(
             name=feature.name,
             type=feature.type,
             param_version=feature.param_version,
-            params=remap_ids(feature.params, mapping, elsewhere=elsewhere),
+            params=remap_ids(
+                held.params.get(feature.id, feature.params),
+                mapping,
+                elsewhere=elsewhere,
+            ),
             suppressed=feature.suppressed,
             # Pointers into params name fields, never feature ids.
             expressions=deepcopy(feature.expressions),

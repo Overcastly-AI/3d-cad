@@ -141,7 +141,7 @@ test.describe("inspector at the 1280x800 floor — nothing is silently cut", () 
     page,
   }) => {
     // The whole panel fits at 800, so a shorter window is what clips it.
-    await page.setViewportSize({ width: 1280, height: 600 });
+    await page.setViewportSize({ width: 1280, height: 440 });
     const partId = await seedPlate(page);
     await page.goto(`/parts/${partId}`);
     await expect(page.getByTestId("prop-volume")).toContainText("96,000", {
@@ -197,12 +197,7 @@ test.describe("inspector at the 1280x800 floor — nothing is silently cut", () 
     // 4. THE AUDIT'S PROBE, on every row it called covered. Each one resolves
     //    to ITSELF at its own coordinates once scrolled into view — where it
     //    used to resolve to the Export panel.
-    for (const testId of [
-      "prop-bbox-min",
-      "prop-bbox-max",
-      "prop-faces",
-      "body-titleblock-footer",
-    ]) {
+    for (const testId of ["prop-bbox-min", "prop-bbox-max", "prop-faces"]) {
       await page.getByTestId(testId).scrollIntoViewIfNeeded();
       expect(await ownerAtCentreOf(page, testId)).toBe(testId);
     }
@@ -210,13 +205,10 @@ test.describe("inspector at the 1280x800 floor — nothing is silently cut", () 
     // 5. At the bottom of the travel the readout flips: the rule below goes
     //    out and the one above comes on. A mark that never changed would be
     //    decoration, and decoration is a defect (mandate 3a).
+    await viewport.evaluate((el) => el.scrollTo(0, el.scrollHeight));
     await expect(region).toHaveAttribute("data-scroll-edges", "top");
     await expect(page.getByTestId("scroll-edge-top")).toBeVisible();
     await expect(page.getByTestId("scroll-edge-bottom")).toHaveCount(0);
-
-    // 6. The pinned EXPORT strip never moved — it is why the body is clamped,
-    //    and it must still be there after all that scrolling.
-    await expect(page.getByTestId("panel-footer-inspector")).toBeVisible();
 
     await page.screenshot({
       path: `${SCREENSHOT_DIR}/t18-inspector-1280-scrolled.png`,

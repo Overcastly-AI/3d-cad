@@ -8,6 +8,7 @@ import {
   type KeyboardEvent,
   type ReactNode,
   useEffect,
+  useLayoutEffect,
   useRef,
   useState,
 } from "react";
@@ -20,6 +21,8 @@ import {
   recentPicks,
   rememberPick,
 } from "../features/materialPick";
+import type { DensityUnit } from "../api/ownMaterials";
+import { densityIn, densitySymbol } from "../features/ownMaterials";
 import { LookSwatch } from "./LookSwatch";
 
 /** Crossing the grid tries nothing; resting on a swatch does. */
@@ -73,6 +76,12 @@ export interface LookGridProps<K extends string> {
   onPick: (item: PickItem<K>) => void;
   /** Take back one step (Escape typed in the search). */
   onEscape: () => void;
+  /** A right-click on a swatch, at the pointer. */
+  onMenu?: (item: PickItem<K>, at: { x: number; y: number }) => void;
+  /** The unit densities are listed in. */
+  densityUnit?: DensityUnit;
+  /** Off where another field is typed in first. */
+  autoFocus?: boolean;
   /** What is said when there is nothing to list. */
   empty: string;
   /** What is said when *query* finds nothing, when there is more to say. */
@@ -90,6 +99,9 @@ export function LookGrid<K extends string>({
   onPutBack,
   onPick,
   onEscape,
+  onMenu,
+  densityUnit = "kg/m3",
+  autoFocus = true,
   empty,
   missing,
   children,
@@ -99,6 +111,18 @@ export function LookGrid<K extends string>({
   const grid = useRef<HTMLDivElement | null>(null);
   const rest = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   useEffect(() => () => clearTimeout(rest.current), []);
+  // It opens at what is chosen now, and stays there while the list is still
+  // coming in; once the user moves in it, it is theirs.
+  const moved = useRef(false);
+  useLayoutEffect(() => {
+    const chosen = grid.current?.querySelector<HTMLElement>("[data-chosen]");
+    const view = grid.current?.closest<HTMLElement>(".overflow-y-auto");
+    if (moved.current || chosen == null || view == null) return;
+    const [at, frame] = [chosen, view].map((one) =>
+      one.getBoundingClientRect(),
+    ) as [DOMRect, DOMRect];
+    view.scrollTop += at.top - frame.top - (frame.height - at.height) / 2;
+  }, [items]);
   const leave = () => {
     clearTimeout(rest.current);
     onPutBack();
@@ -121,6 +145,7 @@ export function LookGrid<K extends string>({
       key={item.key}
       type="button"
       data-pick={item.key}
+      data-chosen={!again && current === item.key ? "" : undefined}
       data-testid={
         again
           ? `${kind}-recent-${item.key}`
@@ -131,7 +156,7 @@ export function LookGrid<K extends string>({
       aria-label={
         item.density === null
           ? item.name
-          : `${item.name}, ${item.density.toLocaleString("en-US")} kg/m³`
+          : `${item.name}, ${densityIn(item.density, densityUnit)} ${densitySymbol(densityUnit)}`
       }
       title={item.name}
       aria-pressed={current === item.key}
@@ -147,6 +172,12 @@ export function LookGrid<K extends string>({
         // A click focuses too, and is about to apply it.
         if (event.currentTarget.matches(":focus-visible")) onTry(item);
       }}
+      onContextMenu={(event) => {
+        if (onMenu === undefined) return;
+        event.preventDefault();
+        clearTimeout(rest.current);
+        onMenu(item, { x: event.clientX, y: event.clientY });
+      }}
       onClick={() => {
         if (busy) return;
         clearTimeout(rest.current);
@@ -160,12 +191,12 @@ export function LookGrid<K extends string>({
       )}
     >
       <LookSwatch look={item.look} size="tile" />
-      <span className="line-clamp-3 font-body text-2xs leading-tight text-mist">
+      <span className="line-clamp-3 max-w-full break-words font-body text-2xs leading-tight text-mist">
         {item.name}
       </span>
       {item.density === null ? null : (
         <span className="font-data text-2xs leading-none tabular-nums text-gauge">
-          {item.density.toLocaleString("en-US")}
+          {densityIn(item.density, densityUnit)}
         </span>
       )}
     </button>
@@ -175,6 +206,7 @@ export function LookGrid<K extends string>({
     if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) {
       return;
     }
+    moved.current = true;
     const from = event.target;
     if (grid.current === null || !(from instanceof HTMLButtonElement)) return;
     if (from.dataset["pick"] === undefined) return;
@@ -193,12 +225,15 @@ export function LookGrid<K extends string>({
         <TextField
           label={kind === "material" ? "Find a material" : "Find a look"}
           hideLabel
-          autoFocus
+          autoFocus={autoFocus}
           type="text"
           placeholder={kind === "material" ? "Find a material" : "Find a look"}
           value={query}
           data-testid="picker-search"
-          onChange={(event) => setQuery(event.target.value)}
+          onChange={(event) => {
+            moved.current = true;
+            setQuery(event.target.value);
+          }}
           onKeyDown={(event) => {
             if (event.key === "Escape") {
               // The look being tried first, then what was typed.
@@ -223,6 +258,8 @@ export function LookGrid<K extends string>({
           aria-label={kind === "material" ? "Materials" : "Looks"}
           data-testid="picker-grid"
           className="px-3 pb-2"
+          onWheel={() => (moved.current = true)}
+          onPointerDown={() => (moved.current = true)}
           onKeyDown={onKeyDown}
           onPointerLeave={leave}
           onBlur={(event) => {

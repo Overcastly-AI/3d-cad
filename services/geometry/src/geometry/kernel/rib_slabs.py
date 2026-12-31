@@ -21,6 +21,7 @@ from OCP.TopoDS import TopoDS, TopoDS_Shape
 from OCP.TopTools import TopTools_ListOfShape
 
 from geometry.kernel.boolean_guard import BooleanError
+from geometry.kernel.occt_lists import items_of
 from geometry.kernel.types import BodyShape
 
 
@@ -98,7 +99,9 @@ class SlabCut:
         """The pieces that own (part of) the slab's *face*, with that part."""
         if self.maker.IsDeleted(face.wrapped):
             return []
-        parts = [Face(TopoDS.Face_s(s)) for s in self.maker.Modified(face.wrapped)]
+        parts = [
+            Face(TopoDS.Face_s(s)) for s in items_of(self.maker.Modified(face.wrapped))
+        ]
         out: list[tuple[int, Face]] = []
         for part in parts or [face]:
             for index, solid in enumerate(self.solids):

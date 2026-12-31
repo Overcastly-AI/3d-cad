@@ -1,4 +1,4 @@
-import { turnOnAddons } from "./addons";
+import { buildTool, turnOnAddons } from "./addons";
 import { readFile } from "node:fs/promises";
 
 import type { Locator, Page } from "@playwright/test";
@@ -338,7 +338,7 @@ test.describe("B7 house — built, priced and edited from Build features", () =>
 
     // Build > Wall, four times: 2x6, OSB, on the subfloor's top.
     for (const [index, [x, y, direction, length]] of WALLS.entries()) {
-      const tool = page.getByTestId("plugin-tool-loft.wall");
+      const tool = await buildTool(page, "loft.wall");
       await expect(tool).toBeEnabled({ timeout: 30_000 });
       await tool.click();
       await expect(page.getByTestId("plugin-editor")).toContainText("New Wall");

@@ -1,13 +1,19 @@
-import { formatChord, Kbd } from "@loft/design";
+import { formatChord, Kbd, SearchIcon, ToolButton } from "@loft/design";
 import {
   type ReactNode,
   useCallback,
   useEffect,
   useId,
+  useLayoutEffect,
   useRef,
   useState,
 } from "react";
 
+import {
+  closeCommandSearch,
+  openCommandSearch,
+  useCommandSearch,
+} from "../features/commandSearch";
 import { useGlobalKeys, useModalLayer } from "../lib/modalGate";
 import { rankCommands, type CommandEntry } from "../shortcuts/commandSearch";
 import {
@@ -39,7 +45,17 @@ export function CommandSearchHost({
   /** A line under the results, for what the search cannot run. */
   footer?: ((query: string) => ReactNode) | undefined;
 }) {
-  const [open, setOpen] = useState(false);
+  const open = useCommandSearch((store) => store.open);
+  const offered = commands === null ? "held" : "ready";
+  useLayoutEffect(() => {
+    useCommandSearch.setState(
+      offered === "ready" ? { offered } : { offered, open: false },
+    );
+  }, [offered]);
+  useLayoutEffect(
+    () => () => useCommandSearch.setState({ offered: null, open: false }),
+    [],
+  );
   useGlobalKeys(
     "the command search",
     commands === null
@@ -55,7 +71,7 @@ export function CommandSearchHost({
             event.key === KEY_COMMAND_SEARCH;
           if (!chord && !slash) return;
           event.preventDefault();
-          setOpen(true);
+          openCommandSearch();
         },
   );
   if (!open || commands === null) return null;
@@ -63,7 +79,26 @@ export function CommandSearchHost({
     <CommandSearch
       commands={commands}
       footer={footer}
-      onClose={() => setOpen(false)}
+      onClose={closeCommandSearch}
+    />
+  );
+}
+
+/** The search as a button, for the hand that is on the mouse. */
+export function CommandSearchButton() {
+  const offered = useCommandSearch((store) => store.offered);
+  if (offered === null) return null;
+  return (
+    <ToolButton
+      icon={<SearchIcon size={16} />}
+      label="Search commands"
+      shortcut={KEY_COMMAND_SEARCH}
+      aria-label="Search commands"
+      aria-haspopup="dialog"
+      disabled={offered === "held"}
+      caption={offered === "held" ? "Finish what is open first" : undefined}
+      data-testid="command-search-button"
+      onClick={openCommandSearch}
     />
   );
 }

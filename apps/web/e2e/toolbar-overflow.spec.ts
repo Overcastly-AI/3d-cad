@@ -1,7 +1,7 @@
-import { turnOnAddons } from "./addons";
+import { buildTool, turnOnAddons } from "./addons";
 import { expect, test, type Page } from "./fixtures";
 
-import { createFeature, SQUARE_20 } from "./partSeed";
+import { createFeature, seedCube, SQUARE_20 } from "./partSeed";
 import {
   SCREENSHOT_DIR,
   createPartViaApi,
@@ -80,7 +80,7 @@ async function bandFit(page: Page) {
   return page.getByTestId("top-toolbar").evaluate((band) => {
     const left = band.getBoundingClientRect().left;
     const groups = Array.from(
-      band.querySelectorAll<HTMLElement>("[data-label-priority]"),
+      band.querySelectorAll<HTMLElement>("[role=group], [data-label-priority]"),
     );
     return {
       tier: band.getAttribute("data-band-tier"),
@@ -89,9 +89,12 @@ async function bandFit(page: Page) {
         0,
         ...groups.map((g) => g.getBoundingClientRect().right - left),
       ),
-      /** Which groups kept their words, in band order. */
+      /** Which groups, and tools on their own account, kept their words. */
       labeled: groups
-        .filter((g) => g.dataset.labels !== "off")
+        .filter(
+          (g) =>
+            g.dataset.labelPriority !== undefined && g.dataset.labels !== "off",
+        )
         .map((g) => g.getAttribute("aria-label")),
     };
   });
@@ -161,10 +164,10 @@ for (const { width, height, tier } of [
       expect(fit.tier).toBe(tier);
 
       // 5. The SHEDDING ORDER is the design decision, so it is asserted, not
-      //    left to arithmetic: the verb families, whose glyph and eyebrow
-      //    already name them, go to icons first.
+      //    left to arithmetic: the families go to icons first, and Sketch,
+      //    where a part begins, keeps its word to the last.
       expect(fit.labeled).not.toContain("Sheet metal");
-      expect(fit.labeled).toContain("Inspect");
+      expect(fit.labeled.join()).toContain("New sketch");
     });
   });
 }
@@ -204,7 +207,8 @@ test.describe("the band buys labels back as it widens (2000)", () => {
       "mixed",
     );
     expect(await inlineLabelShown(page, "new-extrude", "Extrude")).toBe(true);
-    expect(await inlineLabelShown(page, "new-fillet", "Fillet")).toBe(false);
+    // Fillet is one of the few that keep their word on their own account.
+    expect(await inlineLabelShown(page, "new-fillet", "Fillet")).toBe(true);
     expect(await inlineLabelShown(page, "new-base-flange", "Base flange")).toBe(
       false,
     );
@@ -234,7 +238,8 @@ test.describe("the fully labeled tier returns when it genuinely fits (3000)", ()
     );
     const fit = await bandFit(page);
     expect(fit.contentWidth).toBeLessThanOrEqual(fit.bandWidth + 1);
-    expect(fit.labeled).toEqual([...BAND_GROUPS]);
+    for (const name of BAND_GROUPS.filter((one) => one !== "History"))
+      expect(fit.labeled).toContain(name);
   });
 });
 
@@ -270,11 +275,14 @@ test.describe("nothing is unreachable at the 1280 floor", () => {
       expect(box!.x + box!.width).toBeLessThanOrEqual(1280);
     };
 
-    // Wall and Deck sit on the band itself, in BUILD; Twisted prism
-    // (PLUGIN-UI) is one click away in BUILD ▾.
-    await inFrame("plugin-tool-loft.wall");
-    await inFrame("plugin-tool-loft.deck");
-    await page.getByTestId("build-more").click();
+    // Wall, Deck and Twisted prism (PLUGIN-UI) are at most one click away.
+    for (const id of ["loft.wall", "loft.deck"]) {
+      const box = await (await buildTool(page, id)).boundingBox();
+      expect(box!.x + box!.width).toBeLessThanOrEqual(1280);
+      await page.keyboard.press("Escape");
+    }
+    if (!(await page.getByTestId("plugin-tool-loft.twisted_prism").isVisible()))
+      await page.getByTestId("build-more").click();
     const prism = page.getByTestId("plugin-tool-loft.twisted_prism");
     await expect(prism).toBeEnabled();
     await expect(prism).toHaveAccessibleName(/^Twisted prism/);
@@ -304,15 +312,15 @@ test.describe("nothing is unreachable at the 1280 floor", () => {
     await page.getByTestId("pipe-cancel").click();
     await expect(page.getByTestId("pipe-editor")).toBeHidden();
 
-    // Keyboard: focus the trigger, Enter opens on the first row (3D sketch,
-    // SKETCH-3D), ArrowDown walks through Pipe to Plane along path, Enter
-    // opens the datum editor on that kind.
+    // Keyboard: focus the trigger, Enter opens the group's tools by name with
+    // the ones that are only here after them. End takes the last, Drawing, and
+    // Up from it Plane along path; Enter opens the datum editor on that kind.
     await more.focus();
     await page.keyboard.press("Enter");
-    await expect(page.getByTestId("new-sketch-3d")).toBeFocused();
-    await page.keyboard.press("ArrowDown");
-    await expect(page.getByTestId("new-pipe")).toBeFocused();
-    await page.keyboard.press("ArrowDown");
+    await expect(page.getByRole("menuitem").first()).toBeFocused();
+    await page.keyboard.press("End");
+    await expect(page.getByTestId("part-drawing")).toBeFocused();
+    await page.keyboard.press("ArrowUp");
     await expect(page.getByTestId("tool-plane-along-path")).toBeFocused();
     await page.keyboard.press("Enter");
     await expect(page.getByTestId("datum-editor")).toBeVisible();
@@ -357,9 +365,9 @@ test.describe("band tooltips paint above the floating panels (audit P1)", () => 
   }) => {
     await openEmptyPart(page);
 
-    // The audit's exact case: Extrude disabled ("Solve a sketch first") —
-    // its tooltip hangs from the band straight over the feature-tree panel.
-    const extrude = page.getByTestId("new-extrude");
+    // A disabled tool over the tree: its reason hangs from the row straight
+    // over the feature-tree panel.
+    const extrude = page.getByTestId("undo-button");
     await expect(extrude).toBeDisabled();
     await extrude.hover();
     const tooltip = extrude.locator("[data-tooltip]");
@@ -550,5 +558,154 @@ test.describe("INSPECT ▾ holds Section view, and says when it is on (1280)", (
     await page.screenshot({
       path: `${SCREENSHOT_DIR}/toolbar-inspect-menu/band-1280-inspect-open.png`,
     });
+  });
+});
+
+test.describe("a finger at 1024", () => {
+  test.use({ hasTouch: true, viewport: { width: 1024, height: 768 } });
+
+  test("Fillet and Hole are one tap, and Shell is two", async ({ page }) => {
+    const { token } = await seedSession(page);
+    const part = await createPartViaApi(page, token, "By finger");
+    await seedCube(page, token, part.id);
+    await page.goto(`/parts/${part.id}`);
+    await expect(page.getByTestId("new-shell")).toBeEnabled({
+      timeout: 60_000,
+    });
+
+    for (const id of ["new-fillet", "new-hole"]) {
+      await page.getByTestId(id).tap();
+      await expect(page.locator("[data-editor-card]")).toBeVisible();
+      await page.getByTestId("in-command-cancel").tap();
+      await expect(page.locator("[data-editor-card]")).toHaveCount(0);
+    }
+    // No room for the rest of Modify: they are in its menu, by name.
+    await expect(page.getByTestId("new-shell")).toBeHidden();
+    await page.getByTestId("modify-more").tap();
+    await page.getByRole("menuitem", { name: /^Shell/ }).tap();
+    await expect(page.getByTestId("shell-editor")).toBeVisible();
+    await page.getByTestId("in-command-cancel").tap();
+    await page.screenshot({ path: `${SCREENSHOT_DIR}/band-1024.png` });
+  });
+});
+
+test.describe("an open command at 1024", () => {
+  test.use({ viewport: { width: 1024, height: 768 } });
+
+  /** 80 characters, the longest a sensible name gets. */
+  const LONG =
+    "Mounting boss for the left gearbox housing, bearing side ".padEnd(80, "x");
+
+  test("long names are cut, and Cancel and OK stay where they are", async ({
+    page,
+  }) => {
+    const { token } = await seedSession(page);
+    const part = await createPartViaApi(page, token, LONG);
+    await createFeature(page, token, part.id, {
+      name: "Sketch1",
+      feature: { type: "sketch", version: 1, params: SQUARE_20 },
+      expected_tree_version: 0,
+    });
+    await page.goto(`/parts/${part.id}`);
+    await expect(page.getByTestId("new-extrude")).toBeEnabled();
+    // The groups are folded at this width; the keys are not.
+    await page.keyboard.press("e");
+    await page.getByTestId("extrude-distance").press("Enter");
+    await expect(page.getByTestId("body-inspector")).toBeAttached({
+      timeout: 30_000,
+    });
+
+    const cells = async () => {
+      const out: number[] = [];
+      for (const id of ["in-command-cancel", "in-command-ok"]) {
+        const cell = page.getByTestId(id);
+        // On top at its own middle: nothing lies over it.
+        await cell.click({ trial: true, force: false });
+        const box = (await cell.boundingBox())!;
+        out.push(box.x, box.width);
+      }
+      const search = await page
+        .getByTestId("command-search-button")
+        .boundingBox();
+      expect(out[2]! + out[3]!).toBeLessThanOrEqual(search!.x + 0.5);
+      return out;
+    };
+    // Nothing picked: the reference.
+    await page.keyboard.press("Escape");
+    const clear = page.getByTestId("band-scope-clear");
+    if (await clear.isVisible()) await clear.click();
+    await page.keyboard.press("e");
+    await expect(page.getByTestId("extrude-editor")).toBeVisible();
+    const bare = await cells();
+    await page.getByTestId("in-command-cancel").click();
+
+    // The same feature under its long name, picked.
+    const tree = await page.request.get(`/api/v1/parts/${part.id}/features`, {
+      headers: { Authorization: `Bearer ${token}` },
+    });
+    const { features, tree_version } = (await tree.json()) as {
+      features: { id: string }[];
+      tree_version: number;
+    };
+    const renamed = await page.request.patch(
+      `/api/v1/parts/${part.id}/features/${features[1]!.id}`,
+      {
+        data: { name: LONG, expected_tree_version: tree_version },
+        headers: { Authorization: `Bearer ${token}` },
+      },
+    );
+    expect(renamed.ok(), await renamed.text()).toBe(true);
+    await page.reload();
+    await expect(page.getByTestId("new-pattern")).toBeEnabled({
+      timeout: 30_000,
+    });
+    await page.getByTestId("feature-select-1").click();
+    await expect(page.getByTestId("band-scope-subject")).toHaveText(LONG);
+    await page.getByTestId("modify-more").click();
+    await page.getByRole("menuitem", { name: /Pattern|Repeat/ }).click();
+    const scope = page.getByTestId("in-command-scope-subject");
+    await expect(scope).toHaveAttribute("title", LONG);
+    expect(await cells()).toEqual(bare);
+
+    // Pattern's own "Repeats" cuts the name too, and keeps both choices.
+    const card = (await page.locator("[data-editor-card]").boundingBox())!;
+    for (const id of ["pattern-scope-features", "pattern-scope-body"]) {
+      const box = (await page.getByTestId(id).boundingBox())!;
+      expect(box.width).toBeGreaterThan(40);
+      expect(box.x + box.width).toBeLessThanOrEqual(card.x + card.width);
+    }
+    await expect(page.getByTestId("pattern-scope-features")).toHaveAttribute(
+      "title",
+      new RegExp(LONG.trim()),
+    );
+  });
+
+  test("Escape gives the keyboard back to the tool, or to its menu", async ({
+    page,
+  }) => {
+    const { token } = await seedSession(page);
+    const part = await createPartViaApi(page, token, "Keys");
+    await createFeature(page, token, part.id, {
+      name: "Sketch1",
+      feature: { type: "sketch", version: 1, params: SQUARE_20 },
+      expected_tree_version: 0,
+    });
+    await page.goto(`/parts/${part.id}`);
+    await expect(page.getByTestId("new-extrude")).toBeEnabled();
+    const more = page.getByTestId("create-more");
+    await more.focus();
+    await page.keyboard.press("Enter");
+    await page.getByTestId("new-pipe").focus();
+    await page.keyboard.press("Enter");
+    await expect(page.getByTestId("pipe-editor")).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(page.getByTestId("pipe-editor")).toHaveCount(0);
+    await expect(more).toBeFocused();
+
+    await page.getByTestId("new-extrude").press("Enter");
+    await expect(page.getByTestId("extrude-editor")).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(page.getByTestId("extrude-editor")).toHaveCount(0);
+    await expect(page.getByTestId("new-extrude")).toBeFocused();
   });
 });

@@ -70,7 +70,6 @@ export const loftPreset = {
     extend: {
       height: {
         toolbar: px(layout.toolbarHeight),
-        band: px(layout.commandBandHeight),
         timeline: px(layout.timelineHeight),
         /** Square host of the reference cube — see `viewCube.size`. */
         "view-cube": px(viewCube.size),

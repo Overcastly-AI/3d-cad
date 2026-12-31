@@ -89,6 +89,8 @@ from OCP.TopTools import (
     TopTools_IndexedDataMapOfShapeListOfShape,
 )
 
+from geometry.kernel.occt_lists import items_of
+
 LocalOperation = Literal["cut", "fuse"]
 
 #: The tool's box is grown by this much (mm) before faces are picked. A wider
@@ -164,8 +166,8 @@ def images_of(builder: BOPAlgo_Builder, face: TopoDS_Face) -> list[TopoDS_Face] 
     face was deleted, which a plain cut or fuse never does."""
     if builder.IsDeleted(face):
         return None
-    modified = builder.Modified(face)
-    if modified.Extent() == 0:
+    modified = items_of(builder.Modified(face))
+    if not modified:
         return [face]
     return [TopoDS.Face_s(piece) for piece in modified]
 

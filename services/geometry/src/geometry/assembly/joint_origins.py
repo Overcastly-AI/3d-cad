@@ -81,6 +81,7 @@ from geometry.kernel.faces import (
     planar_face_signature,
     resolve_faces,
 )
+from geometry.kernel.occt_lists import items_of
 from geometry.kernel.tolerances import KERNEL_LINEAR_TOL_MM
 from geometry.kernel.types import BodyShape
 
@@ -149,7 +150,7 @@ def _outward_planar_normal(body: BodyShape, edge: Edge, axis: Vector) -> Vector 
     if not ancestors.Contains(edge.wrapped):
         return None
     found: Vector | None = None
-    for shape in ancestors.FindFromKey(edge.wrapped):
+    for shape in items_of(ancestors.FindFromKey(edge.wrapped)):
         face = Face(TopoDS.Face_s(shape))
         if face.geom_type != GeomType.PLANE:
             continue
@@ -236,7 +237,7 @@ def _end_faces(
         offset = KernelVector(centre.X(), centre.Y(), centre.Z()) - end
         if offset.length > KERNEL_LINEAR_TOL_MM or not ancestors.Contains(edge.wrapped):
             continue
-        for shape in ancestors.FindFromKey(edge.wrapped):
+        for shape in items_of(ancestors.FindFromKey(edge.wrapped)):
             face = Face(TopoDS.Face_s(shape))
             if face.geom_type not in (GeomType.PLANE, GeomType.CONE):
                 continue

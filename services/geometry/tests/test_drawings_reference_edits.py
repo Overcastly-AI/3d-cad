@@ -23,9 +23,11 @@ from __future__ import annotations
 import copy
 import dataclasses
 import itertools
+import json
 import math
 import os
 import random
+import uuid
 from collections.abc import Sequence
 from dataclasses import dataclass, field
 from typing import Any
@@ -764,6 +766,23 @@ class Pair:
     order: list[int]
     #: How far the first instance is turned about its own origin, in degrees.
     turn: float = 0.0
+    #: The instances that show a copy of the part (every id its own), by its ids.
+    copied: dict[int, dict[str, str]] = field(
+        default_factory=lambda: dict[int, dict[str, str]]()
+    )
+    #: Whether what was picked is read through the copies' ids.
+    read_through: bool = True
+
+    def _tree(self, which: int) -> list[dict[str, Any]]:
+        tree = self.part.tree()
+        ids = self.copied.get(which)
+        if ids is None:
+            return tree
+        text = json.dumps(tree)
+        for old, new in ids.items():
+            text = text.replace(old, new)
+        first = {new: old for old, new in ids.items()}
+        return [{**row, "naming_id": first[row["id"]]} for row in json.loads(text)]
 
     def spot(self, key: Key) -> tuple[float, float, float] | None:
         which, hole = key
@@ -776,15 +795,14 @@ class Pair:
     def evaluate(
         self, dims: Sequence[Placed]
     ) -> tuple[dict[str, list[ProjectedViewEdge]], list[MeasuredDimension]]:
-        tree = self.part.tree()
         half = math.radians(self.turn) / 2
         turned = {"x": 0.0, "y": 0.0, "z": math.sin(half), "w": math.cos(half)}
         still = {"x": 0.0, "y": 0.0, "z": 0.0, "w": 1.0}
         instances = [
             {
                 "instance_id": _id(500 + n),
-                "part_key": "part",
-                "features": tree,
+                "part_key": f"{_id(601 + n) if n in self.copied else _id(600)}@tip",
+                "features": self._tree(n),
                 "placement": {
                     "position": {"x": x, "y": y, "z": 0.0},
                     "orientation": still if n else turned,
@@ -793,12 +811,20 @@ class Pair:
             }
             for n, (x, y) in ((n, self.where[n]) for n in self.order)
         ]
-        assembly = {
+        assembly: dict[str, Any] = {
             "assembly_id": _PART_ID,
             "version": 1,
             "instances": instances,
             "mates": [],
         }
+        if self.copied and self.read_through:
+            assembly["part_copies"] = [
+                {
+                    "part_id": _id(601 + n),
+                    "sources": [{"part_id": _id(600), "ids": mapping}],
+                }
+                for n, mapping in self.copied.items()
+            ]
         return _compose(("top", "front"), dims, assembly=assembly)
 
     def truth(self, dim: Placed) -> float | None:
@@ -813,7 +839,9 @@ class Pair:
         return math.dist(first[:2], rest[0][:2])
 
 
-def _pair_case(seed: int) -> tuple[list[str], dict[str, int]]:
+def _pair_case(
+    seed: int, copies: bool = False, *, read_through: bool = True
+) -> tuple[list[str], dict[str, int]]:
     rng = random.Random(seed)
     old = Pair(_random_part(rng), [(0.0, 0.0), (rng.choice([0.0, 8.0]), 100.0)], [0, 1])
     top = old.evaluate([])[0]["top"]
@@ -835,7 +863,15 @@ def _pair_case(seed: int) -> tuple[list[str], dict[str, int]]:
             Placed("top", "straight", across, [key, other]),
         ]
     part, edits = (old.part, []) if rng.random() < 0.5 else _edited(old.part, rng)
-    new = Pair(part, list(old.where), list(old.order))
+    new = Pair(part, list(old.where), list(old.order), read_through=read_through)
+    if copies:
+        ids = [str(row["id"]) for row in part.tree()]
+        other = random.Random(-seed - 1)
+        for which in other.choice([[0], [1], [0, 1]]):
+            new.copied[which] = {
+                old_id: str(uuid.UUID(int=other.getrandbits(128), version=4))
+                for old_id in ids
+            }
     for _ in range(rng.randint(0 if edits else 1, 3)):
         which = rng.randrange(2)
         x, y = new.where[which]
@@ -864,6 +900,15 @@ def _pair_case(seed: int) -> tuple[list[str], dict[str, int]]:
 def test_an_edited_assembly_reads_true_or_lost(seed: int) -> None:
     wrong, _tally = _pair_case(seed)
     assert not wrong, "\n".join(wrong)
+
+
+@pytest.mark.parametrize("seed", range(_FIRST, _FIRST + max(_CASES // 2, 1)))
+def test_a_drawing_follows_a_component_onto_a_copy_of_its_part(seed: int) -> None:
+    """ "Make a copy here", then edits: with one or both instances showing a copy, every
+    dimension reads exactly what it would have with the part they showed before."""
+    wrong, tally = _pair_case(seed, copies=True)
+    assert not wrong, "\n".join(wrong)
+    assert tally == _pair_case(seed)[1]
 
 
 # --- the named cases ----------------------------------------------------------------

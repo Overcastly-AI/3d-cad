@@ -70,6 +70,7 @@ from OCP.TopLoc import TopLoc_Location
 from OCP.TopoDS import TopoDS, TopoDS_Face
 from OCP.TopTools import TopTools_IndexedDataMapOfShapeListOfShape
 
+from geometry.kernel.occt_lists import items_of
 from geometry.kernel.properties import isoline_rectangle
 
 #: An edge looser than this (mm) is a candidate: the shell's exact edges carry
@@ -225,7 +226,7 @@ def tighten_offset_edges(solid: Solid, opened_faces: Sequence[Face]) -> Solid:
                 continue
             others = [
                 TopoDS.Face_s(f)
-                for f in edge_faces.FindFromKey(edge.wrapped)
+                for f in items_of(edge_faces.FindFromKey(edge.wrapped))
                 if not f.IsSame(wall.wrapped)
             ]
             if not others or any(

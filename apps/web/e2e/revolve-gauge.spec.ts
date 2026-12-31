@@ -654,7 +654,17 @@ test.describe("CRAFT-10 — the revolve sweep gauge", () => {
     await page.mouse.move((armAt[3] as Point).x, (armAt[3] as Point).y);
     await waitForCameraStill(page);
     const track = await projectedTrack(page, "revolve-angle", 17);
-    const grab = track[3] as Point;
+    // The sweep can shrink by no more than the press's own angle from the seat
+    // (past that it wraps to 360), so of the band's points the one FARTHEST from
+    // the seat is pressed: from the near end the band would outlive the drag.
+    const near = track[3] as Point;
+    const band = await bandAt(near);
+    let grab = near;
+    const fine = await projectedTrack(page, "revolve-angle", 161);
+    for (const point of fine.slice(31, 60)) {
+      if ((await bandAt(point)) !== band) break;
+      grab = point;
+    }
     await page.mouse.move(grab.x, grab.y);
     await waitForFrames(page, 2);
     const held = await bandAt(grab);
@@ -668,16 +678,12 @@ test.describe("CRAFT-10 — the revolve sweep gauge", () => {
     const bandsBefore = await bands.count();
     expect(bandsBefore).toBeGreaterThan(8);
 
-    // Waypoints, relative to the press: the first shrinks the sweep far enough
-    // to drop the grabbed band, the rest swing back out. All three are clear of
-    // the instrument.
-    // MEASURED, not guessed: with capture held throughout, these three pixels
-    // read 90 / 165 / 225 degrees and 24 / 44 / 60 bands, and `elementFromPoint`
-    // finds no band at any of them. The first is the only quadrant that shrinks
-    // the sweep rather than running it past the zero ray into the 360 clamp —
-    // which is why this is a measured triple and not an arbitrary flourish.
+    // Waypoints: the first shrinks the sweep far enough to drop the grabbed
+    // band, the rest swing back out. All three are clear of the instrument.
+    // MEASURED at this view: the first is just inside the ray through the seat,
+    // the least the drag can say without wrapping.
     const away: Point[] = [
-      { x: grab.x + 240, y: grab.y + 80 },
+      { x: near.x + 240, y: near.y + 92 },
       { x: grab.x + 140, y: grab.y - 80 },
       { x: grab.x - 140, y: grab.y - 80 },
     ];

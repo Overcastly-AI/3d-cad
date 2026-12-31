@@ -6,7 +6,9 @@ import {
   readoutUnit,
   Button,
   ExpandIcon,
+  ExportIcon,
   FastenerIcon,
+  NewComponentIcon,
   PanelRow,
   RenameIcon,
   SegmentedControl,
@@ -19,13 +21,18 @@ import type {
   Placement,
 } from "../../api/assemblies";
 import { fetchMaterials, type MaterialAssignment } from "../../api/materials";
-import type { ComponentActions } from "../../assembly/assemblyMenus";
+import {
+  type ComponentActions,
+  copyHereLabel,
+  SAVE_OUT,
+} from "../../assembly/assemblyMenus";
 import type { FeatureTreeResponse } from "../../api/parts";
 import { componentNumbers } from "../../assembly/componentNumbers";
 import { useMadeOf } from "../../assembly/useMadeOf";
 import { componentPose } from "../../assembly/sceneInstances";
 import { isCustomRow } from "../../features/customFeature";
 import { materialName } from "../../features/materials";
+import { knownMaterials } from "../../features/ownMaterials";
 import { exactVec3, formatVec3 } from "../../lib/format";
 import { useReadoutUnits } from "../../units/documentUnit";
 import type { VisibilityMode } from "../../viewport/instanceVisibility";
@@ -63,6 +70,7 @@ export function ComponentCard({
     staleTime: Infinity,
     retry: false,
   });
+  const known = knownMaterials(library.data ?? [], materials);
   const numbers = componentNumbers(instance, evaluation);
   const isPart = instance.ref_document_kind === "part";
   const made = useMadeOf(
@@ -90,7 +98,7 @@ export function ComponentCard({
       <MassRow numbers={numbers} />
       {!isPart || made === null ? null : made.length > 0 ? (
         <PanelRow label="Material" data-testid="selected-material">
-          {made.map((key) => materialName(library.data ?? [], key)).join(", ")}
+          {made.map((key) => materialName(known, key)).join(", ")}
         </PanelRow>
       ) : numbers.volume !== null && numbers.massG === null ? (
         <PanelRow label="Material" data-testid="selected-material">
@@ -137,6 +145,26 @@ export function ComponentCard({
           >
             <FastenerIcon size={14} />
             Edit fastener
+          </Button>
+        )}
+        {actions.partFile?.saveOut === undefined ? null : (
+          <Button
+            onClick={actions.partFile.saveOut}
+            disabled={state.busy}
+            data-testid="selected-save-out"
+          >
+            <ExportIcon size={14} />
+            {SAVE_OUT}
+          </Button>
+        )}
+        {actions.partFile?.copyHere === undefined ? null : (
+          <Button
+            onClick={actions.partFile.copyHere}
+            disabled={state.busy}
+            data-testid="selected-copy-here"
+          >
+            <NewComponentIcon size={14} />
+            {copyHereLabel(actions.partFile.count)}
           </Button>
         )}
       </div>
