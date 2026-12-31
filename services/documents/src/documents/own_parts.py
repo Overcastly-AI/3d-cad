@@ -5,6 +5,22 @@ out of the design, and the row stays for the undo that brings it back whole. So
 "the parts of a design" is two questions, and each caller says which it asks:
 :func:`own_parts` is every row, :func:`placed_own_parts` those a component shows.
 The rows go when the design is deleted.
+
+LOCK ORDER, for every writer that holds more than one of these (PostgreSQL):
+
+1. the design (assembly) row, or the drawing's;
+2. the owner's advisory lock (``assemblies.serialize_owner_writes``);
+3. part rows, in id order: the design's own (:func:`own_parts`) or, shared, those
+   a reference is made to (``parts.referenced_document_exists``).
+
+A writer of one part (a feature save, a parameter, a version, a delete) starts at
+3 and never goes back for the design. PostgreSQL does it for the writer: once the
+part's row is written twice in a transaction, it checks ``design_id`` with a KEY
+SHARE lock on the design. So the design is locked FOR NO KEY UPDATE
+(``key_share=True``), which keeps other writers of it out and lets that check
+through. A plain FOR UPDATE there deadlocks with every feature save. Deleting the
+design does need the full lock; it holds every own part by then, so no save is
+left that could want the design.
 """
 
 import uuid

@@ -102,14 +102,14 @@ async def design_to_rename_in(
 ) -> db.Assembly | None:
     """The design whose component a rename of this part renames too, locked.
 
-    Taken before the part's own lock: every writer takes the design first.
+    Taken before the part's own lock (the order in :mod:`documents.own_parts`).
     """
     return (
         await session.execute(
             select(db.Assembly)
             .join(db.Part, db.Part.design_id == db.Assembly.id)
             .where(db.Part.id == part_id, db.Assembly.owner_id == owner_id)
-            .with_for_update(of=db.Assembly)
+            .with_for_update(of=db.Assembly, key_share=True)
         )
     ).scalar_one_or_none()
 

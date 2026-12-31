@@ -118,10 +118,13 @@ async def get_owned_assembly(
     §1.1 reuses the part model's PATTERNS). ``for_update`` row-locks the
     assembly (Postgres) so concurrent instance/mate mutations serialize on the
     assembly row — the ``doc_version`` bump is then race-free. SQLAlchemy's
-    SQLite dialect ignores FOR UPDATE (single-writer anyway).
+    SQLite dialect ignores FOR UPDATE (single-writer anyway). ``key_share``: the
+    lock order in :mod:`documents.own_parts`.
     """
     assembly = await session.get(
-        Assembly, assembly_id, with_for_update=for_update or None
+        Assembly,
+        assembly_id,
+        with_for_update={"key_share": True} if for_update else None,
     )
     if assembly is None or assembly.owner_id != owner_id:
         raise NotFoundError("Assembly not found.", code="assembly_not_found")
