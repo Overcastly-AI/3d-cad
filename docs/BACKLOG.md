@@ -352,6 +352,9 @@ without work.
 
 ### Interface and picking
 
+- QUEUED-OK-ESCAPE: Escape after an OK that is still waiting for an earlier save does not cancel it; the edit is saved.
+- QUEUED-OK-TAB-CLOSE: closing the tab while an OK waits loses that edit without a warning (no `beforeunload`).
+- UNDO-NOTICE-WORDS: after the first of two waiting undos ran and the second was dropped, the notice says nothing was undone.
 - PART-UNDO-SECOND-PRESS: on a part, a second Ctrl+Z pressed while the first is still being saved is dropped; the assembly page now queues it (read in the code, not tested).
 - SOLVING-STUCK-ONCE: once, on an overloaded machine, one part request had no answer for about 29 s and the assembly panel stayed on "Solving..."; not seen again in three repeats.
 - SELECT-GAP: after an undo or another window's edit, a clicked face stays lit,
