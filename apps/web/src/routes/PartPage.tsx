@@ -1447,6 +1447,7 @@ export function PartPage() {
           busy={rollbackBusy || historyStep !== null}
           onChipContextMenu={openTreeMenu}
           onReorder={treeActions.reorderTree}
+          onNotMoved={setTreeActionError}
         />
       </div>
       {/* Right-click menus (UI-REVIEW #10) — one primitive, two surfaces. */}
