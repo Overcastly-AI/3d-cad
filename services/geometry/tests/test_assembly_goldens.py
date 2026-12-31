@@ -146,6 +146,19 @@ class ExpectedInContext(BaseModel):
     changed: bool
 
 
+class ExpectedHold(BaseModel):
+    """One held component's expected resolution (ONE-FILE slice 3): found or why
+    not, its place in the host part's frame, and whether that moved."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    instance_id: str
+    state: str
+    reason: str | None = None
+    position: Vec3
+    changed: bool
+
+
 class ExpectedStepNode(BaseModel):
     """Occurrences of one product under a STEP assembly product, in order of
     first appearance: the product's name, how many occurrences share it, and
@@ -204,6 +217,9 @@ class AssemblyGoldenExpectation(BaseModel):
     probes: list[ExpectedProbe] = Field(default_factory=list["ExpectedProbe"])
     in_context: list[ExpectedInContext] | None = Field(
         default=None, description="In-context link resolutions; checked when given"
+    )
+    holds: list[ExpectedHold] | None = Field(
+        default=None, description="Held components; checked when given"
     )
     step: ExpectedStep | None = Field(
         default=None, description="STEP product tree; checked when given"
@@ -324,6 +340,20 @@ def test_dof_joint_states_and_probes_match_hand_values(
             (want.mirror_id, want.placed, want.asymmetric, None)
             for want in expected.mirror_states
         ], f"{case.name}: mirror states"
+    if expected.holds is not None:
+        assert [
+            (str(h.instance_id), h.state, h.reason, h.changed) for h in result.holds
+        ] == [(h.instance_id, h.state, h.reason, h.changed) for h in expected.holds], (
+            f"{case.name}: holds"
+        )
+        for got, want in zip(result.holds, expected.holds, strict=True):
+            assert (
+                got.place.position.x,
+                got.place.position.y,
+                got.place.position.z,
+            ) == pytest.approx(
+                (want.position.x, want.position.y, want.position.z), abs=tolerance
+            ), f"{case.name}: hold {want.instance_id} place"
     if expected.joint_states is not None:
         got_states = result.joint_states
         assert [str(js.mate_id) for js in got_states] == [

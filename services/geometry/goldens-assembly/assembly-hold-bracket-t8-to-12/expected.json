@@ -1,0 +1,82 @@
+{
+  "description": "HELD ON A FACE: the upright a plate was started on goes from 8 to 12 thick, and the plate goes with the face.",
+  "derivation": [
+    "The plate (40 x 40 x 6, drawn about its own origin on its own XY plane) was started on the front of the upright: its origin at the face's center then, (8, 30, 34), its Z along the face normal +X, its X along +Y: quaternion (0.5, 0.5, 0.5, 0.5). The stored signature is that of the 8 mm bracket, 60 wide.",
+    "The bracket is an L: foot 80 x w x 8 on the XY plane, upright t thick and 60 high at x = 0. It is a prism, so 6 + 2 faces and 18 edges, surface = 2 x (80 x 8 + 52 t) + w x (outline 280).",
+    "t = 12, w = 60. The face is at x = 12 now, so the plate moves 4 along +X and nowhere else: (12, 30, 34).",
+    "The plate: 9600 mm^3, 4160 mm^2, 6 faces, 12 edges, spanning x..x+6, y 10..50, z 14..54. Combined values are sums and volume-weighted means of the boxes named."
+  ],
+  "tolerance": 1e-9,
+  "tolerance_rationale": "CLOSED FORM: the held plate rides with the grounded bracket, so its pose is one rigid composition and one step along the face normal, with no iteration; what is left is float64 round-off in poses of tens of mm and sums of a few thousand mm^3. 1e-9 is the bound the joint goldens use.",
+  "status": "well_constrained",
+  "remaining_dof": 0,
+  "clashes": 0,
+  "distinct_mesh_count": 2,
+  "instances": [
+    {
+      "instance_id": "00000000-0000-0000-0000-00000000b3b1",
+      "placement": {
+        "position": {
+          "x": 0.0,
+          "y": 0.0,
+          "z": 0.0
+        }
+      }
+    },
+    {
+      "instance_id": "00000000-0000-0000-0000-00000000b3c1",
+      "placement": {
+        "position": {
+          "x": 12.0,
+          "y": 30.0,
+          "z": 34.0
+        },
+        "orientation": {
+          "x": 0.5,
+          "y": 0.5,
+          "z": 0.5,
+          "w": 0.5
+        }
+      }
+    }
+  ],
+  "holds": [
+    {
+      "instance_id": "00000000-0000-0000-0000-00000000b3c1",
+      "state": "ok",
+      "reason": null,
+      "position": {
+        "x": 12.0,
+        "y": 30.0,
+        "z": 34.0
+      },
+      "changed": true
+    }
+  ],
+  "properties": {
+    "volume": 85440,
+    "surface_area": 23488.0,
+    "centroid": {
+      "x": 22.292134831460675,
+      "y": 30.0,
+      "z": 20.51685393258427
+    },
+    "bounding_box": {
+      "min": {
+        "x": 0.0,
+        "y": 0.0,
+        "z": 0.0
+      },
+      "max": {
+        "x": 80.0,
+        "y": 60.0,
+        "z": 60.0
+      }
+    }
+  },
+  "topology": {
+    "faces": 14,
+    "edges": 30,
+    "shells": 2
+  }
+}
