@@ -220,6 +220,11 @@ UI-RIGHT-PANEL (5), UI-SELECT-FACE (6).
       face's shape over its name. Pads 10 and 12 high, sizes swapped: a boss on the
       second stays at 12. _Accept:_ no reference ever resolves to another face in
       random edits; one that is gone says so.
+- [ ] **HOLE-CUTS-ABOVE** (blocking, being fixed): a hole also cuts what stands
+      above its face within the part's diagonal. A blind hole on the inside of a U's
+      leg goes through the other leg. A hole starts at its face and goes only into
+      the material. _Accept:_ goldens for the U leg, and for a hole patterned and
+      mirrored under a shelf.
 - [ ] **MATERIALS-TARGET**: with the picker open, a click on a body in the
       view makes it the target, and a swatch can be dragged onto a body or face.
 - [ ] **DRAWING-RELEASED-COPY** (before 1.0): a sheet is redrawn from the part
