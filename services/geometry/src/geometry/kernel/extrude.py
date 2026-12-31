@@ -91,6 +91,7 @@ from geometry.kernel.local_boolean import (
 )
 from geometry.kernel.lumps import assemble_lumps
 from geometry.kernel.naming import OpHistory
+from geometry.kernel.occt_lists import items_of
 from geometry.kernel.profile_edges import profile_entities
 from geometry.kernel.removal import removal_reaches_body
 from geometry.kernel.stitch import stitch, stitched_holds
@@ -629,7 +630,7 @@ def extrude_face(
     builder = BRepPrimAPI_MakePrism(face.wrapped, direction.wrapped)  # pyright: ignore[reportUnknownMemberType, reportUnknownVariableType]
     solid = Solid(TopoDS.Solid_s(builder.Shape()))  # pyright: ignore[reportUnknownMemberType, reportUnknownArgumentType]
     for edge in face.edges():
-        for produced in builder.Generated(edge.wrapped):  # pyright: ignore[reportUnknownMemberType, reportUnknownVariableType]
+        for produced in items_of(builder.Generated(edge.wrapped)):  # pyright: ignore[reportUnknownMemberType, reportUnknownVariableType]
             history.generated.append((edge, Face(TopoDS.Face_s(produced))))  # pyright: ignore[reportUnknownMemberType, reportUnknownArgumentType]
     history.start = Face(TopoDS.Face_s(builder.FirstShape()))  # pyright: ignore[reportUnknownMemberType, reportUnknownArgumentType]
     history.end = Face(TopoDS.Face_s(builder.LastShape()))  # pyright: ignore[reportUnknownMemberType, reportUnknownArgumentType]

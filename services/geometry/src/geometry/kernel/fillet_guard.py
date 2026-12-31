@@ -79,6 +79,7 @@ from OCP.TopTools import (
 
 from geometry.kernel.export import export_step_bytes
 from geometry.kernel.naming import interior_points
+from geometry.kernel.occt_lists import items_of
 from geometry.kernel.provenance import explore_faces
 from geometry.kernel.tolerances import KERNEL_LINEAR_TOL_MM
 from geometry.kernel.types import BodyShape
@@ -170,7 +171,7 @@ def _first_turn(body: BodyShape, edges: Sequence[Edge], chamfer: bool) -> int | 
             for vertex in edge.vertices():
                 if not at_vertex.Contains(vertex.wrapped):
                     continue
-                for neighbour in at_vertex.FindFromKey(vertex.wrapped):
+                for neighbour in items_of(at_vertex.FindFromKey(vertex.wrapped)):
                     if members.Contains(neighbour):
                         continue
                     if _connection(neighbour, ancestors) == other and _tangent_at(
@@ -190,7 +191,7 @@ def _connection(
     users = ancestors.FindFromKey(edge)
     if users.Size() != 2:
         return None
-    first, second = (TopoDS.Face_s(face) for face in users)
+    first, second = (TopoDS.Face_s(face) for face in items_of(users))
     if first.IsSame(second):
         return None  # a seam
     return ChFi3d.DefineConnectType_s(
@@ -387,7 +388,7 @@ def _unrounded(
             continue
         if all(
             any(_same_side(own, middle, face) for face in touching)
-            for own in (Face(TopoDS.Face_s(side)) for side in users)
+            for own in (Face(TopoDS.Face_s(side)) for side in items_of(users))
         ):
             count += 1
     return count
@@ -474,7 +475,7 @@ def _smooth(edge: Edge, ancestors: TopTools_IndexedDataMapOfShapeListOfShape) ->
     users = ancestors.FindFromKey(edge.wrapped)
     if users.Size() != 2:
         return users.Size() < 2
-    first, second = (Face(TopoDS.Face_s(face)) for face in users)
+    first, second = (Face(TopoDS.Face_s(face)) for face in items_of(users))
     if first.wrapped.IsSame(second.wrapped):
         return True  # a seam: the same face on both sides
     point = edge @ 0.5

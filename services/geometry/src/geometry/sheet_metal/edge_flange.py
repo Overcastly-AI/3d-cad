@@ -49,6 +49,7 @@ from geometry.kernel.faces import face_signature_dto
 from geometry.kernel.failures import log_kernel_failure
 from geometry.kernel.healing import clean_shape
 from geometry.kernel.naming import OpHistory
+from geometry.kernel.occt_lists import items_of
 from geometry.kernel.types import BodyShape
 from geometry.sheet_metal.resolve import (
     SheetMetalUnfoldError,
@@ -691,7 +692,7 @@ def _labelled_prism(
         hits = [role for role, at in roles.items() if (mid - at).length <= _ROLE_TOL_MM]
         if len(hits) != 1:
             continue
-        for produced in builder.Generated(edge.wrapped):
+        for produced in items_of(builder.Generated(edge.wrapped)):
             history.labelled.append((hits[0], Face(TopoDS.Face_s(produced))))
     history.labelled.append((caps[0], Face(TopoDS.Face_s(builder.FirstShape()))))
     history.labelled.append((caps[1], Face(TopoDS.Face_s(builder.LastShape()))))

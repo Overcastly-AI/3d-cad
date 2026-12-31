@@ -67,6 +67,7 @@ from geometry.kernel.extrude import (
 )
 from geometry.kernel.healing import clean_shape, shape_volume
 from geometry.kernel.lumps import lump_sort_key
+from geometry.kernel.occt_lists import items_of
 from geometry.kernel.properties import common_volumes, volume_properties
 from geometry.kernel.rib_chains import (
     Chain,
@@ -1355,7 +1356,7 @@ def _contacts(shape: TopoDS_Shape) -> list[tuple[Edge, list[Face]]]:
     return [
         (
             Edge(TopoDS.Edge_s(faces.FindKey(i))),
-            [Face(TopoDS.Face_s(f)) for f in faces.FindFromIndex(i)],
+            [Face(TopoDS.Face_s(f)) for f in items_of(faces.FindFromIndex(i))],
         )
         for i in range(1, faces.Extent() + 1)
         if faces.FindFromIndex(i).Extent() != 2

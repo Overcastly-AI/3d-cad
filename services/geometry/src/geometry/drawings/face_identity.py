@@ -49,6 +49,7 @@ from OCP.TopTools import (
 )
 
 from geometry.kernel.faces import base_face_name
+from geometry.kernel.occt_lists import items_of
 from geometry.kernel.provenance import SurfaceKey
 from geometry.kernel.types import BodyShape
 
@@ -168,7 +169,10 @@ def edge_faces(body: BodyShape) -> list[tuple[int, int] | None]:
     for edge in body.edges():
         pair: tuple[int, int] | None = None
         if beside.Contains(edge.wrapped):
-            found = [index.FindIndex(f) - 1 for f in beside.FindFromKey(edge.wrapped)]
+            found = [
+                index.FindIndex(f) - 1
+                for f in items_of(beside.FindFromKey(edge.wrapped))
+            ]
             if len(found) == 2 and found[0] != found[1] and min(found) >= 0:
                 pair = (found[0], found[1])
         out.append(pair)
