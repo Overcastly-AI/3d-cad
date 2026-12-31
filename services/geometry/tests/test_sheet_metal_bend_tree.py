@@ -41,10 +41,8 @@ from geometry.sheet_metal import (
     SheetMetalUnfoldError,
     unfold_sheet_metal,
 )
-from geometry.sheet_metal.unfold import (
-    UnfoldStarError,
-    _rects_overlap,  # pyright: ignore[reportPrivateUsage]
-)
+from geometry.sheet_metal.rectilinear import rects_overlap
+from geometry.sheet_metal.unfold_errors import UnfoldStarError
 from loft_wire.features import CylindricalFaceSignature
 from loft_wire.geometry import Vec3
 from pydantic import BaseModel, ConfigDict
@@ -324,7 +322,7 @@ def test_unresolvable_bend_provenance_fails_honestly() -> None:
 # wrong / overlapping flat blank and NEVER a raw kernel crash. In this        #
 # feature's tree model such a closed corner is a CYCLIC connectivity (a       #
 # flange linking two branches), rejected typed BEFORE layout; the explicit    #
-# `_rects_overlap` gate is the belt-and-suspenders backstop for any valid-    #
+# `rects_overlap` gate is the belt-and-suspenders backstop for any valid-    #
 # tree development that still collides.                                       #
 # --------------------------------------------------------------------------- #
 
@@ -400,11 +398,11 @@ def test_rects_overlap_predicate() -> None:
     """The self-overlap predicate: positive-area intersection is an overlap; a shared
     edge (zero-area touch) is NOT — so a valid tiling never false-positives."""
     # Positive-area overlap.
-    assert _rects_overlap((0.0, 0.0, 10.0, 10.0), (5.0, 5.0, 15.0, 15.0))
+    assert rects_overlap((0.0, 0.0, 10.0, 10.0), (5.0, 5.0, 15.0, 15.0))
     # Edge-touching (adjacent flange + BA strip) — must NOT count as overlap.
-    assert not _rects_overlap((0.0, 0.0, 10.0, 10.0), (10.0, 0.0, 20.0, 10.0))
+    assert not rects_overlap((0.0, 0.0, 10.0, 10.0), (10.0, 0.0, 20.0, 10.0))
     # Disjoint.
-    assert not _rects_overlap((0.0, 0.0, 10.0, 10.0), (20.0, 20.0, 30.0, 30.0))
+    assert not rects_overlap((0.0, 0.0, 10.0, 10.0), (20.0, 20.0, 30.0, 30.0))
 
 
 def test_depth2_is_not_reachable_by_the_depth1_star_guard() -> None:

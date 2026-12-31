@@ -228,7 +228,7 @@ def live_bend_face_widths(
     of *body* lying on ANY signature's axis LINE at its radius, measured ONCE.
 
     The live-body measurement arm of the runtime fold-back cross-check
-    (:func:`geometry.sheet_metal.unfold._check_live_fold_back`, WF-1 code-review
+    (:func:`geometry.sheet_metal.live_checks.check_live_fold_back`, WF-1 code-review
     2026-07-22). Two distinct bends that share the SAME axis line AND radius — two
     edge flanges on COLLINEAR segments of one base edge (a notch-split edge, PB-1;
     or two tabs off one edge) — each match BOTH faces under the centroid-ignoring

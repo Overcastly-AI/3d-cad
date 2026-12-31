@@ -290,6 +290,34 @@ def test_open_section_is_profile_not_closed() -> None:
     assert error.upstream_feature_id == BASE_ID
 
 
+def test_section_with_a_hole_is_refused_not_lofted_solid() -> None:
+    """A ring section (BENCH-3 duct) → profile_unsupported pinned to its sketch.
+
+    The loft follows ONE outline per section, and the ring's inner circle used
+    to be dropped in silence: two rings came back as a solid plug, status ok."""
+    ring = _sketch(
+        BASE_ID,
+        "XY",
+        [
+            {
+                "id": eid,
+                "kind": "circle",
+                "center": {"x": 0.0, "y": 0.0},
+                "radius": radius,
+            }
+            for eid, radius in (("c1", 30.0), ("c2", 28.0))
+        ],
+    )
+    result = _post(_request([ring, apex_sketch(), loft_input()]))
+
+    assert result.features[2].status == "error"
+    error = result.features[2].error
+    assert error is not None
+    assert error.code == "profile_unsupported"
+    assert error.upstream_feature_id == BASE_ID
+    assert "separate loft" in error.message
+
+
 def test_unknown_section_reference_is_reference_unresolved() -> None:
     """A section FeatureRef to a feature that is not an ok sketch of this prefix
     → reference_unresolved pinned to the missing section id."""
