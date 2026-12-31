@@ -109,15 +109,17 @@ const woodSpots = (page: Page): Promise<Spot[]> =>
   }, WARM);
 
 /** The saved file: its size, how many colors it has, how much of it is
- * see-through, its pixels in the colors of wood, and the share of *spots*
- * that are nearly *hex*. */
-async function savePicture(page: Page, spots: Spot[] = [], hex = "#000000") {
+ * see-through, its pixels in the colors of wood, and of *spots* on a cut face
+ * the share in its fill, and the share in its fill, its hatch or a mix of them.
+ * Beside a line the two mix, more so with each pass, and how many passes ran is
+ * up to the machine. */
+async function savePicture(page: Page, spots: Spot[] = []) {
   const download = page.waitForEvent("download");
   await page.getByTestId("render-save").click();
   const file = await download;
   const png = (await readFile(await file.path())).toString("base64");
   const read = await page.evaluate(
-    async ({ png, spots, hex, warmth }) => {
+    async ({ png, spots, fill, hatch, warmth }) => {
       const image = new Image();
       image.src = `data:image/png;base64,${png}`;
       await image.decode();
@@ -135,23 +137,44 @@ async function savePicture(page: Page, spots: Spot[] = [], hex = "#000000") {
         if (px[i + 3] === 0) clear += 1;
         if (px[i]! - px[i + 2]! > warmth) warm += 1;
       }
-      const want = [1, 3, 5].map((at) => parseInt(hex.slice(at, at + 2), 16));
-      const same = spots.filter(([x, y]) =>
-        want.every(
-          (value, c) => Math.abs(value - px[(y * width + x) * 4 + c]!) <= 12,
-        ),
-      ).length;
+      const rgb = (hex: string) =>
+        [1, 3, 5].map((at) => parseInt(hex.slice(at, at + 2), 16));
+      const [from, to] = [rgb(fill), rgb(hatch)];
+      const span = to.map((value, c) => value - from[c]!);
+      const length = span.reduce((sum, value) => sum + value * value, 0);
+      let [filled, cut] = [0, 0];
+      for (const [x, y] of spots) {
+        const got = [0, 1, 2].map((c) => px[(y * width + x) * 4 + c]!);
+        const along = got.reduce(
+          (sum, value, c) => sum + (value - from[c]!) * span[c]!,
+          0,
+        );
+        const mix = Math.min(1, Math.max(0, along / length));
+        const near = (part: number) =>
+          got.every(
+            (value, c) => Math.abs(from[c]! + part * span[c]! - value) <= 12,
+          );
+        if (near(0)) filled += 1;
+        if (near(mix)) cut += 1;
+      }
       return {
         width,
         height,
         colors: colors.size,
         clear: clear / (px.length / 4),
         warm,
-        share: same / Math.max(spots.length, 1),
+        filled: filled / Math.max(spots.length, 1),
+        cut: cut / Math.max(spots.length, 1),
         corner: [...px.slice(0, 4)],
       };
     },
-    { png, spots, hex, warmth: WARM },
+    {
+      png,
+      spots,
+      fill: section.capFill,
+      hatch: section.capHatch,
+      warmth: WARM,
+    },
   );
   return { name: file.suggestedFilename(), ...read };
 }
@@ -220,12 +243,13 @@ test("a view is rendered, stopped, taken up again and saved", async ({
   await page.waitForTimeout(2_000);
   expect(await passes(page)).toBe(at);
 
-  const studio = await savePicture(page, fill, section.capFill);
+  const studio = await savePicture(page, fill);
   expect(studio.name).toMatch(/\.png$/);
   expect([studio.width, studio.height]).toEqual(canvas);
   expect(studio.colors).toBeGreaterThan(200);
   expect(studio.clear).toBe(0);
-  expect(studio.share).toBeGreaterThan(0.9);
+  expect(studio.cut).toBeGreaterThan(0.9);
+  expect(studio.filled).toBeGreaterThan(0.6);
   expect(studio.warm).toBeLessThan(100);
 
   // Another background is laid in without starting over.
