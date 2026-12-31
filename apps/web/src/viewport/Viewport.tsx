@@ -1442,9 +1442,8 @@ export function Viewport({
             miss the next verb that names its preview something else — and a
             camera rule nobody can see failing is worse than no rule.
 
-            What it deliberately excludes is as load-bearing as what it holds:
-            the bench grid, the backdrop and the origin geometry are all sized
-            FROM the fit, so with them in, the camera would chase its tail. */}
+            It excludes the bench grid, the backdrop and the origin geometry: they
+            are sized FROM the fit, so the camera would chase its tail. */}
         <group name="command-layer" ref={commandLayer}>
           {children}
         </group>
