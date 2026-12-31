@@ -160,6 +160,34 @@ export function useGaugeCell(
     );
   }, [fieldOf]);
 
+  /** Each commit of cell *i*: its text, and the keyboard if it was just opened. */
+  const attachCell = useCallback((node: HTMLInputElement | null, i: 0 | 1) => {
+    cellRefs.current[i] = node;
+    const want = typingRef.current;
+    // Tab opens the other cell before this one is gone. A commit of this one
+    // meanwhile used to take the keyboard meant for that, and both closed.
+    if (node === null || want?.cell !== i) return;
+    const caretToEnd = () =>
+      node.setSelectionRange(node.value.length, node.value.length);
+    if (node.value !== want.text) {
+      node.value = want.text;
+      caretToEnd();
+    }
+    if (!focusPending.current) return;
+    focusPending.current = false;
+    node.focus();
+    // Caret AFTER what was typed, so the character that opened the cell is the
+    // first one in it rather than the one you overtype.
+    caretToEnd();
+  }, []);
+  /** The keyboard left cell *i*: close it, unless the other one is open now. */
+  const leaveCell = useCallback(
+    (i: 0 | 1) => {
+      if (typingRef.current?.cell === i && !refused()) closeCell(false);
+    },
+    [closeCell, refused],
+  );
+
   const typedField = useGaugeFieldStore((state) =>
     typing === null ? undefined : state.fields[cells[typing.cell]?.field ?? ""],
   );
@@ -177,8 +205,9 @@ export function useGaugeCell(
     typing,
     typingRef,
     typedField,
-    cellRefs,
     focusPending,
+    attachCell,
+    leaveCell,
     openCell,
     closeCell,
     typeInCell,

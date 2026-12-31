@@ -775,8 +775,9 @@ export function ParametricGauge({
     typing,
     typingRef,
     typedField,
-    cellRefs,
     focusPending,
+    attachCell,
+    leaveCell,
     openCell,
     closeCell,
     typeInCell,
@@ -1159,32 +1160,14 @@ export function ParametricGauge({
       // listener, never after a keystroke the input handled itself. That is
       // why a stale commit cannot rewind the text.
       "aria-label": `${label} value`,
-      ref: (node: HTMLInputElement | null) => {
-        cellRefs.current[i] = node;
-        if (node === null) return;
-        const want = typingRef.current;
-        if (want !== null && want.cell === i && node.value !== want.text) {
-          node.value = want.text;
-          const end = want.text.length;
-          node.setSelectionRange(end, end);
-        }
-        if (!focusPending.current) return;
-        focusPending.current = false;
-        node.focus();
-        // Caret AFTER what was typed, so the character that opened the cell is
-        // the first one in it rather than the one you overtype.
-        const end = node.value.length;
-        node.setSelectionRange(end, end);
-      },
+      ref: (node: HTMLInputElement | null) => attachCell(node, i),
       onChange: (event: ChangeEvent<HTMLInputElement>) => {
         typeInCell(event.target.value, i);
       },
       onKeyDown: (event: ReactKeyboardEvent<HTMLInputElement>) => {
         onCellKeyDown(event, i);
       },
-      onBlur: () => {
-        if (!refused()) closeCell(false);
-      },
+      onBlur: () => leaveCell(i),
     };
   };
 

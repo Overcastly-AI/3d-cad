@@ -40,3 +40,43 @@ it("takes an Escape typed before the open cell has rendered", () => {
   expect(liveCancelRungs()).toEqual([]);
   window.removeEventListener("keydown", closeCommand);
 });
+
+it("gives the keyboard to the cell Tab opened, not to the one it left", () => {
+  const cells = ["diameter", "depth"].map((field) => {
+    publishGaugeField(field, {
+      text: "8",
+      error: null,
+      hint: null,
+      write: vi.fn(),
+    });
+    return { field } as GaugeCell;
+  });
+  const [first, second] = ["first", "second"].map((name) => {
+    const input = document.createElement("input");
+    input.name = name;
+    document.body.append(input);
+    return input;
+  }) as [HTMLInputElement, HTMLInputElement];
+  const grip = createRef<HTMLDivElement>();
+  const { result, unmount } = renderHook(() =>
+    useGaugeCell("hole", cells, grip),
+  );
+  act(() => {
+    result.current.openCell(0);
+    result.current.attachCell(first, 0);
+  });
+  expect(first).toHaveFocus();
+  act(() => {
+    result.current.openCell(1);
+    // The old cell commits once more, then goes, before the new one is there.
+    result.current.attachCell(first, 0);
+    first.remove();
+    result.current.leaveCell(0);
+    result.current.attachCell(second, 1);
+  });
+  expect(second).toHaveFocus();
+  expect(second).toHaveValue("8");
+  expect(result.current.typing?.cell).toBe(1);
+  unmount();
+  second.remove();
+});
