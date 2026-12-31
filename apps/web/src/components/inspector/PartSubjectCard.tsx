@@ -4,6 +4,7 @@
  * it most. The rest of what can be done is in its right-click menu.
  */
 import {
+  readoutUnit,
   areaUnitLabel,
   Button,
   formatMass,
@@ -30,7 +31,7 @@ import {
 import { type PartBuild, waitingReason } from "../../features/partBuild";
 import { usePartBrowserStore } from "../../features/partBrowserStore";
 import { featureLinks, type PartSubject } from "../../features/partSubject";
-import { formatArea, formatLength } from "../../lib/format";
+import { exactLengths, formatArea, formatLength } from "../../lib/format";
 import { isCustomRow } from "../../features/customFeature";
 import {
   BODY_AFFECTING_FEATURE_TYPES,
@@ -38,7 +39,7 @@ import {
 } from "../../features/face";
 import type { MadeFaces } from "../../routes/part/usePickOverlays";
 import type { Appearances } from "../../routes/part/useAppearances";
-import { useDocumentLengthUnit } from "../../units/documentUnit";
+import { useReadoutUnits } from "../../units/documentUnit";
 import type { VisibilityMode } from "../../viewport/instanceVisibility";
 import { materialLook, storedLook } from "../../viewport/looks/lookTypes";
 import { bodyKey, bodyMode, usePartViewStore } from "../../viewport/partView";
@@ -119,7 +120,7 @@ function BodyCard({
   onSelect,
   onClear,
 }: CardOf<"body">) {
-  const unit = useDocumentLengthUnit();
+  const { unit, massUnit, places } = useReadoutUnits();
   const key = bodyKey(body.baseFeatureId);
   const mode = usePartViewStore((state) =>
     bodyMode(state.view, key, state.sketchOpen),
@@ -143,7 +144,12 @@ function BodyCard({
             data-testid="selected-material"
           />
           <PanelRow label="Mass" data-testid="selected-mass">
-            {row.massG === null ? "—" : formatMass(row.massG, unit)}
+            {row.massG === null
+              ? "—"
+              : formatMass(row.massG, unit, {
+                  massUnit,
+                  decimalPlaces: places,
+                })}
           </PanelRow>
         </>
       )}
@@ -285,7 +291,7 @@ function FaceCard({
   onSketch,
   onHole,
 }: CardOf<"faces">) {
-  const unit = useDocumentLengthUnit();
+  const { unit, places } = useReadoutUnits();
   const one = faces.length === 1 ? faces[0] : undefined;
   const flat = faces.filter(isPickableFace);
   const area = flat.reduce((sum, face) => sum + face.signature.area_mm2, 0);
@@ -319,10 +325,11 @@ function FaceCard({
       {radius === undefined ? null : (
         <PanelRow
           label={rounded ? "Radius" : "Diameter"}
-          unit={unit}
+          unit={readoutUnit(unit, places)}
+          title={exactLengths([rounded ? radius : 2 * radius], unit, places)}
           data-testid="selected-size"
         >
-          {formatLength(rounded ? radius : 2 * radius, unit)}
+          {formatLength(rounded ? radius : 2 * radius, unit, places)}
         </PanelRow>
       )}
       {/* Geometry gives the area of flat faces only. */}
@@ -332,7 +339,7 @@ function FaceCard({
           unit={areaUnitLabel(unit)}
           data-testid="selected-area"
         >
-          {formatArea(area, unit)}
+          {formatArea(area, unit, places)}
         </PanelRow>
       )}
       <MadeBy feature={madeBy} onSelect={onSelect} />

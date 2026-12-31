@@ -11,14 +11,17 @@
  * uses.
  */
 import {
+  readoutUnit,
   areaUnitLabel,
+  type NumberFormat,
   type LengthUnit,
-  lengthUnitLabel,
   volumeUnitLabel,
 } from "@loft/design";
 
 import type { EvaluateAssemblyResult } from "../api/assemblies";
 import {
+  exactExtents,
+  exactVec3,
   formatArea,
   formatExtents,
   formatVec3,
@@ -38,22 +41,29 @@ export interface AssemblyReadout {
   extents: string;
   /** Label for the length-valued cells (centroid, extents). */
   lengthUnit: string;
+  /** What a rounded cell is exactly, for its tooltip. */
+  exactCentroid: string | undefined;
+  exactExtents: string | undefined;
 }
 
 /** Project an evaluation (or nothing yet) into display strings in `unit`. */
 export function assemblyReadout(
   evaluation: EvaluateAssemblyResult | undefined,
   unit: LengthUnit,
+  places?: NumberFormat,
 ): AssemblyReadout {
   const props = evaluation?.properties ?? null;
   const bbox = evaluation?.bounding_box ?? null;
   return {
-    volume: props ? formatVolume(props.volume, unit) : EM_DASH,
+    volume: props ? formatVolume(props.volume, unit, places) : EM_DASH,
     volumeUnit: volumeUnitLabel(unit),
-    area: props ? formatArea(props.surface_area, unit) : EM_DASH,
+    area: props ? formatArea(props.surface_area, unit, places) : EM_DASH,
     areaUnit: areaUnitLabel(unit),
-    centroid: props ? formatVec3(props.centroid, unit) : EM_DASH,
-    extents: bbox ? formatExtents(bbox.min, bbox.max, unit) : EM_DASH,
-    lengthUnit: lengthUnitLabel(unit),
+    centroid: props ? formatVec3(props.centroid, unit, places) : EM_DASH,
+    extents: bbox ? formatExtents(bbox.min, bbox.max, unit, places) : EM_DASH,
+    lengthUnit: readoutUnit(unit, places),
+    exactCentroid:
+      props && places ? exactVec3(props.centroid, unit, places) : undefined,
+    exactExtents: bbox && places ? exactExtents(bbox, unit, places) : undefined,
   };
 }

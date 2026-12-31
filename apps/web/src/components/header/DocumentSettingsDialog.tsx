@@ -4,40 +4,38 @@ import {
   LENGTH_UNITS,
   type LengthUnit,
   lengthUnitLabel,
+  MASS_UNIT_CHOICES,
+  type MassUnitChoice,
   SelectField,
 } from "@loft/design";
 import { useCallback, useEffect, useRef } from "react";
 
 import { useModalLayer } from "../../lib/modalGate";
+import type { DocumentSettingControls } from "../../lib/useDocumentSettings";
 import { containFocus } from "../dialogKeys";
+import { SizeDisplayFields } from "../SizeDisplayFields";
 
 const UNITS = LENGTH_UNITS.map((unit) => ({
   value: unit,
   label: lengthUnitLabel(unit),
 }));
-
-/** The unit and its save (`useLatestSave`). */
-export interface UnitSetting {
-  /** The unit chosen, before it is stored. */
-  value: LengthUnit;
-  busy: boolean;
-  /** Why the last choice was not saved. */
-  error: string | null;
-  choose: (unit: LengthUnit) => void;
-}
+const MASS_UNITS = MASS_UNIT_CHOICES.map((unit) => ({
+  value: unit,
+  label: unit === "auto" ? "Automatic" : unit,
+}));
 
 /**
- * What is saved with the document, for everyone who opens it. A unit change is
+ * What is saved with the document, for everyone who opens it. All of it is
  * display only (docs/design/units.md §U2) and applies as it is chosen, so the
  * dialog has nothing to submit.
  */
 export function DocumentSettingsDialog({
   documentName,
-  unit,
+  settings: { length, mass, sizes },
   onClose,
 }: {
   documentName: string;
-  unit: UnitSetting;
+  settings: DocumentSettingControls;
   onClose: () => void;
 }) {
   const panelRef = useRef<HTMLDivElement>(null);
@@ -92,18 +90,36 @@ export function DocumentSettingsDialog({
           <SelectField
             label="Length unit"
             data-testid="document-unit-select"
-            aria-busy={unit.busy}
-            value={unit.value}
+            aria-busy={length.busy}
+            value={length.value}
             options={UNITS}
-            error={unit.error}
-            onChange={(event) => unit.choose(event.target.value as LengthUnit)}
+            error={length.error}
+            onChange={(event) =>
+              length.choose(event.target.value as LengthUnit)
+            }
+          />
+          <SizeDisplayFields
+            unit={length.value}
+            fields={sizes}
+            testId="document"
+          />
+          <SelectField
+            label="Mass unit"
+            data-testid="document-mass-unit-select"
+            aria-busy={mass.busy}
+            value={mass.value}
+            options={MASS_UNITS}
+            error={mass.error}
+            onChange={(event) =>
+              mass.choose(event.target.value as MassUnitChoice)
+            }
           />
           <p
             id="document-settings-note"
             className="font-body text-xs text-gauge"
           >
-            Changing the unit relabels values. It never resizes the model.
-            Everyone who opens this document sees it.
+            This is how values are shown. It never resizes the model or rounds
+            what is stored. Everyone who opens this document sees it.
           </p>
         </div>
         <footer className="flex justify-end border-t border-hairline px-4 py-2.5">

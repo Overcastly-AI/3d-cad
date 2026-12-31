@@ -3,7 +3,7 @@
  * where they stack, how a size reads, and the names a formula typed into one
  * of them may use (QA-RECT-BOX-NAMES).
  */
-import { formatLength } from "@loft/design";
+import { type LengthUnit, type NumberFormat, formatLength } from "@loft/design";
 import { useMemo } from "react";
 
 import {
@@ -22,9 +22,14 @@ export const DIMENSION_TAG_Z_RANGE: [number, number] = [21, 0];
 /** Display precision for a size cell — a size, not a coordinate readout. */
 export const sizeText = (
   mm: number,
-  unit: Parameters<typeof formatLength>[1],
+  unit: LengthUnit,
+  places: NumberFormat = "auto",
 ): string =>
-  formatLength(mm, unit, { unitSuffix: false, maxFractionDigits: 2 });
+  formatLength(mm, unit, {
+    unitSuffix: false,
+    maxFractionDigits: 2,
+    decimalPlaces: places,
+  });
 
 /**
  * Put keys typed before a cell existed into it (FLOW-A1's replay) AS TYPING:

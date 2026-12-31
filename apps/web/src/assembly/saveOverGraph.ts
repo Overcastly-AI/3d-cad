@@ -67,7 +67,5 @@ export function saveOverGraph<T extends object>({
     send: (version, body) => send(version, body, known()),
     landed: ({ version }) => ({ doc_version: version }),
     refusal: (now) => new ChangedElsewhereError(what, now),
-    // A refusal for any other reason is the user's to read. A lost reply
-    // is worth a look.
   });
 }

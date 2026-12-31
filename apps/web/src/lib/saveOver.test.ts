@@ -108,6 +108,16 @@ describe("saveOver", () => {
 });
 
 describe("holdsSent", () => {
+  it("takes nothing for saved on the word of an old read", async () => {
+    const { save, send, server, basis } = setup();
+    // Told that another window made it 30; this one could not re-read it.
+    Object.assign(server, { version: 2, now: 30 });
+    Object.assign(basis, basisOf(30));
+    await expect(save(20)).resolves.toBe("saved");
+    expect(send).toHaveBeenLastCalledWith(2, 20);
+    expect(server.now).toBe(20);
+  });
+
   it("allows what the server adds and nothing else", () => {
     const sent = { depth: 5, at: [{ x: 1 }], note: null };
     const stored = { depth: 5, at: [{ x: 1, id: "p" }], merge: true, cap: 0 };

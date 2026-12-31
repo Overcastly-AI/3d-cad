@@ -7,10 +7,10 @@
  * properties, and there is only a mass row, once `mass_g` exists.
  */
 import {
+  readoutUnit,
   areaUnitLabel,
   Disclosure,
   formatMass,
-  lengthUnitLabel,
   massUnitFor,
   Panel,
   PanelRow,
@@ -23,13 +23,15 @@ import { massState, propertiesEyebrow } from "../features/materials";
 import { usePanelFolds } from "../features/panelFolds";
 import { bodyStatusReadout, type PartBuild } from "../features/partBuild";
 import {
+  exactVec3,
+  exactExtents,
   formatArea,
   formatCount,
   formatExtents,
   formatVec3,
   formatVolume,
 } from "../lib/format";
-import { useDocumentLengthUnit } from "../units/documentUnit";
+import { useReadoutUnits } from "../units/documentUnit";
 import { BigNumber, CARD_NOTE, PanelHead } from "./inspector/pieces";
 import {
   BodyMaterials,
@@ -60,7 +62,7 @@ export function BodyInspector({
   selected = null,
   selectedIsWhole = false,
 }: BodyInspectorProps) {
-  const unit = useDocumentLengthUnit();
+  const { unit, massUnit, places } = useReadoutUnits();
   const { open, setOpen } = usePanelFolds();
   const mass = massState(properties?.mass_g, material.rows);
   const whole = (
@@ -83,10 +85,13 @@ export function BodyInspector({
               label="Whole part"
               summary={
                 mass.kind === "known"
-                  ? formatMass(mass.massG, unit)
+                  ? formatMass(mass.massG, unit, {
+                      massUnit,
+                      decimalPlaces: places,
+                    })
                   : properties === null
                     ? EM
-                    : `${formatVolume(properties.volume, unit)} ${volumeUnitLabel(unit)}`
+                    : `${formatVolume(properties.volume, unit, places)} ${volumeUnitLabel(unit)}`
               }
               open={open.whole}
               onOpenChange={(value) => setOpen("whole", value)}
@@ -122,8 +127,10 @@ function WholePart({
 }: Pick<BodyInspectorProps, "properties" | "build" | "material">) {
   // Stored values are millimeters and grams; they convert here, and the mass
   // unit follows the document's length unit (materials.md §5).
-  const unit = useDocumentLengthUnit();
-  const length = lengthUnitLabel(unit);
+  const { unit, massUnit, places } = useReadoutUnits();
+  const length = readoutUnit(unit, places);
+  const exact = (at: Parameters<typeof exactVec3>[0]) =>
+    exactVec3(at, unit, places);
   const { open, setOpen } = usePanelFolds();
   const mass = massState(props?.mass_g, material.rows);
   const centerOfMass = props?.center_of_mass ?? null;
@@ -136,19 +143,31 @@ function WholePart({
         {mass.kind === "known" ? (
           <BigNumber
             label="Mass"
-            unit={massUnitFor(unit, mass.massG)}
+            unit={massUnitFor(unit, mass.massG, massUnit)}
             data-testid="prop-mass"
           >
-            {formatMass(mass.massG, unit, { unitSuffix: false })}
+            {formatMass(mass.massG, unit, {
+              massUnit,
+              decimalPlaces: places,
+              unitSuffix: false,
+            })}
           </BigNumber>
         ) : null}
         <NumbersMissing build={build} />
-        <PanelRow label="Size" unit={length} data-testid="prop-extents">
+        <PanelRow
+          label="Size"
+          unit={length}
+          title={
+            props ? exactExtents(props.bounding_box, unit, places) : undefined
+          }
+          data-testid="prop-extents"
+        >
           {props
             ? formatExtents(
                 props.bounding_box.min,
                 props.bounding_box.max,
                 unit,
+                places,
               )
             : EM}
         </PanelRow>
@@ -157,14 +176,14 @@ function WholePart({
           unit={volumeUnitLabel(unit)}
           data-testid="prop-volume"
         >
-          {props ? formatVolume(props.volume, unit) : EM}
+          {props ? formatVolume(props.volume, unit, places) : EM}
         </PanelRow>
         <PanelRow
           label="Surface area"
           unit={areaUnitLabel(unit)}
           data-testid="prop-area"
         >
-          {props ? formatArea(props.surface_area, unit) : EM}
+          {props ? formatArea(props.surface_area, unit, places) : EM}
         </PanelRow>
       </div>
       <Disclosure
@@ -182,19 +201,35 @@ function WholePart({
           <PanelRow
             label="Center of mass"
             unit={length}
+            title={exact(centerOfMass)}
             data-testid="prop-center-of-mass"
           >
-            {formatVec3(centerOfMass, unit)}
+            {formatVec3(centerOfMass, unit, places)}
           </PanelRow>
         ) : null}
-        <PanelRow label="Centroid" unit={length} data-testid="prop-centroid">
-          {props ? formatVec3(props.centroid, unit) : EM}
+        <PanelRow
+          label="Centroid"
+          unit={length}
+          title={props ? exact(props.centroid) : undefined}
+          data-testid="prop-centroid"
+        >
+          {props ? formatVec3(props.centroid, unit, places) : EM}
         </PanelRow>
-        <PanelRow label="Min corner" unit={length} data-testid="prop-bbox-min">
-          {props ? formatVec3(props.bounding_box.min, unit) : EM}
+        <PanelRow
+          label="Min corner"
+          unit={length}
+          title={props ? exact(props.bounding_box.min) : undefined}
+          data-testid="prop-bbox-min"
+        >
+          {props ? formatVec3(props.bounding_box.min, unit, places) : EM}
         </PanelRow>
-        <PanelRow label="Max corner" unit={length} data-testid="prop-bbox-max">
-          {props ? formatVec3(props.bounding_box.max, unit) : EM}
+        <PanelRow
+          label="Max corner"
+          unit={length}
+          title={props ? exact(props.bounding_box.max) : undefined}
+          data-testid="prop-bbox-max"
+        >
+          {props ? formatVec3(props.bounding_box.max, unit, places) : EM}
         </PanelRow>
         <PanelRow label="Faces" data-testid="prop-faces">
           {props ? formatCount(props.topology.faces) : EM}
@@ -208,7 +243,9 @@ function WholePart({
       </Disclosure>
       <BodyMaterials
         {...material}
-        formatBodyMass={(grams) => formatMass(grams, unit)}
+        formatBodyMass={(grams) =>
+          formatMass(grams, unit, { massUnit, decimalPlaces: places })
+        }
       />
     </>
   );

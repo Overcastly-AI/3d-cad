@@ -51,7 +51,7 @@ function ProjectionMark({ parallel }: { parallel: boolean }) {
 function DisplayStyleButton() {
   const style = useDisplayStyle();
   const limit = useGraphics((state) => state.limit);
-  const preference = usePreferencesStore((state) => state.displayStyle);
+  const preference = usePreferencesStore((state) => state.display_style);
   const set = usePreferencesStore((state) => state.set);
   const realistic = style === "realistic";
   return (
@@ -75,7 +75,7 @@ function DisplayStyleButton() {
       tooltipSide="top"
       data-testid="view-display-style"
       aria-label={`Display style: ${style}`}
-      onClick={() => set("displayStyle", realistic ? "shaded" : "realistic")}
+      onClick={() => set("display_style", realistic ? "shaded" : "realistic")}
     />
   );
 }

@@ -10,11 +10,11 @@ import { DocumentMenu } from "../../components/header/DocumentMenu";
 import {
   DocumentSettingsDialog,
   DocumentUnitButton,
-  type UnitSetting,
 } from "../../components/header/DocumentSettingsDialog";
 import { ModelOutput } from "../../components/OutputDrawer";
 import { TopBar } from "../../components/TopBar";
 import type { AssemblyExportGate } from "../../features/assemblyExport";
+import type { DocumentSettingControls } from "../../lib/useDocumentSettings";
 
 export function AssemblyHeader({
   assembly,
@@ -22,7 +22,7 @@ export function AssemblyHeader({
   refreshGraph,
   mode,
   lengthUnit,
-  unit,
+  settings,
   exporter,
   exportBlockedReason,
   exportGate,
@@ -34,7 +34,7 @@ export function AssemblyHeader({
   refreshGraph: () => Promise<unknown>;
   mode: string | null;
   lengthUnit: LengthUnit;
-  unit: UnitSetting;
+  settings: DocumentSettingControls;
   exporter: (format: ExportFormat) => Promise<ExportedFile>;
   exportBlockedReason: string | undefined;
   exportGate: AssemblyExportGate;
@@ -99,7 +99,7 @@ export function AssemblyHeader({
       {settingsOpen ? (
         <DocumentSettingsDialog
           documentName={name}
-          unit={unit}
+          settings={settings}
           onClose={() => setSettingsOpen(false)}
         />
       ) : null}

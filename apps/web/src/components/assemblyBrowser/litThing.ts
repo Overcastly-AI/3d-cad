@@ -62,8 +62,8 @@ export function litThing({
     return instance === undefined ? null : { is: "component", instance };
   }
   if (picked === null) return null;
-  const part = inner.at(picked);
-  if (part !== null) return { is: "inner", part };
+  const row = inner.at(picked);
+  if (row !== null) return { is: "inner", row };
   const mate = mates.find((m) => mateKey(m.id) === picked);
   if (mate !== undefined) return { is: "mate", mate };
   const pattern = patterns.find((p) => patternKey(p.id) === picked);

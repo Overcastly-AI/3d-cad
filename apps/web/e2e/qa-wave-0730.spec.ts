@@ -940,7 +940,7 @@ test.describe("E — history and the timeline", () => {
       timeout: 60_000,
     });
     await expect(page.locator('[data-testid^="timeline-chip-"]')).toHaveCount(
-      3,
+      2,
     );
 
     // Roll back to Extrude1 — a deliberate state with a control holding it.
@@ -950,7 +950,7 @@ test.describe("E — history and the timeline", () => {
     });
     await expect(page.getByTestId("timeline-stop")).toHaveAttribute(
       "aria-valuetext",
-      "After Extrude1 — 2 of 3 built",
+      "After Extrude1 — 1 of 2 built",
     );
 
     // Add a feature while rolled back is not the probe; UNDO is. The rollback
@@ -964,7 +964,7 @@ test.describe("E — history and the timeline", () => {
       timeout: 60_000,
     });
     await expect(page.locator('[data-testid^="timeline-chip-"]')).toHaveCount(
-      2,
+      1,
       { timeout: 60_000 },
     );
     // Whatever the stop now reads, it must name a position that EXISTS: a
@@ -972,7 +972,7 @@ test.describe("E — history and the timeline", () => {
     const stop = page.getByTestId("timeline-stop");
     const now = Number(await stop.getAttribute("aria-valuenow"));
     const max = Number(await stop.getAttribute("aria-valuemax"));
-    expect(max).toBe(2);
+    expect(max).toBe(1);
     expect(now).toBeLessThanOrEqual(max);
 
     // REDO restores Fillet1 and the strip grows back with it.
@@ -983,7 +983,7 @@ test.describe("E — history and the timeline", () => {
       timeout: 60_000,
     });
     await expect(page.locator('[data-testid^="timeline-chip-"]')).toHaveCount(
-      3,
+      2,
       { timeout: 60_000 },
     );
   });

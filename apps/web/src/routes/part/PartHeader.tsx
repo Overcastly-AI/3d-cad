@@ -34,7 +34,7 @@ export function PartHeader({
   partExport,
   versions,
   drawing,
-  treeWrites: { freshTreeVersion, unit },
+  treeWrites: { freshTreeVersion, settings },
   onRollToEnd,
 }: {
   partDocument: Pick<
@@ -47,7 +47,7 @@ export function PartHeader({
   partExport: PartExportBinding;
   versions: Pick<PartVersions, "openPanel" | "openSave">;
   drawing: ReturnType<typeof useOpenDrawing>;
-  treeWrites: Pick<TreeWrites, "freshTreeVersion" | "unit">;
+  treeWrites: Pick<TreeWrites, "freshTreeVersion" | "settings">;
   /** Take the travel stop to the end; undefined when it is there. */
   onRollToEnd: (() => void) | undefined;
 }) {
@@ -179,7 +179,7 @@ export function PartHeader({
       {settingsOpen ? (
         <DocumentSettingsDialog
           documentName={name}
-          unit={unit}
+          settings={settings}
           onClose={() => setSettingsOpen(false)}
         />
       ) : null}

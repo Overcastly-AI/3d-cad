@@ -8,7 +8,7 @@ serializes and restores.
 
 State composition (see :class:`documents.db.AssemblySnapshot`): the ordered
 instances and mates with EVERY mutable column verbatim, PLUS the mutable
-header fields ``name`` / ``length_unit``. The header rides in the snapshot
+header fields ``name`` and the document settings. The header rides in the snapshot
 because — unlike a part rename, which UR1 left outside history — the
 assembly PATCH *is* a UR3 history event; recording it without capturing the
 header would make undo-of-a-rename a visible no-op. Restoring a snapshotted
@@ -30,6 +30,7 @@ from sqlalchemy import delete, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from documents import db
+from documents.db_document_settings import DOCUMENT_SETTINGS
 from documents.history_core import DocumentHistory
 
 
@@ -108,7 +109,7 @@ async def _serialize_state(
     mirrors = await ordered_mirrors(session, assembly.id)
     state: dict[str, Any] = {
         "name": assembly.name,
-        "length_unit": assembly.length_unit,
+        **{column: getattr(assembly, column) for column in DOCUMENT_SETTINGS},
         "instances": [
             {
                 "id": str(instance.id),
@@ -243,7 +244,10 @@ async def _apply_state(
         )
     await session.flush()
     assembly.name = state["name"]
-    assembly.length_unit = state["length_unit"]
+    for column in DOCUMENT_SETTINGS:
+        # A snapshot from before a setting existed leaves it as it is.
+        if column in state:
+            setattr(assembly, column, state[column])
 
 
 def _make_snapshot(

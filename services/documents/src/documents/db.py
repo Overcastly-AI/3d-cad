@@ -60,6 +60,7 @@ from loft_wire.versions import (
 from sqlalchemy.dialects import postgresql
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 
+from documents.db_document_settings import DocumentSettings
 from documents.db_drawing_setup import (
     SheetReleaseColumns,
     SheetScaleColumns,
@@ -241,7 +242,7 @@ def _filed_name_indexes(table: str) -> tuple[sa.Index, ...]:
     )
 
 
-class Part(Base):
+class Part(DocumentSettings, Base):
     """A part — the root of a (future) parametric feature tree.
 
     ``owner_id`` is the gateway-verified user id (see
@@ -263,12 +264,6 @@ class Part(Base):
     #: Containing folder, or NULL for unfiled — see :data:`FOLDER_ID_DOC`.
     folder_id: Mapped[uuid.UUID | None] = mapped_column(
         sa.Uuid(), sa.ForeignKey("folders.id", ondelete="RESTRICT"), nullable=True
-    )
-    #: Document DISPLAY unit (docs/design/units.md §U1) — presentation metadata
-    #: only; storage/kernel stay canonical mm. NOT NULL, server-default 'mm' so
-    #: pre-units rows backfill to mm (the migration adds the same default).
-    length_unit: Mapped[str] = mapped_column(
-        sa.String(8), nullable=False, default="mm", server_default=sa.text("'mm'")
     )
     #: What the part's bodies are made of (docs/design/materials.md §2): a
     #: serialized :class:`~loft_wire.materials.MaterialAssignment` — one
@@ -687,7 +682,7 @@ class RefNameBackfill(Base):
         return f"RefNameBackfill(id={self.id!r}, part_id={self.part_id!r})"
 
 
-class Assembly(Base):
+class Assembly(DocumentSettings, Base):
     """An assembly — a graph of instances + mates (docs/design/assemblies.md §1.1).
 
     A FIRST-CLASS document type, sibling of :class:`Part` under the document
@@ -712,12 +707,6 @@ class Assembly(Base):
     #: Containing folder, or NULL for unfiled — see :data:`FOLDER_ID_DOC`.
     folder_id: Mapped[uuid.UUID | None] = mapped_column(
         sa.Uuid(), sa.ForeignKey("folders.id", ondelete="RESTRICT"), nullable=True
-    )
-    #: Document DISPLAY unit (docs/design/units.md §U1) — presentation metadata
-    #: only; storage/kernel stay canonical mm. NOT NULL, server-default 'mm' so
-    #: pre-units rows backfill to mm (the migration adds the same default).
-    length_unit: Mapped[str] = mapped_column(
-        sa.String(8), nullable=False, default="mm", server_default=sa.text("'mm'")
     )
     #: Monotonic optimistic-concurrency counter — bumped in the same
     #: transaction as ANY instance/mate mutation (assemblies.md §1.2).
@@ -1497,4 +1486,5 @@ class PriceBookEntryRow(Base):
 
 
 from documents.db_addons import UserAddon as UserAddon  # noqa: E402, I001
+from documents.db_user_settings import UserSettingsRow as UserSettingsRow  # noqa: E402
 from documents.db_drawing_history import DrawingSnapshot as DrawingSnapshot  # noqa: E402

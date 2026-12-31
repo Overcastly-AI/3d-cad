@@ -5,6 +5,11 @@
  * this module never hand-writes an API shape, and each function surfaces the
  * server envelope's own message on failure.
  */
+import type { DocumentSettings } from "../lib/useDocumentSettings";
+import {
+  NEW_DOCUMENT_DEFAULTS,
+  type NewDocumentSettings,
+} from "../settings/newDocument";
 import type { components, GatewayClient } from "@loft/ts-client/gateway";
 
 import {
@@ -118,7 +123,8 @@ export async function fetchAssemblies(
 /** Create an assembly owned by the caller (201). A duplicate name → 409. */
 export async function createAssembly(
   name: string,
-  lengthUnit: LengthUnit = "mm",
+  /** How it shows its values; the document owns them from then on. */
+  settings: NewDocumentSettings = NEW_DOCUMENT_DEFAULTS,
   /**
    * File it into this folder on creation (#WS2), or null for unfiled. ONE call
    * on purpose: a create-then-move pair could fail between the two and leave a
@@ -128,11 +134,7 @@ export async function createAssembly(
   client: GatewayClient = gatewayClient,
 ): Promise<AssemblyResponse> {
   const { data, error } = await client.POST("/api/v1/assemblies", {
-    // length_unit is DISPLAY metadata (docs/design/units.md §U1) stamped at
-    // creation: the default is canonical mm, the caller passes the user's
-    // "units for new documents" preference (#58), and the document-unit
-    // selector (U2) changes it afterwards via the update route.
-    body: { name, length_unit: lengthUnit, folder_id: folderId },
+    body: { name, ...settings, folder_id: folderId },
   });
   if (error !== undefined) {
     if (
@@ -152,15 +154,12 @@ export async function createAssembly(
 }
 
 /**
- * Change the assembly's document display unit (docs/design/units.md §U2).
- * DISPLAY metadata only — no stored mm value is touched, so this never
- * re-solves the assembly; it bumps `doc_version` under the OCC guard. The route
- * + types are generated; the server envelope surfaces verbatim on a stale
- * version (422) or unknown assembly (404).
+ * Change how the assembly shows its values: units and decimals. DISPLAY only,
+ * so nothing is solved again; it bumps `doc_version` under the OCC guard.
  */
-export async function updateAssemblyUnit(
+export async function updateAssemblySettings(
   assemblyId: string,
-  lengthUnit: LengthUnit,
+  change: Partial<DocumentSettings>,
   expectedVersion: number,
   client: GatewayClient = gatewayClient,
 ): Promise<AssemblyResponse> {
@@ -168,14 +167,11 @@ export async function updateAssemblyUnit(
     "/api/v1/assemblies/{assembly_id}",
     {
       params: { path: { assembly_id: assemblyId } },
-      body: { length_unit: lengthUnit, expected_version: expectedVersion },
+      body: { ...change, expected_version: expectedVersion },
     },
   );
   if (error !== undefined) {
-    const why = envelopeMessage(
-      error,
-      "The document unit could not be changed.",
-    );
+    const why = envelopeMessage(error, "The settings could not be changed.");
     throw asRefusal(error, new Error(why));
   }
   return data;

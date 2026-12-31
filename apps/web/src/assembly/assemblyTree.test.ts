@@ -59,6 +59,26 @@ describe("which components share a row", () => {
     expect(fasteners).toEqual([]);
   });
 
+  it("is nothing when identical components are not grouped", () => {
+    const { parts, fasteners } = componentGroups(
+      [
+        part("1", "Foot <1>"),
+        part("2", "M8 <1>"),
+        part("3", "Foot <2>"),
+        part("4", "M8 <2>"),
+      ],
+      ({ name }) => name.startsWith("M8"),
+      undefined,
+      undefined,
+      false,
+    );
+    const ids = (groups: typeof parts) =>
+      groups.map((g) => g.instances.map((i) => i.id));
+    expect(ids(parts)).toEqual([["1"], ["3"]]);
+    expect(ids(fasteners)).toEqual([["2"], ["4"]]);
+    expect(new Set([...parts, ...fasteners].map((g) => g.key)).size).toBe(4);
+  });
+
   it("keeps the part's own name when a copy is renamed", () => {
     const { parts } = componentGroups(
       [part("1", "Front foot"), part("2", "Foot <2>")].map((row) => ({

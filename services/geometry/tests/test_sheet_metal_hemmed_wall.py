@@ -187,7 +187,7 @@ def test_flat_pattern_matches_hand_derivation() -> None:
     assert ba_wall == pytest.approx(expected.wall_allowance_mm, abs=tol)
     assert ba_hem == pytest.approx(expected.hem_allowance_mm, abs=tol)
     assert 356.0 + 2 * ba_wall + 2 * ba_hem == pytest.approx(
-        expected.flat_length_mm, abs=tol
+        expected.bend_width_mm, abs=tol
     )
 
     assert pattern.flat_length_mm == pytest.approx(expected.flat_length_mm, abs=tol)
@@ -233,11 +233,11 @@ def test_hem_fold_lines_sit_mid_ba_beyond_the_wall_rim() -> None:
         if math.dist((e.x1, e.y1), (e.x2, e.y2)) == pytest.approx(300.0, abs=tol)
     ]
     assert len(hem_folds) == expected.hem_count
-    positions = sorted({e.x1 for e in hem_folds} | {e.x2 for e in hem_folds})
+    positions = sorted({e.y1 for e in hem_folds} | {e.y2 for e in hem_folds})
     assert len(positions) == 2
     inset = expected.hem_fold_inset_mm
     assert positions[0] == pytest.approx(inset, abs=tol)
-    assert positions[1] == pytest.approx(expected.flat_length_mm - inset, abs=tol)
+    assert positions[1] == pytest.approx(expected.bend_width_mm - inset, abs=tol)
 
 
 def test_fold_back_consistency_3d_matches_flat() -> None:
@@ -299,8 +299,8 @@ def test_flat_pattern_view_develops_the_hemmed_tray() -> None:
 
 def test_unrelieved_tray_unfolds_through_the_bend_tree() -> None:
     """The same tray WITHOUT reliefs routes to the depth-≥2 bend-TREE path (the hems
-    make it depth 2) and develops the unrelieved blank: same two extents (the tree
-    frame swaps the axes), unrelieved area, full-width folds. Regression for the
+    make it depth 2) and develops the unrelieved blank: the same two extents,
+    unrelieved area, full-width folds. Regression for the
     flank fix alone — before it, THIS variant failed typed at resolve too."""
     request, expected = _load()
     variant = _variant_without(request, {"41", "42", "43", "44"})
@@ -308,8 +308,8 @@ def test_unrelieved_tray_unfolds_through_the_bend_tree() -> None:
     assert not evaluation.corner_reliefs
     pattern = _pipeline_pattern(evaluation)
     tol = expected.tolerance
-    assert pattern.flat_length_mm == pytest.approx(expected.bend_width_mm, abs=tol)
-    assert pattern.bend_width_mm == pytest.approx(expected.flat_length_mm, abs=tol)
+    assert pattern.flat_length_mm == pytest.approx(expected.flat_length_mm, abs=tol)
+    assert pattern.bend_width_mm == pytest.approx(expected.bend_width_mm, abs=tol)
     assert pattern.flat_area_mm2 == pytest.approx(
         expected.unrelieved_flat_area_mm2, abs=tol
     )

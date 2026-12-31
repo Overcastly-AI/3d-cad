@@ -22,6 +22,7 @@ import { TopBar } from "../components/TopBar";
 import { useRegisterFiling } from "../components/useRegisterFiling";
 import { WorkspaceNav } from "../components/WorkspaceNav";
 import { usePreferencesStore } from "../settings/preferences";
+import { newDocumentSettings } from "../settings/newDocument";
 import type { PartResponse } from "../api/parts";
 
 /**
@@ -57,7 +58,6 @@ export function PartsPage() {
   const navigate = useNavigate();
   // The user's "units for new documents" preference (#58) is stamped on the
   // part at CREATION; after that the document owns its unit.
-  const newDocumentUnit = usePreferencesStore((state) => state.newDocumentUnit);
   const parts = useQuery({
     queryKey: ["parts"],
     queryFn: () => fetchParts(),
@@ -119,7 +119,11 @@ export function PartsPage() {
             onCreate={async (name, folderId) => {
               // The folder the register is standing in rides the create, so a
               // part named inside a folder is filed there in one call.
-              const part = await createPart(name, newDocumentUnit, folderId);
+              const part = await createPart(
+                name,
+                newDocumentSettings(usePreferencesStore.getState()),
+                folderId,
+              );
               await queryClient.invalidateQueries({ queryKey: ["parts"] });
               await navigate({
                 to: "/parts/$partId",

@@ -23,8 +23,8 @@ here is TOTAL: every inner wire on every planar face of the body must be develop
 the unfold refuses with a typed :class:`UnfoldCutoutError`. Every refusal is a case
 where the developed position would be a GUESS:
 
-* a cut on a layout path that publishes no regions (the depth-2 tree, the relieved
-  tray, the partial-width star — documented follow-ons);
+* a cut on a layout path that publishes no regions (the depth-2 tree — a documented
+  follow-on);
 * a cut whose loops lie on a CURVED face — through a bend, or through a rolled section:
   no flat run contains it, so it has no developed position;
 * a cut on a planar face that belongs to no published region (a cut through the sheet's
@@ -81,7 +81,7 @@ class UnfoldCutoutError(SheetMetalUnfoldError):
 #: cutting tool whose axis is normal to the sheet, so their developed ``(u, v)`` differ
 #: only by floating-point residue in the shared rigid map — measured at 0.0 exactly for
 #: the axis-aligned goldens and bounded by the map's own conditioning otherwise. This is
-#: the same measurement class as ``unfold._FOLD_BACK_WIDTH_TOL_MM`` (1e-6 mm, the
+#: the same measurement class as ``live_checks._FOLD_BACK_WIDTH_TOL_MM`` (1e-6 mm, the
 #: subshape linear tolerance class): ample FP headroom, yet four-plus orders below any
 #: real feature — no two distinct holes in a real part sit a micron apart.
 CUT_MATCH_TOL_MM = 1e-6
@@ -309,6 +309,8 @@ class DevelopedCuts(NamedTuple):
     #: ``live region area - layout region area``, summed. Zero (exactly) whenever the
     #: unfold's reference body and the live body agree about the blank's material.
     area_delta_mm2: float = 0.0
+    #: The area inside the developed loops, each cut counted once.
+    loop_area_mm2: float = 0.0
 
 
 def _planar_faces(body: BodyShape) -> list[tuple[Face, Vector, Vector, list[Wire]]]:
@@ -391,12 +393,11 @@ def develop_cutouts(
     if not regions:
         raise UnfoldCutoutError(
             "The flat pattern cannot be made: this part has holes or cutouts "
-            "together with a corner relief, a partial-width flange or a flange on "
-            "a flange, which Loft cannot lay flat yet. Remove the holes, or export "
-            "the folded body."
+            "together with a flange on a flange, which Loft cannot lay flat yet. "
+            "Remove the holes, or export the folded body."
         )
 
-    loops: list[tuple[_LoopKey, tuple[FlatCutEdge2D, ...], int]] = []
+    loops: list[tuple[_LoopKey, tuple[FlatCutEdge2D, ...], int, float]] = []
     for face_index, (_face, normal, centroid, inner) in enumerate(bearing):
         holders = [r for r in regions if r.holds(normal, centroid)]
         if not holders:
@@ -419,16 +420,17 @@ def develop_cutouts(
         region = holders[0]
         for wire in inner:
             cuts, key = _developed_loop(region, wire)
-            loops.append((key, cuts, face_index))
+            loops.append((key, cuts, face_index, float(Face(wire).area)))
 
     # Pair the two skins' loops. Sorting by the canonical key puts a cut's two traces
     # adjacent, because they agree to FP residue and nothing else in a real part is
     # within a micron of them.
     loops.sort(key=lambda item: item[0])
     emitted: list[FlatCutEdge2D] = []
+    loop_area = 0.0
     index = 0
     while index < len(loops):
-        key, cuts, face_index = loops[index]
+        key, cuts, face_index, area = loops[index]
         if index + 1 >= len(loops) or not _keys_match(key, loops[index + 1][0]):
             raise UnfoldCutoutError(
                 "The flat pattern cannot be made: a pocket or counterbore does not "
@@ -441,8 +443,11 @@ def develop_cutouts(
                 "on the flat sheet. Move or delete one of them."
             )
         emitted.extend(cuts)
+        loop_area += area
         index += 2
-    return DevelopedCuts(tuple(emitted), _area_reconciliation(planar, regions))
+    return DevelopedCuts(
+        tuple(emitted), _area_reconciliation(planar, regions), loop_area
+    )
 
 
 def parallel_star_regions(

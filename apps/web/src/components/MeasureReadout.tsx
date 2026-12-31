@@ -16,6 +16,7 @@
  * ordinal. They are set in the body face on purpose: the data face slashes its
  * zero, so "Ø8" read as "08" there.
  */
+import { exactLengths } from "../lib/format";
 import { CloseIcon, formatLength, MeasureIcon, Panel } from "@loft/design";
 import { useId } from "react";
 
@@ -28,7 +29,7 @@ import {
   type MeasurePick,
 } from "../measure/geometry";
 import { useMeasureStore } from "../measure/store";
-import { useDocumentLengthUnit } from "../units/documentUnit";
+import { useReadoutUnits } from "../units/documentUnit";
 
 /**
  * The seat: the bottom-centre HUD lane (`layout.hudLaneBottom`), which clears
@@ -42,12 +43,15 @@ const SEAT = "absolute bottom-hud-lane left-1/2 -translate-x-1/2";
 /** One title-block cell: tracked eyebrow over a data-face value. */
 function Cell({
   eyebrow,
+  exact,
   value,
   tone = "mist",
   testid,
   wide = false,
 }: {
   eyebrow: string;
+  /** The exact length, when the value is rounded. */
+  exact?: string | undefined;
   value: string;
   tone?: "brass" | "mist" | "gauge";
   testid?: string;
@@ -77,6 +81,7 @@ function Cell({
       <span
         className={`block font-data ${wide ? "text-lg" : "text-md"} tabular-nums ${toneClass}`}
         data-testid={testid}
+        title={exact}
       >
         {value}
       </span>
@@ -85,11 +90,12 @@ function Cell({
 }
 
 export function MeasureReadout() {
-  const unit = useDocumentLengthUnit();
+  const { unit, places } = useReadoutUnits();
   // Measured lengths format in the document unit with the unit stamped
   // lowercase adjacent to the value (`25.4 mm`) — the app-wide convention, so
   // the eyebrow stays a bare caption. The angle is always degrees.
-  const len = (mm: number) => formatLength(mm, unit, { unitSuffix: true });
+  const len = (mm: number) => formatLength(mm, unit, { decimalPlaces: places });
+  const exact = (mm: number) => exactLengths([mm], unit, places);
   const active = useMeasureStore((s) => s.active);
   const overlay = useMeasureStore((s) => s.overlay);
   const picks = useMeasureStore((s) => s.picks);
@@ -162,6 +168,7 @@ export function MeasureReadout() {
       <Cell
         eyebrow={minimumReadingLabel(result.kind)}
         value={len(result.distance)}
+        exact={exact(result.distance)}
         tone={centre === null ? "brass" : "mist"}
         testid="measure-readout-distance"
         wide
@@ -188,7 +195,7 @@ export function MeasureReadout() {
             className="font-body text-2xs tabular-nums text-mist"
             data-testid="measure-target-a"
           >
-            {describePick(a, overlay, unit)}
+            {describePick(a, overlay, unit, places)}
           </dd>
           <dt className="font-display text-2xs uppercase tracking-[0.18em] text-gauge">
             To
@@ -197,7 +204,7 @@ export function MeasureReadout() {
             className="font-body text-2xs tabular-nums text-mist"
             data-testid="measure-target-b"
           >
-            {describePick(b, overlay, unit)}
+            {describePick(b, overlay, unit, places)}
           </dd>
         </dl>
         <div className="grid grid-flow-col auto-cols-auto divide-x divide-hairline border-t border-hairline">
@@ -205,6 +212,7 @@ export function MeasureReadout() {
             <Cell
               eyebrow={centreReadingLabel(centre)}
               value={len(centre.distance)}
+              exact={exact(centre.distance)}
               tone="brass"
               testid="measure-readout-centre"
               wide
@@ -212,9 +220,24 @@ export function MeasureReadout() {
           ) : (
             minimum
           )}
-          <Cell eyebrow="Δx" value={len(delta.x)} testid="measure-readout-dx" />
-          <Cell eyebrow="Δy" value={len(delta.y)} testid="measure-readout-dy" />
-          <Cell eyebrow="Δz" value={len(delta.z)} testid="measure-readout-dz" />
+          <Cell
+            eyebrow="Δx"
+            value={len(delta.x)}
+            exact={exact(delta.x)}
+            testid="measure-readout-dx"
+          />
+          <Cell
+            eyebrow="Δy"
+            value={len(delta.y)}
+            exact={exact(delta.y)}
+            testid="measure-readout-dy"
+          />
+          <Cell
+            eyebrow="Δz"
+            value={len(delta.z)}
+            exact={exact(delta.z)}
+            testid="measure-readout-dz"
+          />
           {result.angle_deg !== null && result.angle_deg !== undefined ? (
             <Cell
               eyebrow="Angle"
@@ -244,7 +267,7 @@ export function MeasureReadout() {
         </span>
         {picks.length === 1 ? (
           <span className="mt-0.5 block font-body text-2xs text-gauge">
-            {describePick(picks[0]!, overlay, unit)}
+            {describePick(picks[0]!, overlay, unit, places)}
           </span>
         ) : null}
       </div>

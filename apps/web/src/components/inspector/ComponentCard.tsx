@@ -3,10 +3,10 @@
  * are the ones its right-click menu has, bound to the same component.
  */
 import {
+  readoutUnit,
   Button,
   ExpandIcon,
   FastenerIcon,
-  lengthUnitLabel,
   PanelRow,
   RenameIcon,
   SegmentedControl,
@@ -26,8 +26,8 @@ import { useMadeOf } from "../../assembly/useMadeOf";
 import { componentPose } from "../../assembly/sceneInstances";
 import { isCustomRow } from "../../features/customFeature";
 import { materialName } from "../../features/materials";
-import { formatVec3 } from "../../lib/format";
-import { useDocumentLengthUnit } from "../../units/documentUnit";
+import { exactVec3, formatVec3 } from "../../lib/format";
+import { useReadoutUnits } from "../../units/documentUnit";
 import type { VisibilityMode } from "../../viewport/instanceVisibility";
 import { MassRow, SizeRows } from "./numbers";
 import { CARD_ACTIONS, PanelHead } from "./pieces";
@@ -55,7 +55,8 @@ export function ComponentCard({
   };
   onClear: () => void;
 }) {
-  const unit = useDocumentLengthUnit();
+  const { unit, places } = useReadoutUnits();
+  const { position } = componentPose(instance, evaluation, subPoses);
   const library = useQuery({
     queryKey: ["materials"],
     queryFn: () => fetchMaterials(),
@@ -99,13 +100,11 @@ export function ComponentCard({
       <SizeRows numbers={numbers} />
       <PanelRow
         label="Position"
-        unit={lengthUnitLabel(unit)}
+        unit={readoutUnit(unit, places)}
+        title={exactVec3(position, unit, places)}
         data-testid="selected-position"
       >
-        {formatVec3(
-          componentPose(instance, evaluation, subPoses).position,
-          unit,
-        )}
+        {formatVec3(position, unit, places)}
       </PanelRow>
       <SegmentedControl<VisibilityMode>
         label="Show as"

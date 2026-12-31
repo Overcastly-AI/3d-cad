@@ -93,3 +93,9 @@ export async function setBodyDrawn(
   await item.click();
   await expect(page.getByTestId("body-context-menu")).toHaveCount(0);
 }
+
+/** Roll the timeline to just after feature *index*, from its row's menu. */
+export async function rollTo(page: Page, index: number): Promise<void> {
+  await (await showFeature(page, index)).click({ button: "right" });
+  await page.getByTestId("tree-ctx-roll-back").click();
+}

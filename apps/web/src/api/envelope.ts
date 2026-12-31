@@ -43,17 +43,23 @@ const UNANSWERED = new Set([
 ]);
 
 const refusals = new WeakSet<Error>();
+const staleRefusals = new WeakSet<Error>();
 
 /** *error*, noted as the server's refusal if *body* is one. */
 export function asRefusal<E extends Error>(body: unknown, error: E): E {
   const code = envelopeCode(body);
   if (code !== null && !UNANSWERED.has(code)) refusals.add(error);
+  if (code !== null && /^stale_\w+_version$/.test(code)) {
+    staleRefusals.add(error);
+  }
   return error;
 }
 
-/** A write refused because the document moved on. */
+/** A write refused because the document moved on, whatever error class its
+ * reader throws (a feature write's is a `FeatureWriteError`). */
 export const isStale = (error: unknown): boolean =>
-  error instanceof Error && /^Stale\w+VersionError$/.test(error.name);
+  error instanceof Error &&
+  (/^Stale\w+VersionError$/.test(error.name) || staleRefusals.has(error));
 
 /** Whether the server answered that it did not store a write. Anything else, a
  * lost reply or a gateway's timeout, leaves that open. */

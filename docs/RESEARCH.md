@@ -1390,8 +1390,9 @@ SolidWorks' and Fusion 360's 3D sketch, scoped to a tube frame's skeleton.
 **Rule.** A whole length entry reads as a tape does: `11 15/32`, `5' 6-1/2"`,
 `-3/4`. With no mark, it is in the document unit; after feet, inches are inches.
 
-- The hyphenated form is a mixed number only in an imperial reading. In a metric
-  one, `100-10/2` is refused as ambiguous, naming both readings.
+- The hyphenated form is a mixed number only in an imperial reading, and only
+  with a fraction a tape has: proper, over a power of two. `11-10/3` is refused
+  as ambiguous. In a metric reading, `100-10/2` is refused as ambiguous, naming both readings.
 - `11 - 15/32` (spaces both sides) and `(11-15)/32` stay formulas. A hyphenated
   mixed number inside a larger formula, or with a space on one side only, is
   refused.

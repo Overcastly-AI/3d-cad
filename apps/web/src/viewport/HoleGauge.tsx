@@ -58,7 +58,7 @@ import { viewport } from "@loft/design/tokens";
 import { useThree } from "@react-three/fiber";
 import { useEffect, useMemo } from "react";
 
-import { useDocumentLengthUnit } from "../units/documentUnit";
+import { useReadoutUnits } from "../units/documentUnit";
 import {
   COARSE_STEP_FACTOR,
   DEPTH_EPSILON_MM,
@@ -79,6 +79,7 @@ import {
   type HoleAnchor,
 } from "./holeAnchor";
 import { Segments } from "./overlaySegments";
+import { withLengths } from "./gaugeText";
 import { ParametricGauge } from "./ParametricGauge";
 import { useViewportPickStamp } from "./pickStamp";
 
@@ -148,7 +149,7 @@ export function HoleGauge({
   onDiameterChange,
   onDepthChange,
 }: HoleGaugeProps) {
-  const unit = useDocumentLengthUnit();
+  const { unit, places } = useReadoutUnits();
   const invalidate = useThree((state) => state.invalidate);
 
   // MEMOISED on what each track is FOR, and the split is load-bearing. The Ø
@@ -157,12 +158,12 @@ export function HoleGauge({
   // stands on the wall), which rebuilds it only while Ø is moving — once per
   // pointermove, never per frame.
   const diameterTrack = useMemo(
-    () => holeDiameterTrack(anchor, unit),
-    [anchor, unit],
+    () => withLengths(holeDiameterTrack(anchor, unit), unit, places),
+    [anchor, unit, places],
   );
   const depthTrack = useMemo(
-    () => holeDepthTrack(anchor, diameterMm, unit),
-    [anchor, diameterMm, unit],
+    () => withLengths(holeDepthTrack(anchor, diameterMm, unit), unit, places),
+    [anchor, diameterMm, unit, places],
   );
 
   const mouth = useMemo(

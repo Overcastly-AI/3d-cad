@@ -16,7 +16,7 @@
  * service solves them (RESEARCH §28); the editor shows the typed positions
  * and the solved ones once saved.
  */
-import { formatLength, type LengthUnit } from "@loft/design";
+import { type NumberFormat, formatLength, type LengthUnit } from "@loft/design";
 
 import type {
   FeatureCreate,
@@ -330,6 +330,7 @@ export function toggleConstruction(
 export function constraintLabel(
   c: Sketch3DConstraint,
   unit: LengthUnit,
+  places?: NumberFormat,
 ): string {
   switch (c.kind) {
     case "coincident":
@@ -339,9 +340,9 @@ export function constraintLabel(
     case "along":
       return `Along ${c.axis.toUpperCase()} ${c.line}`;
     case "length":
-      return `Length ${c.line} = ${formatLength(c.value_mm, unit)}`;
+      return `Length ${c.line} = ${formatLength(c.value_mm, unit, { decimalPlaces: places })}`;
     case "distance":
-      return `Distance ${c.a} ${c.b} = ${formatLength(c.value_mm, unit)}`;
+      return `Distance ${c.a} ${c.b} = ${formatLength(c.value_mm, unit, { decimalPlaces: places })}`;
   }
 }
 

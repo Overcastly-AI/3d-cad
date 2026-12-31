@@ -45,6 +45,7 @@
  * abandon anything.
  */
 import {
+  readoutUnit,
   DimensionTag,
   DimensionTagCell,
   formatAngle,
@@ -55,6 +56,7 @@ import { useThree } from "@react-three/fiber";
 import {
   useCallback,
   useEffect,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -80,7 +82,7 @@ import { chainAngleReference } from "../sketch/lineChain";
 import { placeSized } from "../sketch/placeSized";
 import { planeToWorld, type PlaneBasis, type Point2D } from "../sketch/plane";
 import { useSketchStore, type SketchState } from "../sketch/store";
-import { useDocumentLengthUnit, useHeldUnit } from "../units/documentUnit";
+import { useHeldUnit, useReadoutUnits } from "../units/documentUnit";
 import { AngleCallout, angleReferenceName } from "./AngleCallout";
 import {
   bufferDrawKey,
@@ -97,6 +99,9 @@ import {
 
 /** Keys that start a value in the ARMED strip: digits, a decimal point. */
 const STARTS_A_VALUE = /^[0-9.]$/;
+
+/** Cells nobody has typed in. */
+const NO_TEXTS: CellTexts = { draft: "", byKey: {} };
 
 /**
  * WHICH CORNER THE TAG HANGS FROM. The rail is anchored at the gesture's second
@@ -159,6 +164,12 @@ interface TagState {
   armed: boolean;
 }
 
+/** The cells' text, and the draft it was typed for. */
+interface CellTexts {
+  draft: string;
+  byKey: Partial<Record<DrawDimensionKey, string>>;
+}
+
 type CellErrors = Partial<Record<DrawDimensionKey, string>>;
 
 export function DrawDimensionTag({ basis }: { basis: PlaneBasis }) {
@@ -199,10 +210,7 @@ export function DrawDimensionTag({ basis }: { basis: PlaneBasis }) {
   /** The drag whose size box has begun taking keys (`dragSizing`). */
   const [typingIn, setTypingIn] = useState<string | null>(null);
   /** Each cell's text as React last saw it: it drives the `fx` mark and hint. */
-  const [texts, setTexts] = useState<{
-    draft: string;
-    byKey: Partial<Record<DrawDimensionKey, string>>;
-  }>({ draft: "", byKey: {} });
+  const [texts, setTexts] = useState<CellTexts>(NO_TEXTS);
   /** Why a cell refused its text, for the draft it was typed in. */
   const [errors, setErrors] = useState<{ draft: string; byKey: CellErrors }>({
     draft: "",
@@ -242,7 +250,7 @@ export function DrawDimensionTag({ basis }: { basis: PlaneBasis }) {
   // cells, so a new rectangle never inherits the numbers typed into the last.
   const draftKey =
     draft !== null ? draft.ids.join(",") : typingLive ? sizingId : "live";
-  const partUnit = useDocumentLengthUnit();
+  const { unit: partUnit, places } = useReadoutUnits();
   const unit = useHeldUnit(partUnit, draftKey === "live" ? null : draftKey);
 
   /** The live draft's identity, read from the STORE (it leads the render). */
@@ -251,6 +259,25 @@ export function DrawDimensionTag({ basis }: { basis: PlaneBasis }) {
     if (store.drawDimension !== null) return store.drawDimension.ids.join(",");
     return dragSizing(store);
   };
+
+  /**
+   * TYPING DIES WITH ITS GESTURE. A drag is named by its tool and first point,
+   * so a second rectangle from the same point has the first one's name, and
+   * would open its boxes with the first one's numbers in them. (`applyTexts`
+   * and Escape spend theirs themselves; this is a drag given up any other way.)
+   */
+  useLayoutEffect(() => {
+    if (sizingId === null) return;
+    return () => {
+      setTypingIn((id) => (id === sizingId ? null : id));
+      setTexts((prev) => (prev.draft === sizingId ? NO_TEXTS : prev));
+      setErrors((prev) =>
+        prev.draft === sizingId ? { draft: "", byKey: {} } : prev,
+      );
+      if (tabbed.current?.draft === sizingId) tabbed.current = null;
+      if (buffered.current?.draftId === sizingId) buffered.current = null;
+    };
+  }, [sizingId]);
 
   /**
    * Apply the cells' texts: commit an armed shape's sizes, or place the shape
@@ -283,6 +310,7 @@ export function DrawDimensionTag({ basis }: { basis: PlaneBasis }) {
       buffered.current = null;
       tabbed.current = null;
       cellsDraft.current = null;
+      setTexts(NO_TEXTS);
       if (useSketchStore.getState().drawDimension !== null) {
         commit(cells.values, cells.expressions);
       } else {
@@ -505,6 +533,7 @@ export function DrawDimensionTag({ basis }: { basis: PlaneBasis }) {
       event.preventDefault();
       buffered.current = null;
       tabbed.current = null;
+      setTexts(NO_TEXTS);
       setErrors({ draft: "", byKey: {} });
       if (armed) dismiss();
       else setTypingIn(null);
@@ -556,12 +585,14 @@ export function DrawDimensionTag({ basis }: { basis: PlaneBasis }) {
   // when they differ (SKETCH-LINE-ANGLE); otherwise the strip states it once.
   const lengthLabel = lengthUnitLabel(unit);
   const mixedUnits = fields.some((field) => field.kind === "angle");
+  // A live size in fractions carries its marks; a cell to type in has none.
+  const lengthUnit = editable ? lengthLabel : readoutUnit(unit, places);
   const unitOf = (field: DrawDimensionField) =>
-    field.kind === "angle" ? "°" : lengthLabel;
+    field.kind === "angle" ? "°" : lengthUnit;
   const readoutOf = (field: DrawDimensionField) =>
     field.kind === "angle"
       ? formatAngle(field.measured, { unitSuffix: false, maxFractionDigits: 2 })
-      : sizeText(field.measured, unit);
+      : sizeText(field.measured, unit, places);
   const spokenUnit = (field: DrawDimensionField) =>
     field.kind === "angle" ? "degrees" : lengthLabel;
   const reference = fields.find((f) => f.reference !== undefined)?.reference;
@@ -590,7 +621,7 @@ export function DrawDimensionTag({ basis }: { basis: PlaneBasis }) {
                   : undefined
             }
           >
-            <DimensionTag unit={mixedUnits ? undefined : lengthLabel}>
+            <DimensionTag unit={mixedUnits ? undefined : lengthUnit}>
               {fields.map((field, index) =>
                 editable ? (
                   <ValueField

@@ -40,6 +40,7 @@ import {
   faceColumnRaycast,
   hiddenTriangleTest,
 } from "./pickRaycast";
+import { wasDrag } from "./pressGesture";
 
 export interface PickSurfaceTarget {
   /** The raycast geometry, or null when there is nothing to hit. */
@@ -153,7 +154,7 @@ export interface PickSurfaceProps {
   onMove: (ordinal: number | null, event: ThreeEvent<PointerEvent>) => void;
   /** Pointer left the surface entirely. */
   onOut?: () => void;
-  /** Click on the surface — the resolved B-rep face ordinal. */
+  /** Click on the surface (never the end of an orbit) — the face ordinal. */
   onClick?: (ordinal: number | null, event: ThreeEvent<MouseEvent>) => void;
   /** Double-click on the surface — the resolved B-rep face ordinal. */
   onDoubleClick?: (
@@ -207,12 +208,16 @@ export function PickSurface({
   );
 
   const handleClick = useCallback(
-    (event: ThreeEvent<MouseEvent>) => onClick?.(ordinalOf(event), event),
+    (event: ThreeEvent<MouseEvent>) => {
+      if (!wasDrag(event.nativeEvent)) onClick?.(ordinalOf(event), event);
+    },
     [ordinalOf, onClick],
   );
 
   const handleDoubleClick = useCallback(
-    (event: ThreeEvent<MouseEvent>) => onDoubleClick?.(ordinalOf(event), event),
+    (event: ThreeEvent<MouseEvent>) => {
+      if (!wasDrag(event.nativeEvent)) onDoubleClick?.(ordinalOf(event), event);
+    },
     [ordinalOf, onDoubleClick],
   );
 

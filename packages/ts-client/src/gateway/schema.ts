@@ -2812,6 +2812,50 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/settings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Settings
+         * @description Your settings, the same on every computer you sign in from.
+         */
+        get: operations["get_settings_api_v1_settings_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * Update Settings
+         * @description Change the settings you name; the others stay as they are.
+         */
+        patch: operations["update_settings_api_v1_settings_patch"];
+        trace?: never;
+    };
+    "/api/v1/settings/adopt": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Adopt Settings
+         * @description Move in the settings this browser kept, only while your account has none.
+         */
+        post: operations["adopt_settings_api_v1_settings_adopt_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -3231,10 +3275,23 @@ export interface components {
          */
         AssemblyCreate: {
             /**
+             * Decimal Places
+             * @description How many decimals values are shown with; 'auto' is as many as the unit needs. Display metadata only: values keep their full precision.
+             * @default auto
+             */
+            decimal_places: number | "auto";
+            /**
              * Folder Id
              * @description File it into this folder on creation, or null (the default) to leave it unfiled at the root of its drawer. Present so filing inside a folder is ONE call: a create-then-move pair could fail between the two and leave the document somewhere the user did not put it. Must be the caller's own folder OF THIS DOCUMENT'S KIND.
              */
             folder_id?: string | null;
+            /**
+             * Fraction Denominator
+             * @description The finest fraction shown, as in the nearest 1/16.
+             * @default 16
+             * @enum {integer}
+             */
+            fraction_denominator: 2 | 4 | 8 | 16 | 32 | 64 | 128;
             /**
              * Length Unit
              * @description Document display unit (docs/design/units.md §1); DISPLAY metadata only — storage stays canonical mm. Defaults to 'mm'.
@@ -3247,6 +3304,19 @@ export interface components {
              * @description Assembly name; unique per FOLDER (#WS2), whitespace-trimmed, 1-200 characters
              */
             name: string;
+            /**
+             * Significant Digits
+             * @description How many digits 'significant' shows.
+             * @default 4
+             */
+            significant_digits: number;
+            /**
+             * Size Display
+             * @description How sizes are written: with 'decimals' (`decimal_places`), as 'fractions' of an inch, in feet and inches ('feet_fractions'), or to a number of 'significant' digits. A metric document shows decimals in place of fractions. Display metadata only: values keep their full precision.
+             * @default decimals
+             * @enum {string}
+             */
+            size_display: "decimals" | "fractions" | "feet_fractions" | "significant";
         };
         /**
          * AssemblyExtentsResponse
@@ -3406,6 +3476,12 @@ export interface components {
              */
             created_at: string;
             /**
+             * Decimal Places
+             * @description How many decimals values are shown with; 'auto' is as many as the unit needs. Display metadata only: values keep their full precision.
+             * @default auto
+             */
+            decimal_places: number | "auto";
+            /**
              * Doc Version
              * @description Monotonic optimistic-concurrency counter (design §1.2)
              */
@@ -3415,6 +3491,13 @@ export interface components {
              * @description The folder this document is filed in, or null when it is UNFILED (at the root of its drawer). Null is a real state, not a missing value — see loft_wire.folders. Changed only by the document's `/move` route, which is not a document edit: it moves neither the concurrency counter nor `updated_at`.
              */
             folder_id?: string | null;
+            /**
+             * Fraction Denominator
+             * @description The finest fraction shown, as in the nearest 1/16.
+             * @default 16
+             * @enum {integer}
+             */
+            fraction_denominator: 2 | 4 | 8 | 16 | 32 | 64 | 128;
             /**
              * Id
              * Format: uuid
@@ -3426,6 +3509,13 @@ export interface components {
              * @enum {string}
              */
             length_unit: "mm" | "cm" | "m" | "in" | "ft";
+            /**
+             * Mass Unit
+             * @description The unit masses are shown in; 'auto' follows the length unit. Display metadata only: masses stay grams.
+             * @default auto
+             * @enum {string}
+             */
+            mass_unit: "auto" | "g" | "kg" | "oz" | "lb";
             /** Name */
             name: string;
             /**
@@ -3434,6 +3524,19 @@ export interface components {
              * @description Owning user id (gateway-verified)
              */
             owner_id: string;
+            /**
+             * Significant Digits
+             * @description How many digits 'significant' shows.
+             * @default 4
+             */
+            significant_digits: number;
+            /**
+             * Size Display
+             * @description How sizes are written: with 'decimals' (`decimal_places`), as 'fractions' of an inch, in feet and inches ('feet_fractions'), or to a number of 'significant' digits. A metric document shows decimals in place of fractions. Display metadata only: values keep their full precision.
+             * @default decimals
+             * @enum {string}
+             */
+            size_display: "decimals" | "fractions" | "feet_fractions" | "significant";
             /**
              * Updated At
              * Format: date-time
@@ -3521,20 +3624,45 @@ export interface components {
          */
         AssemblyUpdate: {
             /**
+             * Decimal Places
+             * @description How many decimals values are shown with; 'auto' is as many as the unit needs. Display metadata only: values keep their full precision.
+             */
+            decimal_places?: number | "auto" | null;
+            /**
              * Expected Version
              * @description Optimistic-concurrency guard: the doc_version the client last saw; a stale value is rejected 422 (design §1.2)
              */
             expected_version: number;
+            /**
+             * Fraction Denominator
+             * @description The finest fraction shown, as in the nearest 1/16.
+             */
+            fraction_denominator?: (2 | 4 | 8 | 16 | 32 | 64 | 128) | null;
             /**
              * Length Unit
              * @description New document display unit (metadata only)
              */
             length_unit?: ("mm" | "cm" | "m" | "in" | "ft") | null;
             /**
+             * Mass Unit
+             * @description The unit masses are shown in; 'auto' follows the length unit. Display metadata only: masses stay grams.
+             */
+            mass_unit?: ("auto" | "g" | "kg" | "oz" | "lb") | null;
+            /**
              * Name
              * @description New assembly name
              */
             name?: string | null;
+            /**
+             * Significant Digits
+             * @description How many digits 'significant' shows.
+             */
+            significant_digits?: number | null;
+            /**
+             * Size Display
+             * @description How sizes are written: with 'decimals' (`decimal_places`), as 'fractions' of an inch, in feet and inches ('feet_fractions'), or to a number of 'significant' digits. A metric document shows decimals in place of fractions. Display metadata only: values keep their full precision.
+             */
+            size_display?: ("decimals" | "fractions" | "feet_fractions" | "significant") | null;
         };
         /**
          * AuthTokenResponse
@@ -13142,10 +13270,23 @@ export interface components {
          */
         PartCreate: {
             /**
+             * Decimal Places
+             * @description How many decimals values are shown with; 'auto' is as many as the unit needs. Display metadata only: values keep their full precision.
+             * @default auto
+             */
+            decimal_places: number | "auto";
+            /**
              * Folder Id
              * @description File it into this folder on creation, or null (the default) to leave it unfiled at the root of its drawer. Present so filing inside a folder is ONE call: a create-then-move pair could fail between the two and leave the document somewhere the user did not put it. Must be the caller's own folder OF THIS DOCUMENT'S KIND.
              */
             folder_id?: string | null;
+            /**
+             * Fraction Denominator
+             * @description The finest fraction shown, as in the nearest 1/16.
+             * @default 16
+             * @enum {integer}
+             */
+            fraction_denominator: 2 | 4 | 8 | 16 | 32 | 64 | 128;
             /**
              * Length Unit
              * @description Document display unit (docs/design/units.md §1); DISPLAY metadata only — storage stays canonical mm. Defaults to 'mm'.
@@ -13158,6 +13299,19 @@ export interface components {
              * @description Part name; unique per FOLDER (#WS2), whitespace-trimmed, 1-200 characters
              */
             name: string;
+            /**
+             * Significant Digits
+             * @description How many digits 'significant' shows.
+             * @default 4
+             */
+            significant_digits: number;
+            /**
+             * Size Display
+             * @description How sizes are written: with 'decimals' (`decimal_places`), as 'fractions' of an inch, in feet and inches ('feet_fractions'), or to a number of 'significant' digits. A metric document shows decimals in place of fractions. Display metadata only: values keep their full precision.
+             * @default decimals
+             * @enum {string}
+             */
+            size_display: "decimals" | "fractions" | "feet_fractions" | "significant";
         };
         /**
          * PartListResponse
@@ -13293,6 +13447,12 @@ export interface components {
              */
             created_at: string;
             /**
+             * Decimal Places
+             * @description How many decimals values are shown with; 'auto' is as many as the unit needs. Display metadata only: values keep their full precision.
+             * @default auto
+             */
+            decimal_places: number | "auto";
+            /**
              * Eval Scope
              * @description How much of the tree the live verdict covers: 'whole' (the entire tree ran) or 'rolled_back' (the travel stop held features out, so `eval_state` describes a PREFIX — an 'ok' here is NOT a claim that the part builds). Null when there is no live verdict to qualify ('never'/'stale') or when the record predates scope tracking; null must not be read as 'whole'. Orthogonal to `eval_state` because the two combine: a rolled-back tree can also fail (see PartEvalScope).
              */
@@ -13313,6 +13473,13 @@ export interface components {
              * @description The folder this document is filed in, or null when it is UNFILED (at the root of its drawer). Null is a real state, not a missing value — see loft_wire.folders. Changed only by the document's `/move` route, which is not a document edit: it moves neither the concurrency counter nor `updated_at`.
              */
             folder_id?: string | null;
+            /**
+             * Fraction Denominator
+             * @description The finest fraction shown, as in the nearest 1/16.
+             * @default 16
+             * @enum {integer}
+             */
+            fraction_denominator: 2 | 4 | 8 | 16 | 32 | 64 | 128;
             /**
              * Id
              * Format: uuid
@@ -13339,6 +13506,13 @@ export interface components {
              * @enum {string}
              */
             length_unit: "mm" | "cm" | "m" | "in" | "ft";
+            /**
+             * Mass Unit
+             * @description The unit masses are shown in; 'auto' follows the length unit. Display metadata only: masses stay grams.
+             * @default auto
+             * @enum {string}
+             */
+            mass_unit: "auto" | "g" | "kg" | "oz" | "lb";
             /** @description What the part is made of (docs/design/materials.md §2). Always present; an assignment with `default_material: null` and no overrides is the honest empty state — no material, therefore no mass. A stored NULL reads back as that empty assignment so a consumer has ONE shape to render, never null-vs-empty. */
             materials: components["schemas"]["MaterialAssignment"];
             /** Name */
@@ -13349,6 +13523,19 @@ export interface components {
              * @description Owning user id (gateway-verified)
              */
             owner_id: string;
+            /**
+             * Significant Digits
+             * @description How many digits 'significant' shows.
+             * @default 4
+             */
+            significant_digits: number;
+            /**
+             * Size Display
+             * @description How sizes are written: with 'decimals' (`decimal_places`), as 'fractions' of an inch, in feet and inches ('feet_fractions'), or to a number of 'significant' digits. A metric document shows decimals in place of fractions. Display metadata only: values keep their full precision.
+             * @default decimals
+             * @enum {string}
+             */
+            size_display: "decimals" | "fractions" | "feet_fractions" | "significant";
             /**
              * Tree Version
              * @description The part's CURRENT monotonic optimistic-concurrency counter (feature-tree.md §1.2) — bumped in the same transaction as any tree write. Two uses: the `expected_tree_version` a write echoes, and the DENOMINATOR of the staleness comparison (`is_stale_for_tree`) — a consumer holding a result stamped with the version it was built from (EvaluateTreeResult.tree_version) knows whether what it displays is still current. Mirrors AssemblyResponse.doc_version on the assembly header row.
@@ -13384,6 +13571,11 @@ export interface components {
              */
             body_names?: components["schemas"]["BodyName"][] | null;
             /**
+             * Decimal Places
+             * @description How many decimals values are shown with; 'auto' is as many as the unit needs. Display metadata only: values keep their full precision.
+             */
+            decimal_places?: number | "auto" | null;
+            /**
              * Expected Tree Version
              * @description Optimistic-concurrency guard: the tree_version the client last saw; a stale value is rejected 422 (feature-tree.md §1.2)
              */
@@ -13394,10 +13586,20 @@ export interface components {
              */
             face_appearances?: components["schemas"]["FaceAppearance"][] | null;
             /**
+             * Fraction Denominator
+             * @description The finest fraction shown, as in the nearest 1/16.
+             */
+            fraction_denominator?: (2 | 4 | 8 | 16 | 32 | 64 | 128) | null;
+            /**
              * Length Unit
              * @description New document display unit (metadata only)
              */
             length_unit?: ("mm" | "cm" | "m" | "in" | "ft") | null;
+            /**
+             * Mass Unit
+             * @description The unit masses are shown in; 'auto' follows the length unit. Display metadata only: masses stay grams.
+             */
+            mass_unit?: ("auto" | "g" | "kg" | "oz" | "lb") | null;
             /** @description Replace the part's WHOLE material assignment (default + per-body overrides, docs/design/materials.md §2). Omitted/null leaves it untouched; send an EMPTY assignment ({}) to clear it back to 'no material', which makes mass unknown again. Wholesale replacement, not a merge, so the request states the full intended state and two concurrent edits cannot interleave into an assignment neither sent. Unlike a rename or a unit change this DOES invalidate the recorded evaluate: mass is derived from it. */
             materials?: components["schemas"]["MaterialAssignment"] | null;
             /**
@@ -13405,6 +13607,16 @@ export interface components {
              * @description New part name
              */
             name?: string | null;
+            /**
+             * Significant Digits
+             * @description How many digits 'significant' shows.
+             */
+            significant_digits?: number | null;
+            /**
+             * Size Display
+             * @description How sizes are written: with 'decimals' (`decimal_places`), as 'fractions' of an inch, in feet and inches ('feet_fractions'), or to a number of 'significant' digits. A metric document shows decimals in place of fractions. Display metadata only: values keep their full precision.
+             */
+            size_display?: ("decimals" | "fractions" | "feet_fractions" | "significant") | null;
         };
         /**
          * PartVersion
@@ -18276,6 +18488,136 @@ export interface components {
              * Format: uuid
              */
             id: string;
+        };
+        /**
+         * UserSettings
+         * @description Every setting, at its default where the user has not set it.
+         */
+        UserSettings: {
+            /**
+             * Display Style
+             * @description 'auto' is realistic, unless the computer draws too slowly.
+             * @default auto
+             * @enum {string}
+             */
+            display_style: "auto" | "realistic" | "shaded";
+            /**
+             * Group Components
+             * @description Identical components share one row, with a count.
+             * @default true
+             */
+            group_components: boolean;
+            /**
+             * Invert Zoom
+             * @description The wheel zooms the other way.
+             * @default false
+             */
+            invert_zoom: boolean;
+            /**
+             * New Document Decimal Places
+             * @default auto
+             */
+            new_document_decimal_places: number | "auto";
+            /**
+             * New Document Fraction Denominator
+             * @default 16
+             * @enum {integer}
+             */
+            new_document_fraction_denominator: 2 | 4 | 8 | 16 | 32 | 64 | 128;
+            /**
+             * New Document Significant Digits
+             * @default 4
+             */
+            new_document_significant_digits: number;
+            /**
+             * New Document Size Display
+             * @description How new documents write sizes.
+             * @default decimals
+             * @enum {string}
+             */
+            new_document_size_display: "decimals" | "fractions" | "feet_fractions" | "significant";
+            /**
+             * New Document Unit
+             * @description The length unit new parts and assemblies are made in.
+             * @default mm
+             * @enum {string}
+             */
+            new_document_unit: "mm" | "cm" | "m" | "in" | "ft";
+            /**
+             * Orbit Speed
+             * @default standard
+             * @enum {string}
+             */
+            orbit_speed: "slow" | "standard" | "fast";
+            /**
+             * Pan Speed
+             * @default standard
+             * @enum {string}
+             */
+            pan_speed: "slow" | "standard" | "fast";
+            /**
+             * Projection
+             * @description How a document's 3D view opens.
+             * @default perspective
+             * @enum {string}
+             */
+            projection: "perspective" | "orthographic";
+            /**
+             * Show Timeline
+             * @description A part shows its timeline.
+             * @default true
+             */
+            show_timeline: boolean;
+            /**
+             * Zoom Speed
+             * @default standard
+             * @enum {string}
+             */
+            zoom_speed: "slow" | "standard" | "fast";
+        };
+        /**
+         * UserSettingsResponse
+         * @description The caller's settings.
+         */
+        UserSettingsResponse: {
+            settings: components["schemas"]["UserSettings"];
+            /**
+             * Stored
+             * @description The account has settings of its own. While it has none, a browser may move in the ones it kept from before (``/adopt``).
+             */
+            stored: boolean;
+        };
+        /**
+         * UserSettingsUpdate
+         * @description The settings to change; one left out or null stays as it is.
+         */
+        UserSettingsUpdate: {
+            /** Display Style */
+            display_style?: ("auto" | "realistic" | "shaded") | null;
+            /** Group Components */
+            group_components?: boolean | null;
+            /** Invert Zoom */
+            invert_zoom?: boolean | null;
+            /** New Document Decimal Places */
+            new_document_decimal_places?: number | "auto" | null;
+            /** New Document Fraction Denominator */
+            new_document_fraction_denominator?: (2 | 4 | 8 | 16 | 32 | 64 | 128) | null;
+            /** New Document Significant Digits */
+            new_document_significant_digits?: number | null;
+            /** New Document Size Display */
+            new_document_size_display?: ("decimals" | "fractions" | "feet_fractions" | "significant") | null;
+            /** New Document Unit */
+            new_document_unit?: ("mm" | "cm" | "m" | "in" | "ft") | null;
+            /** Orbit Speed */
+            orbit_speed?: ("slow" | "standard" | "fast") | null;
+            /** Pan Speed */
+            pan_speed?: ("slow" | "standard" | "fast") | null;
+            /** Projection */
+            projection?: ("perspective" | "orthographic") | null;
+            /** Show Timeline */
+            show_timeline?: boolean | null;
+            /** Zoom Speed */
+            zoom_speed?: ("slow" | "standard" | "fast") | null;
         };
         /** ValidationError */
         ValidationError: {
@@ -23189,6 +23531,92 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["PriceBookVersionEnvelope"];
+                };
+            };
+        };
+    };
+    get_settings_api_v1_settings_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UserSettingsResponse"];
+                };
+            };
+        };
+    };
+    update_settings_api_v1_settings_patch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UserSettingsUpdate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UserSettingsResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    adopt_settings_api_v1_settings_adopt_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UserSettingsUpdate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UserSettingsResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };

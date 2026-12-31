@@ -30,7 +30,9 @@ import {
   uniqueSubAssemblyIds,
   type NestedPart,
 } from "./subAssemblies";
+import { usePreferencesStore } from "../settings/preferences";
 import { useLastSettled } from "./useLastSettled";
+import { useMaterialName } from "./useMaterialName";
 
 const NO_REQUESTS: ReadonlyMap<string, SubAssemblyRequest> = new Map();
 
@@ -105,6 +107,11 @@ export function useInnerParts(
   missing: string | null;
 } {
   const held = useLastSettled(request, assemblyId);
-  const inner = useMemo(() => innerParts(held, evaluation), [held, evaluation]);
+  const materialName = useMaterialName();
+  const identical = usePreferencesStore((state) => state.group_components);
+  const inner = useMemo(
+    () => innerParts(held, evaluation, materialName, identical),
+    [held, evaluation, materialName, identical],
+  );
   return { inner, missing: held === null ? (error?.message ?? "") : null };
 }

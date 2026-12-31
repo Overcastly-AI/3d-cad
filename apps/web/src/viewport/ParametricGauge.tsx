@@ -94,7 +94,6 @@ import {
   placeGaugeTag,
   type GaugeStops,
   type GaugeTagSide,
-  type GaugeTrack,
   type Vec3,
 } from "@loft/design";
 import { viewport } from "@loft/design/tokens";
@@ -126,6 +125,14 @@ import { useCommandActionStore } from "../features/commandActions";
 import { useCancelKey, useGlobalKeys } from "../lib/modalGate";
 import { attachBand } from "./gaugeBands";
 import { claimGaugeDigit } from "./gaugeDigits";
+import {
+  type GaugeCell,
+  type LengthTrack,
+  tagWidth,
+  trackInput,
+  trackStep,
+  trackTyped,
+} from "./gaugeText";
 import { gaugePose, projectedSpineLength, spineLength } from "./gaugePose";
 import {
   ANNOTATION_LAYER,
@@ -137,17 +144,6 @@ import {
 import { Segments } from "./overlaySegments";
 import { useAskQueue } from "./useAskQueue";
 
-/** One value cell on the gauge's tag. */
-export interface GaugeCell {
-  /** Terse drafting label — "D", "R", "Ø", "A", "N". */
-  tagLabel: string;
-  value: number;
-  onChange: (value: number) => void;
-  track: GaugeTrack;
-  min: number;
-  max: number;
-}
-
 export interface ParametricGaugeProps {
   /** What this drives. Required. e.g. "Extrude depth". Becomes the slider name. */
   label: string;
@@ -158,7 +154,7 @@ export interface ParametricGaugeProps {
   /** Ask the owner for a new one. Fires on drag, key, and applied typing. */
   onChange: (value: number) => void;
   /** Geometry + arithmetic. Injected, never switched on. */
-  track: GaugeTrack;
+  track: LengthTrack;
   min: number;
   max: number;
   /**
@@ -816,7 +812,7 @@ export function ParametricGauge({
       focusPending.current = true;
       const next: TypingState = {
         cell,
-        text: seed ?? target.track.format(target.value, { unitSuffix: false }),
+        text: seed ?? trackInput(target.track, target.value),
       };
       typingRef.current = next;
       setTyping(next);
@@ -868,7 +864,8 @@ export function ParametricGauge({
     tag === "none"
       ? null
       : (event: KeyboardEvent) => {
-          if (!claimGaugeDigit(event, gripRef.current)) return;
+          const open = typingRef.current;
+          if (!claimGaugeDigit(event, gripRef.current, open !== null)) return;
           // APPEND rather than re-open when the cell is already up. Reaching
           // here with a cell open means the CARET HAS NOT ARRIVED YET: drei
           // `Html` commits its children in a separate React root, so between
@@ -884,7 +881,6 @@ export function ParametricGauge({
           // (the second press went to the grip, which has no use for it, and
           // vanished). The sketcher's promise is "type a digit and it goes in
           // the cell"; half of a two-digit number is not that promise.
-          const open = typingRef.current;
           if (open === null) openCell(0, event.key);
           else onCellInput(open.text + event.key, open.cell);
         },
@@ -985,6 +981,10 @@ export function ParametricGauge({
       // through the same single path the grip uses.
       if (event.key === "Enter") {
         event.preventDefault();
+        // Half a fraction (`11 15/`) is not a size: the last one still stands.
+        const typed = typingRef.current?.text ?? "";
+        const track = cells[cell]?.track;
+        if (track && typed !== "" && trackTyped(track, typed) === null) return;
         typingRef.current = null;
         setTyping(null);
         requestSubmit();
@@ -1008,7 +1008,7 @@ export function ParametricGauge({
         closeCell(false);
       }
     },
-    [cells.length, closeCell, openCell, requestSubmit],
+    [cells, closeCell, openCell, requestSubmit],
   );
 
   const onCellInput = useCallback(
@@ -1018,8 +1018,8 @@ export function ParametricGauge({
       setTyping(next);
       const target = cells[cell];
       if (target === undefined) return;
-      const parsed = Number.parseFloat(text);
-      if (!Number.isFinite(parsed)) return;
+      const parsed = trackTyped(target.track, text);
+      if (parsed === null) return;
       // A TYPED VALUE IS NEVER SNAPPED — that is the whole reason the fallback
       // exists. Clamped, because a value the owning form would refuse is the
       // dead end the flow rule's fourth test forbids.
@@ -1202,27 +1202,21 @@ export function ParametricGauge({
   const cellProps = (i: 0 | 1): DimensionTagCellProps => {
     const cell = cells[i] as GaugeCell;
     if (typing === null || typing.cell !== i) {
-      return {
-        label: cell.tagLabel,
-        readout: cell.track.format(cell.value, { unitSuffix: false }),
-      };
+      const readout = cell.track.format(cell.value, { unitSuffix: false });
+      return { label: cell.tagLabel, readout, width: tagWidth(readout) };
     }
     return {
       label: cell.tagLabel,
+      width: tagWidth(typing.text),
+      hint: cell.track.length?.echo(typing.text),
       // UNCONTROLLED: the BROWSER owns the text, and `typingRef` is the only
       // copy code reads. There is deliberately no `value` prop here.
       //
-      // A controlled cell inside a drei `Html` loses keystrokes, and this is
-      // the gauge's instance of DIM-1 (`ConstraintGlyphs.useTypedField` has
-      // the sketch's). React-dom restores a controlled input to its `value`
-      // PROP right after every `input` event. The new text lives in THIS
-      // component's state, which belongs to the r3f reconciler, not the `Html`
-      // root, so it reaches that root only through `Html`'s layout-effect
-      // `root.render`, at default priority, one macrotask later. Until then the
-      // cell holds the pre-keystroke text with the caret at the end.
-      // MEASURED on `craft9c-hole-gauge.spec.ts` at 4x CPU throttle: over a
-      // selected `12`, `1` gave `1`, the restore put `12` back, and `5` arrived
-      // inside that window, so the cell read `125` and the hole got 125 mm deep.
+      // A controlled cell inside a drei `Html` loses keystrokes (DIM-1, as
+      // `ConstraintGlyphs.useTypedField`). React-dom restores the `value` PROP
+      // right after every `input` event, and the new text reaches the `Html`
+      // root one macrotask later. MEASURED at 4x CPU throttle: over a selected
+      // `12`, `15` typed read `125`, and the hole got 125 mm deep.
       //
       // The sync below runs on every commit of the cell (the ref callback is a
       // new function each render). It writes the node only when `typingRef`
@@ -1257,9 +1251,10 @@ export function ParametricGauge({
     };
   };
 
+  const marked = track.length?.marked === true;
   const hint =
     stepHint ??
-    `Arrow keys step ${track.format(fineStep)}; Shift or Page keys step ${track.format(coarseStep)}. Enter saves.`;
+    `Arrow keys step ${trackStep(track, fineStep)}; Shift or Page keys step ${trackStep(track, coarseStep)}. Enter saves.`;
 
   const dim = free ? LADDER_FREE_DIM : 1;
   const majorOpacity = viewport.manipulator.ladderMajorOpacity * dim;
@@ -1496,7 +1491,9 @@ export function ParametricGauge({
           <GaugeTag
             ref={stripRef}
             data-testid={`${gaugeId}-readout`}
-            {...(tagUnit !== undefined ? { unit: tagUnit } : {})}
+            {...(tagUnit !== undefined && !(marked && typing === null)
+              ? { unit: tagUnit }
+              : {})}
             className={`pointer-events-auto ${tagClassName ?? ""}`}
             placement={placement}
             cells={

@@ -43,8 +43,8 @@ import {
   type AssemblySolve,
 } from "../features/assemblySolve";
 import { missingMaterialNotice } from "../features/materials";
-import { formatCount, formatVec3 } from "../lib/format";
-import { useDocumentLengthUnit } from "../units/documentUnit";
+import { exactVec3, formatCount, formatVec3 } from "../lib/format";
+import { useReadoutUnits } from "../units/documentUnit";
 import { usePanelFolds } from "../features/panelFolds";
 import { BigNumber, CARD_NOTE, PanelHead } from "./inspector/pieces";
 import { SubFaultNotes } from "./SubFaultNote";
@@ -137,8 +137,8 @@ export function AssemblyInspector({
   // Combined-mass / bbox readouts honor the document unit (FINDINGS burn-down
   // 2026-07-25 #7) — the same display-boundary conversion the part inspector
   // does, so an inch assembly and its inch parts speak one convention.
-  const unit = useDocumentLengthUnit();
-  const readout = assemblyReadout(evaluation, unit);
+  const { unit, massUnit, places } = useReadoutUnits();
+  const readout = assemblyReadout(evaluation, unit, places);
   // Mass rides the SAME units seam as the part panel: the wire is canonical
   // grams and the mass unit derives from the document length unit (§5).
   const mass = assemblyMassState(evaluation, instances);
@@ -172,10 +172,14 @@ export function AssemblyInspector({
         {mass.kind === "known" ? (
           <BigNumber
             label="Mass"
-            unit={massUnitFor(unit, mass.massG)}
+            unit={massUnitFor(unit, mass.massG, massUnit)}
             data-testid="assembly-mass"
           >
-            {formatMass(mass.massG, unit, { unitSuffix: false })}
+            {formatMass(mass.massG, unit, {
+              massUnit,
+              decimalPlaces: places,
+              unitSuffix: false,
+            })}
           </BigNumber>
         ) : null}
         {withoutLine}
@@ -191,6 +195,7 @@ export function AssemblyInspector({
         <PanelRow
           label="Size"
           unit={readout.lengthUnit}
+          title={readout.exactExtents}
           data-testid="assembly-extents"
         >
           {readout.extents}
@@ -224,14 +229,16 @@ export function AssemblyInspector({
           <PanelRow
             label="Center of mass"
             unit={readout.lengthUnit}
+            title={exactVec3(centreOfMass, unit, places)}
             data-testid="assembly-center-of-mass"
           >
-            {formatVec3(centreOfMass, unit)}
+            {formatVec3(centreOfMass, unit, places)}
           </PanelRow>
         ) : null}
         <PanelRow
           label="Centroid"
           unit={readout.lengthUnit}
+          title={readout.exactCentroid}
           data-testid="assembly-centroid"
         >
           {readout.centroid}
@@ -335,7 +342,10 @@ export function AssemblyInspector({
               label="Whole assembly"
               summary={
                 mass.kind === "known"
-                  ? formatMass(mass.massG, unit)
+                  ? formatMass(mass.massG, unit, {
+                      massUnit,
+                      decimalPlaces: places,
+                    })
                   : `${readout.volume} ${readout.volumeUnit}`
               }
               open={open.whole}

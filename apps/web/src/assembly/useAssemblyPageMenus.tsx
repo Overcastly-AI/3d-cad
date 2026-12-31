@@ -18,7 +18,7 @@ import type { AssemblyCommand } from "./assemblyCommands";
 import { useEditInPlace } from "./InContextIssues";
 import { isJoint, jointLabels } from "./joints";
 import type { InnerActions } from "./assemblyMenus";
-import type { InnerPart, InnerParts } from "./innerParts";
+import type { InnerParts, InnerRow } from "./innerParts";
 import { mateLabel, mateTags, mateToolLabel } from "./mates";
 import { isParametricMate, useMateAuthoringStore } from "./mateStore";
 import { usePatternPickStore } from "./patternStore";
@@ -52,10 +52,10 @@ export interface AssemblyPageMenusInput extends Pick<
     setVisibilityMode: (id: string, mode: VisibilityMode) => void;
     isolate: (id: string) => void;
     showAll: () => void;
-    modeInside: (part: InnerPart) => VisibilityMode;
-    setModeInside: (part: InnerPart, mode: VisibilityMode) => void;
-    toggleInside: (part: InnerPart) => void;
-    isolateInside: (part: InnerPart) => void;
+    modeInside: (row: InnerRow) => VisibilityMode;
+    setModeInside: (row: InnerRow, mode: VisibilityMode) => void;
+    toggleInside: (row: InnerRow) => void;
+    isolateInside: (row: InnerRow) => void;
   };
   /** What is inside the sub-assemblies. */
   inner: InnerParts;
@@ -142,34 +142,49 @@ export function useAssemblyPageMenus(page: AssemblyPageMenusInput) {
         })
       : navigate({ to: "/parts/$partId", params: { partId: id } }));
 
-  /** The same for a component inside a sub-assembly. */
+  const { setSelected } = page;
+  /** The same for what is inside a sub-assembly. */
   const inside = (
-    part: InnerPart,
+    row: InnerRow,
   ): { visibility: VisibilityMode; actions: InnerActions } => {
-    const [occurrenceId] = inner.drawn(part.path);
+    // Copies of one part are opened as that part.
+    const [first] = row.is === "set" ? row.parts : [row];
+    const alike =
+      row.is === "part" || row.kind === "copies" ? (first ?? null) : null;
+    const own = row.is === "part" && !row.copy ? row : null;
+    const [occurrenceId] = own === null ? [] : inner.drawn(own);
     return {
-      visibility: view.modeInside(part),
+      visibility: view.modeInside(row),
       actions: {
         open:
-          part.kind === "fastener"
+          alike === null || alike.kind === "fastener"
             ? null
-            : () =>
-                openDocument(
-                  part.kind === "part" ? "part" : "assembly",
-                  part.documentId,
-                ),
+            : {
+                kind: alike.kind,
+                run: () =>
+                  openDocument(
+                    alike.kind === "part" ? "part" : "assembly",
+                    alike.documentId,
+                  ),
+              },
         editInPlace:
-          part.kind === "part" && occurrenceId !== undefined
-            ? () => editInPlace(part.documentId, occurrenceId)
+          own?.kind === "part" && occurrenceId !== undefined
+            ? () => editInPlace(own.documentId, occurrenceId)
             : null,
-        openOwner: () => openDocument("assembly", part.owner.documentId),
-        toggleVisibility: () => view.toggleInside(part),
-        isolate: () => view.isolateInside(part),
-        setVisibility: (mode) => view.setModeInside(part, mode),
+        select:
+          row.is === "part"
+            ? null
+            : () => {
+                setSelected(null);
+                useAssemblyBrowserStore.getState().pick(row.key);
+              },
+        openOwner: () => openDocument("assembly", row.owner.documentId),
+        toggleVisibility: () => view.toggleInside(row),
+        isolate: () => view.isolateInside(row),
+        setVisibility: (mode) => view.setModeInside(row, mode),
       },
     };
   };
-  const { setSelected } = page;
 
   /** What can be done with a component: its menu, and the right panel. */
   const component: AssemblyMenusInput["component"] = (
@@ -236,8 +251,8 @@ export function useAssemblyPageMenus(page: AssemblyPageMenusInput) {
     setSelected: page.setSelected,
     dropPress: page.dropPress,
     drawnInside: (key) => {
-      const part = inner.at(key);
-      return part === null ? [] : inner.drawn(part.path);
+      const row = inner.at(key);
+      return row === null ? [] : inner.drawn(row);
     },
     partsList: page.partsList,
     showAll: view.hiddenCount > 0 ? view.showAll : null,

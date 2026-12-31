@@ -52,7 +52,7 @@ import {
 } from "../shortcuts/viewRows";
 import type { VisibilityMode } from "../viewport/instanceVisibility";
 import type { Projection } from "../viewport/viewCommands";
-import type { InnerPart } from "./innerParts";
+import type { InnerRow } from "./innerParts";
 
 export interface AssemblyMenu {
   heading?: ContextMenuHeading | undefined;
@@ -452,9 +452,11 @@ export function copiesMenu(input: CopiesMenuInput): AssemblyMenu {
 /** What can be done with a component of a sub-assembly from out here. */
 export interface InnerActions {
   /** Null for a library fastener, whose part is read-only. */
-  open: (() => void) | null;
-  /** Null for a sub-assembly, and until it is placed. */
+  open: { kind: "part" | "sub-assembly"; run: () => void } | null;
+  /** Null for a sub-assembly, a pattern's copy, and until it is placed. */
   editInPlace: (() => void) | null;
+  /** Pick all that a row stands for; null for a single one. */
+  select: (() => void) | null;
   /** Open the assembly it belongs to. */
   openOwner: () => void;
   toggleVisibility: () => void;
@@ -462,13 +464,26 @@ export interface InnerActions {
   setVisibility: (mode: VisibilityMode) => void;
 }
 
+/** Where what changes the sub-assembly's document is done. */
+function innerNote(row: InnerRow): string {
+  const { name } = row.owner;
+  if (row.is === "part")
+    return row.copy
+      ? `A copy. Its pattern or mirror is changed in ${name}.`
+      : `Remove it, ground it or change its joints in ${name}.`;
+  return row.kind === "pattern" || row.kind === "mirror"
+    ? `This ${row.kind} is changed in ${name}.`
+    : `Remove them, ground them or change their joints in ${name}.`;
+}
+
 /** A component of a sub-assembly. It is one of another document's, so what
  * changes that document is said to be there, and one row goes there. */
 export function innerMenu(
-  part: InnerPart,
+  part: InnerRow,
   visibility: VisibilityMode,
   actions: InnerActions,
 ): AssemblyMenu {
+  const all = part.is === "set";
   const hidden = visibility === "hidden";
   const ghost = visibility === "ghost";
   const row = (
@@ -491,7 +506,7 @@ export function innerMenu(
   return {
     heading: { label: part.name, detail: `In ${part.owner.name}` },
     note: {
-      text: `Remove it, ground it or change its joints in ${part.owner.name}.`,
+      text: innerNote(part),
       tone: "quiet",
       "data-testid": "inner-ctx-note",
     },
@@ -499,6 +514,7 @@ export function innerMenu(
       {
         key: "edit",
         items: [
+          ...row("select", "Select all", <CheckIcon />, actions.select),
           ...row(
             "edit-in-place",
             "Edit in place",
@@ -507,9 +523,11 @@ export function innerMenu(
           ),
           ...row(
             "open",
-            part.kind === "sub-assembly" ? "Open assembly" : "Open part",
+            actions.open?.kind === "sub-assembly"
+              ? "Open assembly"
+              : "Open part",
             <ExpandIcon />,
-            actions.open,
+            actions.open?.run ?? null,
           ),
           ...row(
             "open-owner",
@@ -524,11 +542,16 @@ export function innerMenu(
         items: [
           ...row(
             "hide",
-            hidden ? "Show" : "Hide",
+            `${hidden ? "Show" : "Hide"}${all ? " all" : ""}`,
             hidden ? <EyeIcon /> : <EyeOffIcon />,
             actions.toggleVisibility,
           ),
-          ...row("isolate", "Isolate", <IsolateIcon />, actions.isolate),
+          ...row(
+            "isolate",
+            all ? "Isolate all" : "Isolate",
+            <IsolateIcon />,
+            actions.isolate,
+          ),
           ...row(
             "ghost",
             ghost ? "Solid" : "Ghost",

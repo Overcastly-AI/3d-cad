@@ -46,13 +46,15 @@ from geometry.sheet_metal.resolve import (
 from geometry.sheet_metal.unfold import (
     BendProvenance,
     CornerRelief,
-    UnfoldFoldBackError,
-    UnfoldOverlapError,
     UnfoldScopeError,
-    UnfoldStarError,
     bend_allowance,
     unfold_l_bracket,
     unfold_sheet_metal,
+)
+from geometry.sheet_metal.unfold_errors import (
+    UnfoldFoldBackError,
+    UnfoldOverlapError,
+    UnfoldStarError,
 )
 
 __all__ = [

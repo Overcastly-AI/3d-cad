@@ -30,6 +30,8 @@ import {
   MAX_DEPTH_MM,
   MIN_DEPTH_MM,
 } from "./extrudeHandle";
+import { useReadoutUnits } from "../units/documentUnit";
+import { withLengths } from "./gaugeText";
 import { ParametricGauge } from "./ParametricGauge";
 import type { ProfileRegion } from "./profileLoops";
 
@@ -62,6 +64,7 @@ export function ExtrudeDragHandle({
   unit,
   onDepthChange,
 }: ExtrudeDragHandleProps) {
+  const { places } = useReadoutUnits();
   const symmetric = extent === "symmetric";
   const axis = useMemo(
     () => handleAxis(basis, symmetric ? "normal" : direction, regions),
@@ -72,8 +75,8 @@ export function ExtrudeDragHandle({
   // render would rebuild both on every frame of a drag — which is the
   // allocation in the render loop the viewport rules forbid.
   const track = useMemo(
-    () => extrudeTrack(axis, basis, unit, symmetric),
-    [axis, basis, unit, symmetric],
+    () => withLengths(extrudeTrack(axis, basis, unit, symmetric), unit, places),
+    [axis, basis, unit, symmetric, places],
   );
 
   if (regions.length === 0 || depthMm <= 0) return null;
