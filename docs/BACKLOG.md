@@ -139,6 +139,11 @@ Then bike gaps, hard-parts blockers and speed.
       (`hard-parts-2026-10-01/bracket-flat-pattern-refused.png`). _Accept:_ the
       bracket (two 90° flanges, a relieved centered 45° flange, a hem and a
       hole) unfolds with its hole, matching a hand-calculated flat length.
+- [ ] **FLAT-PATTERN-OPEN-CUTS**: a notch in a rim, a cut-off corner or a window
+      across a bend, cut after the last fold, has no place on the blank. It was left
+      out silently until December 2026; now the flat pattern is refused. _Accept:_
+      the four cases in `test_sheet_metal_lost_cuts.py` unfold with the cut, at the
+      hand-calculated place.
 - [ ] **LOFT-SHELL**: Shell on a round-to-square loft fails (`StdFail_NotDone`)
       at 1 and 2 mm, and the message blames the thickness. _Accept:_ the hard-parts
       duct shells at 2 mm with both ends open, or the refusal names the loft faces;

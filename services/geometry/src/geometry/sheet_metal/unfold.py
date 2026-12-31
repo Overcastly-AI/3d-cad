@@ -45,6 +45,7 @@ from geometry.kernel.faces import planar_signatures_match
 from geometry.kernel.types import BodyShape
 from geometry.sheet_metal.cutouts import (
     DevelopedRegion,
+    UnfoldCutoutError,
     develop_cutouts,
     parallel_star_regions,
 )
@@ -318,8 +319,10 @@ def unfold_sheet_metal(
             match the live body's bend faces (a cut/modification altered a fold
             after it was authored — the WF-1 honest reject).
         UnfoldCutoutError: the part has an interior cut (hole / slot / cutout) this
-            development cannot place — see :mod:`geometry.sheet_metal.cutouts`. A blank
-            with its holes missing looks finished and cuts as scrap, so it is refused.
+            development cannot place — see :mod:`geometry.sheet_metal.cutouts` — or the
+            blank does not account for all of the part's material (an open notch, a cut
+            corner, a window across a bend). A blank with its cuts missing looks
+            finished and cuts as scrap, so it is refused.
     """
     development = _develop_flat_pattern(
         body, bends, thickness_mm, default_k_factor, reliefs
@@ -334,6 +337,8 @@ def unfold_sheet_metal(
     cuts = develop_cutouts(
         live_body if live_body is not None else body, development.regions
     )
+    if live_body is not None:
+        _check_no_material_lost(live_body, pattern, cuts.loop_area_mm2)
     if not cuts.edges and cuts.area_delta_mm2 == 0.0:
         return pattern
     return replace(
@@ -426,15 +431,13 @@ def _develop_flat_pattern(
                     "flanges. Remove the relief, or the outer flange."
                 )
             star, returns = partitioned
-            return _Development(
-                _unfold_nonparallel_relieved(
-                    star,
-                    base_rec,
-                    thickness_mm,
-                    default_k_factor,
-                    reliefs,
-                    returns=returns,
-                )
+            return _unfold_nonparallel_relieved(
+                star,
+                base_rec,
+                thickness_mm,
+                default_k_factor,
+                reliefs,
+                returns=returns,
             )
         return _Development(
             _unfold_bend_tree(body, bends, thickness_mm, default_k_factor)
@@ -445,10 +448,8 @@ def _develop_flat_pattern(
         # each named corner loses a size x size square, the two adjacent flanges are
         # inset, and the outline gains the reentrant notch. Only runs when a relief
         # is supplied, so every non-relieved golden takes the verbatim paths below.
-        return _Development(
-            _unfold_nonparallel_relieved(
-                resolved, base_rec, thickness_mm, default_k_factor, reliefs
-            )
+        return _unfold_nonparallel_relieved(
+            resolved, base_rec, thickness_mm, default_k_factor, reliefs
         )
 
     # WIDTH EXTENTS (§4.5.3): a depth-1 star with a PARTIAL-width flange (one that
@@ -466,9 +467,7 @@ def _develop_flat_pattern(
         except UnfoldStarError:
             partial = False  # unframeable base: the legacy paths own the outcome
     if partial:
-        return _Development(
-            _unfold_partial_star(resolved, base_rec, thickness_mm, default_k_factor)
-        )
+        return _unfold_partial_star(resolved, base_rec, thickness_mm, default_k_factor)
 
     # A depth-1 star is PARALLEL (all bend axes share one direction → a 1D strip,
     # the L-bracket / U-channel) or NON-PARALLEL (flanges off perpendicular edges
@@ -485,10 +484,8 @@ def _develop_flat_pattern(
         return _unfold_parallel(
             resolved, base_rec, base_normal, thickness_mm, default_k_factor
         )
-    return _Development(
-        _unfold_nonparallel(
-            resolved, base_rec, base_normal, thickness_mm, default_k_factor
-        )
+    return _unfold_nonparallel(
+        resolved, base_rec, base_normal, thickness_mm, default_k_factor
     )
 
 
@@ -577,6 +574,61 @@ def _check_live_fold_back(
                     f"{live_w:.6g} mm wide after it was folded. Give the flange its "
                     "final width instead of cutting it."
                 )
+
+
+#: Part volume the blank may leave unexplained, relative to the whole part. Both sides
+#: are closed forms of planes and coaxial cylinders; see the measured residuals in
+#: ``test_sheet_metal_lost_cuts``. A 1 mm notch in a 1 mm sheet is far above it.
+_LOST_MATERIAL_REL_TOL = 1e-8
+
+
+def _outline_area(pattern: FlatPattern) -> float:
+    """The area inside the blank's outer outline (one closed loop of lines)."""
+    segs = [((e.x1, e.y1), (e.x2, e.y2)) for e in pattern.outline if e.role == "body"]
+    start, tail = segs.pop(0)
+    twice = start[0] * tail[1] - tail[0] * start[1]
+    while segs:
+        # The outlines are exact shared corners up to float noise, so nearest is next.
+        index, flip = min(
+            ((i, flip) for i in range(len(segs)) for flip in (0, 1)),
+            key=lambda c: math.dist(tail, segs[c[0]][c[1]]),
+        )
+        head = segs.pop(index)[1 - flip]
+        twice += tail[0] * head[1] - head[0] * tail[1]
+        tail = head
+    return abs(twice) / 2.0
+
+
+def _check_no_material_lost(
+    body: BodyShape, pattern: FlatPattern, loop_area_mm2: float
+) -> None:
+    """The blank must fold back to ALL of the part's material, or be refused.
+
+    The layouts place each flange from its length and width, and the cutouts come from
+    closed loops inside one flat face. A cut that opens the outline (a slot in a rim, a
+    corner cut off) or crosses a bend line is neither, and used to be left out without
+    a word. The volume is an exact witness: blank area times thickness, plus, per bend,
+    the difference between the neutral line (K) and the middle of the sheet (0.5).
+    """
+    t = pattern.thickness_mm
+    folded = t * (_outline_area(pattern) - loop_area_mm2) + sum(
+        b.width_mm * t * t * math.radians(b.angle_deg) * (0.5 - b.k_factor)
+        for b in pattern.bends
+    )
+    lost = folded - float(body.volume)
+    if abs(lost) <= _LOST_MATERIAL_REL_TOL * folded:
+        return
+    if lost < 0.0:
+        raise UnfoldCutoutError(
+            "The flat pattern cannot be made: the part has more material than its "
+            "flanges fold up from. Remove what was added to the sheet, or export the "
+            "folded body."
+        )
+    raise UnfoldCutoutError(
+        "The flat pattern cannot be made: a notch, a cut-off corner or a cut across a "
+        "bend cannot be laid flat yet. Keep cuts inside one flat face, or export the "
+        "folded body."
+    )
 
 
 #: Type alias for a resolved bend: (base_rec, moving_rec, axis_dir, angle_rad, prov).
@@ -876,6 +928,11 @@ def _base_frame(base_rec: FlangeFaceRecord) -> _BaseFrame:
             "The flat pattern cannot be made: the base flange's sides are not "
             "square to each other. Use a rectangular base flange."
         )
+    # Draw the blank as seen from `normal`, the side the bend table calls "up".
+    # The sorted pair alone is left-handed on an XY base: the outline came out
+    # mirrored against its own labels, so folding it as labeled made the other hand.
+    if x2.cross(y2).dot(normal) < 0.0:
+        x2, y2 = y2, x2
     verts = [Vector(v.X, v.Y, v.Z) for v in base_rec.face.vertices()]
     px = [v.dot(x2) for v in verts]
     py = [v.dot(y2) for v in verts]
@@ -997,13 +1054,90 @@ def _build_arms(
     return frame, arms
 
 
+def _arm_regions(
+    placed: list[tuple[_Resolved, _Arm]],
+    base_rec: FlangeFaceRecord,
+    frame: _BaseFrame,
+    *,
+    thickness_mm: float,
+    origin: Vec2,
+    base_area_mm2: float,
+    leg_areas_mm2: list[float],
+) -> tuple[DevelopedRegion, ...]:
+    """The 3D-to-blank map of the base and of each arm's leg (interior cuts, DXF-4).
+
+    *origin* is the frame point the layout shifted to (0, 0). The areas are what the
+    layout charged for each region, so the blank can be reconciled with the live body.
+    A bend keeps the coordinate along its own axis; away from the bend, a leg starts at
+    its tangent line, which is where the bend axis projects onto the leg's plane.
+    """
+
+    def vec3(v: Vector) -> Vec3f:
+        return (v.X, v.Y, v.Z)
+
+    dx, dy = origin
+    regions = [
+        DevelopedRegion(
+            normal=base_rec.normal,
+            plane_point=base_rec.centroid,
+            thickness_mm=thickness_mm,
+            u_dir=vec3(frame.x2),
+            v_dir=vec3(frame.y2),
+            u_ref=frame.x_min,
+            u_anchor=-dx,
+            u_sign=1.0,
+            v_ref=frame.y_min,
+            v_anchor=-dy,
+            u_span=(-dx, frame.wx - dx),
+            v_span=(-dy, frame.wy - dy),
+            layout_area_mm2=base_area_mm2,
+        )
+    ]
+    for ((_base, leg, _axis, _angle, prov), arm), area in zip(
+        placed, leg_areas_mm2, strict=True
+    ):
+        ao = prov.cyl_signature.axis_origin
+        axis_origin = Vector(ao.x, ao.y, ao.z)
+        edge_dir = frame.y2 if arm.axis == 0 else frame.x2
+        # The direction in the leg's plane that develops toward +u (or +v): away from
+        # the bend on a positive arm, back toward it on a negative one.
+        run = edge_dir.cross(Vector(*leg.normal)).normalized()
+        if (Vector(*leg.centroid) - axis_origin).dot(run) * arm.sign < 0.0:
+            run = run * -1.0
+        tangent = axis_origin.dot(run)
+        near = arm.fold + arm.sign * arm.allowance_mm
+        far = near + arm.sign * arm.leg_mm
+        along = (min(near, far), max(near, far))
+        across = (arm.span0, arm.span1)
+        flat_x = arm.axis == 0
+        us, vs = (along, across) if flat_x else (across, along)
+        regions.append(
+            DevelopedRegion(
+                normal=leg.normal,
+                plane_point=leg.centroid,
+                thickness_mm=thickness_mm,
+                u_dir=vec3(run if flat_x else edge_dir),
+                v_dir=vec3(edge_dir if flat_x else run),
+                u_ref=tangent if flat_x else frame.x_min,
+                u_anchor=(near if flat_x else 0.0) - dx,
+                u_sign=1.0,
+                v_ref=frame.y_min if flat_x else tangent,
+                v_anchor=(0.0 if flat_x else near) - dy,
+                u_span=(us[0] - dx, us[1] - dx),
+                v_span=(vs[0] - dy, vs[1] - dy),
+                layout_area_mm2=area,
+            )
+        )
+    return tuple(regions)
+
+
 def _unfold_nonparallel(
     resolved: list[_Resolved],
     base_rec: FlangeFaceRecord,
     base_normal: Vector,
     thickness_mm: float,
     default_k_factor: float,
-) -> FlatPattern:
+) -> _Development:
     """Lay out a NON-PARALLEL depth-1 star (a tray / pan) as a 2D plus/cross.
 
     Each flange is placed as an axis-aligned arm off its base-rectangle side, the
@@ -1015,14 +1149,30 @@ def _unfold_nonparallel(
     frame, arms = _build_arms(resolved, base_rec, thickness_mm)
 
     # Deterministic order: by (axis, outward sign, position along the fold edge).
-    arms.sort(key=lambda a: (a.axis, a.sign, a.span0, a.span1))
+    placed = sorted(
+        zip(resolved, arms, strict=True),
+        key=lambda p: (p[1].axis, p[1].sign, p[1].span0, p[1].span1),
+    )
+    arms = [arm for _entry, arm in placed]
 
-    return _emit_plus_pattern(
+    pattern, origin = _emit_plus_pattern(
         arms,
         frame,
         thickness_mm=thickness_mm,
         default_k_factor=default_k_factor,
         base_area=base_rec.area_mm2,
+    )
+    return _Development(
+        pattern,
+        _arm_regions(
+            placed,
+            base_rec,
+            frame,
+            thickness_mm=thickness_mm,
+            origin=origin,
+            base_area_mm2=base_rec.area_mm2,
+            leg_areas_mm2=[a.area_mm2 for a in arms],
+        ),
     )
 
 
@@ -1072,8 +1222,10 @@ def _emit_plus_pattern(
     thickness_mm: float,
     default_k_factor: float,
     base_area: float,
-) -> FlatPattern:
+) -> tuple[FlatPattern, Vec2]:
     """Assemble the plus/cross outline + bend table from the placed arms.
+
+    Also returns the frame point the blank's origin sits at, for :func:`_arm_regions`.
 
     Coordinates are shifted so the whole blank sits in the positive quadrant with
     its bounding box at the origin — ``flat_length_mm`` / ``bend_width_mm`` are the
@@ -1172,7 +1324,7 @@ def _emit_plus_pattern(
         )
 
     flat_area = base_area + sum(a.area_mm2 + a.allowance_mm * a.width_mm for a in arms)
-    return FlatPattern(
+    pattern = FlatPattern(
         thickness_mm=thickness_mm,
         k_factor=default_k_factor,
         flat_length_mm=max(xs) - min(xs),
@@ -1181,6 +1333,7 @@ def _emit_plus_pattern(
         outline=tuple(outline),
         bends=tuple(bend_lines),
     )
+    return pattern, (dx, dy)
 
 
 # --- Corner relief (§4.4): the relieved depth-1 tray flat pattern ------------------
@@ -1336,7 +1489,7 @@ def _unfold_nonparallel_relieved(
     default_k_factor: float,
     reliefs: list[CornerRelief],
     returns: list[tuple[int, _Resolved]] | None = None,
-) -> FlatPattern:
+) -> _Development:
     """Lay out a RELIEVED depth-1 tray (§4.4): the plus-pattern with corner notches.
 
     Each relief removes a ``size x size`` square at the shared base corner of its two
@@ -1592,7 +1745,7 @@ def _unfold_nonparallel_relieved(
         ext.area_mm2 + ext.allowance_mm * (ext.span1 - ext.span0)
         for ext in extensions.values()
     )
-    return FlatPattern(
+    pattern = FlatPattern(
         thickness_mm=thickness_mm,
         k_factor=default_k_factor,
         flat_length_mm=max(all_x) - min(all_x),
@@ -1600,6 +1753,21 @@ def _unfold_nonparallel_relieved(
         bend_width_mm=max(all_y) - min(all_y),
         outline=tuple(outline),
         bends=tuple(bend_lines),
+    )
+    return _Development(
+        pattern,
+        _arm_regions(
+            list(zip(resolved, arms, strict=True)),
+            base_rec,
+            frame,
+            thickness_mm=thickness_mm,
+            origin=(dx, dy),
+            base_area_mm2=base_area,
+            leg_areas_mm2=[
+                (a.span1 - a.span0) * a.leg_mm - sum(nt.size**2 for nt in nlist)
+                for a, nlist in zip(arms, arm_notches, strict=True)
+            ],
+        ),
     )
 
 
@@ -2384,7 +2552,7 @@ def _unfold_partial_star(
     base_rec: FlangeFaceRecord,
     thickness_mm: float,
     default_k_factor: float,
-) -> FlatPattern:
+) -> _Development:
     """Develop a depth-1 star with PARTIAL-width flange(s) / a non-rectangular
     rectilinear base into its :class:`FlatPattern` (§4.5.3).
 
@@ -2398,20 +2566,18 @@ def _unfold_partial_star(
     assembly, no unordered iteration.
 
     Raises:
-        UnfoldStarError: an angled / non-rectilinear-outline base, a base flat
-            with interior holes, a non-axis-aligned bend, or a development that
+        UnfoldStarError: an angled / non-rectilinear-outline base, a
+            non-axis-aligned bend, or a development that
             does not tile a single closed blank (§4.5.3 typed rejects).
     """
     frame = _base_frame(base_rec)
-    if base_rec.face.inner_wires():
-        raise UnfoldStarError(
-            "The flat pattern cannot be made: a partial-width flange on a base "
-            "with holes cannot be laid flat yet. Give the flange the full width, "
-            "or remove the holes."
-        )
     segs = _base_outline_segments_2d(base_rec, frame)
     arms = _build_partial_arms(resolved, base_rec, frame, thickness_mm)
-    arms.sort(key=lambda a: (a.axis, a.sign, a.fold, a.span0, a.span1))
+    placed = sorted(
+        zip(resolved, arms, strict=True),
+        key=lambda p: (p[1].axis, p[1].sign, p[1].fold, p[1].span0, p[1].span1),
+    )
+    arms = [arm for _entry, arm in placed]
 
     rects: list[_Rect] = _polygon_cells(segs)
     for a in arms:
@@ -2477,7 +2643,7 @@ def _unfold_partial_star(
     flat_area = base_rec.area_mm2 + sum(
         a.area_mm2 + a.allowance_mm * a.width_mm for a in arms
     )
-    return FlatPattern(
+    pattern = FlatPattern(
         thickness_mm=thickness_mm,
         k_factor=default_k_factor,
         flat_length_mm=max(all_x) - min(all_x),
@@ -2485,4 +2651,16 @@ def _unfold_partial_star(
         bend_width_mm=max(all_y) - min(all_y),
         outline=tuple(outline),
         bends=tuple(bend_lines),
+    )
+    return _Development(
+        pattern,
+        _arm_regions(
+            placed,
+            base_rec,
+            frame,
+            thickness_mm=thickness_mm,
+            origin=(dx, dy),
+            base_area_mm2=base_rec.area_mm2,
+            leg_areas_mm2=[a.area_mm2 for a in arms],
+        ),
     )
