@@ -552,8 +552,10 @@ class _Ladder:
 
     keys: Sequence[str]
     speculative: bool
-    #: Leave the checkpoints of live work where they are (:mod:`.step_bodies`).
+    #: For :mod:`.step_bodies`: leave the checkpoints of live work where they are, and
+    #: show the state after each feature before a rung makes it a copy of itself.
     borrow: bool = False
+    seen: Callable[[EvaluationState], None] | None = None
 
 
 def _climb_rung(
@@ -732,6 +734,8 @@ def _dispatch_prefix(
         if position in known and unrepeatable:
             state.failure_may_not_repeat = True
         position += 1
+        if ladder.seen is not None:
+            ladder.seen(state)
         if position % _REBUILD_CACHE.rung_spacing == 0:
             rung = (
                 position,

@@ -28,6 +28,7 @@ from typing import Any, Final
 from build123d import Compound, Solid
 from OCP.BRepAlgoAPI import BRepAlgoAPI_Cut
 from OCP.TopTools import TopTools_ListOfShape
+from py_kit.logging import get_logger
 
 from geometry.kernel.fillet_isolation import (
     BlendCrashed,
@@ -43,6 +44,8 @@ from geometry.kernel.healing import shape_volume
 from geometry.kernel.provenance import FaceProvenance, attribute_faces
 from geometry.kernel.tessellate import tessellate_glb
 from geometry.kernel.types import BodyShape
+
+_logger = get_logger("geometry.kernel")
 
 STEP_OP: Final = "step-pieces"
 
@@ -112,6 +115,9 @@ class StepMeshes:
     solids_ok: bool
 
 
+NO_MESHES: Final = StepMeshes(None, None, None, None, 0.0, 0.0, solids_ok=True)
+
+
 def one_shape(bodies: Sequence[BodyShape]) -> BodyShape:
     """The bodies as ONE shape: the bare solid of a single one, or a flat compound
     of every body's lumps (multi-body §MB-4)."""
@@ -165,6 +171,8 @@ def mesh_step(
     reply, blob = answer
     if reply.get("status") != "ok":
         raise BlendFailed(str(reply.get("error", "unknown")))
+    if not reply["solids_ok"]:
+        _logger.warning("step_solids_failed", reason=reply.get("why") or "crashed")
     parts: list[bytes | None] = []
     at = 0
     for size in reply["sizes"]:
@@ -201,16 +209,21 @@ def serve_step(header: dict[str, Any], data: bytes) -> bytes:
         saved_after = SavedBodies(data[split:], tuple(header["kinds"][1]))
         added = removed = b""
         volumes = (0.0, 0.0)
-        solids_ok = True
+        solids_ok, why = True, ""
         # Each job loads bodies of its own: a boolean may rewrite its arguments and
         # a mesh leaves its triangles on them, so what one job makes would depend
         # on which others were asked for.
         if want_solids:
             before, after = saved_before.load(), saved_after.load()
-            pieces = _pieces(
-                [before[i] for i in header["touched"][0]],
-                [after[i] for i in header["touched"][1]],
-            )
+            pieces = None
+            try:
+                pieces = _pieces(
+                    [before[i] for i in header["touched"][0]],
+                    [after[i] for i in header["touched"][1]],
+                )
+                why = "volumes do not add up"
+            except Exception as exc:  # OCCT failure modes are not a stable taxonomy
+                why = f"{type(exc).__name__}: {exc}"
             solids_ok = pieces is not None
             if pieces is not None:
                 volumes = (pieces.added_mm3, pieces.removed_mm3)
@@ -236,6 +249,7 @@ def serve_step(header: dict[str, Any], data: bytes) -> bytes:
         "added_mm3": volumes[0],
         "removed_mm3": volumes[1],
         "solids_ok": solids_ok,
+        "why": why,
     }
     return encode_frame(reply, b"".join(blobs))
 
@@ -251,12 +265,9 @@ class _Pieces:
 def _pieces(before: list[BodyShape], after: list[BodyShape]) -> _Pieces | None:
     """What *after* has that *before* has not and the reverse; ``None`` when the two
     do not account for the change in volume, so one of them is wrong."""
-    try:
-        added, removed = _minus(after, before), _minus(before, after)
-        gained, lost = _volume(added), _volume(removed)
-        had, has = _volume(before), _volume(after)
-    except Exception:  # OCCT failure modes are not a stable taxonomy
-        return None
+    added, removed = _minus(after, before), _minus(before, after)
+    gained, lost = _volume(added), _volume(removed)
+    had, has = _volume(before), _volume(after)
     slack = max(_BALANCE_FLOOR_MM3, _BALANCE_SHARE * max(had, has))
     if min(gained, lost) < -slack or abs((gained - lost) - (has - had)) > slack:
         return None
@@ -293,7 +304,7 @@ def _minus(bodies: list[BodyShape], others: list[BodyShape]) -> list[BodyShape]:
     cut.SetTools(cutters)
     cut.SetRunParallel(False)
     cut.Build()
-    if cut.HasErrors():
+    if not cut.IsDone():
         raise RuntimeError("the difference of the two bodies failed")
     return list(Compound(make_compound([cut.Shape()])).solids())
 

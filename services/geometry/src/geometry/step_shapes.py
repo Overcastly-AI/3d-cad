@@ -29,7 +29,7 @@ from loft_wire.step_shapes import (
 from geometry.drawing_store import ARTIFACT_REVISION
 from geometry.features.step_bodies import ReplayedStep, StepStatus, replay_step
 from geometry.features.tree import features_have_twist
-from geometry.kernel.step_pieces import mesh_step
+from geometry.kernel.step_pieces import NO_MESHES, mesh_step
 from geometry.mesh_store import fetch_mesh_glb, store_side_mesh
 from geometry.rebuild_cache import prefix_keys
 
@@ -70,6 +70,9 @@ class _Held:
         self._lock = threading.Lock()
         self._answers: OrderedDict[str, _Answer] = OrderedDict()
         self._steps: OrderedDict[str, ReplayedStep] = OrderedDict()
+        #: The mesh of a body set, by its bytes: a sketch and the cut made with it
+        #: have the same part before them.
+        self._meshes: OrderedDict[str, str] = OrderedDict()
 
     def answer(self, key: str) -> _Answer | None:
         with self._lock:
@@ -84,6 +87,16 @@ class _Held:
             if step is not None:
                 self._steps.move_to_end(key)
             return step
+
+    def mesh(self, drawn: str) -> str | None:
+        with self._lock:
+            return self._meshes.get(drawn)
+
+    def keep_mesh(self, drawn: str, mesh_id: str) -> None:
+        with self._lock:
+            self._meshes[drawn] = mesh_id
+            while len(self._meshes) > _ANSWERS_MAX:
+                self._meshes.popitem(last=False)
 
     def keep_answer(self, key: str, answer: _Answer) -> None:
         with self._lock:
@@ -105,6 +118,7 @@ class _Held:
         with self._lock:
             self._answers.clear()
             self._steps.clear()
+            self._meshes.clear()
 
 
 _HELD = _Held()
@@ -152,24 +166,33 @@ def shape_of_step(
     changed = step.bodies.after is not None
     long_part = len(request.tree.features) > STEP_SHAPE_SOLIDS_AT_ONCE
     later = changed and long_part and not request.solids
-    known = _HELD.answer(key)
-    before = None if known is None else known.before
+    deflection = request.tree.linear_deflection
+    twisted = features_have_twist(request.tree.features[: request.end])
+    saved = step.bodies.before
+    drawn = hashlib.sha256(
+        f"{deflection}/{twisted}/{saved.kinds}/".encode() + saved.data
+    ).hexdigest()
+    before = _HELD.mesh(drawn)
     if before is not None and fetch_mesh_glb(before) is None:
         before = None
-    has_body = bool(step.bodies.before.kinds)
-    meshes = mesh_step(
-        step.bodies,
-        request.tree.linear_deflection,
-        before=has_body and before is None,
-        faces=later,
-        solids=not later,
-        twisted=features_have_twist(request.tree.features[: request.end]),
-        stop=stop,
-    )
-    if meshes is None:
-        return None
+    draw_before = bool(saved.kinds) and before is None
+    meshes = NO_MESHES
+    if draw_before or changed:
+        made = mesh_step(
+            step.bodies,
+            deflection,
+            before=draw_before,
+            faces=later,
+            solids=not later,
+            twisted=twisted,
+            stop=stop,
+        )
+        if made is None:
+            return None
+        meshes = made
     if meshes.before is not None:
         before = store_side_mesh(meshes.before)
+        _HELD.keep_mesh(drawn, before)
     answer = _Answer(status=step.status, before=before)
     if later or not meshes.solids_ok:
         answer = replace(

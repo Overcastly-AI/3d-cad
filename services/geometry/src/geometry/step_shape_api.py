@@ -45,7 +45,7 @@ _TURN_ATTR: Final = "step_shape_turn"
 
 
 def _turn(request: Request) -> asyncio.Lock:
-    """One hover at a time per worker; the others wait in order."""
+    """One hover at a time per worker."""
     turn: asyncio.Lock | None = getattr(request.app.state, _TURN_ATTR, None)
     if turn is None:
         turn = asyncio.Lock()

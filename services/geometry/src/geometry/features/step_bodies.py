@@ -108,7 +108,15 @@ def _replay(
     broke."""
     scope = _tool_scope_ids(request)
     keys, long_way = _REBUILD_CACHE.lineage(prefix_keys(request, capture_scope=scope))
-    ladder = _Ladder(keys, speculative=True, borrow=True)
+    # The bodies after the last feature built. After every eighth the state becomes a
+    # copy, in which a body the step left alone is no longer the same object.
+    built: dict[uuid.UUID, BodyShape] = {}
+
+    def seen(now: EvaluationState) -> None:
+        built.clear()
+        built.update(now.bodies)
+
+    ladder = _Ladder(keys, speculative=True, borrow=True, seen=seen)
     resumed = _resume(keys, start)
     if resumed is None:
         state = EvaluationState(
@@ -172,7 +180,7 @@ def _replay(
             for item in request.features[start:end]
         )
         bodies = (
-            _around(before, bodies_before, state.bodies)
+            _around(before, bodies_before, built)
             if changed
             else StepBodies(before=before, after=None)
         )
@@ -196,18 +204,14 @@ def _around(
     old: dict[uuid.UUID, BodyShape],
     new: dict[uuid.UUID, BodyShape],
 ) -> StepBodies:
-    after = SavedBodies.of(list(new.values()))
     alike = {key for key, body in new.items() if key in old and _same(old[key], body)}
     return StepBodies(
         before=before,
-        after=after,
+        after=SavedBodies.of(list(new.values())),
         touched_before=tuple(i for i, key in enumerate(old) if key not in alike),
         touched_after=tuple(i for i, key in enumerate(new) if key not in alike),
     )
 
 
 def _same(old: BodyShape, new: BodyShape) -> bool:
-    """Whether the step left this body alone. After every eighth feature the state
-    is a copy of itself, so then it is the same bytes rather than the same object."""
-    same = cast(bool, old.wrapped.IsSame(new.wrapped))  # pyright: ignore[reportUnknownMemberType]
-    return same or SavedBodies.of([old]) == SavedBodies.of([new])
+    return cast(bool, old.wrapped.IsSame(new.wrapped))  # pyright: ignore[reportUnknownMemberType]
