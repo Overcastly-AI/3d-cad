@@ -101,7 +101,7 @@ export function HistoryErrorAlert({
         {verb}{" "}
         {{ failed: "failed", resynced: "did not run", kept: "done" }[tone]}
       </span>
-      <span className="mt-1 block font-body text-xs text-mist">
+      <span className="mt-1 block break-words font-body text-xs text-mist">
         {error.message}
       </span>
       <button

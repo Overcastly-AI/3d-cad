@@ -82,6 +82,19 @@ it("reads a removal's version from its address, and a fastener's from its graph"
   expect(own("a")).toEqual([4, 5]);
 });
 
+it("notes a part moved out of or into an assembly on the assembly", async () => {
+  answers = [[200, { doc_version: 4 }]];
+  await client.POST(
+    "/api/v1/assemblies/{assembly_id}/parts/{part_id}/copy-here",
+    {
+      params: { path: { assembly_id: "a", part_id: "p" } },
+      body: { expected_version: 3 },
+    },
+  );
+  expect(own("a")).toEqual([4]);
+  expect(own("p")).toEqual([]);
+});
+
 it("notes nothing for a refusal, a lost reply or a write that changed nothing", async () => {
   answers = [
     [409, { tree_version: 8 }],

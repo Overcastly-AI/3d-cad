@@ -54,7 +54,12 @@ it("keeps the part's name on Enter, and files it where it is told", () => {
 
 it("says under the name why it was refused, and asks for one", () => {
   const { onSave } = show(
-    { error: "There is already a part named Leaf A" },
+    {
+      error: {
+        field: "name",
+        message: "There is already a part named Leaf A",
+      },
+    },
     [],
   );
   expect(screen.queryByLabelText("Folder")).toBeNull();
@@ -64,6 +69,20 @@ it("says under the name why it was refused, and asks for one", () => {
   fireEvent.submit(screen.getByRole("dialog"));
   expect(onSave).not.toHaveBeenCalled();
   expect(name).toHaveAccessibleDescription("Name the part.");
+});
+
+it("says a folder that is gone under Folder, until another is chosen", () => {
+  const { onSave } = show({
+    error: { field: "folder", message: "Folder not found." },
+  });
+  const folder = screen.getByLabelText("Folder");
+  expect(folder).toHaveFocus();
+  expect(folder).toHaveAccessibleDescription("Folder not found.");
+  expect(screen.getByLabelText("Name")).not.toHaveAccessibleDescription();
+  fireEvent.change(folder, { target: { value: "f1" } });
+  expect(folder).not.toHaveAccessibleDescription();
+  fireEvent.submit(screen.getByRole("dialog"));
+  expect(onSave).toHaveBeenCalledWith("Leaf A", "f1");
 });
 
 it("cannot be closed over a save that has been sent", () => {

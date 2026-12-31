@@ -14,6 +14,12 @@ import { containFocus } from "./dialogKeys";
 /** The wire's limit (loft_wire.parts). */
 const PART_NAME_MAX = 200;
 
+/** Why a save was refused, in a sentence, and the field it is about. */
+export interface SaveOutRefusal {
+  field: "name" | "folder";
+  message: string;
+}
+
 export function SavePartOutDialog({
   assemblyName,
   defaultName,
@@ -29,21 +35,29 @@ export function SavePartOutDialog({
   /** How many components show the part. */
   count: number;
   pending: boolean;
-  /** Why the last try was refused, in a sentence. */
-  error: string | null;
+  /** Why the last try was refused. */
+  error: SaveOutRefusal | null;
   onSave: (name: string, folderId: string | null) => void;
   onCancel: () => void;
 }) {
   const panelRef = useRef<HTMLFormElement>(null);
   const nameRef = useRef<HTMLInputElement>(null);
+  const folderRef = useRef<HTMLSelectElement>(null);
   const [name, setName] = useState(defaultName);
   /** "" is unfiled. */
   const [folder, setFolder] = useState("");
   const [empty, setEmpty] = useState(false);
-  const folders = useQuery({
-    queryKey: ["folders", "part"],
-    queryFn: () => fetchFolders("part"),
-  }).data;
+  /** The refusal that choosing another folder has answered. */
+  const [answered, setAnswered] = useState<SaveOutRefusal | null>(null);
+  const folders =
+    useQuery({
+      queryKey: ["folders", "part"],
+      queryFn: () => fetchFolders("part"),
+    }).data ?? [];
+  const folderError =
+    error?.field === "folder" && error !== answered ? error.message : null;
+  // One that is gone from the list is not chosen any more.
+  const chosen = folders.some(({ id }) => id === folder) ? folder : "";
 
   useEffect(() => {
     const before = document.activeElement;
@@ -54,7 +68,8 @@ export function SavePartOutDialog({
     };
   }, []);
   useEffect(() => {
-    if (error !== null) nameRef.current?.focus();
+    if (error === null) return;
+    (error.field === "folder" ? folderRef : nameRef).current?.focus();
   }, [error]);
 
   const onKeyDown = useCallback(
@@ -76,7 +91,7 @@ export function SavePartOutDialog({
     const trimmed = name.trim();
     setEmpty(trimmed === "");
     if (trimmed === "") nameRef.current?.focus();
-    else onSave(trimmed, folder === "" ? null : folder);
+    else onSave(trimmed, chosen === "" ? null : chosen);
   };
 
   return (
@@ -120,7 +135,13 @@ export function SavePartOutDialog({
             maxLength={PART_NAME_MAX}
             autoComplete="off"
             readOnly={pending}
-            error={empty ? "Name the part." : error}
+            error={
+              empty
+                ? "Name the part."
+                : error?.field === "name"
+                  ? error.message
+                  : null
+            }
             data-testid="save-part-out-name"
             onChange={(event) => {
               setName(event.target.value);
@@ -128,14 +149,19 @@ export function SavePartOutDialog({
             }}
           />
           {/* An account without folders has nowhere to choose from. */}
-          {folders === undefined || folders.length === 0 ? null : (
+          {folders.length === 0 && folderError === null ? null : (
             <SelectField
+              ref={folderRef}
               label="Folder"
-              value={folder}
+              value={chosen}
+              error={folderError}
               options={folderOptions(folders)}
               disabled={pending}
               data-testid="save-part-out-folder"
-              onChange={(event) => setFolder(event.currentTarget.value)}
+              onChange={(event) => {
+                setFolder(event.currentTarget.value);
+                setAnswered(error);
+              }}
             />
           )}
           <p id="save-part-out-note" className="font-body text-xs text-gauge">

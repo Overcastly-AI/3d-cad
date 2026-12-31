@@ -11,9 +11,14 @@ import {
   type AssemblyGraphResponse,
   copyPartHere,
   type InstanceResponse,
+  PartSaveOutError,
   savePartOut,
 } from "../api/assemblies";
-import { SavePartOutDialog } from "../components/SavePartOutDialog";
+import { fetchPart } from "../api/parts";
+import {
+  type SaveOutRefusal,
+  SavePartOutDialog,
+} from "../components/SavePartOutDialog";
 import {
   type GraphEdit,
   partCopied,
@@ -43,6 +48,28 @@ interface Asked {
   count: number;
 }
 
+const codeOf = (error: unknown) =>
+  error instanceof PartSaveOutError ? error.code : null;
+
+/** What to say of a part that became its own without this window hearing that its
+ * save did it: null if it is as asked, so the save landed and its answer was lost. */
+async function savedElsewhere(
+  partId: string,
+  name: string,
+  folder: string | null,
+): Promise<string | null> {
+  const part = await fetchPart(partId).catch(() => null);
+  if (part === null) {
+    return "This part is already its own part, but its name could not be read. Look for it in Parts.";
+  }
+  if (part.name !== name) {
+    return `This part was already saved in another window, as ${part.name}. To name it ${name}, rename it in Parts.`;
+  }
+  return (part.folder_id ?? null) === folder
+    ? null
+    : "This part was already saved in another window, in another folder. Move it in Parts.";
+}
+
 export function usePartMoves({
   assemblyId,
   graph,
@@ -57,22 +84,22 @@ export function usePartMoves({
   const queryClient = useQueryClient();
   const [busy, setBusy] = useState(false);
   const [asked, setAsked] = useState<Asked | null>(null);
-  const [refused, setRefused] = useState<string | null>(null);
+  const [refused, setRefused] = useState<SaveOutRefusal | null>(null);
 
-  /** Why it was not done, or null once it was. */
+  /** The error that kept it from being done, or null once it was. */
   const run = async (
     edit: GraphEdit,
     send: (version: number) => Promise<{ doc_version: number }>,
     failure: string,
-  ): Promise<string | null> => {
-    if (graph === undefined) return failure;
+  ): Promise<Error | null> => {
+    if (graph === undefined) return new Error(failure);
     setBusy(true);
     onError(null);
-    let why: string | null = null;
+    let why: Error | null = null;
     try {
       await saveGraphEdit(assemblyId, edit, graph, send);
     } catch (error) {
-      why = error instanceof Error ? error.message : failure;
+      why = error instanceof Error ? error : new Error(failure);
     }
     try {
       // The start page lists the part from now on.
@@ -93,7 +120,7 @@ export function usePartMoves({
       (version) => copyPartHere(assemblyId, partId, version),
       "The part could not be copied here.",
     );
-    if (why !== null) onError(why);
+    if (why !== null) onError(why.message);
   };
   const saveOut = async (
     partId: string,
@@ -101,13 +128,34 @@ export function usePartMoves({
     folder: string | null,
   ) => {
     setRefused(null);
+    let answered = false;
     const why = await run(
       partSavedOut(partId),
-      (version) => savePartOut(assemblyId, partId, version, name, folder),
+      async (version) => {
+        const now = await savePartOut(
+          assemblyId,
+          partId,
+          version,
+          name,
+          folder,
+        );
+        answered = true;
+        return now;
+      },
       "The part could not be saved.",
     );
-    if (why === null) setAsked(null);
-    else setRefused(why);
+    const code = codeOf(why);
+    if (code === "folder_not_found") {
+      void queryClient.invalidateQueries({ queryKey: ["folders", "part"] });
+      setRefused({ field: "folder", message: "Folder not found." });
+      return;
+    }
+    let message = why?.message ?? null;
+    if ((why === null && !answered) || code === "part_is_linked") {
+      message = await savedElsewhere(partId, name, folder);
+    }
+    if (message === null) setAsked(null);
+    else setRefused({ field: "name", message });
   };
 
   const cancel = useCallback(() => {

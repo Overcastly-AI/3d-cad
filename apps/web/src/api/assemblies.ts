@@ -348,6 +348,17 @@ export async function createComponent(
   return data;
 }
 
+/** A part that was not saved out, with the server's code for why. */
+export class PartSaveOutError extends Error {
+  constructor(
+    message: string,
+    readonly code: string | null,
+  ) {
+    super(message);
+    this.name = "PartSaveOutError";
+  }
+}
+
 /** Make one of the assembly's own parts a file of its own, which it links to. */
 export async function savePartOut(
   assemblyId: string,
@@ -365,7 +376,13 @@ export async function savePartOut(
     },
   );
   if (error !== undefined)
-    throw graphWriteError(error, "The part could not be saved.");
+    throw asRefusal(
+      error,
+      new PartSaveOutError(
+        envelopeMessage(error, "The part could not be saved."),
+        envelopeCode(error),
+      ),
+    );
   return data;
 }
 

@@ -146,3 +146,84 @@ test("a part is saved out of an assembly, stays out once it is used elsewhere, a
   await expect(page.getByTestId("history-error")).toHaveCount(0);
   await expect(page.getByTestId("history-kept")).toHaveCount(0);
 });
+
+test("another window's save, a folder that is gone, and an undo pressed while a copy saves", async ({
+  page,
+}) => {
+  test.setTimeout(180_000);
+  const { token } = await seedSession(page);
+  const headers = { Authorization: `Bearer ${token}` };
+  const send = async (path: string, data: object) => {
+    const answer = await page.request.post(`/api/v1${path}`, { data, headers });
+    expect(answer.ok(), await answer.text()).toBe(true);
+    return (await answer.json()) as { id: string; doc_version: number };
+  };
+  const hinge = (await send("/assemblies", { name: "Hinge" })).id;
+  const own = async (name: string, version: number) => {
+    const made = (await send(`/assemblies/${hinge}/components`, {
+      expected_version: version,
+      name,
+    })) as unknown as { part: { id: string } };
+    await seedCube(page, token, made.part.id);
+    return made.part.id;
+  };
+  const leaf = await own("Leaf", 0);
+  await own("Pin", 1);
+  const folder = await send("/folders", { name: "Brass", kind: "part" });
+  await page.goto(`/assemblies/${hinge}`);
+  await waitForSolved(page);
+  const dialog = page.getByRole("dialog", { name: "Save as its own part" });
+  const ask = async (name: RegExp) => {
+    await row(page, name).click({ button: "right" });
+    await page.getByTestId("instance-ctx-save-out").click();
+  };
+
+  // --- The folder is deleted elsewhere while the dialog is open -------------
+  await ask(/^Pin/);
+  await dialog.getByLabel("Folder").selectOption({ label: "Brass" });
+  const gone = await page.request.delete(`/api/v1/folders/${folder.id}`, {
+    headers,
+  });
+  expect(gone.ok()).toBe(true);
+  await page.keyboard.press("Enter");
+  await expect(dialog.getByRole("alert")).toHaveText("Folder not found.");
+  await expect(dialog.getByLabel("Folder")).toBeFocused();
+  await expect(dialog.getByRole("option", { name: "Brass" })).toHaveCount(0);
+  await dialog.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(dialog).toBeHidden();
+  await expect(row(page, /^Pin.*linked/)).toBeVisible();
+  await waitForSolved(page);
+
+  // --- The part is saved out elsewhere while a name is typed ----------------
+  await ask(/^Leaf/);
+  await dialog.getByLabel("Name").fill("Brass leaf");
+  const graph = (await (
+    await page.request.get(`/api/v1/assemblies/${hinge}`, { headers })
+  ).json()) as Graph;
+  await send(`/assemblies/${hinge}/parts/${leaf}/save-out`, {
+    expected_version: graph.doc_version,
+    name: "Hinge leaf",
+  });
+  await page.keyboard.press("Enter");
+  await expect(dialog.getByRole("alert")).toContainText(
+    "already saved in another window, as Hinge leaf",
+  );
+  await expect(dialog.getByLabel("Name")).toHaveValue("Brass leaf");
+  await page.keyboard.press("Escape");
+  await waitForSolved(page);
+
+  // --- Undo while a copy is being saved -------------------------------------
+  await page.route("**/copy-here", async (route) => {
+    await new Promise((done) => setTimeout(done, 1500));
+    await route.continue();
+  });
+  const sent = page.waitForRequest("**/copy-here");
+  const undone = page.waitForResponse(/\/undo$/);
+  await row(page, /^Pin/).click({ button: "right" });
+  await page.getByTestId("instance-ctx-copy-here").click();
+  await sent;
+  await page.keyboard.press("Control+z");
+  expect((await undone).ok()).toBe(true);
+  await expect(row(page, /^Pin.*linked/)).toBeVisible();
+  await expect(page.getByTestId("history-resynced")).toHaveCount(0);
+});
