@@ -118,7 +118,7 @@ export function SegmentedControl<T extends string>({
                 // "CENTRO…" while KEPT sat in 40 px of air.
                 dense
                   ? "min-h-target-dense min-w-0 flex-auto gap-1 px-1.5"
-                  : "flex-1 gap-1.5 px-3 py-1.5",
+                  : "flex-auto basis-0 gap-1.5 whitespace-nowrap px-2 py-1.5",
                 "transition-colors duration-fast hover:bg-carbide",
                 "focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brass",
                 "disabled:opacity-40 disabled:pointer-events-none",

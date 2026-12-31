@@ -45,7 +45,7 @@ export function SelectionFilterBar() {
       data-testid="selection-filter"
       role="toolbar"
       aria-label="Selection filter"
-      className="absolute top-3 left-1/2 flex -translate-x-1/2 items-stretch border border-hairline bg-anvil shadow-float"
+      className="absolute top-2 left-1/2 flex -translate-x-1/2 items-stretch border border-hairline bg-anvil shadow-float"
     >
       {PICK_KINDS.filter((kind) => scope.accepts.includes(kind)).map((kind) => {
         const key = scope.keys ? FILTER_KEYS[kind]?.toUpperCase() : undefined;

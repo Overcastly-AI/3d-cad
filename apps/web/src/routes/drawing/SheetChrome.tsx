@@ -3,7 +3,8 @@
  * sheet switcher with its header cells, and the set-up hint. Split out of
  * `DrawingPage.tsx` (SPLIT-DRAWINGPAGE); behaviour unchanged.
  */
-import { type ReactNode, useEffect, useRef } from "react";
+import { CheckIcon } from "@loft/design";
+import { type ReactNode, useEffect, useRef, useState } from "react";
 
 import type {
   SheetContent,
@@ -11,6 +12,8 @@ import type {
   SheetSize,
 } from "../../api/drawings";
 import { type OrientationFit, sheetSizeLabel } from "../../drawing/layout";
+import { RightClickMenu } from "../../components/RightClickMenu";
+import { UNITS } from "./ReleasePanel";
 import {
   CONVENTION_NAME,
   ORIENTATION_NAME,
@@ -133,6 +136,73 @@ function OrientationSymbol({ orientation }: { orientation: SheetOrientation }) {
   );
 }
 
+type SheetUnit = (typeof UNITS)[number]["value"];
+
+/**
+ * The unit the sheet prints, the last word of its bar as it is of a model's
+ * view bar (`UnitWord`). A sheet has two, so the choice is a menu here.
+ */
+function SheetUnitWord({
+  unit,
+  busy,
+  onUnit,
+}: {
+  unit: SheetUnit;
+  busy: boolean;
+  onUnit: (unit: SheetUnit) => void;
+}) {
+  const [menu, setMenu] = useState<{ x: number; y: number } | null>(null);
+  return (
+    <>
+      <span aria-hidden="true" className="mx-1 h-4 w-px bg-hairline" />
+      <button
+        type="button"
+        aria-haspopup="menu"
+        aria-expanded={menu !== null}
+        aria-label={`Units: ${unit}`}
+        title="Units: what the sheet's dimensions are in"
+        disabled={busy}
+        data-testid="document-unit"
+        onClick={(event) => {
+          const box = event.currentTarget.getBoundingClientRect();
+          setMenu({ x: box.left, y: box.bottom + 2 });
+        }}
+        className="flex min-h-target-dense shrink-0 items-center rounded-sm px-1.5 font-data text-xs text-mist transition-colors duration-fast hover:text-brass focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brass disabled:pointer-events-none disabled:opacity-40"
+      >
+        <span data-testid="document-unit-value">{unit}</span>
+      </button>
+      {menu === null ? null : (
+        <RightClickMenu
+          x={menu.x}
+          y={menu.y}
+          aria-label="Dimensions in"
+          data-testid="sheet-unit-menu"
+          onClose={() => setMenu(null)}
+          sections={[
+            {
+              key: "unit",
+              items: UNITS.map(({ value, label }) => ({
+                key: value,
+                label,
+                ...(value === unit
+                  ? {
+                      icon: <CheckIcon size={14} />,
+                      "aria-label": `${label}, now`,
+                    }
+                  : {}),
+                onSelect: () => {
+                  if (value !== unit) onUnit(value);
+                },
+                "data-testid": `sheet-unit-choice-${value}`,
+              })),
+            },
+          ]}
+        />
+      )}
+    </>
+  );
+}
+
 /** One header cell in the sheet strip — a stamped reading that is also the
  * control that changes it. Same idiom as a tab (hairline seat, brass on focus),
  * one notch quieter so the tabs stay the primary rail. */
@@ -205,6 +275,7 @@ export function SheetTabs({
   drawnScale,
   onFlipConvention,
   onFlipOrientation,
+  onUnit,
   reheading,
 }: {
   sheets: readonly SheetContent[];
@@ -218,6 +289,8 @@ export function SheetTabs({
   drawnScale: string;
   onFlipConvention: () => void;
   onFlipOrientation: () => void;
+  /** The sheet prints its dimensions in *unit* from now on. */
+  onUnit: (unit: SheetUnit) => void;
   reheading: boolean;
 }) {
   const convention = sheet?.projection ?? "third_angle";
@@ -241,7 +314,7 @@ export function SheetTabs({
   // controls that DECLARE the sheet's standard were the first thing a
   // many-sheet drawing lost, with nothing to say where they had gone.
   return (
-    <div className="absolute left-3 top-3 z-overlay flex max-w-[calc(100%-1.5rem)] items-center gap-1 border border-hairline bg-anvil/95 px-1.5 py-1 shadow-float backdrop-blur-sm">
+    <div className="absolute left-2 top-2 z-overlay flex max-w-[calc(100%-1rem)] items-center gap-1 border border-hairline bg-anvil/95 px-1.5 py-1 shadow-float backdrop-blur-sm">
       <div
         ref={railRef}
         className="flex min-w-0 items-center gap-1 overflow-x-auto"
@@ -326,6 +399,11 @@ export function SheetTabs({
           >
             <OrientationSymbol orientation={orientation} />
           </SheetHeaderCell>
+          <SheetUnitWord
+            unit={sheet.dimension_unit ?? "mm"}
+            busy={reheading}
+            onUnit={onUnit}
+          />
         </>
       ) : null}
     </div>

@@ -61,7 +61,7 @@ export interface FloatingPanelProps {
   /** The body is a tree or grid with its own Tab stop (see `ScrollRegion`). */
   contentScrollsItself?: boolean;
   /**
-   * The panel's width token: `inspector` (320: the tree, the inspector),
+   * The panel's width token: `inspector` (264: the tree, the inspector),
    * `parameters` (the Parameters table's five columns) or `cut-list` (the
    * Cut list's takeoff table). In a rail that holds two widths, a panel hugs
    * its own side's edge, so a narrower one never floats in the middle of the
@@ -111,15 +111,15 @@ const WIDTH_PX = {
 /** One arrow-key step of the sash (px); with Shift, four. */
 const SASH_STEP = 32;
 
-/** The two frame insets (`left-3`, `right-3`) a resized panel keeps clear. */
-const FRAME_INSETS = 24;
+/** The two frame insets (`left-2`, `right-2`) a resized panel keeps clear. */
+const FRAME_INSETS = 16;
 
 /**
  * A resizable panel's width bounds (px) in a frame `frameWidth` px wide. The
- * room is the frame less its insets and the other side's tree (320): it is
+ * room is the frame less its insets and the other side's tree: it is
  * the ceiling and, in a frame narrower than the token plus the tree (about
- * 984 px for the Cut list's 640), the floor too, so the panel never runs over
- * the tree or out of the frame. Never below the inspector's 320, nor wider
+ * 920 px for the Cut list's 640), the floor too, so the panel never runs over
+ * the tree or out of the frame. Never below the inspector's 264, nor wider
  * than the frame less its insets.
  */
 export function resizeBounds(
@@ -273,8 +273,8 @@ export function FloatingPanel({
           railed
             ? cx("shrink-0", RAIL_EDGE[side])
             : cx(
-                "absolute top-3 z-panel",
-                side === "left" ? "left-3" : "right-3",
+                "absolute top-2 z-panel",
+                side === "left" ? "left-2" : "right-2",
               ),
         )}
       >
@@ -294,8 +294,8 @@ export function FloatingPanel({
             railed
               ? cx("shrink-0", RAIL_EDGE[side])
               : cx(
-                  "absolute top-12 z-panel",
-                  side === "left" ? "left-3" : "right-3",
+                  "absolute top-10 z-panel",
+                  side === "left" ? "left-2" : "right-2",
                 ),
           )}
         >
@@ -308,6 +308,7 @@ export function FloatingPanel({
   return (
     <div
       ref={panelRef}
+      data-holds={holds ? "" : undefined}
       data-viewport-chrome={`panel-${id}`}
       style={sized ? { width: current } : undefined}
       className={cx(
@@ -331,7 +332,7 @@ export function FloatingPanel({
             // rest. `relative` keeps the collapse tab anchored to the panel's
             // own corner — in the floating case `absolute` already provides
             // that. NO `max-w` here: percentages would resolve against the rail
-            // (320px) instead of the frame and shave 24px off every panel; the
+            // (its own width) instead of the frame and shave 16px off every panel; the
             // rail carries the frame clamp for the whole column. No `flex-1`
             // either: the panel HUGS its content the way it always has, and
             // only shrinks (scrolling its own body) when the card above it
@@ -339,9 +340,9 @@ export function FloatingPanel({
             // be a taller box of empty anvil.
             "relative min-h-rail-panel"
           : cx(
-              "absolute top-3 z-panel max-w-[calc(100%-1.5rem)]",
+              "absolute top-2 z-panel max-w-[calc(100%-1rem)]",
               maxHeightClassName,
-              side === "left" ? "left-3" : "right-3",
+              side === "left" ? "left-2" : "right-2",
             ),
       )}
     >

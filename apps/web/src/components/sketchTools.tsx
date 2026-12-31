@@ -41,14 +41,14 @@ export const DRAW_TOOLS: readonly ToolRow[] = [
   },
   {
     tool: "rect",
-    label: "Rect",
+    label: "Rectangle",
     keyHint: "R",
     name: "Rectangle tool (R)",
     icon: <RectIcon />,
   },
   {
     tool: "center_rect",
-    label: "Center rect",
+    label: "Center rectangle",
     name: "Center rectangle tool: click the center, then a corner; it stays centered when a size changes",
     icon: <CenterRectIcon />,
   },

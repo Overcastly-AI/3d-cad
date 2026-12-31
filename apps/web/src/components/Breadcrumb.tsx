@@ -1,68 +1,51 @@
 /**
- * The workspace breadcrumb — the honest "where am I" trail that replaces the
- * inert part-name chip (UI-REVIEW 2026-07-16, Track C P2 + the founder's
- * navigation ask). Register → document → mode, so a workspace always shows its
- * place AND its current mode (part › Sketch), and every segment above the
- * document is a real route out. Same title-block grammar as WorkspaceNav:
- * tracked caps, hairline separators, brass on the live leaf.
+ * Where you are: the mark, which leads back to the document's list, and its
+ * name. The mode is said to a screen reader; the eye has it from the tools, or
+ * from the open command's name among them.
  */
 import { Link } from "@tanstack/react-router";
 import type { ReactNode } from "react";
 
+import { LoftMark } from "./LoftMark";
+
 export interface BreadcrumbProps {
-  /** Which register this document lives in — sets the parent link + label. */
+  /** Which list this document lives in: where the mark leads. */
   register: "parts" | "assemblies" | "drawings";
   /** The document's name with its menu (`header/DocumentMenu`). */
   children: ReactNode;
-  /**
-   * The active workspace mode, e.g. "Sketch" / "Pick a plane" / "Measure" /
-   * "Fillet". Shown as the live brass leaf when set; absent = plain model mode.
-   */
+  /** What is going on ("Sketch", "Measure", "Fillet"), or nothing. */
   mode?: string | null;
 }
 
 const REGISTER = {
-  parts: { to: "/" as const, label: "Parts" },
-  assemblies: { to: "/assemblies" as const, label: "Assemblies" },
-  drawings: { to: "/drawings" as const, label: "Drawings" },
+  parts: "/" as const,
+  assemblies: "/assemblies" as const,
+  drawings: "/drawings" as const,
 };
 
-function Separator() {
-  return (
-    <span aria-hidden className="font-display text-2xs text-etch">
-      ›
-    </span>
-  );
-}
-
 export function Breadcrumb({ register, children, mode }: BreadcrumbProps) {
-  const { to, label } = REGISTER[register];
-  const modeActive = mode != null && mode !== "";
   return (
     <nav
       aria-label="Breadcrumb"
       data-testid="breadcrumb"
-      className="flex min-w-0 items-center gap-2"
+      className="flex min-w-0 max-w-[15rem] shrink-0 items-center gap-1"
     >
-      <Link
-        to={to}
-        data-testid="breadcrumb-register"
-        className="inline-flex min-h-target-dense shrink-0 items-center rounded-sm font-display text-2xs uppercase tracking-[0.16em] text-gauge outline-none hover:text-mist focus-visible:outline focus-visible:outline-2 focus-visible:outline-brass"
-      >
-        {label}
-      </Link>
-      <Separator />
+      <h1 className="flex shrink-0">
+        <Link
+          to={REGISTER[register]}
+          data-testid="home-link"
+          aria-label={`Loft — back to ${register}`}
+          title={`Back to ${register}`}
+          className="flex min-h-target min-w-target items-center justify-center rounded-sm outline-none hover:bg-carbide focus-visible:outline focus-visible:outline-2 focus-visible:outline-brass"
+        >
+          <LoftMark />
+        </Link>
+      </h1>
       {children}
-      {modeActive ? (
-        <>
-          <Separator />
-          <span
-            data-testid="workspace-mode"
-            className="shrink-0 font-display text-2xs uppercase tracking-[0.16em] text-brass"
-          >
-            {mode}
-          </span>
-        </>
+      {mode != null && mode !== "" ? (
+        <span data-testid="workspace-mode" className="sr-only">
+          {mode}
+        </span>
       ) : null}
     </nav>
   );

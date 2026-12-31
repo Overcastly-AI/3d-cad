@@ -1,4 +1,4 @@
-import { turnOnAddons } from "./addons";
+import { buildTool, turnOnAddons } from "./addons";
 import { expectSolved, openBuildTool } from "./buildFlow";
 import { expect, test, type Page } from "./fixtures";
 import { createFeature } from "./partSeed";
@@ -205,7 +205,7 @@ test.describe("B7 from one outline sketch", () => {
 
     // WALLS: the Outline picked on the model (a click on any of its lines,
     // which run round the floor's edge), standing on the floor.
-    const wallTool = page.getByTestId("plugin-tool-loft.wall");
+    const wallTool = await buildTool(page, "loft.wall");
     await expect(wallTool).toBeEnabled({ timeout: 30_000 });
     await wallTool.click();
     await expect(page.getByTestId("plugin-editor")).toContainText("New Wall");

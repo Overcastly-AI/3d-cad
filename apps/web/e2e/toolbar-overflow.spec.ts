@@ -1,4 +1,4 @@
-import { turnOnAddons } from "./addons";
+import { buildTool, turnOnAddons } from "./addons";
 import { expect, test, type Page } from "./fixtures";
 
 import { createFeature, SQUARE_20 } from "./partSeed";
@@ -80,7 +80,7 @@ async function bandFit(page: Page) {
   return page.getByTestId("top-toolbar").evaluate((band) => {
     const left = band.getBoundingClientRect().left;
     const groups = Array.from(
-      band.querySelectorAll<HTMLElement>("[data-label-priority]"),
+      band.querySelectorAll<HTMLElement>("[role=group], [data-label-priority]"),
     );
     return {
       tier: band.getAttribute("data-band-tier"),
@@ -89,9 +89,12 @@ async function bandFit(page: Page) {
         0,
         ...groups.map((g) => g.getBoundingClientRect().right - left),
       ),
-      /** Which groups kept their words, in band order. */
+      /** Which groups, and tools on their own account, kept their words. */
       labeled: groups
-        .filter((g) => g.dataset.labels !== "off")
+        .filter(
+          (g) =>
+            g.dataset.labelPriority !== undefined && g.dataset.labels !== "off",
+        )
         .map((g) => g.getAttribute("aria-label")),
     };
   });
@@ -161,10 +164,10 @@ for (const { width, height, tier } of [
       expect(fit.tier).toBe(tier);
 
       // 5. The SHEDDING ORDER is the design decision, so it is asserted, not
-      //    left to arithmetic: the verb families, whose glyph and eyebrow
-      //    already name them, go to icons first.
+      //    left to arithmetic: the families go to icons first, and Sketch,
+      //    where a part begins, keeps its word to the last.
       expect(fit.labeled).not.toContain("Sheet metal");
-      expect(fit.labeled).toContain("Inspect");
+      expect(fit.labeled.join()).toContain("New sketch");
     });
   });
 }
@@ -204,7 +207,8 @@ test.describe("the band buys labels back as it widens (2000)", () => {
       "mixed",
     );
     expect(await inlineLabelShown(page, "new-extrude", "Extrude")).toBe(true);
-    expect(await inlineLabelShown(page, "new-fillet", "Fillet")).toBe(false);
+    // Fillet is one of the few that keep their word on their own account.
+    expect(await inlineLabelShown(page, "new-fillet", "Fillet")).toBe(true);
     expect(await inlineLabelShown(page, "new-base-flange", "Base flange")).toBe(
       false,
     );
@@ -234,7 +238,8 @@ test.describe("the fully labeled tier returns when it genuinely fits (3000)", ()
     );
     const fit = await bandFit(page);
     expect(fit.contentWidth).toBeLessThanOrEqual(fit.bandWidth + 1);
-    expect(fit.labeled).toEqual([...BAND_GROUPS]);
+    for (const name of BAND_GROUPS.filter((one) => one !== "History"))
+      expect(fit.labeled).toContain(name);
   });
 });
 
@@ -270,11 +275,14 @@ test.describe("nothing is unreachable at the 1280 floor", () => {
       expect(box!.x + box!.width).toBeLessThanOrEqual(1280);
     };
 
-    // Wall and Deck sit on the band itself, in BUILD; Twisted prism
-    // (PLUGIN-UI) is one click away in BUILD ▾.
-    await inFrame("plugin-tool-loft.wall");
-    await inFrame("plugin-tool-loft.deck");
-    await page.getByTestId("build-more").click();
+    // Wall, Deck and Twisted prism (PLUGIN-UI) are at most one click away.
+    for (const id of ["loft.wall", "loft.deck"]) {
+      const box = await (await buildTool(page, id)).boundingBox();
+      expect(box!.x + box!.width).toBeLessThanOrEqual(1280);
+      await page.keyboard.press("Escape");
+    }
+    if (!(await page.getByTestId("plugin-tool-loft.twisted_prism").isVisible()))
+      await page.getByTestId("build-more").click();
     const prism = page.getByTestId("plugin-tool-loft.twisted_prism");
     await expect(prism).toBeEnabled();
     await expect(prism).toHaveAccessibleName(/^Twisted prism/);
@@ -304,15 +312,15 @@ test.describe("nothing is unreachable at the 1280 floor", () => {
     await page.getByTestId("pipe-cancel").click();
     await expect(page.getByTestId("pipe-editor")).toBeHidden();
 
-    // Keyboard: focus the trigger, Enter opens on the first row (3D sketch,
-    // SKETCH-3D), ArrowDown walks through Pipe to Plane along path, Enter
-    // opens the datum editor on that kind.
+    // Keyboard: focus the trigger, Enter opens the group's tools by name with
+    // the ones that are only here after them. End takes the last, Drawing, and
+    // Up from it Plane along path; Enter opens the datum editor on that kind.
     await more.focus();
     await page.keyboard.press("Enter");
-    await expect(page.getByTestId("new-sketch-3d")).toBeFocused();
-    await page.keyboard.press("ArrowDown");
-    await expect(page.getByTestId("new-pipe")).toBeFocused();
-    await page.keyboard.press("ArrowDown");
+    await expect(page.getByRole("menuitem").first()).toBeFocused();
+    await page.keyboard.press("End");
+    await expect(page.getByTestId("part-drawing")).toBeFocused();
+    await page.keyboard.press("ArrowUp");
     await expect(page.getByTestId("tool-plane-along-path")).toBeFocused();
     await page.keyboard.press("Enter");
     await expect(page.getByTestId("datum-editor")).toBeVisible();
@@ -357,9 +365,9 @@ test.describe("band tooltips paint above the floating panels (audit P1)", () => 
   }) => {
     await openEmptyPart(page);
 
-    // The audit's exact case: Extrude disabled ("Solve a sketch first") —
-    // its tooltip hangs from the band straight over the feature-tree panel.
-    const extrude = page.getByTestId("new-extrude");
+    // A disabled tool over the tree: its reason hangs from the row straight
+    // over the feature-tree panel.
+    const extrude = page.getByTestId("undo-button");
     await expect(extrude).toBeDisabled();
     await extrude.hover();
     const tooltip = extrude.locator("[data-tooltip]");

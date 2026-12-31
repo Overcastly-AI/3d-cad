@@ -57,7 +57,6 @@ describe("tailwind utility resolution", () => {
       await findUnresolvable(
         [
           "h-toolbar",
-          "h-band",
           "h-timeline",
           "w-inspector",
           "w-parameters",

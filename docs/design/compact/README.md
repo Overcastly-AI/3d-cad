@@ -25,7 +25,7 @@ Mock-ups, not working software. The 3D views, the "before" picture and the rende
 - **One row fits** at 1440 and 1280 in every mode drawn. Tools stay 32 px. Common tools keep their words at 1440; at 1280 only Sketch does. With the Construction add-on at 1280, Construction is one named button and Sheet metal shrinks to one tool and its menu.
 - **What it costs:** the group names (Create, Modify) leave the screen. The small arrow after each group opens all its tools with names. LOFT and "Parts" go; the mark leads back to the list.
 - **Tree rows stay 24 px.** The row is the mouse target and 24 is the floor. The tree gets tighter in width, indent and search row. Values in the right panel are not targets, so they go from 24 to 20.
-- No text is smaller than today. On a touch screen the row is 48 and tools are 44; what does not fit goes into the group menus.
+- No text is smaller than today. On a touch screen the row is 48 and tools are 44; what does not fit goes into the group menus. (Not built: tools are 32 on every screen, as before.)
 - "Up to date" is gone from the right panel. It speaks only when something is wrong or rolled back.
 
 ## The Output drawer
@@ -46,11 +46,11 @@ Mock-ups, not working software. The 3D views, the "before" picture and the rende
 
 ## Units
 
-The Units button is gone. The unit is the last word of the view bar (`mm`), always on screen in 3D, even with the panels closed, and beside every value. Clicking it opens Units, as does the document's name > Document settings. The page joins today's Document settings and your Settings in one window: "This document" and "You". A drawing has no view bar, so its sheet bar should carry the word (not drawn).
+The Units button is gone. The unit is the last word of the view bar (`mm`), always on screen in 3D, even with the panels closed, and beside every value. Clicking it opens Units, as does the document's name > Document settings. The page joins today's Document settings and your Settings in one window: "This document" and "You". A drawing has no view bar, so its sheet bar carries the word, and a click offers mm or inch.
 
 ## Files to change, in this order
 
 1. **Drawer (built):** new `components/OutputDrawer.tsx` from `header/ExportMenu.tsx`, `header/PartExportMenu.tsx`, `ExportConfirm.tsx` and the controls of `RenderStage.tsx`; remove `header/RenderButton.tsx`; `viewport/render/renderOpen.ts`, `usePicture.ts` (size of the docked view); `PartHeader`, `AssemblyHeader`, `DrawingHeader`; `PartSidePanels`; `shortcuts/registry.ts`. Five e2e specs press the old buttons.
 2. **Units (built; "You" is Settings > Units, a page of its own, and the word is in a sketch too):** `header/DocumentSettingsDialog.tsx`, `SettingsPage.tsx`, `ViewBar.tsx`.
-3. **One row:** `packages/design` `tokens.ts` (`layout`), `CommandBand`, `ToolGroup`; `TopBar`, `Breadcrumb`, `CreateStrip`, `SketchStrip`, `AssemblyCommandBand`, `DrawingCommandBand`.
-4. **Panels:** `layout.inspectorWidth` split in two (feature editors keep 320), `partBrowser/`, `inspector/`, `BodyInspector`, `FloatingPanel`.
+3. **One row (built; pictures `built-1440` and `built-1280`: before on the left, after on the right):** `packages/design` `tokens.ts` (`layout`), `CommandBand`, `ToolGroup`, `ToolButton`; `TopBar`, `Breadcrumb`, `CreateStrip`, `SketchStrip`, `DrawingCommandBand`. A group with nothing but generic glyphs (Build) is one named menu when its words do not fit. What a sketch says of itself is over the view, so it never moves a tool.
+4. **Panels (built):** `layout.inspectorWidth` is 264 and feature editors keep 320. While a tool is open on the right, its card has the whole rail and the read-only panel goes away. Fillet, Extrude and Hole show every field at 1280 x 800, except a hole that is tapped and blind: it needs 38 px more than the room above the view cube, and more again with a counterbore or countersink.
