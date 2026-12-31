@@ -24,6 +24,7 @@ import type {
   MaterialKey,
 } from "../api/materials";
 import type { BodyInfo } from "./bodies";
+import { copyPrints, tidy } from "./ownMaterials";
 
 /** One body's material row: what it is made of, what it weighs, and its name. */
 export interface BodyMaterialRow {
@@ -169,10 +170,11 @@ export function withDefaultMaterial(
   assignment: MaterialAssignment | null | undefined,
   material: MaterialKey | null,
 ): MaterialAssignment {
-  return {
+  return tidy({
+    ...assignment,
     default_material: material,
     bodies: [...(assignment?.bodies ?? [])],
-  };
+  });
 }
 
 /**
@@ -192,7 +194,11 @@ export function withBodyMaterial(
   if (material !== null) {
     bodies.push({ base_feature_id: baseFeatureId, material });
   }
-  return { default_material: assignment?.default_material ?? null, bodies };
+  return tidy({
+    ...assignment,
+    default_material: assignment?.default_material ?? null,
+    bodies,
+  });
 }
 
 /** The same materials, whatever order the bodies are listed in. */
@@ -200,10 +206,13 @@ export function sameAssignment(
   a: MaterialAssignment,
   b: MaterialAssignment,
 ): boolean {
-  const said = ({ default_material, bodies }: MaterialAssignment) =>
+  const said = (one: MaterialAssignment) =>
     JSON.stringify([
-      default_material ?? null,
-      (bodies ?? []).map((one) => [one.base_feature_id, one.material]).sort(),
+      one.default_material ?? null,
+      (one.bodies ?? [])
+        .map((body) => [body.base_feature_id, body.material])
+        .sort(),
+      [...copyPrints(tidy(one))].sort(),
     ]);
   return said(a) === said(b);
 }

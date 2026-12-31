@@ -9,7 +9,8 @@
  */
 import { cx, PanelSection } from "@loft/design";
 
-import type { Material, MaterialAssignment } from "../api/materials";
+import type { MaterialAssignment } from "../api/materials";
+import type { DensityUnit, UserMaterial } from "../api/ownMaterials";
 import {
   type BodyMaterialRow,
   isUnassigned,
@@ -19,13 +20,22 @@ import {
   soleMaterial,
   unassignedNotice,
 } from "../features/materials";
+import {
+  densityIn,
+  densitySymbol,
+  densityUnitFor,
+  type KnownMaterial,
+  typedDensity,
+} from "../features/ownMaterials";
+import { useReadoutUnits } from "../units/documentUnit";
 import { materialLook } from "../viewport/looks/lookTypes";
 import { CARD_NOTE, MaterialButton } from "./inspector/pieces";
 import { LookSwatch } from "./LookSwatch";
+import { MaterialUpdates } from "./MaterialUpdates";
 
 export interface MaterialControls {
   /** The served library, in display order; empty while it loads or fails. */
-  library: readonly Material[];
+  library: readonly KnownMaterial[];
   /** Why the library is unavailable, in the server's own words. */
   libraryError: string | null;
   /** The part's assignment; a stored NULL reads as empty. */
@@ -34,21 +44,31 @@ export interface MaterialControls {
   rows: readonly BodyMaterialRow[];
   /** Why the last change was not saved. */
   error: string | null;
+  /** The user's own materials, as they are now. */
+  mine: readonly UserMaterial[];
+  busy: boolean;
+  /** Store a change; one step to undo. */
+  assign: (
+    change: (now: MaterialAssignment) => MaterialAssignment,
+  ) => Promise<boolean>;
   /** Open the picker on one body, or on the whole part. */
   onOpenPicker: (bodyId: string | null) => void;
 }
 
 const NO_MATERIAL = "No material";
 
-/** "2,700 kg/m³", or null when the library does not say. */
+/** "2,700 kg/m³", or null when the library does not say. One of the user's own
+ * reads as it was typed. */
 export function densityOf(
-  library: readonly Material[],
+  library: readonly KnownMaterial[],
   key: string | null,
+  unit: DensityUnit,
 ): string | null {
-  const density = library.find((one) => one.key === key)?.density_kg_m3;
-  return density === undefined
-    ? null
-    : `${density.toLocaleString("en-US")} kg/m³`;
+  const material = library.find((one) => one.key === key);
+  if (material === undefined) return null;
+  return material.copy === undefined
+    ? `${densityIn(material.density_kg_m3, unit)} ${densitySymbol(unit)}`
+    : typedDensity(material.copy);
 }
 
 /** The whole part's material, and why there is no mass when there is none. */
@@ -59,8 +79,12 @@ export function PartMaterial({
   rows,
   error,
   state,
+  mine,
+  busy,
+  assign,
   onOpenPicker,
 }: MaterialControls & { state: MassState }) {
+  const { unit } = useReadoutUnits();
   const several = rows.length > 1;
   const sole = soleMaterial(assignment, rows);
   const kinds = [
@@ -71,11 +95,12 @@ export function PartMaterial({
   // Several bodies, none of them known yet: the part's own is all there is.
   const shown = sole ?? kinds[0] ?? stored;
   const notice = unassignedNotice(rows);
+  const source = library.find((one) => one.key === sole)?.copy?.source_text;
   return (
     <>
       <MaterialButton
         label="Material"
-        look={materialLook(shown).look}
+        look={materialLook(shown, assignment.custom).look}
         name={
           mixed
             ? `${kinds.length} materials`
@@ -84,12 +109,26 @@ export function PartMaterial({
         note={
           mixed
             ? kinds.map((key) => materialName(library, key)).join(", ")
-            : densityOf(library, sole)
+            : densityOf(library, sole, densityUnitFor(unit))
         }
         noteTestId={mixed ? "material-names" : "material-density"}
         value={several ? stored : shown}
         onClick={() => onOpenPicker(null)}
         data-testid="material-pick"
+      />
+      {source ? (
+        <p
+          className={cx(CARD_NOTE, "break-words")}
+          data-testid="material-source"
+        >
+          Source: {source}
+        </p>
+      ) : null}
+      <MaterialUpdates
+        assignment={assignment}
+        mine={mine}
+        busy={busy}
+        assign={assign}
       />
       {/* Absence, said out loud and never as `0 g`. When some bodies have a
           material, the one that does not is named. */}
@@ -154,7 +193,10 @@ export function BodyMaterials({
             onClick={() => onOpenPicker(row.baseFeatureId)}
             className="flex w-full items-center gap-2 px-3 py-1 text-left outline-none transition-colors duration-fast hover:bg-carbide focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brass"
           >
-            <LookSwatch look={materialLook(row.material).look} size="row" />
+            <LookSwatch
+              look={materialLook(row.material, assignment.custom).look}
+              size="row"
+            />
             <span className="min-w-0 grow">
               <span className="block break-words font-body text-xs text-mist">
                 {row.name}

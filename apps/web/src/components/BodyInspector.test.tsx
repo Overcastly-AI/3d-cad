@@ -102,6 +102,9 @@ function controls(over: Partial<MaterialControls> = {}): MaterialControls {
     assignment: { default_material: null, bodies: [] },
     rows: [bodyRow(1, "Extrude1", null, null)],
     error: null,
+    mine: [],
+    busy: false,
+    assign: vi.fn(async () => true),
     onOpenPicker: vi.fn(),
     ...over,
   };

@@ -18,6 +18,7 @@ import type {
 } from "../api/assemblies";
 import type { MaterialAssignment } from "../api/materials";
 import type { PatternResponse } from "../api/patterns";
+import { customKey } from "../features/ownMaterials";
 import {
   innerKey,
   innerPath,
@@ -126,7 +127,13 @@ export function madeOf(
   ]);
   return keys.size === 0
     ? undefined
-    : [...keys].map((key) => nameOf(key)).join(" and ");
+    : [...keys]
+        .map(
+          (key) =>
+            assignment?.custom?.find((copy) => customKey(copy.id) === key)
+              ?.name ?? nameOf(key),
+        )
+        .join(" and ");
 }
 
 export function innerParts(
