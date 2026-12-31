@@ -1,0 +1,121 @@
+/* Colors and fonts come from packages/design (see config.ts). */
+
+.vp-doc h1,
+.vp-doc h2 {
+  letter-spacing: -0.015em;
+}
+
+.vp-doc img {
+  border: 1px solid var(--vp-c-divider);
+  border-radius: 6px;
+}
+
+.vp-doc img + em,
+.vp-doc .caption {
+  display: block;
+  margin-top: 8px;
+  font-size: 14px;
+  color: var(--vp-c-text-2);
+}
+
+/* A long command wraps instead of hiding its end. */
+.vp-doc [class*="language-"] code {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+/* Home */
+.home {
+  max-width: 1120px;
+  margin: 0 auto;
+  padding: 56px 24px 96px;
+}
+
+.home h1 {
+  max-width: 760px;
+  font-size: clamp(34px, 5vw, 54px);
+  line-height: 1.08;
+}
+
+.home .lead {
+  max-width: 640px;
+  margin: 20px 0 28px;
+  font-size: 19px;
+  line-height: 1.55;
+  color: var(--vp-c-text-2);
+}
+
+.home .go {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin: 0 0 44px;
+}
+
+.home .go a {
+  padding: 10px 20px;
+  border: 1px solid var(--vp-c-border);
+  border-radius: 4px;
+  color: var(--vp-c-text-1);
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.home .go a:hover {
+  border-color: var(--vp-c-brand-1);
+}
+
+.home .go a:first-child {
+  border-color: var(--vp-c-brand-1);
+  background: var(--vp-c-brand-1);
+  color: var(--vp-button-brand-text);
+}
+
+.home ul,
+.home p {
+  max-width: 760px;
+}
+
+.home p:has(> img) {
+  max-width: none;
+}
+
+.home .tiles {
+  display: grid;
+  grid-template-columns: repeat(6, 1fr);
+  gap: 32px 24px;
+  margin: 24px 0;
+}
+
+.home .tile {
+  grid-column: span 2;
+}
+
+.home .tile:nth-child(-n + 2) {
+  grid-column: span 3;
+}
+
+.home .tile p {
+  margin: 0;
+  color: var(--vp-c-text-2);
+}
+
+.home .tile p + p {
+  margin-top: 12px;
+}
+
+.home .tile p + p a {
+  display: block;
+}
+
+.home .tile img {
+  width: 100%;
+  aspect-ratio: 3 / 2;
+  object-fit: cover;
+}
+
+@media (max-width: 720px) {
+  .home .tile:nth-child(n) {
+    grid-column: 1 / -1;
+  }
+}

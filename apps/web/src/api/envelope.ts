@@ -34,7 +34,7 @@ export function envelopeMessage(body: unknown, fallback: string): string {
 
 /** Codes that say no answer came from the service that stores: the write may
  * have been stored all the same. */
-const UNANSWERED = new Set([
+export const UNANSWERED: ReadonlySet<string> = new Set([
   "internal_error",
   "upstream_error",
   "upstream_unavailable",

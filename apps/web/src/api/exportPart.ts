@@ -9,7 +9,7 @@ import {
   MESH_ANGULAR_DEFLECTION_RAD,
   MESH_LINEAR_DEFLECTION_MM,
 } from "./client";
-import { envelopeCode } from "./envelope";
+import { envelopeCode, parseErrorEnvelope, UNANSWERED } from "./envelope";
 import type { BoxParams } from "./tessellate";
 
 export type ExportRequest = components["schemas"]["ExportRequest"];
@@ -184,8 +184,15 @@ export async function exportPartFlatPatternDxf(
     { params: { path: { part_id: partId } }, parseAs: "blob" },
   );
   if (error !== undefined) {
+    // Sheet metal that cannot be unfolded says why (a cut across a bend, two
+    // flanges that collide): "add a base flange" would be false there.
+    const refusal = parseErrorEnvelope(error);
     throw new Error(
-      "This part has no flat pattern to cut — add a sheet-metal base flange first",
+      refusal === null || UNANSWERED.has(refusal.code)
+        ? "The flat pattern could not be made just now. Try again."
+        : refusal.code === "flat_pattern_not_sheet_metal"
+          ? "This part has no flat pattern to cut — add a sheet-metal base flange first"
+          : refusal.message,
     );
   }
   if (data === undefined) {

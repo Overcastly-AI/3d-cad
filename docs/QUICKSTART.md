@@ -18,70 +18,66 @@ Both end at the same place: a browser at a modeling viewport with a part in it.
 
 ## Option A — Docker Compose (self-hosting)
 
-### Prerequisites
+<!-- #region compose -->
 
-- **Docker** with the Compose plugin (`docker compose version` ≥ 2.20)
-- ~6 GB of disk. The geometry image carries the OCCT kernel (~95 MB of shared
-  libraries before Python), so the first build is slow. Later builds cache on
-  `uv.lock`.
-- No host Python or Node needed. The web app is compiled inside its own image
-  and migrations run from inside the service images.
+### What you need
 
-### Bring it up
+- **Docker** with the Compose plugin, version 2.20 or later
+  (`docker compose version` tells you).
+- About 6 GB of disk.
+
+Docker builds everything, so you do not need Python or Node. The first build is
+slow, because it includes the OCCT geometry kernel. Later builds are cached.
+
+### Start it
 
 ```bash
 git clone https://github.com/Overcastly-AI/3d-cad.git
 cd 3d-cad
 
-cp .env.example .env      # optional but recommended — read the comments in it
+cp .env.example .env
 docker compose up -d --build
 ```
 
-`.env` is optional: every value has the same default inside
-`docker-compose.yml`, so the stack runs without one. **Those defaults are
-published in this repository**, so they only work for a local deployment.
-`.env.example` explains the guard in detail — the short version is that unless
-`LOFT_ENV` is exactly `dev`, any service whose datastore URL embeds a
-publicly-known default password refuses to boot and names the variable to fix.
+`.env` holds the settings. Its default passwords are public, so they are for
+your own computer only. Before anyone else can reach the server, set
+`LOFT_ENV=production`, a `JWT_SECRET` of at least 32 characters, and your own
+`POSTGRES_PASSWORD` and `S3_SECRET_ACCESS_KEY`. Without them, Loft then refuses
+to start.
 
-### Create the schemas
+### Create the tables
 
-Once per database. Re-running is a no-op.
+Do this once for each of the two databases. Running it again changes nothing.
 
 ```bash
 docker compose run --rm gateway   alembic -c /app/migrations/alembic.ini upgrade head
 docker compose run --rm documents alembic -c /app/migrations/alembic.ini upgrade head
 ```
 
-The gateway and documents services own separate databases (`loft_gateway`,
-`loft_documents`), created on the volume's first boot. They must stay separate:
-both alembic trees start at revision `0001`.
-
 ### Open it
 
-**<http://localhost:8080>** — that is the app. Skip to
-[Your first part](#your-first-part).
+Open **<http://localhost:8080>** and click **Create account**. The account lives
+in your own database, and Loft sends no email to check it. Next:
+[make your first part](#your-first-part).
 
-Two ports are published, and they are different things:
+| Port                    | What it is                                       |
+| ----------------------- | ------------------------------------------------ |
+| `8080` (`WEB_PORT`)     | The app                                          |
+| `8000` (`GATEWAY_PORT`) | The REST API, for scripts. A browser needs only 8080 |
 
-| port | what it is |
-| --- | --- |
-| `8080` (`WEB_PORT`) | **the app.** nginx serving the built SPA, and proxying `/api` to the gateway on the compose network — the same path Vite's dev proxy takes in Option B, so the browser only ever talks to one origin. |
-| `8000` (`GATEWAY_PORT`) | the REST API, for scripts and CI. A browser does not need it. |
+If you open Loft from another computer over plain `http://`, you are signed out
+after an hour. Behind HTTPS, or on `localhost`, a session lasts 24 hours from
+your last use, up to 7 days. [Operations, section 7](./OPERATIONS.md#7-security-notes) covers
+HTTPS.
 
-`documents` and `geometry` are reachable only from inside the compose network,
-on purpose — the smoke test asserts they are *not* reachable from the host.
-There is no API explorer on either published port: `/docs` and `/redoc` are
-disabled because their HTML loads JavaScript from `cdn.jsdelivr.net`, which
-would break an air-gapped install. `/openapi.json` is served as usual and is
-generated in-process, so point a local explorer at it.
+### Stop it
 
-> **Sliding sessions need HTTPS (or `localhost`).** This default setup is
-> plain HTTP, and the refresh cookie is `Secure`-flagged, so a non-localhost
-> address (e.g. `http://nas.local:8080`) drops it and sessions hard-expire
-> after `JWT_TTL_S` (1 h by default) instead of the normal 24 h sliding
-> window. Put TLS in front for real self-host use — see
-> [`docs/OPERATIONS.md`](./OPERATIONS.md) §7.
+```bash
+docker compose down          # keeps your parts
+docker compose down -v       # deletes your parts and accounts too
+```
+
+<!-- #endregion compose -->
 
 ### Check it
 
@@ -91,24 +87,14 @@ curl -fsS http://127.0.0.1:8000/readyz     # gateway + its upstreams
 curl -fsS http://127.0.0.1:8080/healthz    # the web service itself
 ```
 
-For the full proof — build, boot, migrate, a real modeling round-trip over the
-published port, and the assertion that the app actually comes back from
-`:8080` — run:
+`just compose-smoke` proves the whole path, and CI runs the same script
+([`deploy-path.yml`](../.github/workflows/deploy-path.yml)). Its last step,
+`just web-smoke`, runs on its own against any live stack.
 
-```bash
-just compose-smoke
-```
-
-That is the same script CI runs on every push
-([`deploy-path.yml`](../.github/workflows/deploy-path.yml)). Its last step is
-`just web-smoke`, which you can run on its own against any live stack.
-
-### Tear down
-
-```bash
-docker compose down          # keeps your data
-docker compose down -v       # deletes the volumes too
-```
+`documents` and `geometry` are reachable only inside the compose network. There
+is no API explorer on either published port: `/docs` and `/redoc` are off because
+they load JavaScript from a CDN, which would break an air-gapped install.
+`/openapi.json` is served, so point a local explorer at it.
 
 ---
 
@@ -296,12 +282,35 @@ them in the cut list. [`BUILDINGS.md`](./BUILDINGS.md) walks through B7, a
 
 ### Expectations before you scale up
 
-On 4 cores, the first rebuild of a 200-feature test part takes about 9 s.
+On 4 cores, the first rebuild of a 200-feature test part takes 9.2 s on a quiet
+machine and about 12 s on a busy one.
 [`docs/OPERATIONS.md`](./OPERATIONS.md) §6 has the sizing tables.
 
 ---
 
 ## Troubleshooting
+
+### With Docker
+
+<!-- #region compose-trouble -->
+
+**`http://localhost:8080` refuses the connection.** Run
+`docker compose ps -a web`. If it shows `Exited (1)`, the web server refused to
+start, and `docker compose logs web` has a line marked `[emerg]` that says why.
+If there is no container, another program is probably using port 8080: set
+`WEB_PORT` in `.env` and run `docker compose up -d` again.
+
+**The app loads, but every request fails with `502`.** This is normal for a few
+seconds after starting. If it goes on, run `docker compose ps`: the gateway waits
+until `db`, `documents` and `geometry` are all healthy.
+
+<!-- #endregion compose-trouble -->
+
+**The app loads and `/api` returns `404`.** That is nginx answering rather than
+the gateway: the `/api` proxy is not in effect. `just web-smoke` names which of
+the two it is.
+
+### Without Docker
 
 **`database_unavailable: Database is not configured; set POSTGRES_URL.`**
 The gateway booted without a database. In Option B, `POSTGRES_URL` must be set
@@ -334,29 +343,6 @@ earlier session is the usual cause), or pass a free `--port` explicitly
 **Every e2e spec fails at registration with a 500, but curl to the gateway works.**
 A stale Vite on 5173 is being reused, and its `/api` proxy points at a dead
 gateway. `ps -eo pid,args | grep vite/bin/vite`, kill it, re-run.
-
-**The first `docker compose up --build` takes forever.**
-The geometry image installs the OCCT wheel. Subsequent builds cache on
-`uv.lock`.
-
-**`http://localhost:8080` refuses the connection (Option A).**
-The `web` service is not up, and `docker compose ps web` tells you which of two
-very different things happened. `Exited (1)` means the container started and
-nginx refused to run — `docker compose logs web` then carries nginx's own
-`[emerg]` line, which names the exact file or port it could not use. No
-container, or a port-bind error, means something else on your machine already
-holds 8080: set `WEB_PORT` in `.env` and bring the stack back up.
-
-**The app loads but every request returns `502` (Option A).**
-nginx reached the app but not the gateway. This is normal for a few seconds
-after `up` — nginx resolves the gateway per request rather than caching it at
-startup, so it recovers on its own once the gateway is healthy. If it
-persists, `docker compose ps gateway`: the gateway waits on `db`, `documents`
-and `geometry` all being healthy.
-
-**The app loads and `/api` returns `404` (Option A).**
-That is nginx answering rather than the gateway — the `/api` proxy is not in
-effect. `just web-smoke` names which of the two it is.
 
 ---
 

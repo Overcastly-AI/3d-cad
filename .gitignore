@@ -12,6 +12,7 @@ htmlcov/
 node_modules/
 dist/
 *.tsbuildinfo
+docs-site/.vitepress/cache/
 .pnpm-store/
 
 # Local backups (scripts/backup.sh default destination). Never committed:
