@@ -1,4 +1,4 @@
-import type { ButtonHTMLAttributes } from "react";
+import type { ButtonHTMLAttributes, Ref } from "react";
 
 import { cx } from "../cx";
 
@@ -13,6 +13,7 @@ export interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
    * caption bar (a panel's Expand), sized to the dense row it sits in.
    */
   size?: "regular" | "dense";
+  ref?: Ref<HTMLButtonElement>;
 }
 
 const sizes = {

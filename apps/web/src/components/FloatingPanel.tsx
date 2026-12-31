@@ -18,6 +18,7 @@ import {
   type ReactNode,
 } from "react";
 
+import { closeOutput, useStepsAside } from "../features/output";
 import { announceChromeChange } from "../viewport/fitFraming";
 import { useRailSlot } from "./ChromeRail";
 
@@ -165,8 +166,11 @@ export function FloatingPanel({
 }: FloatingPanelProps) {
   const [collapsed, setCollapsed] = useState(false);
   useEffect(() => {
-    if (asked > 0) setCollapsed(false);
-  }, [asked]);
+    if (asked === 0) return;
+    setCollapsed(false);
+    if (side === "right") closeOutput();
+  }, [asked, side]);
+  const aside = useStepsAside(side);
   /** A resized panel's width (px); null keeps the token's. */
   const [dragged, setDragged] = useState<number | null>(null);
   const panelRef = useRef<HTMLDivElement | null>(null);
@@ -261,6 +265,7 @@ export function FloatingPanel({
         data-viewport-chrome={`panel-${id}`}
         onClick={() => setCollapsed(false)}
         className={cx(
+          aside && "invisible",
           "pointer-events-auto border border-hairline bg-anvil px-2 py-1.5 shadow-float",
           "font-display text-2xs uppercase tracking-[0.16em] text-gauge",
           "transition-colors duration-fast hover:text-brass",
@@ -283,6 +288,7 @@ export function FloatingPanel({
         {tab}
         <div
           className={cx(
+            aside && "invisible",
             "pointer-events-auto border border-hairline bg-anvil shadow-float",
             WIDTH[width],
             railed
@@ -305,6 +311,7 @@ export function FloatingPanel({
       data-viewport-chrome={`panel-${id}`}
       style={sized ? { width: current } : undefined}
       className={cx(
+        aside && "invisible",
         "pointer-events-auto flex flex-col",
         WIDTH[width],
         railed && RAIL_EDGE[side],

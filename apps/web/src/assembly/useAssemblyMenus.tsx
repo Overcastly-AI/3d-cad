@@ -15,6 +15,7 @@ import {
   pickedCopies,
   useAssemblyBrowserStore,
 } from "../features/assemblyBrowserStore";
+import { renderView } from "../features/output";
 import { useLastCommandStore } from "../shortcuts/lastCommand";
 import { useWorkspaceCommands } from "../shortcuts/workspaceCommands";
 import type { ComponentProbe } from "../viewport/AssemblyMenuProbe";
@@ -139,6 +140,7 @@ function rowsFor(
         : emptyAssemblyMenu({
             ...live,
             showAll: input.showAll,
+            renderView: input.instances.length > 0 ? renderView : null,
             partsList: input.partsList,
           });
     case "command":

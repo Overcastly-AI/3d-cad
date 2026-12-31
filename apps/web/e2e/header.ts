@@ -1,5 +1,5 @@
 /**
- * The header's menus, as a user reaches them: Export at the top right, the
+ * The header, as a user reaches it: the Output drawer at the top right, the
  * document's name, its unit, and the account. Every spec that writes a file
  * goes through `clickExport`.
  */
@@ -18,19 +18,33 @@ async function openMenu(page: Page, button: Locator): Promise<Locator> {
   return menu;
 }
 
-export const exportButton = (page: Page): Locator =>
+export const outputButton = (page: Page): Locator =>
   page.locator('[data-testid$="export-button"]');
 
-export const openExport = (page: Page): Promise<Locator> =>
-  openMenu(page, exportButton(page));
+/** Open the Output drawer, if it is not open already. */
+export async function openOutput(page: Page): Promise<Locator> {
+  const button = outputButton(page);
+  if ((await button.getAttribute("aria-expanded")) !== "true") {
+    await button.click();
+  }
+  const drawer = page.getByTestId("output-drawer");
+  await expect(drawer).toBeVisible();
+  return drawer;
+}
 
-/** A format's row in the open Export menu. */
+/** Close it; the side panel comes back. */
+export async function closeOutput(page: Page): Promise<void> {
+  await page.getByTestId("output-close").click();
+  await expect(page.getByTestId("output-drawer")).toHaveCount(0);
+}
+
+/** A format's row in the open drawer. */
 export async function exportRow(
   page: Page,
   format: FileFormat,
 ): Promise<Locator> {
-  const menu = await openExport(page);
-  return menu.locator(`[data-testid$="export-${format}"]`);
+  const drawer = await openOutput(page);
+  return drawer.locator(`[data-testid$="export-${format}"]`);
 }
 
 export async function closeMenu(page: Page): Promise<void> {
@@ -38,7 +52,8 @@ export async function closeMenu(page: Page): Promise<void> {
   await expect(page.getByRole("menu")).toHaveCount(0);
 }
 
-/** Export > the format, once it can be written. Catch the download yourself. */
+/** Output > the format, once it can be written. Catch the download yourself;
+ * the drawer stays open over the side panel. */
 export async function clickExport(
   page: Page,
   format: FileFormat,
@@ -54,11 +69,11 @@ export async function expectExportNotice(
   page: Page,
   text: string | RegExp,
 ): Promise<void> {
-  const menu = await openExport(page);
-  const notice = menu.locator('[data-testid$="export-notice"]');
+  const drawer = await openOutput(page);
+  const notice = drawer.locator('[data-testid$="export-notice"]');
   await expect(notice).toBeVisible();
   await expect(notice).toContainText(text);
-  await closeMenu(page);
+  await closeOutput(page);
 }
 
 /** A row of the menu on the document's name, by test id. */

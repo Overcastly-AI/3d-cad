@@ -1,43 +1,28 @@
 /**
  * RENDER: the view on screen, made into a picture in its place, as Fusion's
  * in-canvas render does. The view is held while it is made. Nothing is stored
- * with the part.
+ * with the part. Its progress and buttons stand in the Output drawer.
  */
-import { Button, InlineSelect } from "@loft/design";
+import { Button, Kbd } from "@loft/design";
 import { useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
 
 import { downloadBlob } from "../api/exportPart";
+import { isOutputChord } from "../features/output";
 import { useModalLayer } from "../lib/modalGate";
 import { useGraphics } from "../viewport/looks/displayStyle";
 import {
   duration,
-  type PictureBackground,
   pictureName,
-  type PictureQuality,
   type PictureSize,
   SAMPLES,
   slowDraft,
   timeLeft,
 } from "../viewport/render/picture";
 import { CANNOT } from "../viewport/render/pathTracer";
+import { useRenderOpen } from "../viewport/render/renderOpen";
 import { usePicture } from "../viewport/render/usePicture";
-
-const SIZES = [
-  { value: "screen", label: "Screen" },
-  { value: "hd", label: "1920 × 1080" },
-  { value: "uhd", label: "4K" },
-] as const;
-const QUALITIES = [
-  { value: "draft", label: "Draft" },
-  { value: "good", label: "Good" },
-  { value: "best", label: "Best" },
-] as const;
-const BACKGROUNDS = [
-  { value: "studio", label: "Studio" },
-  { value: "white", label: "White" },
-  { value: "transparent", label: "Transparent" },
-] as const;
+import { PictureControls } from "./PictureControls";
 
 /** The open document's name, as the page has it. */
 function useDocumentName(): string | undefined {
@@ -48,14 +33,13 @@ function useDocumentName(): string | undefined {
 }
 
 export default function RenderStage({ onClose }: { onClose: () => void }) {
-  const [size, setSize] = useState<PictureSize>("screen");
-  const [quality, setQuality] = useState<PictureQuality>("good");
-  const [background, setBackground] = useState<PictureBackground>("studio");
+  const { size, quality, background, slot } = useRenderOpen();
   const [saveError, setSaveError] = useState<string | null>(null);
   /** The size whose long wait was accepted. */
   const [patient, setPatient] = useState<PictureSize | null>(null);
   const host = useRef<HTMLDivElement>(null);
-  const panel = useRef<HTMLDivElement>(null);
+  /** The drawer: its Export stays in use beside the picture. */
+  const drawer = useRef<HTMLElement>(null);
   const picture = usePicture(host, { size, quality, background });
   const software = useGraphics((state) => state.limit === "software");
   const name = useDocumentName();
@@ -63,21 +47,19 @@ export default function RenderStage({ onClose }: { onClose: () => void }) {
   const running = phase === "rendering";
 
   useEffect(() => {
-    const from = document.activeElement;
-    panel.current?.focus();
-    return () => {
-      if (from instanceof HTMLElement) from.focus();
-    };
-  }, []);
+    drawer.current = slot?.closest("aside") ?? null;
+  }, [slot]);
   // The view is held, so no shortcut may change the model behind the picture.
-  useModalLayer("render", panel, (event, inside) => {
+  useModalLayer("render", drawer, (event, inside) => {
     if (event.key === "Escape") {
       event.preventDefault();
       if (running) picture.stop();
       else onClose();
+    } else if (isOutputChord(event)) {
+      event.preventDefault();
     } else if (!inside && event.key !== "Tab") {
       event.preventDefault();
-      panel.current?.focus();
+      slot?.focus();
     }
   });
 
@@ -149,52 +131,56 @@ export default function RenderStage({ onClose }: { onClose: () => void }) {
         aria-label="The rendered picture"
         className="absolute inset-0 flex items-center justify-center [&>canvas]:h-full [&>canvas]:w-full [&>canvas]:object-contain"
       />
-      <div
-        ref={panel}
-        role="dialog"
-        aria-label="Render"
-        tabIndex={-1}
-        className="absolute bottom-3 left-1/2 flex w-max max-w-[calc(100%-1.5rem)] -translate-x-1/2 flex-col border border-hairline bg-anvil shadow-float outline-none"
-      >
+      <PictureControls>
         <div
           role="progressbar"
           aria-label="Picture progress"
           aria-valuemin={0}
           aria-valuemax={100}
           aria-valuenow={Math.round(percent)}
-          className="h-0.5 bg-carbide"
+          className="h-1 bg-carbide"
         >
           <div className="h-full bg-brass" style={{ width: `${percent}%` }} />
         </div>
-        <div className="flex flex-wrap items-center gap-2 p-2">
-          <InlineSelect
-            eyebrow="Size"
-            data-testid="render-size"
-            options={SIZES}
-            value={size}
-            onChange={(event) => setSize(event.target.value as PictureSize)}
-          />
-          <InlineSelect
-            eyebrow="Quality"
-            data-testid="render-quality"
-            options={QUALITIES}
-            value={quality}
-            onChange={(event) =>
-              setQuality(event.target.value as PictureQuality)
+        {said === null && alert === null ? null : (
+          <p
+            role={
+              alert !== null ? "alert" : picture.outdated ? "status" : undefined
             }
-          />
-          <InlineSelect
-            eyebrow="Background"
-            data-testid="render-background"
-            options={BACKGROUNDS}
-            value={background}
-            onChange={(event) =>
-              setBackground(event.target.value as PictureBackground)
-            }
-          />
+            data-testid="render-status"
+            className={`mt-2 font-body text-xs ${alert !== null ? "text-flag" : picture.outdated ? "text-brass" : "text-mist"}`}
+          >
+            {alert ?? said}
+          </p>
+        )}
+        <p className="mt-0.5 font-body text-xs text-gauge">
+          The view is held until you close the picture.
+        </p>
+        {slow === null ? null : (
+          <div
+            role="status"
+            data-testid="render-slow"
+            className="mt-2 border border-dashed border-etch px-2.5 py-2"
+          >
+            <p className="font-body text-xs text-mist">{slow}</p>
+            <Button
+              size="dense"
+              data-testid="render-go-on"
+              className="mt-1.5"
+              onClick={() => {
+                setPatient(size);
+                slot?.focus();
+              }}
+            >
+              Go on
+            </Button>
+          </div>
+        )}
+        <div className="mt-2.5 flex flex-wrap gap-2 [&>button]:min-h-target [&>button]:grow">
           {running ? (
             <Button data-testid="render-stop" onClick={picture.stop}>
               Stop
+              <Kbd>Esc</Kbd>
             </Button>
           ) : picture.outdated ? (
             <Button data-testid="render-again" onClick={picture.again}>
@@ -210,8 +196,8 @@ export default function RenderStage({ onClose }: { onClose: () => void }) {
             </Button>
           ) : null}
           <Button
-            variant="solid"
             data-testid="render-save"
+            className="text-mist"
             disabled={
               phase === "failed" || phase === "preparing" || samples < 1
             }
@@ -223,37 +209,7 @@ export default function RenderStage({ onClose }: { onClose: () => void }) {
             Close
           </Button>
         </div>
-        {slow === null ? null : (
-          <div
-            role="status"
-            data-testid="render-slow"
-            className="flex max-w-xl items-center gap-3 px-2 pb-2"
-          >
-            <p className="font-body text-xs text-mist">{slow}</p>
-            <Button
-              data-testid="render-go-on"
-              className="shrink-0"
-              onClick={() => {
-                setPatient(size);
-                panel.current?.focus();
-              }}
-            >
-              Go on
-            </Button>
-          </div>
-        )}
-        {said === null && alert === null ? null : (
-          <p
-            role={
-              alert !== null ? "alert" : picture.outdated ? "status" : undefined
-            }
-            data-testid="render-status"
-            className={`max-w-xl px-2 pb-2 font-body text-xs ${alert !== null ? "text-flag" : picture.outdated ? "text-brass" : "text-gauge"}`}
-          >
-            {alert ?? said}
-          </p>
-        )}
-      </div>
+      </PictureControls>
     </div>
   );
 }

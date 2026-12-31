@@ -290,6 +290,15 @@ export const KEY_FILTER_EDGES = "e";
 export const CHORD_SAVE_VERSION = "Ctrl+S";
 
 /**
+ * The Output drawer, in every document (Export, and Render). No CAD package has
+ * an established key for either; E is the letter of Export, and with Ctrl it is
+ * free of Extrude. Chrome, Edge and Firefox use it for their address bar on
+ * some systems and let a page take it (unlike Ctrl+N, T and W).
+ */
+export const KEY_OUTPUT = "e";
+export const CHORD_OUTPUT = `Ctrl+${KEY_OUTPUT.toUpperCase()}`;
+
+/**
  * The assembly workspace's component verbs — `AssemblyPage`'s handler reads
  * both. M is Fusion's Move accelerator. Copy is Ctrl+D, ONE chord, rather than
  * Fusion's Ctrl+C then Ctrl+V: a two-step clipboard needs hidden state (what
@@ -387,6 +396,7 @@ export function shortcutGroups(): ShortcutGroup[] {
         },
         { keys: "Ctrl+Z", action: "Undo" },
         { keys: "Ctrl+Shift+Z", action: "Redo" },
+        { keys: CHORD_OUTPUT, action: "Export or render", when: "a document" },
       ],
     },
     {

@@ -1,7 +1,7 @@
 /**
  * The format each kind of document was last exported as, in this browser. The
- * Export menu marks that row and opens on it, so exporting the same way again
- * is the button and Enter.
+ * Output drawer opens on a button that repeats it, so exporting the same way
+ * again is Ctrl+E and Enter.
  */
 import { create } from "zustand";
 

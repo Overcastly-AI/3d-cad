@@ -209,7 +209,7 @@ test.describe("an assembly with a part that failed to build", () => {
     );
     await expectExportNotice(page, "the file would leave out 1 body");
     await expect(page.getByTestId("assembly-export-button")).toHaveText(
-      "Export partial",
+      "Output partial",
     );
     await clickExport(page, "step");
     const confirm = page.getByTestId("assembly-export-confirm");

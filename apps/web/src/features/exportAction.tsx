@@ -1,11 +1,11 @@
 /**
  * Export of a part or an assembly: the formats, and the download with what it
- * says when it fails. Mounted by the header's Export button
- * (`components/header/ExportMenu.tsx`).
+ * says when it fails. Mounted by the header's Output button
+ * (`components/OutputDrawer.tsx`).
  */
 import { GlbIcon, StepIcon, StlIcon, ThreeMfIcon } from "@loft/design";
 import type { ReactNode } from "react";
-import { useCallback, useState } from "react";
+import { useCallback, useRef, useState } from "react";
 import { create } from "zustand";
 
 import {
@@ -60,7 +60,7 @@ export const EXPORT_FORMATS: readonly ExportFormatEntry[] = [
 
 /**
  * An export asked for from somewhere other than its menu (the `/` search). The
- * Export button takes it, so it runs through the same confirm and reports its
+ * Output button takes it, so it runs through the same confirm and reports its
  * failure in the same place as a click would.
  */
 export const useExportRequestStore = create<{
@@ -148,8 +148,12 @@ export function useExportAction(
   const [armedFormat, setArmed] = useState<ExportFormat | null>(null);
   const [failure, setFailure] = useState<string | null>(null);
 
+  // Not `busy`, which a second press can come before.
+  const running = useRef(false);
   const run = useCallback(
     async (format: ExportFormat) => {
+      if (running.current) return;
+      running.current = true;
       setBusy(format);
       setFailure(null);
       try {
@@ -160,6 +164,7 @@ export function useExportAction(
         const code = error instanceof ExportRefusedError ? error.code : null;
         setFailure(exportFailureCopy(format, code));
       } finally {
+        running.current = false;
         setBusy(null);
       }
     },

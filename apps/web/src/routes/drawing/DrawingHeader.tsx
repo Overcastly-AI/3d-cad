@@ -1,13 +1,10 @@
-/** The drawing's header: name and document menu, and Export for the sheet. */
+/** The drawing's header: name and document menu, and Output for the sheet. */
 import { SheetExportIcon } from "@loft/design";
 
 import { renameDrawing } from "../../api/drawings";
 import { Breadcrumb } from "../../components/Breadcrumb";
 import { DocumentMenu } from "../../components/header/DocumentMenu";
-import {
-  ExportMenu,
-  type ExportMenuFormat,
-} from "../../components/header/ExportMenu";
+import { Output, type OutputFormat } from "../../components/OutputDrawer";
 import { TopBar } from "../../components/TopBar";
 import { printGapReason } from "../../drawing/printGaps";
 import type { DrawingData } from "./useDrawingData";
@@ -15,14 +12,7 @@ import type { useDrawingExport } from "./useDrawingExport";
 import type { InTurn } from "./useDrawingWrites";
 
 const icon = <SheetExportIcon size={16} />;
-const SHEET_FORMATS: readonly ExportMenuFormat[] = [
-  {
-    format: "svg",
-    label: "SVG",
-    description: "Web pages and documents",
-    icon,
-    shortcut: "E",
-  },
+const SHEET_FORMATS: readonly OutputFormat[] = [
   {
     format: "pdf",
     label: "PDF",
@@ -31,15 +21,22 @@ const SHEET_FORMATS: readonly ExportMenuFormat[] = [
     shortcut: "P",
   },
   {
+    format: "svg",
+    label: "SVG",
+    description: "Web pages and documents",
+    icon,
+    shortcut: "E",
+  },
+  {
     format: "dxf",
     label: "DXF",
-    description: "Other CAD and cutting machines",
+    description: "CAD and cutting machines",
     icon,
     shortcut: "D",
   },
 ];
 /** A materials sheet's yard order, line for line the sheet (HOUSE-DRAWINGS). */
-const MATERIALS_CSV: ExportMenuFormat = {
+const MATERIALS_CSV: OutputFormat = {
   format: "csv",
   label: "CSV",
   description: "The materials list, for a spreadsheet",
@@ -64,6 +61,7 @@ export function DrawingHeader({
   exports: Pick<
     ReturnType<typeof useDrawingExport>,
     | "exporting"
+    | "incompleteExport"
     | "handleExportSvg"
     | "handleExportPdf"
     | "handleExportDxf"
@@ -72,6 +70,7 @@ export function DrawingHeader({
   inTurn: InTurn;
   refresh: () => Promise<unknown>;
 }) {
+  const asked = exports.incompleteExport;
   const gap = hasLayout ? printGapReason(composed) : null;
   const run: Record<string, () => void> = {
     svg: exports.handleExportSvg,
@@ -82,7 +81,7 @@ export function DrawingHeader({
   return (
     <TopBar
       actions={
-        <ExportMenu
+        <Output
           testIdPrefix="drawing-export"
           family="sheet"
           formats={
@@ -103,6 +102,10 @@ export function DrawingHeader({
           state={!hasLayout ? "no-layout" : gap === null ? "ready" : "partial"}
           busy={exports.exporting}
           onExport={(format) => run[format]?.()}
+          question={
+            asked === null ? null : { ...asked, label: "Export without them" }
+          }
+          onAnswer={(write) => (write ? asked?.onConfirm() : asked?.onCancel())}
         />
       }
     >

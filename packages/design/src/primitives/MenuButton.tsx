@@ -1,5 +1,5 @@
 /**
- * A button that opens a menu: the header's Export, document and account menus,
+ * A button that opens a menu: the header's document and account menus,
  * and a table row's verbs (`OverflowMenu`). The card is `ContextMenu`, so every
  * menu in the product reads and answers the keyboard the same way; what is
  * added here is the anchor and the button's own half of the pattern.
