@@ -696,6 +696,30 @@ Nothing in the service uses it.
 - **Meshing only the changed faces** saves 0.2 to 0.3 s of 0.9: the two large faces
   with all the holes are most of the work.
 
+**Carried for real, in chains** (`reuse_carry.py`, `reuse_chains.py`; still nothing
+in the service). A feature is kept as the faces it made and the holes it opened,
+together with every face that shares an edge with them, and put on the body of the
+next build. Each build goes on from the last carried one and is compared with a cold
+one: mesh, STEP, tolerances, 2D curves, names, report, and every few steps a hole on
+a face picked then.
+
+- **40 chains, 567 edits, none wrong** (348 carried something, 3,046 features in
+  all; four parts; undo, redo, suppress, reorder,
+  a feature that breaks and heals, a restarted worker, lost checkpoints). The rule
+  that passed 300 single edits did not pass chains. It lacked: the whole reach of a
+  tool, not only what it changed; whether the body is one shell with nothing to
+  merge, which decides between the short and the long way; the body that is active
+  afterwards; picks that found nothing; and the names of repeated cuts.
+- **200-feature tray, hole 3% smaller: 3.64 s instead of 8.32** (CPU, taking turns),
+  121 of 123 features carried. The gearbox's first boss: 1.87 instead of 2.61,
+  because only 14 of its features can be put on another body by whole holes. The
+  first build pays about 1 s more on the tray for taking notes.
+- **Two things in today's code have to change with it.** The sign of zero that a
+  fillet rewrites reaches the mesh too, so the mesh writer has to drop it as well as
+  the STEP writer. And looking for a pick raises the tolerances of the faces looked
+  at (`faces.py::_region_of_wire` hands OCCT the body's own wire), so a build that
+  does not look again differs. The chains do both in the benchmark only.
+
 ## 16. Shell corners: sharp by default, rounded where stored
 
 **Decision (SHELL-SHARP-DEFAULT).** SolidWorks, Onshape and Fusion 360 shell
