@@ -8,6 +8,7 @@ import {
   picture,
 } from "../../packages/design/src/tokens.ts";
 import { GITHUB, REPO, repoLinks } from "./links.ts";
+import { shortcutTables } from "./shortcuts.ts";
 
 // Where the site will live. Nothing publishes it yet; set DOCS_SITE_URL when a
 // home is chosen. The sitemap and the social preview need the full address.
@@ -74,6 +75,8 @@ const theme = `:root {
   onAccent: color.carbide,
 })}}`;
 
+const shortcuts = await shortcutTables();
+
 export default defineConfig({
   title: NAME,
   description: ABOUT,
@@ -82,7 +85,12 @@ export default defineConfig({
   cleanUrls: true,
   srcExclude: ["README.md"],
   ignoreDeadLinks: "localhostLinks",
-  markdown: { config: repoLinks },
+  markdown: {
+    config: (md) => {
+      shortcuts(md);
+      repoLinks(md);
+    },
+  },
   sitemap: { hostname: SITE_URL.href },
   head: [
     [
@@ -151,7 +159,19 @@ export default defineConfig({
           { text: "Part features", link: "/part-features" },
           { text: "Assemblies", link: "/assemblies" },
           { text: "Drawings", link: "/drawings" },
+          { text: "Sheet metal", link: "/sheet-metal" },
+          { text: "Import and export", link: "/import-export" },
+          { text: "Materials and Render", link: "/materials" },
+          { text: "Add-ons", link: "/addons" },
           { text: "Python scripting", link: "/python" },
+        ],
+      },
+      {
+        text: "Reference",
+        items: [
+          { text: "Keyboard shortcuts", link: "/shortcuts" },
+          { text: "Your own server", link: "/server" },
+          { text: "The .loft file", link: "/file-format" },
         ],
       },
     ],

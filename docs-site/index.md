@@ -52,17 +52,17 @@ part you depend on.
 
 <div class="tile">
 
-[![The unfolded blank of a channel, with its two fold lines and bend table](./pictures/home-flat-pattern.webp)](./features.md)
+[![The unfolded blank of a channel, with its two fold lines and bend table](./pictures/home-flat-pattern.webp)](./sheet-metal.md)
 
-[**Sheet metal**](./features.md) Fold a part, and see it flat with its bend table.
+[**Sheet metal**](./sheet-metal.md) Fold a part, and see it flat with its bend table.
 
 </div>
 
 <div class="tile">
 
-[![The motor rendered with its materials: red anodized aluminum, brass, steel and cast iron](./pictures/home-render.webp)](./features.md)
+[![The motor rendered with its materials: red anodized aluminum, brass, steel and cast iron](./pictures/home-render.webp)](./materials.md)
 
-[**Render**](./features.md) A path-traced picture from the materials you chose.
+[**Render**](./materials.md) A path-traced picture from the materials you chose.
 
 </div>
 
