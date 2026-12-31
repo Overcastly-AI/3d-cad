@@ -58,6 +58,7 @@ from geometry.kernel.shell import (
     isolated_arc,
     isolated_sharp,
 )
+from geometry.kernel.step_pieces import STEP_OP, serve_step
 from geometry.kernel.types import BodyShape
 
 
@@ -130,6 +131,8 @@ def _blend(header: dict[str, Any], data: bytes) -> bytes:
     """The reply frame for one request (runs in the forked child)."""
     if header["op"] == "draft":
         return _draft(header, data)
+    if header["op"] == STEP_OP:
+        return serve_step(header, data)
     history = OpHistory() if header["history"] else None
 
     def work() -> tuple[BodyShape, list[Edge], list[Solid]]:

@@ -19727,6 +19727,40 @@
         "title": "StepAssemblyImportResult",
         "type": "object"
       },
+      "StepShapeRequest": {
+        "description": "Entries ``start`` to ``end`` (exclusive) of *tree* are the step.",
+        "properties": {
+          "end": {
+            "description": "How many there are up to and with it",
+            "minimum": 0.0,
+            "title": "End",
+            "type": "integer"
+          },
+          "solids": {
+            "default": false,
+            "description": "Wait for the added and cut solids. Without it, a part of more than 100 features may answer `solids: later`, with the faces the step made instead: draw those, then ask again with `solids=true`.",
+            "title": "Solids",
+            "type": "boolean"
+          },
+          "start": {
+            "description": "How many entries come before the step",
+            "minimum": 0.0,
+            "title": "Start",
+            "type": "integer"
+          },
+          "tree": {
+            "$ref": "#/components/schemas/EvaluateTreeRequest",
+            "description": "The part's whole tree, not only up to the step: what is cached for the open part is cached under it"
+          }
+        },
+        "required": [
+          "tree",
+          "start",
+          "end"
+        ],
+        "title": "StepShapeRequest",
+        "type": "object"
+      },
       "SubshapeRef": {
         "description": "Stage-1 reference to ONE planar face of a body-affecting feature's result.\n\n(docs/design/topological-naming.md \u00a74.) ``feature_id`` is the stage-1 anchor\n\u2014 \"the prior body-affecting feature whose body I signature-match against\"\n(\u00a74), NOT necessarily the originating feature (stage 2 shifts it to the true\noriginating feature). It materializes into ``feature_dependencies`` like a\n:class:`FeatureRef` (via the widened :func:`iter_feature_refs` /\n:func:`feature_references`), so deleting that feature is a write-time\n409-with-dependents. ``subshape_type`` is ``\"face\"`` only in v1 (edge/vertex\nreserved \u2014 \u00a710).",
         "properties": {
@@ -27419,6 +27453,78 @@
           }
         },
         "summary": "Dependents Of Feature",
+        "tags": [
+          "features"
+        ]
+      }
+    },
+    "/api/v1/parts/{part_id}/features/{feature_id}/shape-request": {
+      "get": {
+        "description": "The tree and where in it the step is (404 for unknown/foreign ids).",
+        "operationId": "get_step_shape_request_api_v1_parts__part_id__features__feature_id__shape_request_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "part_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Part Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "feature_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Feature Id",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Authenticated user id, forwarded by the gateway (documents is internal and trusts this header).",
+            "in": "header",
+            "name": "X-Loft-User",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Authenticated user id, forwarded by the gateway (documents is internal and trusts this header).",
+              "title": "X-Loft-User"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StepShapeRequest"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Get Step Shape Request",
         "tags": [
           "features"
         ]

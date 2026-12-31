@@ -59,6 +59,7 @@ from gateway.plugins import router as plugins_router
 from gateway.price_book import router as price_book_router
 from gateway.step_import import assembly_router as assembly_import_router
 from gateway.step_import import router as step_import_router
+from gateway.step_shapes import router as step_shapes_router
 from gateway.thumbnails import router as thumbnails_router
 from gateway.user_materials import router as user_materials_router
 from gateway.user_settings import router as user_settings_router
@@ -260,6 +261,7 @@ def build_app(
     app.include_router(drawings_router)
     app.include_router(drawing_house_router)
     app.include_router(thumbnails_router)
+    app.include_router(step_shapes_router)
     app.include_router(step_import_router)
     app.include_router(assembly_import_router)
     # Filing (:mod:`gateway.folders`): the folder tree + the three document

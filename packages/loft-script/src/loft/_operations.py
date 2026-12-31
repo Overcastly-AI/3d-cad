@@ -1297,6 +1297,16 @@ GET_PARTS_PART_ID_FEATURES_FEATURE_ID_DEPENDENTS: Final = Operation(
     required_query=(),
 )
 
+GET_PARTS_PART_ID_FEATURES_FEATURE_ID_SHAPE: Final = Operation(
+    operation_id="step_shape_api_v1_parts__part_id__features__feature_id__shape_get",
+    method="GET",
+    path="/api/v1/parts/{part_id}/features/{feature_id}/shape",
+    request_model=None,
+    response_model="StepShape",
+    path_params=("part_id", "feature_id",),
+    required_query=(),
+)
+
 PATCH_PARTS_PART_ID_FEATURES_FEATURE_ID_SUPPRESS: Final = Operation(
     operation_id="suppress_feature_api_v1_parts__part_id__features__feature_id__suppress_patch",
     method="PATCH",
@@ -1610,6 +1620,7 @@ OPERATIONS: Final[Mapping[str, Operation]] = MappingProxyType(
         "delete_feature_api_v1_parts__part_id__features__feature_id__delete": DELETE_PARTS_PART_ID_FEATURES_FEATURE_ID,
         "update_feature_api_v1_parts__part_id__features__feature_id__patch": PATCH_PARTS_PART_ID_FEATURES_FEATURE_ID,
         "feature_dependents_api_v1_parts__part_id__features__feature_id__dependents_get": GET_PARTS_PART_ID_FEATURES_FEATURE_ID_DEPENDENTS,
+        "step_shape_api_v1_parts__part_id__features__feature_id__shape_get": GET_PARTS_PART_ID_FEATURES_FEATURE_ID_SHAPE,
         "suppress_feature_api_v1_parts__part_id__features__feature_id__suppress_patch": PATCH_PARTS_PART_ID_FEATURES_FEATURE_ID_SUPPRESS,
         "export_part_flat_pattern_api_v1_parts__part_id__flat_pattern_dxf_post": POST_PARTS_PART_ID_FLAT_PATTERN_DXF,
         "move_part_api_v1_parts__part_id__move_post": POST_PARTS_PART_ID_MOVE,

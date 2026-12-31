@@ -20,7 +20,7 @@ from dataclasses import dataclass, field
 from functools import wraps
 from typing import Concatenate, Final, cast
 
-from build123d import Compound, Plane
+from build123d import Plane
 from loft_wire.features import (
     BodyLumpInfo,
     EvaluatedFeatureInput,
@@ -84,6 +84,7 @@ from geometry.kernel.naming import BodyNames, mark_alike
 from geometry.kernel.provenance import FaceProvenance, FaceProvenanceRecorder
 from geometry.kernel.removal import Bounds, shape_bounds
 from geometry.kernel.resolution import ResolutionTally
+from geometry.kernel.step_pieces import one_shape
 from geometry.kernel.stitch import (
     ShortPathBroken,
     go_the_long_way,
@@ -124,10 +125,7 @@ def snapshot_shape(bodies: dict[uuid.UUID, BodyShape]) -> BodyShape:
     body — the invariant :func:`geometry.kernel.attribute_faces` matches on.
     Callers guard a non-empty ``bodies`` (a body-less tree tessellates nothing).
     """
-    body_list = list(bodies.values())
-    if len(body_list) == 1:
-        return body_list[0]
-    return Compound([solid for body in body_list for solid in body.solids()])
+    return one_shape(list(bodies.values()))
 
 
 def _tool_scope_ids(request: EvaluateTreeRequest) -> frozenset[uuid.UUID]:
@@ -554,6 +552,10 @@ class _Ladder:
 
     keys: Sequence[str]
     speculative: bool
+    #: For :mod:`.step_bodies`: leave the checkpoints of live work where they are, and
+    #: show the state after each feature before a rung makes it a copy of itself.
+    borrow: bool = False
+    seen: Callable[[EvaluationState], None] | None = None
 
 
 def _climb_rung(
@@ -732,6 +734,8 @@ def _dispatch_prefix(
         if position in known and unrepeatable:
             state.failure_may_not_repeat = True
         position += 1
+        if ladder.seen is not None:
+            ladder.seen(state)
         if position % _REBUILD_CACHE.rung_spacing == 0:
             rung = (
                 position,
@@ -765,7 +769,8 @@ def _rewind(
     if rung is not None:
         back, clean = rung[0], rung[1].fork()
     else:
-        resume = _REBUILD_CACHE.take(ladder.keys[: position + 1])
+        cached = _REBUILD_CACHE.borrow if ladder.borrow else _REBUILD_CACHE.take
+        resume = cached(ladder.keys[: position + 1])
         if resume is not None:
             back, clean = resume.prefix_length, resume.checkpoint
         else:

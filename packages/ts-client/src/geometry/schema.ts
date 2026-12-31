@@ -1000,6 +1000,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/step-shape": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Step Shape
+         * @description The part before one step, and what the step added and cut (a read).
+         */
+        post: operations["step_shape_api_v1_step_shape_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/tessellate": {
         parameters: {
             query?: never;
@@ -11929,6 +11949,86 @@ export interface components {
             products: components["schemas"]["ImportedProduct"][];
         };
         /**
+         * StepShape
+         * @description The part before one step, and what the step changed.
+         */
+        StepShape: {
+            /**
+             * Added Mesh Id
+             * @description The material the step added; null when none
+             */
+            added_mesh_id?: string | null;
+            /**
+             * Added Mm3
+             * @description Volume of the added solid
+             * @default 0
+             */
+            added_mm3: number;
+            /**
+             * Before Mesh Id
+             * @description The part before the step. Null means exactly one thing: there is no body before it, as for the first step
+             */
+            before_mesh_id: string | null;
+            /**
+             * Faces Mesh Id
+             * @description The faces the step made, given only while `solids` is not `ready`; null when it made none
+             */
+            faces_mesh_id?: string | null;
+            /**
+             * Removed Mesh Id
+             * @description The material the step cut away; null when none
+             */
+            removed_mesh_id?: string | null;
+            /**
+             * Removed Mm3
+             * @description Volume of the cut solid
+             * @default 0
+             */
+            removed_mm3: number;
+            /**
+             * Solids
+             * @description `ready`: the added and cut fields are final. `later`: ask again with `solids=true`. `failed`: they cannot be made; draw the faces
+             * @default ready
+             * @enum {string}
+             */
+            solids: "ready" | "later" | "failed";
+            /**
+             * Status
+             * @description How the step itself built. Anything but `ok` changes nothing, so only the shape before it is given
+             * @enum {string}
+             */
+            status: "ok" | "error" | "skipped" | "suppressed";
+            /**
+             * Tree Version
+             * @description The version of the part this is of
+             */
+            tree_version: number;
+        };
+        /**
+         * StepShapeRequest
+         * @description Entries ``start`` to ``end`` (exclusive) of *tree* are the step.
+         */
+        StepShapeRequest: {
+            /**
+             * End
+             * @description How many there are up to and with it
+             */
+            end: number;
+            /**
+             * Solids
+             * @description Wait for the added and cut solids. Without it, a part of more than 100 features may answer `solids: later`, with the faces the step made instead: draw those, then ask again with `solids=true`.
+             * @default false
+             */
+            solids: boolean;
+            /**
+             * Start
+             * @description How many entries come before the step
+             */
+            start: number;
+            /** @description The part's whole tree, not only up to the step: what is cached for the open part is cached under it */
+            tree: components["schemas"]["EvaluateTreeRequest"];
+        };
+        /**
          * SubAssemblyFault
          * @description A sub-assembly occurrence whose OWN mates or patterns did not hold.
          *
@@ -13751,6 +13851,39 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["SketchEditResult"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    step_shape_api_v1_step_shape_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["StepShapeRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StepShape"];
                 };
             };
             /** @description Validation Error */

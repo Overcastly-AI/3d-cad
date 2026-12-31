@@ -2624,6 +2624,30 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/parts/{part_id}/features/{feature_id}/shape": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Step Shape
+         * @description The shape before one step of the caller's part, and what the step changed.
+         *
+         *     A read: the rollback bar, the part and its undo history stay as they are, and a
+         *     step past the bar is answered too. Answers 503 with ``Retry-After`` when the
+         *     worker had no idle moment, which says nothing about the part.
+         */
+        get: operations["step_shape_api_v1_parts__part_id__features__feature_id__shape_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/parts/{part_id}/features/{feature_id}/suppress": {
         parameters: {
             query?: never;
@@ -18333,6 +18357,62 @@ export interface components {
             status: "converged" | "underconstrained" | "overconstrained" | "conflicting" | "diverged";
         };
         /**
+         * StepShape
+         * @description The part before one step, and what the step changed.
+         */
+        StepShape: {
+            /**
+             * Added Mesh Id
+             * @description The material the step added; null when none
+             */
+            added_mesh_id?: string | null;
+            /**
+             * Added Mm3
+             * @description Volume of the added solid
+             * @default 0
+             */
+            added_mm3: number;
+            /**
+             * Before Mesh Id
+             * @description The part before the step. Null means exactly one thing: there is no body before it, as for the first step
+             */
+            before_mesh_id: string | null;
+            /**
+             * Faces Mesh Id
+             * @description The faces the step made, given only while `solids` is not `ready`; null when it made none
+             */
+            faces_mesh_id?: string | null;
+            /**
+             * Removed Mesh Id
+             * @description The material the step cut away; null when none
+             */
+            removed_mesh_id?: string | null;
+            /**
+             * Removed Mm3
+             * @description Volume of the cut solid
+             * @default 0
+             */
+            removed_mm3: number;
+            /**
+             * Solids
+             * @description `ready`: the added and cut fields are final. `later`: ask again with `solids=true`. `failed`: they cannot be made; draw the faces
+             * @default ready
+             * @enum {string}
+             */
+            solids: "ready" | "later" | "failed";
+            /**
+             * Status
+             * @description How the step itself built. Anything but `ok` changes nothing, so only the shape before it is given
+             * @enum {string}
+             */
+            status: "ok" | "error" | "skipped" | "suppressed";
+            /**
+             * Tree Version
+             * @description The version of the part this is of
+             */
+            tree_version: number;
+        };
+        /**
          * SubAssemblyFault
          * @description A sub-assembly occurrence whose OWN mates or patterns did not hold.
          *
@@ -23772,6 +23852,41 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["FeatureDependents"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    step_shape_api_v1_parts__part_id__features__feature_id__shape_get: {
+        parameters: {
+            query?: {
+                /** @description Wait for the added and cut solids. Without it, a part of more than 100 features may answer `solids: later`, with the faces the step made instead: draw those, then ask again with `solids=true`. */
+                solids?: boolean;
+            };
+            header?: never;
+            path: {
+                part_id: string;
+                feature_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StepShape"];
                 };
             };
             /** @description Validation Error */
