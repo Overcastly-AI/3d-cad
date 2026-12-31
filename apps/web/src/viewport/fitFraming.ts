@@ -24,7 +24,7 @@
  * testable without a GPU, and the camera rig stays a thin applicator.
  */
 
-import { layout } from "@loft/design";
+import { layout } from "@loft/design/tokens";
 
 /** A rectangle in CSS pixels, relative to the canvas's top-left corner. */
 export interface Rect {
