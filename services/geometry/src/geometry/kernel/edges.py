@@ -941,6 +941,12 @@ def _match_edge_records(
         return geometric, tier
     names = _record_names(body, records, face_names)
     by_index = {r.index: n for r, n in zip(records, names, strict=True)}
+    named = [r for r in records if by_index[r.index] == name]
+    if not named:
+        # A merged face keeps one name in its edges' names and answers to others.
+        answering = _answering(body, records, name, face_names)
+        by_index |= {r.index: name for r in answering}
+        named = answering if len(answering) == 1 else []
     geometric = [r for r in geometric if by_index[r.index] in (None, name)]
     if face_names is not None:
         # An edge can be unnamed though its two faces are named (they meet along
@@ -953,11 +959,27 @@ def _match_edge_records(
             or pair is None
             or edge_names_agree(name, pair)
         ]
-    named = [r for r, n in zip(records, names, strict=True) if n == name]
     held = {r.index for r in named}
     if named and (not geometric or any(r.index in held for r in geometric)):
         return named, "named"
     return geometric, tier
+
+
+def _answering(
+    body: BodyShape,
+    records: list[EdgeRecord],
+    name: str,
+    face_names: Sequence[str | None] | None,
+) -> list[EdgeRecord]:
+    """The edges whose two faces answer to the faces of *name* by an alias."""
+    if face_names is None or not any(getattr(n, "aliases", None) for n in face_names):
+        return []
+    pairs = _face_pairs(body, [r.edge for r in records], face_names)
+    return [
+        r
+        for r, pair in zip(records, pairs, strict=True)
+        if pair is not None and edge_name_agreement(pair, name) == "same"
+    ]
 
 
 def _strict_agreeing(

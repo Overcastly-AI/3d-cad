@@ -2,9 +2,12 @@
 
 A sweep's side face is ``side:<profile entity>:<path entity>``: the profile
 curve that drew it and the path curve that carried it, so it follows both
-through any edit of either sketch. Side faces that lie in one plane are one
-face, named after the path curve drawn first and answering to the others. A
-twist runs one straight line, so its sides take every path curve on that line.
+through any edit of either sketch. A side that is ONE face along a path of
+several curves (the flat of a bar bent in its own plane) is ``side:<profile
+entity>``, so adding, deleting or redrawing a path curve does not lose it. Every
+side also answers to its other form, and a face made of several path curves to
+each of them. A twist runs one straight line: its sides take every path curve on
+it.
 
 The caps are ``start``, on the profile, and ``end``. Which way the path was
 drawn does not enter. When the profile stands part-way along the path neither
@@ -24,7 +27,7 @@ from geometry.features.naming_hooks import curve_ids, entity_ids, prism_names
 from geometry.kernel.extrude import entity_edges
 from geometry.kernel.extrude_until import UntilSolid
 from geometry.kernel.name_transfer import RawName, names_onto
-from geometry.kernel.naming import NameHook, OpHistory, face_name
+from geometry.kernel.naming import FaceName, NameHook, OpHistory, face_name
 from geometry.kernel.sweep_closed import path_ends
 from geometry.kernel.tolerances import KERNEL_LINEAR_TOL_MM
 
@@ -65,6 +68,7 @@ def sweep_names(
     runs = list(zip(legs, curve_ids(legs, path_plane, curves), strict=True))
     every = [eid for _, eid in runs]
     raw: list[RawName] = []
+    named: dict[str, list[str]] = {}
     for edge, carrier, made in history.swept:
         drawn = _id(edge, sides)
         for run in every if carrier is None else [_id(carrier, runs)]:
@@ -73,13 +77,41 @@ def sweep_names(
                 continue
             name = face_name(feature_id, f"side:{drawn}:{run}")
             raw.append(RawName(made, name, (place[drawn], turn[run])))
+            named.setdefault(drawn, []).append(name)
     labels = _cap_labels(history, face, path, path_plane, curves)
     for cap, label in zip((history.start, history.end), labels, strict=True):
         if cap is not None:
             raw.append(
                 RawName(cap, None if label is None else face_name(feature_id, label))
             )
-    return names_onto(solid, raw)
+    hook = names_onto(solid, raw)
+    for drawn, pieces in named.items():
+        hook = _whole_sides(hook, face_name(feature_id, f"side:{drawn}"), set(pieces))
+    return hook
+
+
+def _whole_sides(
+    hook: list[tuple[Face, str | None]], whole: str, pieces: set[str]
+) -> list[tuple[Face, str | None]]:
+    """*hook* with *whole*, the profile curve's own name, given to its one side
+    face: as the name when that face takes in several path curves, else beside
+    it. A profile curve with several side faces has no one face to call that."""
+    mine = [i for i, (_, name) in enumerate(hook) if _all_names(name) & pieces]
+    if len(mine) != 1:
+        return hook
+    made, name = hook[mine[0]]
+    assert name is not None
+    several = len(pieces) > 1
+    first = whole if several and str(name) in pieces else str(name)
+    out = list(hook)
+    out[mine[0]] = (made, FaceName(first, (_all_names(name) | {whole}) - {first}))
+    return out
+
+
+def _all_names(name: str | None) -> frozenset[str]:
+    if name is None:
+        return frozenset()
+    return frozenset({str(name)}) | getattr(name, "aliases", frozenset[str]())
 
 
 def _cap_labels(

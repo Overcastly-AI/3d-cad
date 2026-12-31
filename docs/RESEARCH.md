@@ -402,8 +402,9 @@ subshape or nothing (`subshape_unresolved`). A split piece's qualifier
 - Revolve and loft sides are named from the profile edge's sketch entity
   (`side:<id>:<span>` past two loft sections).
 - A sweep's side is `side:<profile curve>:<path curve>`, read from OCCT's own
-  history. Sides in one plane are one face, named after the path curve drawn first,
-  and it answers to the others. The cap on the profile is `start`, whichever way
+  history. A side that is one face along several path curves (the flat of a bar bent
+  in its own plane) is `side:<profile curve>` and answers to each of them, so
+  deleting or redrawing a path curve does not lose it. The cap on the profile is `start`, whichever way
   the path is drawn, and the other is `end`. If the profile stands part-way along
   the path neither cap is on it, so each is `cap:<path curve>:<a|b>`, the end of
   that curve. (_Rejected:_ `start` as the path's first point: OCCT may walk the
@@ -1584,7 +1585,7 @@ so switching back restores it.
   origin plane, on whichever side it lies. A parallel plane, or one that crosses
   the profile, is `extent_face_unreachable`.
 - Every extent applies per region (§30). The legacy twist is one-sided only.
-- A trimmed end has no face name yet.
+- A trimmed end is named `end`, as a blind extrude's is (§14).
 
 ## 32. Rule fillets and chamfers (FILLET-RULES)
 

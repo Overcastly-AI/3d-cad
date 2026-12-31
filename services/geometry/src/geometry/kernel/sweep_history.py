@@ -37,17 +37,16 @@ def note_swept(
     sweep moves the section before it sweeps it). *path* is ``None`` for a twist,
     whose spine is not the path's own wire.
     """
-    along: list[tuple[Edge, list[TopoDS_Shape]]] = []
-    if path is not None:
-        along = [
-            (edge, items_of(builder.Generated(edge.wrapped))) for edge in path.edges()
-        ]
+    along: dict[int, list[tuple[TopoDS_Shape, Edge]]] = {}
+    for leg in [] if path is None else path.edges():
+        for made in items_of(builder.Generated(leg.wrapped)):
+            along.setdefault(hash(made), []).append((made, leg))
     for edge, source in zip(section.edges(), profile_edges, strict=True):
         for made in items_of(builder.Generated(edge.wrapped)):
             if made.ShapeType() != TopAbs_FACE:
                 continue
             carrier = next(
-                (p for p, faces in along if any(f.IsSame(made) for f in faces)), None
+                (leg for f, leg in along.get(hash(made), ()) if f.IsSame(made)), None
             )
             if path is not None and carrier is None:
                 continue

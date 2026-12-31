@@ -267,6 +267,32 @@ def test_caps_of_a_profile_part_way_along_its_path_do_not_swap() -> None:
     assert len(set(names)) == 6 and None not in names
 
 
+def test_a_flat_along_the_whole_path_outlives_every_path_curve() -> None:
+    """The bar's flat at y -4 is one face along both legs. It and its edge on the
+    start stay picked when a leg goes, and when the path is drawn anew."""
+    bent = evaluate(_sweep(_box(10, 8), _bent(40, 60)))
+    one = evaluate(_sweep(_box(10, 8), _bent(40, 60)[:1]))
+    redrawn = [leg | {"id": f"new-{leg['id']}"} for leg in _bent(40, 60)]
+    again = evaluate(_sweep(_box(10, 8), redrawn))
+    for before, after in ((bent, one), (one, bent), (bent, again)):
+        assert before.body is not None and after.body is not None
+        (flat,) = [f for f in before.body.faces() if f.normal_at().Y < -0.9]
+        found = follow(before, _where(flat), after)
+        assert found[1] == -4
+        picks = annotated_edge_signatures(before.body, before.face_names())
+        (pick,) = [
+            pick
+            for edge, pick in zip(before.body.edges(), picks, strict=True)
+            if pytest.approx(0) == edge.center().Z and edge.center().Y < -3.9
+        ]
+        got = resolve_edge_durable(after.body, pick, face_names=after.face_names()).edge
+        assert _near(got.center(), (0, -4, 0))
+
+
+def _near(at: Vector, want: tuple[float, float, float]) -> bool:
+    return (at - Vector(*want)).length < 1e-6
+
+
 # --- twists ----------------------------------------------------------------------
 
 

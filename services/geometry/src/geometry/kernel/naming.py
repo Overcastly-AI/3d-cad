@@ -286,16 +286,6 @@ class BodyNames:
             for face, name in pairs
         )
 
-    @property
-    def entries(self) -> tuple[_Entry, ...]:
-        """One entry per named or unnamed face, in the order given."""
-        return self._entries
-
-    def on_surface_of(self, face: TopoDS_Shape) -> list[_Entry]:
-        """The entries whose face lies on *face*'s supporting surface."""
-        key = _key_of(face)
-        return self._on_surface(key, _geom_of(face) if key is None else None)
-
     def _as_held(self, face: TopoDS_Shape, at: int) -> _Entry | None:
         """The entry of the very *face* (its hash is *at*), if carrying it on would
         not change it: a nameless entry that remembers a base would lose it."""
@@ -728,11 +718,11 @@ def _merge_entries(
 def _near_any(face: TopoDS_Shape, others: Sequence[TopoDS_Shape]) -> bool:
     """Whether *face*'s bounding box meets any of *others*' (kernel tolerance
     gap). Boxes are conservative, so ``False`` proves the faces are apart."""
-    box = _box(face)
-    return any(not box.IsOut(_box(other)) for other in others)
+    box = box_of(face)
+    return any(not box.IsOut(box_of(other)) for other in others)
 
 
-def _box(face: TopoDS_Shape) -> Bnd_Box:
+def box_of(face: TopoDS_Shape) -> Bnd_Box:
     box = Bnd_Box()
     BRepBndLib.Add_s(face, box, False)
     box.Enlarge(_CLASSIFY_TOL)
@@ -828,7 +818,7 @@ def _answer_for_vanished(
         gone = {old.base, *old.aliases} - kept
         if not gone:
             continue
-        on = faces_over(old.face, [(i, entries[i].face) for i in by_key[old.key]])
+        on = _faces_over(old.face, [(i, entries[i].face) for i in by_key[old.key]])
         for name in gone:
             found.setdefault(name, set()).update(on)
     more: dict[int, set[str]] = {}
@@ -843,7 +833,7 @@ def _answer_for_vanished(
     ]
 
 
-def faces_over(
+def _faces_over(
     face: TopoDS_Shape, others: Sequence[tuple[int, TopoDS_Shape]]
 ) -> set[int]:
     """Which of *others*, all on *face*'s surface, overlap it: a point strictly
