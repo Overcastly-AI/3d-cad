@@ -38,8 +38,9 @@ accept. The bundled container keeps running but holds nothing.
 
 The object store holds only artifacts derived from Postgres. Evaluation is
 deterministic, so a restored part re-derives a bit-identical mesh with the same
-address. The drill asserts this. The cost is one cold rebuild the first time each part is
-opened: 9.2 s for a 200-feature test part on 4 cores.
+address. The drill asserts this. The cost is one cold rebuild the first time each
+part is opened. A 200-feature test part on 4 cores takes 9.2 s on a quiet machine and
+about 12 s on a busy one.
 The two databases are deliberately separate: both alembic trees start at
 `0001`.
 
@@ -271,10 +272,11 @@ for imported STEP stored inline, which can reach 16 MiB per import.
 | Four concurrent modelers              |     8 | 16 GiB | 4 (scale overlay) |
 | Eight concurrent modelers             |    16 | 32 GiB |                 8 |
 
-**Part sizes (one user, 4 cores).** A 200-feature test part opens in 9.2 s. An
-edit at feature 104 takes 7.0 s, and one at feature 8 as long as opening. On a
-4-core host that was busy with other work, 25, 50 and 100 features opened in
-0.9 s, 2.0 s and 5.1 s, and adding one more took 0.2 s, 0.5 s and 1.0 s.
+**Part sizes (one user, 4 cores).** On a quiet machine, a 200-feature test part
+opens in 9.2 s, an edit at feature 104 takes 7.0 s, and one at feature 8 takes
+as long as opening. On a busy machine it opens in about 12 s, and parts of 25,
+50 and 100 features in 0.9 s, 2.0 s and 5.1 s; adding one more feature to those
+took 0.2 s, 0.5 s and 1.0 s.
 
 **Overload behavior.** Each geometry worker admits `ADMISSION_CONCURRENCY`
 (1) request at a time, queues up to `ADMISSION_QUEUE_DEPTH` (8), and waits at

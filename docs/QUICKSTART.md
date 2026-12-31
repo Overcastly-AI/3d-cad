@@ -282,7 +282,8 @@ them in the cut list. [`BUILDINGS.md`](./BUILDINGS.md) walks through B7, a
 
 ### Expectations before you scale up
 
-On 4 cores, the first rebuild of a 200-feature test part takes about 9 s.
+On 4 cores, the first rebuild of a 200-feature test part takes 9.2 s on a quiet
+machine and about 12 s on a busy one.
 [`docs/OPERATIONS.md`](./OPERATIONS.md) §6 has the sizing tables.
 
 ---

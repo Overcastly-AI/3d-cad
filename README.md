@@ -31,8 +31,7 @@ dimensions, and keep a STEP copy of any part you depend on.
 - **Holes and fasteners.** Simple, counterbored, countersunk and tapped holes.
   ISO metric screws, bolts, nuts and washers from M3 to M12.
 - **Sheet metal.** Base flanges, edge flanges, hems and corner reliefs. Unfold
-  to a flat pattern with a bend table, and export its outline and holes as DXF
-  for cutting.
+  to a flat pattern with a bend table, and export its outline and holes as DXF.
 - **Assemblies.** Rigid, revolute, slider, cylindrical, planar and ball joints
   with limits, plus mates, sub-assemblies, patterns, mirrored components,
   interference checks and a bill of materials.
@@ -94,6 +93,8 @@ every tool in the app.
 
 ## How it compares
 
+<!-- #region compare -->
+
 **Choose Loft** if you want CAD that you host yourself, with no license fee, no
 limit on private designs, and source code you can change. Once installed, the
 whole stack can run air-gapped.
@@ -109,6 +110,8 @@ simulation or freeform surfaces. Loft has none of these.
   as a desktop program. It has CAM, finite element analysis and IGES. Loft is a
   web app with accounts and a server.
 
+<!-- #endregion compare -->
+
 Our own grades, area by area, are in the
 [scorecard](./docs/VISION.md#daily-driver-scorecard).
 
@@ -121,8 +124,9 @@ Our own grades, area by area, are in the
 - Automatic version history. You can save named versions of a part, but not of
   an assembly or a drawing, and an assembly always uses a part's latest state.
 - Live editing by several people, and a server for AI agents (MCP).
-- Speed on large parts. On 4 cores a 200-feature test part opens in 9.2 s, and
-  editing one of its first features takes as long.
+- Speed on large parts. On 4 cores a 200-feature test part opens in 9.2 s on
+  a quiet machine and about 12 s on a busy one. Editing one of its first
+  features takes as long.
 
 <!-- #endregion missing -->
 
