@@ -233,7 +233,12 @@ describe("exportPartFlatPatternDxf", () => {
     // flange), and an error that does not say so sends them hunting.
     const client = clientReturning(
       new Response(
-        JSON.stringify({ error: { code: "flat_pattern_not_sheet_metal" } }),
+        JSON.stringify({
+          error: {
+            code: "flat_pattern_not_sheet_metal",
+            message: "no pattern",
+          },
+        }),
         { status: 422, headers: { "Content-Type": "application/json" } },
       ),
     );
@@ -241,4 +246,22 @@ describe("exportPartFlatPatternDxf", () => {
       /sheet-metal base flange/,
     );
   });
+
+  it.each([
+    ["unfold_cutout", "A cut crosses a bend.", 422, /^A cut crosses a bend\.$/],
+    ["upstream_timeout", "timed out", 504, /Try again/],
+  ])(
+    "says what stopped sheet metal from unfolding: %s",
+    async (code, message, status, said) => {
+      const client = clientReturning(
+        new Response(JSON.stringify({ error: { code, message } }), {
+          status,
+          headers: { "Content-Type": "application/json" },
+        }),
+      );
+      await expect(exportPartFlatPatternDxf(PART_ID, client)).rejects.toThrow(
+        said,
+      );
+    },
+  );
 });
