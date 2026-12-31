@@ -59,14 +59,8 @@ from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass, field, replace
 
 from build123d import Edge, Face
-from OCP.Bnd import Bnd_Box
 from OCP.BRep import BRep_Tool
-from OCP.BRepAdaptor import BRepAdaptor_Surface
-from OCP.BRepBndLib import BRepBndLib
 from OCP.BRepClass import BRepClass_FaceClassifier
-from OCP.BRepTools import BRepTools
-from OCP.BRepTopAdaptor import BRepTopAdaptor_FClass2d
-from OCP.gp import gp_Pnt2d
 from OCP.TopAbs import (
     TopAbs_EDGE,
     TopAbs_FACE,
@@ -89,9 +83,15 @@ from geometry.kernel.face_lineage import (
     face_spot,
     place_mark,
 )
+from geometry.kernel.face_overlap import (
+    CLASSIFY_TOL,
+    interior_points,
+    kept_copy,
+    near_any,
+    overlap,
+)
 from geometry.kernel.occt_lists import items_of
 from geometry.kernel.provenance import SurfaceKey, explore_faces, surface_key
-from geometry.kernel.tolerances import KERNEL_LINEAR_TOL_MM
 from geometry.kernel.types import BodyShape
 
 #: A name longer than this is replaced by a digest of its label. Nested names
@@ -179,6 +179,12 @@ class _Entry:
     #: The OTHER names this face answers to: the faces a ``clean`` merged into
     #: it (:func:`_merge_entries`). Empty whenever ``name`` is ``None``.
     aliases: frozenset[str] = frozenset()
+    #: On a face made of several: each of its names (``base`` too, once known) with
+    #: the faces it stood for when they became one, copied. An alias lives only while
+    #: the face still has some of that region (:func:`_still_there`).
+    regions: Mapping[str, tuple[TopoDS_Shape, ...]] = field(
+        default_factory=dict[str, tuple[TopoDS_Shape, ...]]
+    )
     #: Every name the face, or the face it was cut from, has held so far, and on
     #: which body (:mod:`geometry.kernel.face_lineage`). Never read by a name rule: a
     #: reference resolves by ``name`` and ``aliases`` alone.
@@ -458,13 +464,20 @@ def _carry(
         if hits:
             name, base, aliases = _settle(hits)
             past = frozenset[HeldName]().union(*(entry.past for entry in hits))
+            regions = _regions_of([base, *aliases], hits) if aliases else {}
             entries.append(
-                _Entry(face, name, hits[0].key, hits[0].geom, base, aliases, past)
+                _Entry(
+                    face, name, hits[0].key, hits[0].geom, base, aliases, regions, past
+                )
             )
         else:
             entries.append(_by_surface(face, olds, hook)[0])
         certain.append(bool(hits))
-    named = _answer_for_vanished(_qualify_splits(body, entries, certain), holders)
+    settled = [
+        entry if sure or not entry.aliases else _still_there(entry, holders)
+        for entry, sure in zip(entries, certain, strict=True)
+    ]
+    named = _answer_for_vanished(_qualify_splits(body, settled, certain), holders)
     if owner is None:
         return BodyNames(named)
     noted = str(owner)
@@ -614,7 +627,7 @@ def _unnamed_past(
     when it lies clear of them (new material)."""
     if not any(entry.past for entry in claimants):
         return frozenset()
-    near = [entry for entry in claimants if _near_any(face, [entry.face])]
+    near = [entry for entry in claimants if near_any(face, [entry.face])]
     if len({entry.past for entry in near}) > 1:
         # Told apart by position in the list: they may have no names.
         told = [replace(entry, name=str(i)) for i, entry in enumerate(near)]
@@ -648,7 +661,7 @@ def _by_surface(
         if region is not None:
             name, base, aliases = region.name, region.base, region.aliases
             from_source = any(region is entry for entry in ours)
-    if base is not None and not _near_any(
+    if base is not None and not near_any(
         face, [e.face for e in claimants if e.base == base]
     ):
         # Only the surface is shared: the face lies clear of every face
@@ -662,7 +675,7 @@ def _by_surface(
     else:
         # The op's own faces have held no name yet; the body's face says it all.
         past = _shared_past([e for e in ours if e.base == base])
-    return _Entry(face, name, key, geom, base, aliases, past), from_source
+    return _Entry(face, name, key, geom, base, aliases, {}, past), from_source
 
 
 def _merge_entries(
@@ -686,35 +699,29 @@ def _merge_entries(
         news: set[str] = set()
         every: set[str] = set()
         parts: list[_Entry] = []
+        regions: dict[str, tuple[TopoDS_Shape, ...]] = {}
         for member in members:
             entry, from_source = _by_surface(member.wrapped, [*sources, *out], hook)
             parts.append(entry)
             if entry.name is None or entry.base is None:
                 continue
             (olds if from_source else news).add(entry.base)
-            every.update({entry.base, *entry.aliases})
+            left = (
+                _still_there(entry, [*sources, *out, hook]) if entry.aliases else entry
+            )
+            every.update({entry.base, *left.aliases})
+            own = left.regions or {entry.base: (kept_copy(member.wrapped),)}
+            for part, faces in own.items():
+                regions[part] = (*regions.get(part, ()), *faces)
         pool = olds or news
         name = next(iter(pool)) if len(pool) == 1 else None
         aliases = frozenset(every - {name}) if name is not None else frozenset[str]()
         made = _entry(face.wrapped, name, aliases=aliases)
+        made = replace(made, regions=regions if aliases else {})
         # The past of the face that gave the name; unnamed, what all share.
         same = [e for e in parts if name is None or e.base == name]
         out.append(BodyNames([replace(made, past=_shared_past(same))]))
     return out
-
-
-def _near_any(face: TopoDS_Shape, others: Sequence[TopoDS_Shape]) -> bool:
-    """Whether *face*'s bounding box meets any of *others*' (kernel tolerance
-    gap). Boxes are conservative, so ``False`` proves the faces are apart."""
-    box = _box(face)
-    return any(not box.IsOut(_box(other)) for other in others)
-
-
-def _box(face: TopoDS_Shape) -> Bnd_Box:
-    box = Bnd_Box()
-    BRepBndLib.Add_s(face, box, False)
-    box.Enlarge(_CLASSIFY_TOL)
-    return box
 
 
 def _containing(face: TopoDS_Shape, claimants: Sequence[_Entry]) -> _Entry | None:
@@ -733,7 +740,7 @@ def _containing(face: TopoDS_Shape, claimants: Sequence[_Entry]) -> _Entry | Non
     for entry in claimants:
         claimant = TopoDS.Face_s(entry.face)
         states = {
-            BRepClass_FaceClassifier(claimant, point, _CLASSIFY_TOL).State()
+            BRepClass_FaceClassifier(claimant, point, CLASSIFY_TOL).State()
             for point in points
         }
         if states == {TopAbs_IN}:
@@ -743,41 +750,40 @@ def _containing(face: TopoDS_Shape, claimants: Sequence[_Entry]) -> _Entry | Non
     return inside[0] if len({entry.name for entry in inside}) == 1 else None
 
 
-#: Point-classification tolerance (mm), the kernel's linear tolerance.
-_CLASSIFY_TOL = KERNEL_LINEAR_TOL_MM
+def _regions_of(
+    names: Iterable[str | None], entries: Iterable[_Entry]
+) -> dict[str, tuple[TopoDS_Shape, ...]]:
+    """What each of *names* stands for among *entries*: the region kept with it,
+    else the whole face that is called so."""
+    wanted = {name for name in names if name is not None}
+    out: dict[str, list[TopoDS_Shape]] = {name: [] for name in wanted}
+    for entry in entries:
+        for name in wanted & {entry.base, *entry.aliases}:
+            for region in entry.regions.get(name) or (kept_copy(entry.face),):
+                if not any(region.IsSame(seen) for seen in out[name]):
+                    out[name].append(region)
+    return {name: tuple(regions) for name, regions in out.items() if regions}
 
 
-def interior_points(
-    face: TopoDS_Shape, wanted: int = 3, *, spread: bool = False
-) -> list[object]:
-    """Up to *wanted* points strictly inside *face*, from a parameter grid
-    (deterministic: the grid order). Empty when no grid point lands inside.
-
-    By default the first grid cells inside; with *spread*, cells evenly spaced
-    over ALL the cells inside, so the points cover the face."""
-    umin, umax, vmin, vmax = BRepTools.UVBounds_s(face)
-    inside = BRepTopAdaptor_FClass2d(face, _CLASSIFY_TOL)
-    surface = BRepAdaptor_Surface(face)
-    for steps in (4, 16):
-        cells: list[tuple[float, float]] = []
-        for i in range(steps):
-            for j in range(steps):
-                u = umin + (umax - umin) * (i + 0.5) / steps
-                v = vmin + (vmax - vmin) * (j + 0.5) / steps
-                if inside.Perform(gp_Pnt2d(u, v)) == TopAbs_IN:
-                    cells.append((u, v))
-                    if not spread and len(cells) == wanted:
-                        break
-            if not spread and len(cells) == wanted:
-                break
-        if cells:
-            if spread and len(cells) > wanted > 1:
-                # Evenly over the list, first and last cell included, so the
-                # samples reach both ends of the face's parameter range.
-                stride = (len(cells) - 1) / (wanted - 1)
-                cells = [cells[round(k * stride)] for k in range(wanted)]
-            return [surface.Value(u, v) for u, v in cells[:wanted]]
-    return []
+def _still_there(entry: _Entry, holders: Sequence[BodyNames]) -> _Entry:
+    """*entry*, a face an op re-bounded, with only the aliases whose part of it is
+    left. A pocket that takes all of B's half of a joined top takes B's name with
+    it: a pick on B's top is then gone, and is not A's half."""
+    regions = _regions_of(
+        [entry.base, *entry.aliases],
+        (e for names in holders for e in names._entries),  # pyright: ignore[reportPrivateUsage]
+    )
+    left = frozenset(
+        alias
+        for alias in entry.aliases
+        if any(overlap(region, entry.face) for region in regions.get(alias, ()))
+    )
+    keep = {entry.base, *left} if left else set[str | None]()
+    return replace(
+        entry,
+        aliases=left,
+        regions={name: r for name, r in regions.items() if name in keep},
+    )
 
 
 def _answer_for_vanished(
@@ -788,10 +794,10 @@ def _answer_for_vanished(
     An extrude whose top lands flush with the body's makes one face of the two, and
     it can carry one name. The other name is on no face of the result, though the
     face it stood for is still there, as a part of the first. So each name of
-    *holders* that no face of the result holds is looked for by its own face: the
-    points inside it that lie on the result, all on ONE named face, make that face
-    answer to it (an alias). Points on two faces, or on an unnamed one, are doubt,
-    and the name is gone. (A boolean leaves a boundary point the side its material
+    *holders* that no face of the result holds is looked for by the region it stood
+    for: if that is on ONE face of the result, and it is named, that face answers to
+    the name (an alias). On two faces, or on an unnamed one, is doubt, and the name
+    is gone. (A boolean leaves a boundary point the side its material
     was on, so the face there faces the way the old one did.)
     """
     kept = {e.base for e in entries} | {a for e in entries for a in e.aliases}
@@ -803,52 +809,29 @@ def _answer_for_vanished(
     for old in (e for names in holders for e in names._entries):  # pyright: ignore[reportPrivateUsage]
         if old.base is None or old.key is None or old.key not in by_key:
             continue
-        gone = {old.base, *old.aliases} - kept
-        if not gone:
-            continue
-        on = _faces_over(old.face, [(i, entries[i].face) for i in by_key[old.key]])
-        for name in gone:
+        for name in {old.base, *old.aliases} - kept:
+            on = {
+                index
+                for index in by_key[old.key]
+                for region in old.regions.get(name) or (old.face,)
+                if overlap(region, entries[index].face)
+            }
             found.setdefault(name, set()).update(on)
     more: dict[int, set[str]] = {}
     for name, on in found.items():
         if len(on) == 1:
             more.setdefault(next(iter(on)), set()).add(name)
-    return [
-        replace(entry, aliases=entry.aliases | more[index])
-        if index in more and entry.name is not None
-        else entry
-        for index, entry in enumerate(entries)
-    ]
-
-
-def _faces_over(
-    face: TopoDS_Shape, others: Sequence[tuple[int, TopoDS_Shape]]
-) -> set[int]:
-    """Which of *others*, all on *face*'s surface, overlap it: a point strictly
-    inside one lies inside the other. Both are sampled, because either can be far
-    the larger (the tool of a cut through all is much taller than the wall it
-    leaves)."""
-    near = [(i, other) for i, other in others if _near_any(face, [other])]
-    if not near:
-        return set()
-    points = interior_points(TopoDS.Face_s(face), 9, spread=True)
-    return {
-        i
-        for i, other in near
-        if _any_inside(points, other)
-        or _any_inside(
-            interior_points(TopoDS.Face_s(other), 9, spread=True),
-            face,
-        )
-    }
-
-
-def _any_inside(points: Sequence[object], face: TopoDS_Shape) -> bool:
-    return any(
-        BRepClass_FaceClassifier(TopoDS.Face_s(face), point, _CLASSIFY_TOL).State()  # pyright: ignore[reportArgumentType, reportCallIssue]
-        == TopAbs_IN
-        for point in points
-    )
+    if not more:
+        return entries
+    everyone = [e for names in holders for e in names._entries]  # pyright: ignore[reportPrivateUsage]
+    out = list(entries)
+    for index, names in more.items():
+        entry = entries[index]
+        if entry.name is not None:
+            aliases = entry.aliases | names
+            regions = _regions_of([entry.base, *names], everyone) | dict(entry.regions)
+            out[index] = replace(entry, aliases=aliases, regions=regions)
+    return out
 
 
 def _settle(
@@ -911,12 +894,13 @@ def _qualify_splits(
                     entries[index],
                     name=_split_name(base, around),
                     aliases=frozenset(),
+                    regions={},
                 )
     counts = Counter(entry.name for entry in out if entry.name is not None)
     out = [
         entry
         if entry.name is None or counts[entry.name] == 1
-        else replace(entry, name=None, base=None, aliases=frozenset())
+        else replace(entry, name=None, base=None, aliases=frozenset(), regions={})
         for entry in out
     ]
     if not any(entry.aliases for entry in out):

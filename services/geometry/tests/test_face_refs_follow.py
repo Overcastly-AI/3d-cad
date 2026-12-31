@@ -36,7 +36,6 @@ from geometry.features import evaluate_tree
 from geometry.features.evaluate import TreeEvaluation
 from geometry.kernel.edges import annotated_edge_signatures, resolve_edge_durable
 from geometry.kernel.faces import (
-    FaceResolutionError,
     SubshapeAmbiguousError,
     SubshapeUnresolvedError,
     planar_faces,
@@ -406,13 +405,95 @@ def test_a_face_that_became_flush_with_another_answers_to_both_names(
     assert found.area == pytest.approx(2400.0)
 
 
-def test_a_merged_face_split_again_is_refused_not_guessed() -> None:
-    """The flush top cut in two by a slot at x 28..32. Which piece was B's is not
-    known once the tops were one face, so B's name is on neither."""
+def test_a_merged_face_split_again_gives_the_piece_that_was_picked() -> None:
+    """The flush top cut in two by a slot at x 28..32. B's top was x 30..60, so what
+    is left of it is x 32..60: 28 x 40."""
     built = evaluate([*step(12.0, 12.0), *_slot(28, -5, 32, 45)])
     assert built.body is not None
-    with pytest.raises(FaceResolutionError):
-        resolve_faces(built.body, [B_TOP], face_names=built.face_names())
+    (found,) = resolve_faces(built.body, [B_TOP], face_names=built.face_names())
+    assert pytest.approx(46.0) == found.center().X
+    assert found.area == pytest.approx(1120.0)
+
+
+def _at(z: float, *over: float, n: int, up: float, op: str) -> Tree:
+    datum = {"kind": "offset", "base": "XY", "offset_mm": z}
+    return [
+        {"id": _id(n), "feature": {"type": "datum", "version": 1, "params": datum}},
+        *_solid(n + 1, _rect(*over), up, _ref(n), operation=op),
+    ]
+
+
+def _pads(b_high: float, pocket_from: float) -> Tree:
+    """A x 0..5, 4 high; B x 5..10; both y 0..8; a pocket from z 3 up to x 10."""
+    return [
+        *_solid(1, _rect(0, 0, 5, 8), 4.0),
+        *_solid(3, _rect(5, 0, 10, 8), b_high),
+        *_at(3.0, pocket_from, 0, 10, 8, n=20, up=5.0, op="cut"),
+    ]
+
+
+def test_a_part_cut_out_of_a_joined_face_takes_its_name_along() -> None:
+    """B's top, opened by a shell, is made flush with A's; then the pocket takes all
+    of B's half. B's top is gone: the shell says so and does not open A's."""
+    drawn = _pads(6.0, 8.0)
+    shell = _feature(
+        10,
+        "shell",
+        thickness_mm=0.5,
+        faces={"kind": "faces", "refs": [face_ref(pick_top(drawn, 6.0))]},
+    )
+    assert _errors(evaluate([*drawn, shell])) == []
+    built = evaluate([*_pads(4.0, 5.0), shell])
+    assert _errors(built) == ["subshape_unresolved"]
+    assert _volume(built) == pytest.approx(5 * 8 * 4 + 5 * 8 * 3)  # 280, unshelled
+
+
+def test_the_name_goes_when_the_earlier_part_is_the_one_raised() -> None:
+    """The reverse: B stays 6 high and A is raised to 6; the pocket takes B."""
+    pick = pick_top(_pads(6.0, 8.0), 6.0)
+    raised = [
+        *_solid(1, _rect(0, 0, 5, 8), 6.0),
+        *_solid(3, _rect(5, 0, 10, 8), 6.0),
+        *_at(3.0, 5, 0, 10, 8, n=20, up=5.0, op="cut"),
+    ]
+    built = evaluate(raised)
+    assert built.body is not None
+    with pytest.raises(SubshapeUnresolvedError):
+        resolve_faces(built.body, [pick], face_names=built.face_names())
+
+
+def test_a_joined_wall_filled_at_one_end_loses_that_cut_s_name() -> None:
+    """Two cuts from z 3 in a 10 x 8 x 6 block: x 0..4 at y 0..4, and x 0..5 at
+    y 4..8, whose end wall x 5 is picked. Made 4 long, the two end walls are one;
+    a rib over the second cut's end hides its half, and the pick is gone."""
+
+    def cuts(second: float) -> Tree:
+        return [
+            *_solid(1, _rect(0, 0, 10, 8), 6.0),
+            *_at(3.0, 0, 0, 4, 4, n=20, up=20.0, op="cut"),
+            *_at(3.0, 0, 4, second, 8, n=30, up=20.0, op="cut"),
+        ]
+
+    drawn = evaluate(cuts(5.0))
+    assert drawn.body is not None
+    (wall,) = [
+        r
+        for r in planar_faces(drawn.body, drawn.face_names())
+        if abs(r.plane.origin.X - 5) < 1e-9 and r.plane.z_dir.X < -0.9
+    ]
+    pick = wall.signature.model_copy(update={"topo_name": str(wall.name)})
+    flush = evaluate(cuts(4.0))
+    assert flush.body is not None
+    (found,) = resolve_faces(flush.body, [pick], face_names=flush.face_names())
+    assert pytest.approx(4.0) == found.center().X
+    filled = evaluate([*cuts(4.0), *_solid(40, _rect(0, 4, 5, 8), 6.0)])
+    assert filled.body is not None
+    with pytest.raises(SubshapeUnresolvedError):
+        resolve_faces(filled.body, [pick], face_names=filled.face_names())
+
+
+def _errors(built: TreeEvaluation) -> list[str]:
+    return [f.error.code for f in built.result.features if f.error]
 
 
 def test_a_split_face_resolves_by_its_pieces_and_no_other_face() -> None:

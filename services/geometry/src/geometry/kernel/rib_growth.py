@@ -18,8 +18,8 @@ from OCP.gp import gp_Pnt
 from OCP.TopoDS import TopoDS_Compound, TopoDS_Shape
 
 from geometry.kernel import rib_errors as say
+from geometry.kernel.face_overlap import interior_points
 from geometry.kernel.healing import shape_volume
-from geometry.kernel.naming import interior_points
 from geometry.kernel.rib_errors import RibError
 from geometry.kernel.rib_slabs import (
     Slab,
