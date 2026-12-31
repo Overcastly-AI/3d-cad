@@ -69,6 +69,7 @@ from documents.assembly_history import (
 )
 from documents.bom import assembly_bom, parse_pattern_counts
 from documents.custom_features import SentMembers
+from documents.db_document_settings import stored_places
 from documents.fastener_rows import fasteners_of
 from documents.features import evaluation_materials, evaluation_prefix
 from documents.filing import resolve_destination
@@ -638,18 +639,30 @@ async def update_assembly(
     UR3 history event — the snapshot state carries the mutable header fields,
     so undo restores them (docs/design/undo-redo.md UR3).
     """
-    if request.name is None and request.length_unit is None:
+    if (
+        request.name is None
+        and request.length_unit is None
+        and request.mass_unit is None
+        and request.decimal_places is None
+    ):
         raise ValidationApiError(
-            "Provide at least one of name or length_unit.",
+            "Provide at least one of name, length_unit, mass_unit or decimal_places.",
             code="empty_assembly_update",
         )
     assembly = await get_owned_assembly(session, owner_id, assembly_id, for_update=True)
     ensure_fresh(assembly, request.expected_version)
     pre_op = await ASSEMBLY_HISTORY.baseline_state(session, assembly)
+    # The step to undo to must hold these settings as they are now; one written
+    # before they were part of the history does not.
+    await ASSEMBLY_HISTORY.amend_head(session, assembly)
     if request.name is not None:
         assembly.name = request.name
     if request.length_unit is not None:
         assembly.length_unit = request.length_unit
+    if request.mass_unit is not None:
+        assembly.mass_unit = request.mass_unit
+    if request.decimal_places is not None:
+        assembly.decimal_places = stored_places(request.decimal_places)
     assembly.doc_version += 1
     try:
         # record() flushes while serializing, so a duplicate-name violation can

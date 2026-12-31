@@ -362,6 +362,8 @@ without work.
   undo, if the body has them, though nothing lights them.
 - Material picker: a swatch cannot be dragged onto a body or face; pick the target, then click.
 - Material picker: clicking a body in the viewport does not change the target while the picker is open.
+- DECIMALS-TREE: values in the assembly tree's mate rows and in command panels' notes keep their own precision, not the document's decimals.
+- SETTINGS-ANGLES: decimal places apply to lengths, areas, volumes and masses; angles keep their own.
 - ADDONS-MATERIALS: the material picker always lists building products; they should follow the Construction switch.
 - MATERIAL-PICKER-GROUPS: the material dropdown is one flat list; Fusion and SolidWorks group by category.
 - ROLLBACK-MOVE-MARKER: while rolled back, moving the marker's feature down also builds the row it passed.
@@ -729,7 +731,6 @@ without work.
 - ASM-PATTERN-COPY-PICK: a joint picked on a feature pattern's copy breaks when the spacing changes.
 - ASM-SUB-FLEXIBLE: sub-assemblies are rigid only.
 - ASM-SUB-BALLOONS: a two-part sub-assembly shows its balloon twice.
-- ASM-SUB-TREE-COPIES: inside an opened sub-assembly, identical parts are listed one by one, and copies its own patterns made have no row.
 - ASM-SUB-DRIVE: driving a joint whose moving side is a sub-assembly is untested.
 - ASM-SUB-LIMIT-RACE: two concurrent inserts can push a tree past 500 parts; it refuses to evaluate until one is removed.
 - ASM-SUB-PAT-WARNING: a pattern warning inside a sub-assembly does not show in the parent.

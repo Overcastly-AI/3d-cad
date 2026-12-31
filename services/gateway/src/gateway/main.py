@@ -60,6 +60,7 @@ from gateway.price_book import router as price_book_router
 from gateway.step_import import assembly_router as assembly_import_router
 from gateway.step_import import router as step_import_router
 from gateway.thumbnails import router as thumbnails_router
+from gateway.user_settings import router as user_settings_router
 from gateway.versions import router as versions_router
 
 TITLE = "Loft Gateway"
@@ -244,6 +245,7 @@ def build_app(
     app.include_router(parameters_router)
     app.include_router(price_book_router)
     app.include_router(addons_router)
+    app.include_router(user_settings_router)
     app.include_router(materials_router)
     app.include_router(plugins_router)
     app.include_router(features_router)

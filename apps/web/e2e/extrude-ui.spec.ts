@@ -6,7 +6,7 @@ import {
   SCREENSHOT_DIR,
   seedSession,
 } from "./support";
-import { featureRow, showFeature } from "./partBrowser";
+import { featureRow, rollTo, showFeature } from "./partBrowser";
 
 /**
  * BACKLOG #3: the extrude authoring UI + feature-tree edit/rollback. Everything
@@ -114,7 +114,7 @@ test.describe("extrude authoring", () => {
 
     // Roll the bar back before the extrude: the body disappears, the sketch
     // returns — the pre-extrude state, extrude marked rolled back (not deleted).
-    await page.getByTestId("rollback-slot-0").click();
+    await rollTo(page, 0);
     await expect(page.getByTestId("body-inspector")).toBeHidden({
       timeout: 30_000,
     });
@@ -122,10 +122,7 @@ test.describe("extrude authoring", () => {
       "data-rolled-back",
       "true",
     );
-    await expect(page.getByTestId("rollback-slot-0")).toHaveAttribute(
-      "data-active",
-      "true",
-    );
+    await expect(page.getByTestId("timeline-position")).toHaveText("0 of 1");
     // Both features persist through the roll-back (nothing was destroyed).
     await expect(page.getByTestId("feature-row")).toHaveCount(2);
 

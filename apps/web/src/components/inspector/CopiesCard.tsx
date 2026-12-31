@@ -7,7 +7,7 @@ import type {
 } from "../../api/assemblies";
 import { componentNumbers } from "../../assembly/componentNumbers";
 import { partNameOf } from "../../assembly/partFailures";
-import { useDocumentLengthUnit } from "../../units/documentUnit";
+import { useReadoutUnits } from "../../units/documentUnit";
 import {
   sharedMode,
   type VisibilityMode,
@@ -31,7 +31,7 @@ export function CopiesCard({
   onVisibility: (ids: readonly string[], mode: VisibilityMode) => void;
   onClear: () => void;
 }) {
-  const unit = useDocumentLengthUnit();
+  const { unit, massUnit, places } = useReadoutUnits();
   const picked = new Set(ids);
   const members = instances.filter((instance) => picked.has(instance.id));
   const names = [...new Set(members.map(({ name }) => partNameOf(name)))];
@@ -53,10 +53,14 @@ export function CopiesCard({
       {mass === null || members.length === 0 ? null : (
         <BigNumber
           label="Mass together"
-          unit={massUnitFor(unit, mass)}
+          unit={massUnitFor(unit, mass, massUnit)}
           data-testid="selected-mass"
         >
-          {formatMass(mass, unit, { unitSuffix: false })}
+          {formatMass(mass, unit, {
+            massUnit,
+            decimalPlaces: places,
+            unitSuffix: false,
+          })}
         </BigNumber>
       )}
       <SegmentedControl<VisibilityMode>

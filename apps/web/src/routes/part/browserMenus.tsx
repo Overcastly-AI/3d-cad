@@ -300,8 +300,8 @@ export function featureMenu(
           },
           moves !== undefined && {
             key: "move-up",
-            label: "Move up",
-            shortcut: "Alt+↑",
+            label: moves.sideways ? "Move earlier" : "Move up",
+            shortcut: moves.sideways ? "Alt+←" : "Alt+↑",
             disabled: moves.up === undefined,
             disabledReason: cannotMove,
             onSelect: () => moves.up?.(),
@@ -309,8 +309,8 @@ export function featureMenu(
           },
           moves !== undefined && {
             key: "move-down",
-            label: "Move down",
-            shortcut: "Alt+↓",
+            label: moves.sideways ? "Move later" : "Move down",
+            shortcut: moves.sideways ? "Alt+→" : "Alt+↓",
             disabled: moves.down === undefined,
             disabledReason: cannotMove,
             onSelect: () => moves.down?.(),

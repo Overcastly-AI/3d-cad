@@ -57,7 +57,9 @@ export function PartsPage() {
   const navigate = useNavigate();
   // The user's "units for new documents" preference (#58) is stamped on the
   // part at CREATION; after that the document owns its unit.
-  const newDocumentUnit = usePreferencesStore((state) => state.newDocumentUnit);
+  const newDocumentUnit = usePreferencesStore(
+    (state) => state.new_document_unit,
+  );
   const parts = useQuery({
     queryKey: ["parts"],
     queryFn: () => fetchParts(),

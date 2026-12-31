@@ -297,6 +297,50 @@ test("select, ground and delete all the copies, each in one undo step", async ({
   expect(after.mates).toEqual(before.mates);
 });
 
+test("Ctrl+Z is not lost while the server is slow to answer", async ({
+  page,
+}) => {
+  const unit = await open(page);
+  const feet = row(page, /^Rubber foot, 4 of them/);
+  const before = await stored(page, unit);
+  const late = (url: RegExp, ms: number) =>
+    page.route(url, async (route) => {
+      const response = await route.fetch();
+      await new Promise((done) => setTimeout(done, ms));
+      await route.fulfill({ response });
+    });
+  const removeAll = async () => {
+    await feet.click({ button: "right" });
+    await page.getByTestId("copies-ctx-remove").click();
+  };
+
+  // Pressed before the delete is answered.
+  const batch = /\/instances\/batch$/;
+  await late(batch, 3000);
+  const deleted = page.waitForResponse(batch);
+  await removeAll();
+  const undone = page.waitForResponse(/\/undo$/);
+  await page.keyboard.press("Control+z");
+  await deleted;
+  expect((await undone).ok()).toBe(true);
+  await expect(feet).toBeVisible();
+  expect((await stored(page, unit)).instances).toEqual(before.instances);
+  await page.unroute(batch);
+  await waitForSolved(page);
+
+  // Every read of the assembly is behind, and the undo is answered before it.
+  const read = new RegExp(`/assemblies/${unit.assemblyId}$`);
+  await late(read, 2500);
+  await removeAll();
+  await expect(feet).toHaveCount(0, { timeout: 15_000 });
+  await page.keyboard.press("Control+z");
+  await expect(feet).toBeVisible({ timeout: 15_000 });
+  await waitForSolved(page);
+  await expect(feet).toBeVisible();
+  expect((await stored(page, unit)).instances).toEqual(before.instances);
+  await page.unroute(read);
+});
+
 test("F2 renames a component, never over another window's name", async ({
   page,
 }) => {
@@ -377,4 +421,25 @@ test("Delete takes the component that is lit, and nothing when none is", async (
   await page.keyboard.press("Control+z");
   await expect(foot).toBeAttached();
   await expect(rows).toHaveCount(12);
+});
+
+test("with grouping off in Settings, every component has its own row", async ({
+  page,
+}) => {
+  const { assemblyId } = await open(page);
+  await expect(row(page, "Rubber foot, 4 of them")).toBeVisible();
+  await page.goto("/settings");
+  await page.getByTestId("settings-grouping-off").click();
+  await expect(page.getByTestId("settings-error")).toHaveCount(0);
+  await page.goto(`/assemblies/${assemblyId}`);
+  await waitForSolved(page);
+  for (const n of [1, 2, 3, 4]) {
+    await expect(row(page, `Rubber foot <${n}>`)).toBeVisible();
+  }
+  await expect(row(page, "Rubber foot, 4 of them")).toHaveCount(0);
+  // The screws keep their fold.
+  await expect(row(page, "Fasteners, 4")).toHaveAttribute(
+    "aria-expanded",
+    "false",
+  );
 });

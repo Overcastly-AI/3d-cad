@@ -152,15 +152,14 @@ export async function createAssembly(
 }
 
 /**
- * Change the assembly's document display unit (docs/design/units.md §U2).
- * DISPLAY metadata only — no stored mm value is touched, so this never
- * re-solves the assembly; it bumps `doc_version` under the OCC guard. The route
- * + types are generated; the server envelope surfaces verbatim on a stale
- * version (422) or unknown assembly (404).
+ * Change how the assembly shows its values: units and decimals. DISPLAY only,
+ * so nothing is solved again; it bumps `doc_version` under the OCC guard.
  */
-export async function updateAssemblyUnit(
+export async function updateAssemblySettings(
   assemblyId: string,
-  lengthUnit: LengthUnit,
+  change: Partial<
+    Pick<AssemblyResponse, "length_unit" | "mass_unit" | "decimal_places">
+  >,
   expectedVersion: number,
   client: GatewayClient = gatewayClient,
 ): Promise<AssemblyResponse> {
@@ -168,14 +167,11 @@ export async function updateAssemblyUnit(
     "/api/v1/assemblies/{assembly_id}",
     {
       params: { path: { assembly_id: assemblyId } },
-      body: { length_unit: lengthUnit, expected_version: expectedVersion },
+      body: { ...change, expected_version: expectedVersion },
     },
   );
   if (error !== undefined) {
-    const why = envelopeMessage(
-      error,
-      "The document unit could not be changed.",
-    );
+    const why = envelopeMessage(error, "The settings could not be changed.");
     throw asRefusal(error, new Error(why));
   }
   return data;

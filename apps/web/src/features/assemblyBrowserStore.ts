@@ -33,8 +33,11 @@ export const mirrorKey = (mirrorId: string) => `mirror:${mirrorId}`;
 export const innerKey = (path: readonly string[]) => `inner:${path.join("/")}`;
 export const innerPath = (key: string | null): readonly string[] | null =>
   key?.startsWith("inner:") === true
-    ? key.slice("inner:".length).split("/")
+    ? (key.slice("inner:".length).split("|")[0] ?? "").split("/")
     : null;
+/** A row for several of the components at *path*, by what they share. */
+export const innerSetKey = (path: readonly string[], what: string) =>
+  `${innerKey(path)}|${what}`;
 
 /** What was asked of a component inside a sub-assembly that only its own
  * assembly can do. */

@@ -13,39 +13,53 @@ import {
 
 import type { InnerActions } from "../../assembly/assemblyMenus";
 import { innerNumbers } from "../../assembly/componentNumbers";
-import type { InnerPart, InnerParts } from "../../assembly/innerParts";
+import type { InnerParts, InnerRow } from "../../assembly/innerParts";
 import type { VisibilityMode } from "../../viewport/instanceVisibility";
 import { MassRow, SizeRows } from "./numbers";
 import { CARD_ACTIONS, PanelHead } from "./pieces";
 import { SHOW_AS } from "./showAs";
 
-const KIND: Record<InnerPart["kind"], string> = {
+const KIND: Record<Exclude<InnerRow["kind"], "copies">, string> = {
   part: "Component",
   "sub-assembly": "Sub-assembly",
   fastener: "Fastener",
+  fasteners: "Fasteners",
+  pattern: "Pattern copies",
+  mirror: "Mirror copies",
 };
 
 export function InnerCard({
-  part,
+  row,
   inner,
   view: { visibility, actions },
   onClear,
 }: {
-  part: InnerPart;
+  row: InnerRow;
   inner: InnerParts;
   view: { visibility: VisibilityMode; actions: InnerActions };
   onClear: () => void;
 }) {
-  const numbers = innerNumbers(inner.rows(part.path), {
-    single: part.kind !== "sub-assembly",
+  const numbers = innerNumbers(inner.solved(row), {
+    single: row.is === "part" && row.kind !== "sub-assembly",
   });
   return (
     <div data-testid="selected-inner" className="border-b border-hairline pb-1">
-      <PanelHead kind={KIND[part.kind]} name={part.name} onClear={onClear} />
+      <PanelHead
+        kind={
+          row.kind === "copies"
+            ? `${row.parts.length} components`
+            : KIND[row.kind]
+        }
+        name={row.name}
+        onClear={onClear}
+      />
       <PanelRow label="In" data-testid="selected-inner-owner">
-        {part.owner.fullName}
+        {row.owner.fullName}
       </PanelRow>
-      <MassRow numbers={numbers} />
+      <MassRow
+        numbers={numbers}
+        label={row.is === "set" ? "Mass together" : "Mass"}
+      />
       <SizeRows numbers={numbers} />
       <SegmentedControl<VisibilityMode>
         label="Show as"
@@ -56,9 +70,11 @@ export function InnerCard({
       />
       <div className={CARD_ACTIONS}>
         {actions.open === null ? null : (
-          <Button onClick={actions.open} data-testid="selected-open">
+          <Button onClick={actions.open.run} data-testid="selected-open">
             <ExpandIcon size={14} />
-            {part.kind === "sub-assembly" ? "Open assembly" : "Open part"}
+            {actions.open.kind === "sub-assembly"
+              ? "Open assembly"
+              : "Open part"}
           </Button>
         )}
         {actions.editInPlace === null ? null : (
@@ -72,7 +88,7 @@ export function InnerCard({
         )}
         <Button onClick={actions.openOwner} data-testid="selected-open-owner">
           <AssemblyIcon size={14} />
-          {`Open ${part.owner.name}`}
+          {`Open ${row.owner.name}`}
         </Button>
       </div>
     </div>

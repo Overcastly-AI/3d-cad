@@ -195,7 +195,16 @@ export async function writeOverFeature(
   };
   const fresh = async () => {
     for (let reads = 1; ; reads += 1) {
-      const tree = await fetchFeatureTree(partId);
+      const tree = await fetchFeatureTree(partId).catch((cause: unknown) => {
+        // With a save unanswered, whether it is stored is what was asked.
+        const said =
+          basis.sentAt === null
+            ? "Not saved."
+            : "No answer came, so this may not be saved.";
+        throw new Error(`${said} Loft could not read the part. Try again.`, {
+          cause,
+        });
+      });
       if (
         typeof body !== "function" ||
         (await readUnit(tree.tree_version)) ||

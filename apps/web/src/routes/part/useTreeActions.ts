@@ -187,7 +187,7 @@ export function useTreeActions({
     y: number;
     touch?: boolean;
     featureId: string;
-    /** One place up or down, offered only from the browser. */
+    /** One place earlier or later. */
     moves: FeatureMoves | undefined;
   } | null>(null);
   const [renamingId, setRenamingId] = useState<string | null>(null);

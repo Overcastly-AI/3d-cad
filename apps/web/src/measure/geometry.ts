@@ -3,7 +3,11 @@
  * PartPage share, kept out of the components so they can be unit-tested without
  * a DOM or a WebGL context. Types come from the generated client (DRY rule).
  */
-import { formatLength, type LengthUnit } from "@loft/design";
+import {
+  type DecimalPlaces,
+  formatLength,
+  type LengthUnit,
+} from "@loft/design";
 
 import type { FeatureTreeResponse } from "../api/parts";
 import type {
@@ -396,14 +400,25 @@ export function minimumReadingLabel(kind: MeasureResult["kind"]): string {
  * A coordinate triple for a LABEL, in the document unit at readout precision.
  * Sub-tolerance round-off (a centre computed as -1e-15) reads 0, never "-0".
  */
-function labelVec3(v: Vec3, unit: LengthUnit): string {
+function labelVec3(v: Vec3, unit: LengthUnit, places?: DecimalPlaces): string {
   const clean = (n: number) => (Math.abs(n) < EDGE_POINT_TOL_MM ? 0 : n);
-  return formatVec3({ x: clean(v.x), y: clean(v.y), z: clean(v.z) }, unit);
+  return formatVec3(
+    { x: clean(v.x), y: clean(v.y), z: clean(v.z) },
+    unit,
+    places,
+  );
 }
 
 /** A bare length for a label ("8", "0.315"), document unit, no suffix. */
-function labelLength(mm: number, unit: LengthUnit): string {
-  return formatLength(mm, unit, { unitSuffix: false });
+function labelLength(
+  mm: number,
+  unit: LengthUnit,
+  places?: DecimalPlaces,
+): string {
+  return formatLength(mm, unit, {
+    unitSuffix: false,
+    ...(places === undefined ? {} : { decimalPlaces: places }),
+  });
 }
 
 /**
@@ -419,9 +434,10 @@ export function describePick(
   pick: MeasurePick,
   overlay: OverlayResult | null = null,
   unit: LengthUnit = "mm",
+  places?: DecimalPlaces,
 ): string {
   if (pick.kind === "vertex") {
-    return `Vertex ${labelVec3(pick.position, unit)} ${unit}`;
+    return `Vertex ${labelVec3(pick.position, unit, places)} ${unit}`;
   }
   const name = `Edge ${pick.index + 1}`;
   const edge = pickedEdge(pick, overlay);
@@ -429,13 +445,13 @@ export function describePick(
   const circle = edgeCircle(edge);
   if (circle !== null) {
     const size = circle.closed
-      ? `Ø${labelLength(circle.radius * 2, unit)} circle`
-      : `R${labelLength(circle.radius, unit)} arc`;
-    return `${name} · ${size}, center ${labelVec3(circle.centre, unit)} ${unit}`;
+      ? `Ø${labelLength(circle.radius * 2, unit, places)} circle`
+      : `R${labelLength(circle.radius, unit, places)} arc`;
+    return `${name} · ${size}, center ${labelVec3(circle.centre, unit, places)} ${unit}`;
   }
-  const mid = labelVec3(edge.signature.midpoint, unit);
+  const mid = labelVec3(edge.signature.midpoint, unit, places);
   if (edge.signature.curve === "line") {
-    const length = labelLength(edge.signature.length_mm, unit);
+    const length = labelLength(edge.signature.length_mm, unit, places);
     return `${name} · ${length} ${unit} line, mid ${mid} ${unit}`;
   }
   return `${name} · curve, mid ${mid} ${unit}`;

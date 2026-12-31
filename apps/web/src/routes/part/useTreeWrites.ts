@@ -1,31 +1,39 @@
 /**
  * The shared tree-write plumbing (fresh version, refresh, the in-flight
- * write facts of QA-R4) and the document-unit change.
+ * write facts of QA-R4) and the document settings.
  * Split out of `PartPage.tsx` (SPLIT-PARTPAGE); behaviour unchanged.
  */
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 
 import {
   fetchFeatureTree,
   fetchPart,
-  updatePartUnit,
-  type LengthUnit,
+  updatePartSettings,
   type PartResponse,
 } from "../../api/parts";
-import { type LastUnit, saveUnit } from "../../lib/saveUnit";
-import { useLatestSave } from "../../lib/useLatestSave";
+import {
+  DEFAULT_DOCUMENT_SETTINGS,
+  type DocumentSettings,
+  type SettingsAt,
+  useDocumentSettings,
+} from "../../lib/useDocumentSettings";
 import type { PartDocument } from "./usePartDocument";
 
 type TreeWritesParams = Pick<
   PartDocument,
-  "partId" | "queryClient" | "lengthUnit" | "tree"
+  "partId" | "queryClient" | "part" | "tree"
 >;
+
+const settingsAt = (part: PartResponse): SettingsAt => ({
+  version: part.tree_version,
+  settings: part,
+});
 
 export function useTreeWrites({
   partId,
   queryClient,
-  lengthUnit,
+  part,
   tree,
 }: TreeWritesParams) {
   /** Latest tree version, refetched if the query has none yet. */
@@ -86,48 +94,33 @@ export function useTreeWrites({
     }));
   }, []);
 
-  // Document-unit change (docs/design/units.md §U2): a pure re-label. It PATCHes
-  // the part's `length_unit` under the tree-version OCC and refreshes the part +
-  // tree — NO stored mm value is touched, so the body never re-solves; every
-  // dimension cell + readout simply re-formats into the new unit on the next
-  // render (the DocumentUnitProvider feeds them the new value).
-  const lastUnit = useRef<LastUnit["current"]>(null);
-  const storeUnit = useCallback(
-    async (next: LengthUnit) => {
-      // From the cache: the next of two quick choices is saved before the part
-      // the first one refetched has been rendered.
-      const part = queryClient.getQueryData<PartResponse>(["part", partId]);
-      try {
-        await saveUnit({
-          doc: partId,
-          last: lastUnit,
-          shown: {
-            version: part?.tree_version ?? 0,
-            unit: part?.length_unit ?? lengthUnit,
-          },
-          next,
-          fetch: async () => {
-            const now = await fetchPart(partId);
-            return {
-              version: now.tree_version,
-              unit: now.length_unit ?? "mm",
-            };
-          },
-          send: (chosen, version) => updatePartUnit(partId, chosen, version),
-        });
-      } finally {
-        // Refused, the user is asked to look at the unit as it is now.
-        await queryClient.invalidateQueries({ queryKey: ["part", partId] });
-        await queryClient.invalidateQueries({ queryKey: ["features", partId] });
-      }
-    },
-    [partId, lengthUnit, queryClient],
+  // The document's units and decimals. Nothing is rebuilt: every readout
+  // formats again from what the DocumentUnitProvider then gives it.
+  const cached = useCallback(() => {
+    const part = queryClient.getQueryData<PartResponse>(["part", partId]);
+    return part === undefined
+      ? { version: 0, settings: DEFAULT_DOCUMENT_SETTINGS }
+      : settingsAt(part);
+  }, [partId, queryClient]);
+  const fetchSettings = useCallback(
+    async () => settingsAt(await fetchPart(partId)),
+    [partId],
   );
-  const unit = useLatestSave({
+  const send = useCallback(
+    (change: Partial<DocumentSettings>, version: number) =>
+      updatePartSettings(partId, change, version),
+    [partId],
+  );
+  const refresh = useCallback(async () => {
+    await queryClient.invalidateQueries({ queryKey: ["part", partId] });
+    await queryClient.invalidateQueries({ queryKey: ["features", partId] });
+  }, [partId, queryClient]);
+  const settings = useDocumentSettings(part.data ?? DEFAULT_DOCUMENT_SETTINGS, {
     id: partId,
-    stored: lengthUnit,
-    save: storeUnit,
-    what: "The unit",
+    cached,
+    fetch: fetchSettings,
+    send,
+    refresh,
   });
   return {
     freshTreeVersion,
@@ -136,7 +129,7 @@ export function useTreeWrites({
     beginTreeWrite,
     endTreeWrite,
     noteWrittenTreeVersion,
-    unit,
+    settings,
   };
 }
 

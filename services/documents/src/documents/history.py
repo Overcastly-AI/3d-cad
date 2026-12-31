@@ -27,6 +27,7 @@ from sqlalchemy import delete, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from documents import db
+from documents.db_document_settings import DOCUMENT_SETTINGS
 
 # HISTORY_MAX / Direction re-exported: tests + route modules import from here.
 from documents.history_core import (
@@ -48,7 +49,7 @@ _HEADER_COLUMNS = (
     "face_appearances",
     "materials",
     "body_names",
-    "length_unit",
+    *DOCUMENT_SETTINGS,
 )
 #: Those that cannot change what the part evaluates to. Not the material: mass
 #: comes from it.
@@ -188,7 +189,8 @@ async def _apply_state(
 
 def same_geometry(before: dict[str, Any], after: dict[str, Any]) -> bool:
     """Whether two serialized states differ only in how the part is shown (colors,
-    body names, display unit), so what it evaluated to in one holds in the other."""
+    body names, document settings). If so, what it evaluated to in one holds in the
+    other."""
     keys = {*before, *after} - _DISPLAY_COLUMNS
     return all(before.get(key) == after.get(key) for key in keys)
 
