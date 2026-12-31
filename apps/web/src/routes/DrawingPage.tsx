@@ -616,6 +616,7 @@ export function DrawingPage() {
               }
               onFlipConvention={handleFlipConvention}
               onFlipOrientation={handleFlipOrientation}
+              onUnit={(dimension_unit) => handleSheetEdit({ dimension_unit })}
               reheading={releaseBusy}
             />
           ) : null}
