@@ -431,12 +431,24 @@ def _distance(a: Vec3, b: Vec3) -> float:
     return math.dist((a.x, a.y, a.z), (b.x, b.y, b.z))
 
 
+def _end_orders(candidate: EdgeSignature) -> list[tuple[Vec3, Vec3]]:
+    """*candidate*'s ends in the orders a stored edge may hold them.
+
+    The canonical order goes by raw coordinates, so where two ends share an x, noise
+    of 1e-16 decides it and a rebuild can turn it round. A curved edge with the same
+    two ends and the same middle is the same edge either way. A STRAIGHT one keeps to
+    its order: an offset along it is measured from its first end."""
+    ends = (candidate.end_a, candidate.end_b)
+    return [ends] if candidate.curve == "line" else [ends, (ends[1], ends[0])]
+
+
 def edge_signatures_match(candidate: EdgeSignature, target: EdgeSignature) -> bool:
     """Nearest-within-tolerance match of two edge signatures (§7.2).
 
-    Same curve family, both canonically-ordered endpoints within the linear
-    tolerance, midpoint within the linear tolerance, and length within a relative
-    tolerance. Compared field by field so a lone in-tolerance candidate is a
+    Same curve family, both endpoints within the linear tolerance (in either order on
+    a curved edge, :func:`_end_orders`), midpoint within the linear tolerance, and
+    length within a relative tolerance. Compared field by field so a lone
+    in-tolerance candidate is a
     unique match and two are an honest ambiguity (never a guess).
 
     THE single edge-signature comparison (CLAUDE.md DRY rule): the resolvers below
@@ -446,9 +458,11 @@ def edge_signatures_match(candidate: EdgeSignature, target: EdgeSignature) -> bo
     """
     if candidate.curve != target.curve:
         return False
-    if _distance(candidate.end_a, target.end_a) > _EDGE_POINT_TOL_MM:
-        return False
-    if _distance(candidate.end_b, target.end_b) > _EDGE_POINT_TOL_MM:
+    if not any(
+        _distance(a, target.end_a) <= _EDGE_POINT_TOL_MM
+        and _distance(b, target.end_b) <= _EDGE_POINT_TOL_MM
+        for a, b in _end_orders(candidate)
+    ):
         return False
     if _distance(candidate.midpoint, target.midpoint) > _EDGE_POINT_TOL_MM:
         return False
@@ -729,18 +743,20 @@ def concentric_same_station_match(
         return False
     if not _same_radius(candidate, target):
         return False
-    for t_point, c_point in (
-        (target.end_a, candidate.end_a),
-        (target.end_b, candidate.end_b),
-        (target.midpoint, candidate.midpoint),
-    ):
+
+    def same_station(t_point: Vec3, c_point: Vec3) -> bool:
         t_dir = _unit(_sub(_t(t_point), t_centre))
         c_dir = _unit(_sub(_t(c_point), c_centre))
-        if t_dir is None or c_dir is None:
-            return False
-        if not _parallel_same_sense(t_dir, c_dir):
-            return False
-    return True
+        return (
+            t_dir is not None
+            and c_dir is not None
+            and _parallel_same_sense(t_dir, c_dir)
+        )
+
+    return same_station(target.midpoint, candidate.midpoint) and any(
+        same_station(target.end_a, a) and same_station(target.end_b, b)
+        for a, b in _end_orders(candidate)
+    )
 
 
 def durable_edge_match(candidate: EdgeSignature, target: EdgeSignature) -> bool:
