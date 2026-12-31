@@ -60,6 +60,7 @@ import contextlib
 import io
 import json
 import os
+import select
 import signal
 import socket
 import struct
@@ -67,7 +68,7 @@ import subprocess
 import sys
 import threading
 import time
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from typing import Any
 
@@ -363,11 +364,44 @@ def send_frame(sock: socket.socket, header: dict[str, Any], data: bytes = b"") -
 _REAP_SECONDS = 30.0
 
 
+#: How often a call somebody may give up asks whether they have.
+_STOP_POLL_SECONDS = 0.02
+
+
+class _Stopped(Exception):
+    """*stop* said so."""
+
+
+def _wait_for_reply(
+    sock: socket.socket, deadline: float, stop: Callable[[], bool]
+) -> None:
+    """Until *sock* has something to read. Raises :class:`_Stopped` when *stop* says
+    so, :class:`TimeoutError` at *deadline*."""
+    while not select.select([sock], [], [], _STOP_POLL_SECONDS)[0]:
+        if stop():
+            raise _Stopped
+        if time.monotonic() >= deadline:
+            raise TimeoutError
+
+
 def _call(
     header: dict[str, Any], data: bytes, wall_seconds: float
 ) -> tuple[dict[str, Any], bytes]:
     """The child's reply frame. Raises :class:`BlendCrashed` /
     :class:`BlendTimedOut` when the child could not give one."""
+    reply = call_isolated(header, data, wall_seconds, None)
+    assert reply is not None  # nobody could stop it
+    return reply
+
+
+def call_isolated(
+    header: dict[str, Any],
+    data: bytes,
+    wall_seconds: float,
+    stop: Callable[[], bool] | None,
+) -> tuple[dict[str, Any], bytes] | None:
+    """:func:`_call`, or ``None`` with the child killed once *stop* says that nobody
+    wants the answer any more."""
     deadline = time.monotonic() + wall_seconds
     server = _current()
     op = str(header.get("op"))
@@ -392,12 +426,15 @@ def _call(
             raise BlendCrashed("the blend server went away")
         pid = int(started[0]["pid"])
         reply: tuple[dict[str, Any], bytes] | None = None
-        timed_out = False
+        timed_out = stopped = False
         try:
             send_frame(mine, header, data)
+            if stop is not None:
+                _wait_for_reply(mine, deadline, stop)
             reply = recv_frame(mine, deadline)
-        except TimeoutError:
-            timed_out = True
+        except (TimeoutError, _Stopped) as exc:
+            stopped = isinstance(exc, _Stopped)
+            timed_out = not stopped
             with contextlib.suppress(ProcessLookupError):
                 os.kill(pid, signal.SIGKILL)
         except OSError:
@@ -406,6 +443,8 @@ def _call(
             ended = recv_frame(status, time.monotonic() + _REAP_SECONDS)
         except TimeoutError:
             ended = None
+    if stopped:
+        return None
     if timed_out:
         raise BlendTimedOut(op)
     if ended is None:

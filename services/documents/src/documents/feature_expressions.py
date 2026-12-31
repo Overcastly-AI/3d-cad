@@ -136,13 +136,14 @@ def evaluation_features(
     part: db.Part,
     rows: Sequence[db.Feature],
     members_out: "SentMembers | None" = None,
+    starts_out: dict[uuid.UUID, int] | None = None,
 ) -> list[EvaluatedFeatureInput]:
     """Evaluation-request entries for *rows*, every formula resolved once and
     every custom feature expanded to its base features
     (:func:`documents.custom_features.evaluation_entries`)."""
     from documents.custom_features import evaluation_entries
 
-    return evaluation_entries(part, rows, members_out)
+    return evaluation_entries(part, rows, members_out, starts_out)
 
 
 def _store(row: db.Feature, envelope: AuthoredEnvelope) -> None:
