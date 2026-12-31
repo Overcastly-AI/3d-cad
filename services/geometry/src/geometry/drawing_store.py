@@ -60,7 +60,9 @@ DRAWING_ARTIFACT_STORE_CAPACITY = 64
 #: 7: flat patterns drawn from the right side and with every cut; ring lofts are
 #: refused.
 #: 8: an edited dimension no longer turns a short sketch edge round.
-ARTIFACT_REVISION = 8
+#: 9: a hole's cylinder starts at a rounded length, and picks no longer loosen edges:
+#: the last digits of a drawn line can differ.
+ARTIFACT_REVISION = 9
 
 
 def drawing_artifact_key(request: ComposeDrawingRequest) -> str:
