@@ -18,8 +18,6 @@ import {
 
 /** Most a model gives up of its size on screen to be clear of the cards. */
 const MOST_SMALLER = 0.05;
-/** Far enough to look for that size: a deep model's outline shrinks slowly. */
-const SMALLEST_SCALE = 0.8;
 
 export interface Framing {
   canvas: Rect;
@@ -46,27 +44,40 @@ export interface Placement {
   into: Rect;
 }
 
-/** The moves of the target that keep every corner between a rect's sides. */
-function movesInto(
-  rect: Rect,
-  canvas: Rect,
-  corners: readonly CameraSpacePoint[],
-  worldPerPx: (c: number) => number,
-): { least: number; most: number } {
-  const left = rect.x - canvas.width / 2;
-  const right = left + rect.width;
-  let least = -Infinity;
-  let most = Infinity;
-  for (const { a, c } of corners) {
-    least = Math.max(least, a - right * worldPerPx(c));
-    most = Math.min(most, a - left * worldPerPx(c));
-  }
-  return { least, most };
+/** A part's edge lines are drawn half outside it. */
+const EDGE_PX = 1;
+
+/** One screen axis, from the middle of the canvas and up or to the right. */
+interface Span {
+  from: number;
+  to: number;
 }
+
+const across = (rect: Rect, canvas: Rect): Span => ({
+  from: rect.x - canvas.width / 2 + EDGE_PX,
+  to: rect.x + rect.width - canvas.width / 2 - EDGE_PX,
+});
+const upright = (rect: Rect, canvas: Rect): Span => ({
+  from: canvas.height / 2 - rect.y - rect.height + EDGE_PX,
+  to: canvas.height / 2 - rect.y - EDGE_PX,
+});
+
+/** A corner along one screen axis, and toward the eye. */
+type Along = readonly { at: number; c: number }[];
 
 /**
  * Size and target for `corners` (measured from the subject's centre). `aside`
  * off is a sketch's fit: centered in what the panels leave.
+ *
+ * Every corner is held inside by its OWN depth. The end of a long part seen
+ * along its length is far nearer than its middle, so a move that centers the
+ * middle can take the end out of the view, and where one corner touches the
+ * top while a deeper one touches the bottom no move helps, only distance.
+ *
+ * At eye distance `d` a corner is `at - move` off the axis and a pixel is
+ * `perPx * (d - c)` wide there, so `span` holds every corner for the moves
+ * between `least` and `most` below. That `least <= most` is linear in `d`,
+ * which gives the nearest distance at which some move holds them all.
  */
 export function placeFit(
   corners: readonly CameraSpacePoint[],
@@ -75,34 +86,68 @@ export function placeFit(
   aside: boolean,
 ): Placement {
   const parallel = lens.kind === "orthographic";
-  const tan = parallel ? 0 : Math.tan((lens.fovDeg * Math.PI) / 360);
+  const perPx = parallel
+    ? 0
+    : (2 * Math.tan((lens.fovDeg * Math.PI) / 360)) / canvas.height;
   const solved = parallel
     ? fitZoom(corners, free)
     : fitDistance(corners, canvas, free, lens.fovDeg);
-  const full = solved > 0 ? solved : lens.fallback;
-  const nearest = Math.max(0, ...corners.map(({ c }) => c));
-
-  const at = (scale: number) => {
-    // Scaled at the nearest corner; the ones behind it shrink less.
-    const size = parallel ? full * scale : nearest + (full - nearest) / scale;
-    const worldPerPx = (c: number) =>
-      parallel ? 1 / size : (2 * tan * (size - c)) / canvas.height;
-    const shift = targetShift(canvas, free, {
-      width: canvas.width * worldPerPx(0),
-      height: canvas.height * worldPerPx(0),
+  const worldPerPx = (size: number, c: number) =>
+    parallel ? 1 / size : perPx * (size - c);
+  const centered = (size: number) =>
+    targetShift(canvas, free, {
+      width: canvas.width * worldPerPx(size, 0),
+      height: canvas.height * worldPerPx(size, 0),
     });
-    const xs = corners.map(({ a, c }) => (a - shift.right) / worldPerPx(c));
+  if (corners.length === 0 || solved <= 0)
+    return { size: lens.fallback, ...centered(lens.fallback), into: free };
+
+  const acrossOf: Along = corners.map(({ a, c }) => ({ at: a, c }));
+  const uprightOf: Along = corners.map(({ b, c }) => ({ at: b, c }));
+
+  /** The largest size at which `span` can hold every corner. */
+  const holds = (along: Along, { from, to }: Span): number => {
+    // Without a perspective, a corner's depth has no say.
+    const [k, deep] = parallel ? [1, 0] : [perPx, 1];
+    const sum =
+      Math.max(...along.map(({ at, c }) => at / k + to * c * deep)) +
+      Math.max(...along.map(({ at, c }) => -at / k - from * c * deep));
+    return parallel ? (to - from) / sum : sum / (to - from);
+  };
+  const smaller = parallel ? Math.min : Math.max;
+  /** The move nearest to `wanted` that keeps every corner in `span`. */
+  const into = (wanted: number, along: Along, span: Span, size: number) => {
+    const least = Math.max(
+      ...along.map(({ at, c }) => at - span.to * worldPerPx(size, c)),
+    );
+    const most = Math.min(
+      ...along.map(({ at, c }) => at - span.from * worldPerPx(size, c)),
+    );
+    return Math.min(Math.max(wanted, least), most);
+  };
+  const widthAt = (size: number) => {
+    const { right } = centered(size);
+    const xs = corners.map(({ a, c }) => (a - right) / worldPerPx(size, c));
+    return Math.max(...xs) - Math.min(...xs);
+  };
+
+  const tall = upright(free, canvas);
+  const full = smaller(
+    solved,
+    holds(acrossOf, across(free, canvas)),
+    holds(uprightOf, tall),
+  );
+  const inFree = (size: number): Placement => {
+    const { right, up } = centered(size);
     return {
       size,
-      ...shift,
-      width: Math.max(...xs) - Math.min(...xs),
-      into: (rect: Rect) => movesInto(rect, canvas, corners, worldPerPx),
+      right: into(right, acrossOf, across(free, canvas), size),
+      up: into(up, uprightOf, tall, size),
+      into: free,
     };
   };
-  const { size, right, up, width: whole } = at(1);
-  if (!aside || corners.length === 0 || solved <= 0) {
-    return { size, right, up, into: free };
-  }
+  const plain = inFree(full);
+  if (!aside) return plain;
 
   // Clear of a card on either side; or else of the left one and of the panel
   // that is on the right now.
@@ -110,33 +155,20 @@ export function placeFit(
     ...cards,
     width: panels.x + panels.width - cards.x,
   };
+  const whole = widthAt(full);
   for (const rect of [cards, besideLeft]) {
-    const fits = (scale: number) => {
-      const { least, most } = at(scale).into(rect);
-      return least <= most;
-    };
-    let scale = 1;
-    if (!fits(1)) {
-      let small = SMALLEST_SCALE;
-      if (!fits(small)) continue;
-      for (let i = 0; i < 16; i += 1) {
-        const middle = (small + scale) / 2;
-        if (fits(middle)) small = middle;
-        else scale = middle;
-      }
-      scale = small;
-      if (at(scale).width < whole * (1 - MOST_SMALLER)) continue;
-    }
-    const placed = at(scale);
-    const { least, most } = placed.into(rect);
-    const moved = Math.min(Math.max(placed.right, least), most);
-    const stays = scale === 1 && moved === placed.right;
+    if (rect.width <= 2 * EDGE_PX) continue;
+    const size = smaller(full, holds(acrossOf, across(rect, canvas)));
+    if (size !== full && widthAt(size) < whole * (1 - MOST_SMALLER)) continue;
+    const placed = inFree(size);
+    const right = into(placed.right, acrossOf, across(rect, canvas), size);
+    // Clear of them where it was: it stays in the middle of what is free.
+    if (size === full && right === plain.right) return plain;
     return {
-      size: placed.size,
-      right: moved,
-      up: placed.up,
-      into: stays ? free : { ...free, x: rect.x, width: rect.width },
+      ...placed,
+      right,
+      into: { ...free, x: rect.x, width: rect.width },
     };
   }
-  return { size, right, up, into: free };
+  return plain;
 }
