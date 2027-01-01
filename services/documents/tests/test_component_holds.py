@@ -270,7 +270,7 @@ def _follow(design: Design, editor: Json, other: Json) -> Any:
     path = f"/api/v1/parts/{editor['part']['id']}/features"
     version = _ok(design.client.get(path))["tree_version"]
     feature = {"type": "sketch", "version": 1, "params": params}
-    body = {"expected_version": version, "feature": feature}
+    body = {"expected_tree_version": version, "name": "Hole", "feature": feature}
     return design.client.post(path, json=body)
 
 

@@ -61,8 +61,8 @@ def test_0046_up_down_and_up_again(
         )
     for seq, state in enumerate((rows(), {"name": "Empty", "instances": []})):
         run(
-            "INSERT INTO assembly_snapshots (id, assembly_id, seq, state) VALUES "
-            f"(gen_random_uuid(), '{DESIGN}', {seq}, CAST(:state AS jsonb))",
+            "INSERT INTO assembly_snapshots (assembly_id, seq, state) VALUES "
+            f"('{DESIGN}', {seq}, CAST(:state AS jsonb))",
             state=json.dumps(state),
         )
     everything = "SELECT * FROM instances ORDER BY order_index"
@@ -77,8 +77,8 @@ def test_0046_up_down_and_up_again(
         hold=json.dumps(HOLD),
     )
     run(
-        "INSERT INTO assembly_snapshots (id, assembly_id, seq, state) VALUES "
-        f"(gen_random_uuid(), '{DESIGN}', 2, CAST(:state AS jsonb))",
+        "INSERT INTO assembly_snapshots (assembly_id, seq, state) VALUES "
+        f"('{DESIGN}', 2, CAST(:state AS jsonb))",
         state=json.dumps(rows(PLATE)),
     )
 

@@ -158,6 +158,9 @@ test("a hinge is made in one assembly, and editing a copy leaves it alone", asyn
 
   const leaf = async (side: 1 | -1, at: readonly number[], name: string) => {
     await page.getByRole("button", { name: "New component" }).click();
+    // With a leaf there already it asks where to start.
+    if (name === "Leaf B")
+      await page.getByTestId("new-component-origin").click();
     await expect(page).toHaveURL(/\/parts\/[0-9a-f-]+\?context=/);
     await expect(page.getByTestId("in-context-banner")).toContainText(
       "in Hinge",
