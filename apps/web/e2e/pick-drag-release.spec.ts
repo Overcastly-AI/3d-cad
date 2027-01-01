@@ -148,10 +148,31 @@ test("on a busy page a quick click picks, and a real hold opens Select Other", a
   await page.mouse.move(at.x, at.y);
   await waitForFrames(page, 2);
 
-  // The page stops for longer than a hold right after the press, and then runs
-  // the overdue timers ahead of the release that is waiting. The browser may do
-  // it in either order; this is the one that took the click for a hold.
-  await page.evaluate(() => {
+  // A whole click in one task, with its own times: the page stops for longer
+  // than a hold after the press, and then the overdue hold timer runs before the
+  // release that is waiting. The browser may do it in either order, so a real
+  // mouse would show this only now and then.
+  const timers = await page.evaluate(({ x, y }) => {
+    const canvas = document.elementFromPoint(x, y)!;
+    const t0 = performance.now();
+    const send = (type: string, after: number, buttons: number) => {
+      const Kind = type === "click" ? MouseEvent : PointerEvent;
+      const event = new Kind(type, {
+        bubbles: true,
+        cancelable: true,
+        composed: true,
+        clientX: x,
+        clientY: y,
+        button: 0,
+        buttons,
+        detail: 1,
+        pointerId: 1,
+        pointerType: "mouse",
+        isPrimary: true,
+      } as PointerEventInit);
+      Object.defineProperty(event, "timeStamp", { value: t0 + after });
+      canvas.dispatchEvent(event);
+    };
     const real = window.setTimeout;
     const late: { id: number; run: () => void }[] = [];
     window.setTimeout = ((run: () => void, ms = 0) => {
@@ -159,24 +180,18 @@ test("on a busy page a quick click picks, and a real hold opens Select Other", a
       if (ms >= 300 && ms <= 500) late.push({ id, run });
       return id;
     }) as typeof window.setTimeout;
-    const stop = () => {
-      const until = performance.now() + 900;
-      while (performance.now() < until);
-      window.setTimeout = real;
-      for (const { id, run } of late) {
-        clearTimeout(id);
-        run();
-      }
-      document.documentElement.dataset["wasBusy"] = String(late.length);
-    };
-    window.addEventListener("pointerdown", () => real(stop), {
-      once: true,
-      capture: true,
-    });
-  });
-  await page.mouse.down();
-  await page.mouse.up();
-  await expect(page.locator("html")).toHaveAttribute("data-was-busy", /[1-9]/);
+    send("pointerdown", 0, 1);
+    window.setTimeout = real;
+    while (performance.now() < t0 + 900);
+    for (const { id, run } of late) {
+      clearTimeout(id);
+      run();
+    }
+    send("pointerup", 90, 0);
+    send("click", 90, 0);
+    return late.length;
+  }, at);
+  expect(timers).toBeGreaterThan(0);
   await expect(picked(page)).toHaveCount(4);
   await expect(list).toHaveCount(0);
 
