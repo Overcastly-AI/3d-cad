@@ -137,3 +137,53 @@ test("turning the view by the part picks nothing, wherever it is let go", async 
   await handClick(page, at.x, at.y, { steps: 1 });
   await expect(picked(page)).toHaveCount(4);
 });
+
+test("on a busy page a quick click picks, and a real hold opens Select Other", async ({
+  page,
+}) => {
+  test.slow();
+  await filletOnBlock(page);
+  const at = await screenOfOcct(page, [SIDE / 2, SIDE / 2, SIDE]);
+  const list = page.getByTestId("select-other");
+  await page.mouse.move(at.x, at.y);
+  await waitForFrames(page, 2);
+
+  // The page stops for longer than a hold right after the press, and then runs
+  // the overdue timers ahead of the release that is waiting. The browser may do
+  // it in either order; this is the one that took the click for a hold.
+  await page.evaluate(() => {
+    const real = window.setTimeout;
+    const late: { id: number; run: () => void }[] = [];
+    window.setTimeout = ((run: () => void, ms = 0) => {
+      const id = real(run, ms);
+      if (ms >= 300 && ms <= 500) late.push({ id, run });
+      return id;
+    }) as typeof window.setTimeout;
+    const stop = () => {
+      const until = performance.now() + 900;
+      while (performance.now() < until);
+      window.setTimeout = real;
+      for (const { id, run } of late) {
+        clearTimeout(id);
+        run();
+      }
+      document.documentElement.dataset["wasBusy"] = String(late.length);
+    };
+    window.addEventListener("pointerdown", () => real(stop), {
+      once: true,
+      capture: true,
+    });
+  });
+  await page.mouse.down();
+  await page.mouse.up();
+  await expect(page.locator("html")).toHaveAttribute("data-was-busy", /[1-9]/);
+  await expect(picked(page)).toHaveCount(4);
+  await expect(list).toHaveCount(0);
+
+  // Held for real, the list opens with the button still down.
+  await page.mouse.down();
+  await expect(list).toBeVisible({ timeout: 15_000 });
+  await page.mouse.up();
+  await expect(list).toBeVisible();
+  await expect(picked(page)).toHaveCount(4);
+});

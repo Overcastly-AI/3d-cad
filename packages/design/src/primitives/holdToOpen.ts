@@ -1,7 +1,12 @@
 /**
  * HOLD TO OPEN: the touch screen's right-click. One finger held still for half
  * a second opens the menu; moving it, lifting it or adding a second finger
- * (a pan or a pinch) does not.
+ * (a pan or a pinch) does not. The viewport's Select Other is the same gesture
+ * with the mouse, a little quicker.
+ *
+ * The press is judged by its events' own times. On a busy page the timer and the
+ * release are both late, and the timer can come first: a quick click must not
+ * open anything, and a press that was held must.
  *
  * `createHold` is the plain half, for a surface that already has pointer
  * handlers of its own; `useHoldToOpen` is the same thing as props for a row.
@@ -14,8 +19,9 @@ export const HOLD_MS = 500;
 /** How far a resting finger may drift. A fingertip is steadier than it looks. */
 export const HOLD_SLOP_PX = 8;
 
-/** A timer this late means the page was stalled: a lift may be waiting. */
-const STALL_MS = 50;
+/** The page runs freely for this long before a hold opens; a timer later than
+ * this means it did not, and a lift may be waiting. */
+const SETTLE_MS = 50;
 
 export interface HoldPoint {
   clientX: number;
@@ -30,6 +36,8 @@ interface HoldPointer {
   clientX: number;
   clientY: number;
   target: EventTarget | null;
+  /** When it happened, which on a busy page is well before it is handled. */
+  timeStamp: number;
   /** The browser's own word that no other finger is down. */
   isPrimary?: boolean;
 }
@@ -38,7 +46,7 @@ export interface Hold {
   down: (event: HoldPointer) => void;
   move: (event: HoldPointer) => void;
   /** The finger lifted, or the browser took the gesture. */
-  end: (event: { pointerId: number }) => void;
+  end: (event: { pointerId: number; type: string; timeStamp: number }) => void;
   /** Forget any press in progress (unmount, or another way in opened it). */
   cancel: () => void;
   /**
@@ -67,8 +75,24 @@ function swallowNextClick(): void {
   window.addEventListener("pointerdown", off, true);
 }
 
-export function createHold(onHold: (point: HoldPoint) => void): Hold {
-  let press: (HoldPoint & { pointerId: number }) | null = null;
+export interface HoldOptions {
+  /** How long the press rests before it is a hold. */
+  ms?: number;
+  /** How far it may drift, in CSS px. */
+  slopPx?: number;
+  /** Which presses can be a hold: one finger, unless told otherwise. */
+  takes?: (event: { pointerType: string }) => boolean;
+}
+
+export function createHold(
+  onHold: (point: HoldPoint) => void,
+  {
+    ms = HOLD_MS,
+    slopPx = HOLD_SLOP_PX,
+    takes = (event) => event.pointerType === "touch",
+  }: HoldOptions = {},
+): Hold {
+  let press: (HoldPoint & { pointerId: number; since: number }) | null = null;
   let timer: ReturnType<typeof setTimeout> | undefined;
   let openedBy: number | null = null;
   /** Every finger on the glass, resting or not. */
@@ -77,9 +101,25 @@ export function createHold(onHold: (point: HoldPoint) => void): Hold {
     clearTimeout(timer);
     press = null;
   };
+  const open = () => {
+    const held = press;
+    if (held === null) return;
+    cancel();
+    openedBy = held.pointerId;
+    swallowNextClick();
+    onHold(held);
+  };
+  /** Open after `wait`, in which a lift that is waiting arrives first. */
+  const settle = (wait: number, then: () => void) => {
+    const due = performance.now() + wait;
+    timer = setTimeout(() => {
+      if (performance.now() - due > SETTLE_MS) settle(SETTLE_MS, open);
+      else then();
+    }, wait);
+  };
   return {
     down: (event) => {
-      if (event.pointerType !== "touch") return;
+      if (!takes(event)) return;
       // A lift that never reached us must not block every later hold.
       if (event.isPrimary === true) fingers.clear();
       // The first finger may have moved already, so no press is waiting; with it
@@ -94,25 +134,11 @@ export function createHold(onHold: (point: HoldPoint) => void): Hold {
         clientX: event.clientX,
         clientY: event.clientY,
         target: event.target,
+        // From when the page took the press, as the timer counts: never earlier
+        // than the press, so a quick one cannot become a hold.
+        since: Math.max(event.timeStamp, performance.now()),
       };
-      const due = performance.now() + HOLD_MS;
-      const open = () => {
-        const held = press;
-        if (held === null) return;
-        press = null;
-        openedBy = held.pointerId;
-        swallowNextClick();
-        onHold(held);
-      };
-      timer = setTimeout(() => {
-        // On a stalled page the timer can run ahead of a finger that has
-        // already lifted. Let that arrive first, or a tap opens the menu.
-        if (performance.now() - due > STALL_MS) {
-          timer = setTimeout(open, STALL_MS);
-        } else {
-          open();
-        }
-      }, HOLD_MS);
+      settle(ms - SETTLE_MS, () => settle(SETTLE_MS, open));
     },
     move: (event) => {
       if (press === null || event.pointerId !== press.pointerId) return;
@@ -120,11 +146,16 @@ export function createHold(onHold: (point: HoldPoint) => void): Hold {
         event.clientX - press.clientX,
         event.clientY - press.clientY,
       );
-      if (travel > HOLD_SLOP_PX) cancel();
+      if (travel > slopPx) cancel();
     },
     end: (event) => {
       fingers.delete(event.pointerId);
-      if (event.pointerId === press?.pointerId) cancel();
+      if (event.pointerId === press?.pointerId) {
+        // Held long enough, on a page too busy to say so while it was down.
+        const held = event.timeStamp - press.since >= ms;
+        if (event.type === "pointerup" && held) open();
+        else cancel();
+      }
       if (event.pointerId === openedBy) openedBy = null;
     },
     cancel,

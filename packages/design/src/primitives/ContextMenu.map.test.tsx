@@ -195,6 +195,8 @@ describe("holding a finger down", () => {
     clientX: x,
     clientY: 0,
     target: null,
+    type: "pointerup",
+    timeStamp: 0,
   });
   const start = () => {
     const opened = vi.fn();
@@ -257,6 +259,8 @@ describe("a pinch", () => {
         clientX,
         clientY: 0,
         target: null,
+        type: "pointerup",
+        timeStamp: 0,
       });
       hold.down(finger(1, 0));
       hold.move(finger(1, 30));
@@ -286,6 +290,8 @@ describe("a pinch", () => {
         clientX: 0,
         clientY: 0,
         target: null,
+        type: "pointerup",
+        timeStamp: 0,
         isPrimary: true,
       });
       hold.down(finger(1));
