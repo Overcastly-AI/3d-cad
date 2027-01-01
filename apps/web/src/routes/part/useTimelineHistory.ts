@@ -116,7 +116,10 @@ export function useTimelineHistory({
               // bumps `tree_version` like any other write, and the restored
               // tree carries it — so the readouts learn the body is superseded
               // here rather than after the refetch (QA-R4).
-              noteWrittenTreeVersion(restored.tree_version);
+              noteWrittenTreeVersion(
+                restored.tree_version,
+                restored.features.length === 0,
+              );
               useMeasureStore.getState().deactivate();
               setSelectedFeatureId(null);
               await refreshAll();

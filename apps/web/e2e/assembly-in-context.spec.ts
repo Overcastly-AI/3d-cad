@@ -2,6 +2,7 @@ import { expect, test, type Page } from "./fixtures";
 
 import { fromRowMenu, pickDispatch, waitForSolved } from "./assemblyFlow";
 import { installSceneProbe, waitForCameraStill } from "./invariants";
+import { showFeature } from "./partBrowser";
 import { distinctCanvasColors, SCREENSHOT_DIR, seedSession } from "./support";
 
 /**
@@ -394,6 +395,146 @@ test.describe("ASM-A3-IN-CONTEXT — Edit in Place", () => {
     await expect(own).toHaveAttribute("data-reason", "component_missing");
     await expect(own).toContainText("Sketch");
   });
+
+  // The gateway stores a moved link's value without a new tree version, and says
+  // so once. A rename meanwhile must not keep the shape built before.
+  for (const [during, held] of [
+    ["the plate is rebuilt", /\/parts\/[^/]+\/evaluate$/],
+    ["the assembly is checked", /\/geometry\/assembly\/evaluate/],
+  ] as const) {
+    test(`a feature renamed while ${during} after a link moved shows the new shape`, async ({
+      page,
+    }) => {
+      test.setTimeout(180_000);
+      const { token } = await seedSession(page);
+      const s = await stage(page, token);
+      const sketch = await api<{
+        feature: { id: string };
+        tree_version: number;
+      }>(page, token, "post", `/parts/${s.plate}/features`, {
+        name: "Sketch2",
+        feature: {
+          type: "sketch",
+          version: 1,
+          params: {
+            plane: { kind: "datum_plane", plane: "XY" },
+            entities: [
+              {
+                id: "c1",
+                kind: "circle",
+                center: { x: 12.5, y: 40 },
+                radius: R,
+                construction: false,
+                projection: {
+                  in_context: {
+                    assembly_id: s.assembly,
+                    host_occurrence_id: s.plateOcc,
+                    occurrence_id: s.railOcc,
+                    part_id: s.rail,
+                    edge: {
+                      curve: "circle",
+                      end_a: { x: 189.25, y: 0, z: 8 },
+                      end_b: { x: 189.25, y: 0, z: 8 },
+                      midpoint: { x: 185.75, y: 0, z: 8 },
+                      length_mm: 2 * Math.PI * R,
+                    },
+                  },
+                },
+              },
+            ],
+            constraints: [],
+          },
+        },
+        expected_tree_version: 2,
+      });
+      await api(page, token, "post", `/parts/${s.plate}/features`, {
+        name: "Cut",
+        feature: {
+          type: "extrude",
+          version: 1,
+          params: {
+            profile: { kind: "feature", feature_id: sketch.feature.id },
+            distance_mm: 8,
+            operation: "cut",
+            direction: "normal",
+          },
+        },
+        expected_tree_version: sketch.tree_version,
+      });
+      await page.goto(`/assemblies/${s.assembly}`);
+      await waitForSolved(page);
+      await expect.poll(() => storedHoleY(page, token, s.plate)).toBe(40);
+      const graph = await api<{ doc_version: number }>(
+        page,
+        token,
+        "get",
+        `/assemblies/${s.assembly}`,
+      );
+      await api(
+        page,
+        token,
+        "patch",
+        `/assemblies/${s.assembly}/instances/${s.railOcc}`,
+        {
+          expected_version: graph.doc_version,
+          placement: {
+            position: { x: 25, y: 45, z: 10 },
+            orientation: { x: 0, y: 0, z: 0, w: 1 },
+          },
+        },
+      );
+
+      const meshes: string[] = [];
+      page.on("request", (request) => {
+        if (request.url().includes("/meshes/"))
+          meshes.push(decodeURIComponent(request.url()));
+      });
+      // Hold the plate's second rebuild, or the assembly's first check.
+      const skip = held.source.includes("parts") ? 1 : 0;
+      let seen = 0;
+      let release = () => {};
+      const open = new Promise<void>((resolve) => (release = resolve));
+      await page.route(held, async (route) => {
+        seen += 1;
+        if (seen === skip + 1) await open;
+        await route.continue();
+      });
+      await page.goto(
+        `/parts/${s.plate}?context=${s.assembly}&occurrence=${s.plateOcc}`,
+      );
+      await expect.poll(() => seen, { timeout: 60_000 }).toBe(skip + 1);
+      await expect(page.getByTestId("feature-row")).toHaveCount(4);
+      if (skip === 0) await waitPartSolved(page);
+      const renamed = page.waitForResponse(
+        (r) =>
+          r.request().method() === "PATCH" &&
+          /\/features\/[^/]+$/.test(r.url()),
+      );
+      await (await showFeature(page, 1)).click();
+      await page.keyboard.press("F2");
+      await page.getByTestId("feature-rename-1").fill("Block");
+      await page.keyboard.press("Enter");
+      expect((await renamed).ok()).toBe(true);
+      release();
+
+      await expect
+        .poll(() => storedHoleY(page, token, s.plate), { timeout: 60_000 })
+        .toBe(45);
+      const now = await api<{ mesh_glb_id: string }>(
+        page,
+        token,
+        "post",
+        `/parts/${s.plate}/evaluate`,
+      );
+      await expect
+        .poll(() => meshes.some((url) => url.includes(now.mesh_glb_id)), {
+          message: "the plate with its hole at 45 is fetched",
+          timeout: 60_000,
+        })
+        .toBe(true);
+      await waitPartSolved(page);
+    });
+  }
 
   test("a loop of in-context references is refused with the chain named", async ({
     page,

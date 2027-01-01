@@ -15,6 +15,7 @@ import {
 import { fetchOwnMaterials, OWN_MATERIALS } from "../../api/ownMaterials";
 import { bodyMaterialRows, sameAssignment } from "../../features/materials";
 import { copyPrints, knownMaterials } from "../../features/ownMaterials";
+import { hasFeatures, refreshTree, startRebuild } from "./rebuild";
 import type { PartDocument } from "./usePartDocument";
 import type { FeatureCatalog } from "./useFeatureCatalog";
 import { notSaved } from "../../lib/notSaved";
@@ -119,15 +120,15 @@ export function useMaterialControls({
           },
           has: (sent, fresh) =>
             sameAssignment(sent, fresh.materials ?? NOTHING),
-          send: (next, version) => updatePartMaterials(partId, next, version),
+          send: async (next, version) => {
+            const reply = await updatePartMaterials(partId, next, version);
+            if (hasFeatures(queryClient, partId))
+              void startRebuild(queryClient, partId, reply.tree_version);
+            return reply;
+          },
         });
         await queryClient.invalidateQueries({ queryKey: ["part", partId] });
-        await queryClient.invalidateQueries({
-          queryKey: ["features", partId],
-        });
-        await queryClient.invalidateQueries({
-          queryKey: ["evaluate", partId],
-        });
+        await refreshTree(queryClient, partId);
         return stored;
       } catch (error) {
         setMaterialError(notSaved("The material", error));

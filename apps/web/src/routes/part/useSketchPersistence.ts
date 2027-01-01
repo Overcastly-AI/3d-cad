@@ -35,6 +35,7 @@ import {
 } from "../sketchDraft";
 import { acknowledge, basisOf, MaybeAddedError } from "../../lib/saveOver";
 import { SYNC_DEBOUNCE_MS } from "./openEditor";
+import { startRebuild } from "./rebuild";
 import type { PartDocument } from "./usePartDocument";
 import { FeatureChangedError, writeOverFeature } from "./writeFromFresh";
 
@@ -262,6 +263,7 @@ export function useSketchPersistence({
             );
             Object.assign(basis, basisOf(response.feature));
             treeVersionRef.current = response.tree_version;
+            void startRebuild(queryClient, partId, response.tree_version);
             lastSynced.current = Math.max(lastSynced.current, payload.revision);
             failedRevision.current = null;
             setSyncError(null);

@@ -215,6 +215,8 @@ UI-RIGHT-PANEL (5), UI-SELECT-FACE (6).
       across a centerline for revolve profiles, and an infinite construction
       line. _Accept:_ a shaft's half-profile is dimensioned by its diameters.
 
+- [ ] **PATTERN-OVERLAP-LOST-MATERIAL** (blocking, being fixed; on main too): a whole-body pattern with overlapping copies can lose material and report ok (332 mm³ for a true 508).
+- [ ] **LINK-MOVED-MISSED** (blocking, being fixed; on main too): Edit in Place keeps a link's old shape, shown as Solved, when the part's first build outlasts the assembly check, or when another window's check stored the new value first.
 - [ ] **FACE-REF-JUMPS** (blocking, being fixed): a sketch on a face can move to
       another face after an edit and still report ok, because the match trusts a
       face's shape over its name. Pads 10 and 12 high, sizes swapped: a boss on the
@@ -755,6 +757,7 @@ without work.
 - COPY-SKIN-EXTRUDE: an extruded cut's copy a hair under its face leaves a skin over it; holes no longer do (`kernel/tool_ends.py`).
 - GRID-PITCH: the ground grid is a fixed 25 mm, so a large fitted part shows few lines; step the pitch with zoom (1-2-5, or inch fractions by the unit setting).
 - FIT-ROD-END: a part over about 1,600 times longer than thick (20 m x 12 mm) should lose its end face seen end-on in perspective: the near plane has a 20 mm floor (`projection.ts`; calculated, not run).
+- MESH-CARRY (tried 2027-01-01, closed): copying the mesh of unchanged faces across an edit matched a fresh mesh in all 37 edits tried, but saved only 1 to 6% of Enter-to-mesh on the three timed edits. On the tray one large face costs nearly as much to mesh as the whole part.
 - HOLD-BUSY-CLICK: if the page is busy for 450 ms right after a press, a quick click counts as a hold: Select Other opens and the click is lost. Judge the hold by the events' own times (`EdgeBandLayer.tsx`, `HOLD_MS`).
 - RELIEF-REACH: a corner relief cuts from the base to the body's box, so it could reach sheet folded back under the base (read, not reproduced).
 - PERF-LOCAL-REMAINING: at 200 features a local hole costs about 114 ms, fillets 226 ms, publish 1.8 s (RESEARCH §15b).
@@ -844,7 +847,7 @@ without work.
 - JOINT-CARD-OVERLAP: the joint card overlaps the inspector's DOF text.
 - JOINT-ESC-INFLIGHT: Esc while OK is saving closes the dialog but still creates the joint.
 - JOINT-DRAG-BUSY: a drag released during the previous save is dropped.
-- VIEW-DRAG-BUSY: a drawing view pressed while the sheet's last change is saving (about 0.1 s) does not drag, and nothing says so.
+- VIEW-DRAG-BUSY: a drawing view pressed while the sheet's last change is saving (about 0.1 s) does not drag; the pointer shows it is busy. Better: let the drag start and save it after.
 - JOINT-DRAG-REFRESH-ERR: a failed refresh after a good drag reports "could not be driven".
 - JOINT-HANDLE-RMB: a right or middle press on a jointed part does nothing.
 - JOINT-REDUNDANT-DRIVEN: two identical driven joints read under-constrained, not redundant.

@@ -275,8 +275,9 @@ test("window and crossing box select in the part", async ({ page }) => {
   await page.screenshot({ path: `${SHOTS}/after-box-window.png` });
   await page.mouse.up();
   await expect(page.getByTestId("selection-box")).toHaveCount(0);
+  await expect.poll(() => pickedCount(page)).toBeGreaterThan(8);
+  await waitForFrames(page, 2);
   const windowed = await pickedCount(page);
-  expect(windowed).toBeGreaterThan(8);
   await expect(count).toContainText(`${windowed} edges`);
   await page.getByTestId("fillet-pick-clear").click();
 
@@ -287,6 +288,8 @@ test("window and crossing box select in the part", async ({ page }) => {
   await page.mouse.down();
   await page.mouse.move(mid, bottom, { steps: 6 });
   await page.mouse.up();
+  await expect(page.getByTestId("selection-box")).toHaveCount(0);
+  await waitForFrames(page, 2);
   const half = await pickedCount(page);
   await page.getByTestId("fillet-pick-clear").click();
   await expect.poll(() => pickedCount(page)).toBe(0);
@@ -302,8 +305,7 @@ test("window and crossing box select in the part", async ({ page }) => {
   );
   await page.screenshot({ path: `${SHOTS}/after-box-crossing.png` });
   await page.mouse.up();
-  const crossed = await pickedCount(page);
-  expect(crossed).toBeGreaterThan(half);
+  await expect.poll(() => pickedCount(page)).toBeGreaterThan(half);
 });
 
 test("window and crossing box select in the sketch", async ({ page }) => {
