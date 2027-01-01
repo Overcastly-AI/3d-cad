@@ -218,6 +218,7 @@ class FaceIdentities:
         self._described = known
         self._holes: Holes = holes or {}
         self._evidence: dict[str, Evidence] = {}
+        self._near: dict[tuple[int, int], list[tuple[Edge, str]]] = {}
         self._spelled: dict[
             tuple[int, frozenset[str]], tuple[frozenset[str], frozenset[str]]
         ] = {}
@@ -316,14 +317,24 @@ class FaceIdentities:
         """*name* with each hole's number replaced by its point's id."""
         return _with_points(name, self.evidence(name).points)
 
+    def _at(self, index: int, name: str, edge: Edge) -> str:
+        """*name*, the face's at *index*, as *edge* may be known by. Asked of every
+        edge for every dimension that has moved, so each is worked out once."""
+        known = self._near.setdefault((index, hash(edge.wrapped)), [])
+        for other, near in known:
+            if other.is_same(edge):
+                return near
+        known.append((edge, reaching(name, edge)))
+        return known[-1][1]
+
     def _spelled_at(
         self, index: int, edge: Edge | None
     ) -> tuple[frozenset[str], frozenset[str]]:
         """Every name the face at *index* answers to, at its *edge* when given, and
         the same without their split qualifiers."""
         name = self.names[index]
-        if name is not None and edge is not None:
-            name = reaching(name, edge)
+        if name is not None and edge is not None and getattr(name, "parts", None):
+            name = self._at(index, name, edge)
         names = frozenset(_spellings(name)) if name is not None else frozenset[str]()
         key = (index, names)
         if key not in self._spelled:
