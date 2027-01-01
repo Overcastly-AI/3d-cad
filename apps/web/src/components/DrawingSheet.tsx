@@ -882,7 +882,13 @@ function SheetView({
           width={frame.w}
           height={frame.h}
           fill="transparent"
-          style={{ cursor: dragCursor(dragging, heldAxis) }}
+          aria-busy={placementBusy}
+          style={{
+            cursor:
+              placementBusy && !dragging
+                ? "progress"
+                : dragCursor(dragging, heldAxis),
+          }}
           onPointerDown={onFramePointerDown}
           onPointerMove={onFramePointerMove}
           onPointerUp={onFramePointerUp}

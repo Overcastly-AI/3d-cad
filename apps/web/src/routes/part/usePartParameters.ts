@@ -41,6 +41,7 @@ import {
 import { useGlobalKeys } from "../../lib/modalGate";
 import { KEY_PARAMETERS } from "../../shortcuts/registry";
 import type { PartBody } from "./usePartBody";
+import { hasFeatures } from "./rebuild";
 import type { PartDocument } from "./usePartDocument";
 import type { TreeWrites } from "./useTreeWrites";
 import { partUnitAt } from "./writeFromFresh";
@@ -199,7 +200,10 @@ export function usePartParameters({
         if (!("error" in inUnit)) wire = inUnit;
       }
       const response = await putPartParameters(partId, wire.body, expected);
-      noteWrittenTreeVersion(response.tree_version);
+      noteWrittenTreeVersion(
+        response.tree_version,
+        !hasFeatures(queryClient, partId),
+      );
       // The tree refetch below moves the query key to this version; seed it
       // so the panel does not read back what it was just told.
       queryClient.setQueryData(queryKey(response.tree_version), response);

@@ -22,6 +22,7 @@ import { openDocumentSettings } from "../../features/documentSettings";
 import { useOutputHold } from "../../features/output";
 import type { PartExportBinding } from "../../features/partExport";
 import { CHORD_SAVE_VERSION } from "../../shortcuts/registry";
+import { keepBuild } from "./rebuild";
 import type { PartDocument } from "./usePartDocument";
 import type { PartVersions } from "./usePartVersions";
 import type { TreeWrites } from "./useTreeWrites";
@@ -65,7 +66,9 @@ export function PartHeader({
   const rename = useCallback(
     async (next: string) => {
       try {
-        await renamePart(partId, next, await freshTreeVersion());
+        const version = await freshTreeVersion();
+        const reply = await renamePart(partId, next, version);
+        keepBuild(queryClient, partId, version, reply.tree_version);
       } catch (failure) {
         if (!(failure instanceof StaleTreeVersionError)) throw failure;
         await queryClient.invalidateQueries({ queryKey: ["features", partId] });

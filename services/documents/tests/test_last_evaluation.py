@@ -359,6 +359,36 @@ def test_a_rename_carries_the_scope_forward_with_the_verdict(
     assert renamed.json()["eval_scope"] == "rolled_back"
 
 
+def test_renaming_a_feature_carries_the_verdict_and_changing_it_does_not(
+    client: TestClient,
+) -> None:
+    """The page rebuilds nothing after a rename, so nothing would record the
+    verdict again: without this the register reads "stale" for a name."""
+    part = _create_part(client)
+    feature_id, version = _add_datum_feature(client, part["id"])
+    url = f"/api/v1/parts/{part['id']}/features/{feature_id}"
+
+    def patch(**change: Any) -> dict[str, Any]:
+        body = {"expected_tree_version": _tree_version(client, part["id"]), **change}
+        response = client.patch(url, json=body, headers=_headers())
+        assert response.status_code == 200, response.text
+        return _get_part(client, part["id"])
+
+    # Never evaluated: a rename claims nothing.
+    assert patch(name="Mid plane")["eval_state"] == "never"
+    version = _tree_version(client, part["id"])
+    _record(client, part["id"], status="ok", tree_version=version)
+
+    renamed = patch(name="Top plane")
+    assert renamed["eval_state"] == "ok"
+    assert renamed["last_eval_tree_version"] == version + 1
+
+    moved = {**DATUM_ENVELOPE, "params": {**DATUM_ENVELOPE["params"], "offset_mm": 9}}
+    assert patch(name="Top", feature=moved)["eval_state"] == "stale"
+    # Already behind: a rename does not catch it up.
+    assert patch(name="Top plane")["eval_state"] == "stale"
+
+
 def test_a_superseded_write_does_not_rescope_the_standing_verdict(
     client: TestClient,
 ) -> None:
