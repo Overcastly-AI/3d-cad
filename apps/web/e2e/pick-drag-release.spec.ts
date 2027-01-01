@@ -130,8 +130,10 @@ test("turning the view by the part picks nothing, wherever it is let go", async 
   await waitForFrames(page, 4);
   await expect(picked(page)).toHaveCount(0);
 
-  // An ordinary click, tremble and all, still takes the face's four edges.
+  // An ordinary click, tremble and all, still takes the face's four edges. The
+  // tremble is one move: on a slow runner each costs ~165 ms, and four held the
+  // button for 650 ms, which is a hold (450 ms) and opens Select Other instead.
   const at = await top();
-  await handClick(page, at.x, at.y);
+  await handClick(page, at.x, at.y, { steps: 1 });
   await expect(picked(page)).toHaveCount(4);
 });
