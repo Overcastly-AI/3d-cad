@@ -375,7 +375,7 @@ without work.
 - UNDO-NOTICE-WORDS: after the first of two waiting undos ran and the second was dropped, the notice says nothing was undone.
 - COPY-HERE-SUB: "Make a copy here" copies a linked part, not a linked sub-assembly (docs/design/one-file, slice 2).
 - PART-UNDO-SECOND-PRESS: on a part, a second Ctrl+Z pressed while the first is still being saved is dropped; the assembly page now queues it (read in the code, not tested).
-- SOLVING-STUCK-ONCE: once, on an overloaded machine, one part request had no answer for about 29 s and the assembly panel stayed on "Solving..."; not seen again in three repeats.
+- SOLVING-STUCK-ONCE: once, on an overloaded machine, one part request had no answer for about 29 s and the assembly panel stayed on "Solving..."; not seen again in three repeats. Probably the browser tests dropping a request (`keepRouting` in `e2e/fixtures.ts`), fixed since.
 - PICK-HIDDEN-MARKS: Draft and Fillet mark hidden faces, but a click there takes the face in front (BENCH-3).
 - KEY-AFTER-FINISH: a command key pressed right after Finish sketch is dropped while the sketch still solves (BENCH-3).
 - VIEW-AFTER-FACE-SKETCH: the view stays at Top after a sketch on a face; Home and Iso ignore the property panel's width (BENCH-3).
@@ -763,7 +763,6 @@ without work.
 - OVERLAY-LINK-RACE: pick data is matched to a mesh by tree version only, so just after a link moves it can briefly belong to the next shape (`bodyOverlay.ts`).
 - VIEW-DROP-SWITCH: a view dropped while the sheet is saving goes back, with no message, if the user switches sheets before it is saved.
 - MESH-CARRY (tried 2027-01-01, closed): copying the mesh of unchanged faces across an edit matched a fresh mesh in all 37 edits tried, but saved only 1 to 6% of Enter-to-mesh on the three timed edits. On the tray one large face costs nearly as much to mesh as the whole part.
-- ASM-SOLVE-STUCK: after deleting copies and pressing Ctrl+Z at once, an assembly can stay "solving" with no request out, until the next edit (1 run in 12 on 71939265, more on a busy machine; `assembly-tree.spec.ts`, "Ctrl+Z is not lost"). Cause not found.
 - STEP-SHAPE-HIDDEN: a hidden body shows again in the shape drawn before a timeline step; the earlier mesh is the whole part, not one per body.
 - PATTERN-LAST-CUT-LABEL: editing an old body pattern or mirror says "Last cut" even when the cut is on another body (`patternScope.ts` `olderCut`); the kernel copies the newest body and saving keeps the shape.
 - FIRST-KEY-LOST: O pressed right after a part loads did not open Hole once in 13 runs (`feature-dialog-keys.spec.ts`). Not explained.

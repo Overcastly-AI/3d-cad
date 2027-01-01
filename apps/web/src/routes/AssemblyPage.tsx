@@ -1,23 +1,16 @@
 import { DrawingSheetIcon, ToolButton, ToolGroup } from "@loft/design";
-import {
-  keepPreviousData,
-  useQuery,
-  useQueryClient,
-} from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import {
   createInstance,
   createMate,
-  evaluateCommittedAssembly,
   exportAssembly,
-  fetchAssemblyGraph,
   type InstanceResponse,
   type Mate,
 } from "../api/assemblies";
 import type { ExportFormat } from "../api/exportPart";
 import { fetchAssemblyBom } from "../api/bom";
-import type { FeatureTreeResponse } from "../api/parts";
 import { addToGraph, componentRows, mateRows } from "../assembly/saveGraphEdit";
 import { type Basis, holdsSent } from "../lib/saveOver";
 import { useGraphVerbs } from "../assembly/useGraphVerbs";
@@ -48,10 +41,7 @@ import { JointHud } from "../components/JointHud";
 import { MateHud } from "../components/MateHud";
 import { MoveInstancePanel } from "../components/MoveInstancePanel";
 import { TopToolbar } from "../components/TopToolbar";
-import {
-  buildEvaluateAssemblyRequest,
-  uniquePartDocumentIds,
-} from "../assembly/evaluateRequest";
+import { buildEvaluateAssemblyRequest } from "../assembly/evaluateRequest";
 import { clashInstanceIds } from "../assembly/clash";
 import { buildMate, mateInstanceIds, mateToolLabel } from "../assembly/mates";
 import { isParametricMate, useMateAuthoringStore } from "../assembly/mateStore";
@@ -78,11 +68,7 @@ import {
 import { componentClashIds, componentName } from "../assembly/subAssemblies";
 import { subFaultNotes } from "../assembly/subFaults";
 import { usePublishAssemblyModel } from "../assembly/usePublishAssemblyModel";
-import {
-  useInnerParts,
-  useNestedSolve,
-  useSubAssemblies,
-} from "../assembly/useSubAssemblies";
+import { useInnerParts, useNestedSolve } from "../assembly/useSubAssemblies";
 import { usePartColours } from "../assembly/usePartColours";
 import { usePartLooks } from "../assembly/usePartLooks";
 import {
@@ -98,6 +84,7 @@ import {
   useReleaseWhenSolved,
 } from "../assembly/useMoveSession";
 import { copyBlocker, useCopyComponent } from "../assembly/useCopyComponent";
+import { useAssemblyBuild } from "../assembly/useAssemblyBuild";
 import { useAssemblyHistory } from "../assembly/useAssemblyHistory";
 import { useAssemblySettings } from "../assembly/useAssemblySettings";
 import { useOpenDrawing } from "../assembly/useOpenDrawing";
@@ -120,7 +107,6 @@ import {
   solveFacts,
 } from "../features/assemblyExport";
 import { deriveAssemblySolve } from "../features/assemblySolve";
-import { fetchAssemblyPartDocs } from "../features/assemblyPartDocs";
 import { FloatingPanel } from "../components/FloatingPanel";
 import { isTypingTarget } from "../lib/isTypingTarget";
 import { undoRedoStep } from "../lib/undoRedoShortcut";
@@ -155,21 +141,26 @@ const IDENTITY_QUAT = { w: 1, x: 0, y: 0, z: 0 };
  * title block. A new part seeds APART from the others so that authoring a mate
  * and re-solving snaps them together in view — the signature moment.
  */
-const NO_PART_TREES = new Map<string, FeatureTreeResponse>();
-
 export function AssemblyPage() {
   const { assemblyId } = assemblyRoute.useParams();
   const queryClient = useQueryClient();
   const reducedMotion = useReducedMotion();
 
-  const graphQuery = useQuery({
-    queryKey: ["assembly", assemblyId],
-    queryFn: () => fetchAssemblyGraph(assemblyId),
-  });
-  const graph = graphQuery.data;
-  const docVersion = graph?.doc_version ?? 0;
+  const {
+    graphQuery,
+    graph,
+    docVersion,
+    instances,
+    partDocsQuery,
+    partTrees,
+    partMaterials,
+    partStamp,
+    subs,
+    evalQuery,
+    evaluation,
+    solvable,
+  } = useAssemblyBuild(assemblyId);
   const lengthUnit = graph?.assembly.length_unit ?? "mm";
-  const instances = useMemo(() => graph?.instances ?? [], [graph]);
   const mates = useMemo(() => graph?.mates ?? [], [graph]);
 
   // The bill of materials — the flat, direct-instance read model (one line per
@@ -201,59 +192,6 @@ export function AssemblyPage() {
     setInspectorView(view);
     setInspectorAsked((times) => times + 1);
   }, []);
-
-  const partDocIds = useMemo(
-    () => (graph ? uniquePartDocumentIds(graph) : []),
-    [graph],
-  );
-  const partDocKey = partDocIds.join("|");
-
-  // Each unique referenced part, fetched once (instances sharing a part share
-  // it): its feature TREE — the intent geometry evaluates — and its MATERIAL
-  // assignment, which is what lets the roll-up report a mass at all. The part
-  // ROW also carries `tree_version`, which stamps the evaluate key below: a
-  // material (or any other) edit to a referenced part does NOT bump the
-  // assembly's `doc_version`, so without that stamp the cached evaluation
-  // outlived the change it was built from.
-  const partDocsQuery = useQuery({
-    queryKey: ["assembly-part-docs", assemblyId, docVersion, partDocKey],
-    enabled: partDocIds.length > 0,
-    queryFn: () => fetchAssemblyPartDocs(partDocIds),
-    staleTime: 30_000,
-  });
-  // An assembly of sub-assemblies only has no part rows to wait for.
-  const partTrees =
-    partDocIds.length === 0 ? NO_PART_TREES : partDocsQuery.data?.trees;
-  const partMaterials = partDocsQuery.data?.materials;
-  const partStamp = partDocsQuery.data?.stamp ?? "";
-  const subs = useSubAssemblies(assemblyId, graph);
-
-  // Evaluate: one shared mesh per unique part + a solved pose per instance.
-  const evalQuery = useQuery({
-    queryKey: ["assembly-eval", assemblyId, docVersion, partStamp, subs.stamp],
-    enabled:
-      graph !== undefined &&
-      instances.length > 0 &&
-      partTrees !== undefined &&
-      subs.ready,
-    queryFn: () =>
-      evaluateCommittedAssembly(
-        buildEvaluateAssemblyRequest(
-          graph as NonNullable<typeof graph>,
-          partTrees as Map<string, FeatureTreeResponse>,
-          partMaterials,
-          subs.requests,
-        ),
-      ),
-    staleTime: Infinity,
-    // Keep the prior evaluation visible while a doc_version bump refetches, so
-    // solved geometry never blinks to null mid-refetch. Without this, every
-    // mate/grounded/instance mutation empties evaluation → sceneFitKey collapses
-    // to "" and back → CameraRig re-fits and teleports the camera away from the
-    // view the user orbited to in order to author the mate.
-    placeholderData: keepPreviousData,
-  });
-  const evaluation = evalQuery.data;
 
   // The evaluate request — the shared input to evaluate, export, and the
   // interference check (all three solve the identical world). Null until the
@@ -1006,7 +944,7 @@ export function AssemblyPage() {
   // ---------------------------------------------------------------------
   // WHAT MAY BE CLAIMED ABOUT THE SOLVE ON SCREEN (`features/assemblySolve`).
   //
-  // `keepPreviousData` above is deliberate and stays — it is what stops the
+  // `keepPreviousData` (`useAssemblyBuild`) is deliberate and stays — it is what stops the
   // camera teleporting mid-refetch. What was missing is that nothing said the
   // retained solve WAS retained: the status cell read `Under constrained` off
   // the pre-mate evaluation, the DOF cell read its 6, and the 3D view drew its
@@ -1034,11 +972,7 @@ export function AssemblyPage() {
     writing: mutationInFlight || historyStep !== null,
     loading: graphQuery.isFetching || partDocsQuery.isFetching || subs.fetching,
     evaluating: evalQuery.isFetching,
-    solvable:
-      graph !== undefined &&
-      instances.length > 0 &&
-      partTrees !== undefined &&
-      subs.ready,
+    solvable,
     placeholder: evalQuery.isPlaceholderData,
     failed: evalQuery.isError,
     drawing,

@@ -29,6 +29,26 @@ function targetsFounderShot(path: unknown): boolean {
 }
 
 /**
+ * Once a spec has routed a request, its pages go on being routed to the end.
+ *
+ * When the LAST route goes (`unroute`, `unrouteAll`, or a `times` that runs
+ * out), Playwright switches Chromium's request interception off, and a request
+ * paused at that moment is dropped: it never reaches the server and never
+ * fails, so the page waits for it for good (60 of 960 requests sent around an
+ * `unroute`; none with this in place). It looked like an assembly that stayed
+ * at "Solving...". A route on the context that matches nothing keeps it on.
+ */
+function keepRouting(page: Page): void {
+  const route = page.route.bind(page);
+  let kept: Promise<unknown> | null = null;
+  page.route = async (...args) => {
+    kept ??= page.context().route(/^never:/, (r) => r.fallback());
+    await kept;
+    return route(...args);
+  };
+}
+
+/**
  * The shared e2e `test`. It overrides the `page` fixture so that every
  * `page.screenshot(...)`:
  *
@@ -63,6 +83,8 @@ export const test = base.extend<{ panelFolds: "open" | "closed" }>({
   panelFolds: ["open", { option: true }],
   page: async ({ page, panelFolds }, use, testInfo) => {
     watchRequests(page.context());
+    keepRouting(page);
+    page.context().on("page", keepRouting);
     if (panelFolds === "open") {
       await page.addInitScript((key) => {
         try {
