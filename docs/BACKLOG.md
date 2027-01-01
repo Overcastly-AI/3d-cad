@@ -700,6 +700,7 @@ without work.
 - PATTERN-GRID-CYL-SIG: a `cylinder_face` axis is matched by line and radius, so moving the bore loses it.
 - PATTERN-AXIS-OWNER: a `cylinder_face` axis resolves on the active body, an edge axis on its owner.
 - PATTERN-SEED-NOTICE: stored patterns of patterns now rebuild with the seed added, silently; show a one-time notice.
+- PATTERN-BODY-AFTER-CUT: "This body" right after a cut repeats the cut, not the body (documented, and the editor says so); Fusion 360 repeats the body. Changing it would reshape stored parts.
 - PATTERN-SKIP-INDEX: skip is by index, so flip or symmetric moves a skipped copy to the other side.
 - PATTERN-NESTED-CAP: nested patterns have no cap on total placed tools.
 - PATTERN-COPY-FACE-NAMES: some pattern copies have no face name, so thickening the plate breaks a joint at a copy's far end.
