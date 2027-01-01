@@ -47,6 +47,7 @@ from geometry.kernel.extrude import (
 )
 from geometry.kernel.failures import log_kernel_failure
 from geometry.kernel.healing import clean_shape
+from geometry.kernel.naming import OpHistory
 from geometry.kernel.path_chain import PathNotConnectedError, branch_point
 from geometry.kernel.sweep_check import check_not_self_intersecting
 from geometry.kernel.sweep_closed import (
@@ -56,6 +57,7 @@ from geometry.kernel.sweep_closed import (
     has_sharp_joint,
     sweep_closed_profile,
 )
+from geometry.kernel.sweep_history import sweep_open
 
 
 class PathEmptyError(ValueError):
@@ -116,7 +118,9 @@ def build_path_wire(plane: Plane, entities: Sequence[SketchEntity]) -> Wire:
     return wire
 
 
-def sweep_profile(face: Face, path: Wire, path_plane: Plane) -> Solid:
+def sweep_profile(
+    face: Face, path: Wire, path_plane: Plane, history: OpHistory | None = None
+) -> Solid:
     """Sweep the closed profile *face* along the *path* wire.
 
     An open path is anchored at the profile (build123d applies *path* as a
@@ -127,7 +131,8 @@ def sweep_profile(face: Face, path: Wire, path_plane: Plane) -> Solid:
     normal as the fixed binormal
     (:func:`~geometry.kernel.sweep_closed.sweep_closed_profile`). ``clean()``
     collapses the redundant seams the operation leaves behind, keeping topology
-    counts meaningful (and golden-assertable).
+    counts meaningful (and golden-assertable). *history* receives what each raw
+    face was swept from (:mod:`~geometry.kernel.sweep_history`), for face naming.
 
     Raises:
         SweepError: the OCCT sweep failed or left other than exactly one solid
@@ -139,7 +144,7 @@ def sweep_profile(face: Face, path: Wire, path_plane: Plane) -> Solid:
     """
     if path.is_closed:
         try:
-            return sweep_closed_profile(face, path, path_plane.z_dir)
+            return sweep_closed_profile(face, path, path_plane.z_dir, history)
         except ClosedSweepError as exc:
             raise SweepError(str(exc)) from exc
     try:
@@ -152,7 +157,7 @@ def sweep_profile(face: Face, path: Wire, path_plane: Plane) -> Solid:
     # G1 path takes the default call exactly as before (byte-identical).
     transition = Transition.RIGHT if has_sharp_joint(path) else Transition.TRANSFORMED
     try:
-        result = Solid.sweep(face, path, transition=transition)
+        result = sweep_open(face, path, transition, history or OpHistory())
         solids = result.solids()
     except Exception as exc:  # OCCT failure modes are not a stable taxonomy
         log_kernel_failure("sweep", exc)

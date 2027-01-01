@@ -83,7 +83,7 @@ from OCP.TopTools import (
     TopTools_ListOfShape,
 )
 
-from geometry.kernel.faces import base_face_name
+from geometry.kernel.name_match import base_face_name
 from geometry.kernel.occt_lists import items_of
 from geometry.kernel.types import BodyShape
 

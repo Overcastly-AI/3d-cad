@@ -34,12 +34,11 @@ from geometry.kernel.faces import (
     CENTROID_TOL_MM,
     SubshapeAmbiguousError,
     SubshapeUnresolvedError,
-    answers_to,
-    base_face_name,
     may_be,
-    same_face_base,
     was_called,
 )
+from geometry.kernel.name_match import answers_to, base_face_name, same_face_base
+from geometry.kernel.names_then import resolve_by_either
 from geometry.kernel.tolerances import KERNEL_LINEAR_TOL_MM
 from geometry.kernel.types import BodyShape
 
@@ -371,6 +370,22 @@ def resolve_cylinder_faces(
             stored signature has no usable axis.
         SubshapeAmbiguousError: the matches are not on one axis.
     """
+    return resolve_by_either(
+        face_names,
+        [signature.topo_name],
+        lambda by: _cylinder_faces_by(body, signature, by, at),
+        (SubshapeUnresolvedError, SubshapeAmbiguousError),
+    )
+
+
+def _cylinder_faces_by(
+    body: BodyShape,
+    signature: CylindricalFaceSignature,
+    face_names: Sequence[str | None] | None,
+    at: CylinderPoint | None,
+) -> tuple[list[CylinderFace], bool]:
+    """:func:`resolve_cylinder_faces` by one set of names, and whether by the exact
+    tier."""
     problem = signature.extent_problem()
     if (
         problem is not None
@@ -484,7 +499,7 @@ def resolve_cylinder_faces(
             f"{len(chosen)} cylindrical faces on different axes match this "
             "reference. Pick the face again."
         )
-    return chosen
+    return chosen, bool(exact)
 
 
 def _on_line(axis: _Axis, point: Vector, along: Vector) -> bool:

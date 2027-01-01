@@ -936,7 +936,7 @@ _SHARED_IMMUTABLE_FIELDS = frozenset(
         "failure_may_not_repeat",
         "picks_are_evidence",
     }
-) | {"stitched", "last_cut_ends"}
+) | {"stitched", "last_cut_ends", "once_nameless"}
 #: Scratch ``_dispatch_one`` replaces before each feature, so a fork may share it.
 _PER_FEATURE_SCRATCH_FIELDS = frozenset(
     {"subshape_tally", "cut_bodies_met", "feature_warning", "missed_cut", "seated_face"}

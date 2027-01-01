@@ -80,6 +80,7 @@ from geometry.drawings.seam_lines import measured_by
 from geometry.drawings.section_refs import hole_rims
 from geometry.kernel import place_body
 from geometry.kernel.edge_sides import placed_name
+from geometry.kernel.names_then import both_names, earlier_names
 from geometry.kernel.provenance import surface_key
 from geometry.kernel.types import BodyShape
 
@@ -150,13 +151,17 @@ def _occurrence_names(
     described = part.described_face_names()
     names = names if len(names) == count else blank
     described = described if len(described) == count else blank
+    was = earlier_names(names) or names
+    was_described = earlier_names(described) or described
     local = placed.body.faces()
     if len(local) == count:
-        described = [
-            name or surface_token(surface_key(face)) or None
-            for name, face in zip(described, local, strict=True)
-        ]
-    return [scope(n) for n in names], [scope(n) for n in described]
+        on = [surface_token(surface_key(face)) or None for face in local]
+        described = [a or b for a, b in zip(described, on, strict=True)]
+        was_described = [a or b for a, b in zip(was_described, on, strict=True)]
+    now = both_names([scope(n) for n in names], [scope(n) for n in was])
+    return now, both_names(
+        [scope(n) for n in described], [scope(n) for n in was_described]
+    )
 
 
 def evaluate_assembly_drawing_views(
@@ -244,13 +249,19 @@ def _project(
 
     names: list[str | None] = []
     described: list[str | None] = []
+    was: list[str | None] = []
+    was_described: list[str | None] = []
     holes: dict[tuple[str, str], HoleParamsV1] = {}
     for placed, part in zip(solved.placed, parts, strict=True):
         own, known = _occurrence_names(placed, solved, len(part.faces()))
         names += own
         described += known
+        was += earlier_names(own) or own
+        was_described += earlier_names(known) or known
         made = hole_features(solved.parts[placed.part_key].tree())
         holes.update({(str(placed.instance_id), str(k)): v for k, v in made.items()})
+    names = both_names(names, was)
+    described = both_names(described, was_described)
     # The hole callout goes on reading names alone: it counts holes by them.
     naming = replace(body_naming(body, names, described, holes), described_names=names)
     rims = hole_rims(body)

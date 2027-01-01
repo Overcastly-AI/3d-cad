@@ -43,6 +43,7 @@ from geometry.features.state import (
     InvalidBodyError,
     _add_body,
 )
+from geometry.features.sweep_names import sweep_names, trimmed_names, twisted_names
 from geometry.kernel import (
     AxisIntersectsProfileError,
     AxisNotInSketchPlaneError,
@@ -142,7 +143,7 @@ def _region_tools(
     extrude starts half its depth behind the sweep and runs the whole depth
     in the row's own sense, :func:`symmetric_start`). The other four
     (EXTRUDE-EXTENTS) ask :mod:`geometry.kernel.extrude_until` per region: a
-    plain prism keeps a blind extrude's names, a trimmed one has none yet.
+    trimmed prism keeps a blind extrude's names, its cut end being the ``end``.
     """
     solved = state.solved_sketches[params.profile.feature_id]
     if params.extent in UNTIL_EXTENTS:
@@ -163,7 +164,11 @@ def _region_tools(
             return tool
         tools.append(tool)
         hooks.append(
-            prism_names(feature_id, history, plane, solved.entities, region=region)
+            twisted_names(
+                feature_id, history, tool, plane, solved.entities, region=region
+            )
+            if params.is_twisted
+            else prism_names(feature_id, history, plane, solved.entities, region=region)
         )
     return tools, hooks
 
@@ -217,7 +222,9 @@ def _until_tools(
             return FeatureError(code="extent_face_unreachable", message=str(exc))
         if isinstance(until, UntilSolid):
             tools.append(until.solid)
-            hooks.append(())
+            hooks.append(
+                trimmed_names(feature_id, until, plane, solved.entities, region=region)
+            )
             continue
         history = OpHistory()
         tools.append(
@@ -379,8 +386,8 @@ def _extrude_tool(
     field absent, or ``0``) takes :func:`extrude_face` exactly as before, so an
     untwisted extrude is byte-identical to one built before the twist existed.
     A nonzero twist takes :func:`twisted_extrude_face`
-    (docs/design/twisted-extrude.md); its refusal is ``twist_failed``. Only the
-    straight prism fills *history* (the twisted one has no naming hook yet).
+    (docs/design/twisted-extrude.md); its refusal is ``twist_failed``. Both
+    fill *history*, for the face names.
     """
     if not params.is_twisted:
         return extrude_face(face, plane, params.distance_mm, reverse, history=history)
@@ -393,6 +400,7 @@ def _extrude_tool(
             reverse,
             params.twist_angle_deg,
             params.twist_center or Point2D(x=0.0, y=0.0),
+            history=history,
         )
     except TwistError as exc:
         return FeatureError(code="twist_failed", message=str(exc))
@@ -702,17 +710,38 @@ def _evaluate_sweep(
             ),
         )
 
-    tool = _sweep_tool(face, plane, path, path_plane, params)
+    history = OpHistory()
+    tool = _sweep_tool(face, plane, path, path_plane, params, history)
     if isinstance(tool, FeatureError):
         return tool
+    generated = sweep_names(
+        item.id,
+        history,
+        tool,
+        face,
+        (plane, state.solved_sketches[params.profile.feature_id].entities),
+        path,
+        (path_plane, state.solved_sketches[params.path.feature_id].entities),
+    )
 
     if params.operation == "cut":
-        return cut_one_tool(state, tool, feature_id=item.id, scope=params.cut_bodies)
-    return _add_body(item, state, tool, merge=params.merge)
+        return cut_one_tool(
+            state,
+            tool,
+            feature_id=item.id,
+            scope=params.cut_bodies,
+            generated=generated,
+        )
+    return _add_body(item, state, tool, merge=params.merge, generated=generated)
 
 
 def _sweep_tool(
-    face: Face, plane: Plane, path: Wire, path_plane: Plane, params: SweepParamsV1
+    face: Face,
+    plane: Plane,
+    path: Wire,
+    path_plane: Plane,
+    params: SweepParamsV1,
+    history: OpHistory,
 ) -> Solid | FeatureError:
     """The solid a sweep builds: a plain sweep, or one TWISTED along its path.
 
@@ -726,14 +755,14 @@ def _sweep_tool(
     """
     if not params.is_twisted:
         try:
-            return sweep_profile(face, path, path_plane)
+            return sweep_profile(face, path, path_plane, history)
         except SweepSelfIntersectingError as exc:
             return FeatureError(code="sweep_self_intersecting", message=str(exc))
         except SweepError as exc:
             return FeatureError(code="sweep_failed", message=str(exc))
     assert params.twist_angle_deg is not None  # is_twisted implies a value
     try:
-        return twisted_sweep_face(face, plane, path, params.twist_angle_deg)
+        return twisted_sweep_face(face, plane, path, params.twist_angle_deg, history)
     except TwistPathError as exc:
         return FeatureError(code="twist_path_unsupported", message=str(exc))
     except TwistError as exc:

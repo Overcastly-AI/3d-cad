@@ -162,16 +162,20 @@ def test_a_copy_keeps_everything_known_of_a_face() -> None:
     for field in dataclasses.fields(_Entry):
         blank = field.default, None, frozenset(), {}
         assert any(getattr(e, field.name) not in blank for e in entries), field.name
+    earlier = BodyNames(replace(e, name=f"then{i}") for i, e in enumerate(entries))
     described = BodyNames.of_pairs((face, "copy") for face in body.faces())
-    names = BodyNames(entries, described, "body")
+    names = BodyNames(entries, described, "body", earlier)
     made = names.fork(CopiedFaces.of(body, copy))
     assert made._noted == "body"
-    assert made.copies is not None
+    assert made.copies is not None and made.earlier is not None
     assert made.copies.face_names(copy) == ["copy"] * 6
-    for old, new, twin in zip(names._entries, made._entries, copy.faces(), strict=True):
-        assert new.face.IsSame(twin.wrapped)
-        assert (new.geom is None) == (old.geom is None)
-        assert replace(new, face=old.face, geom=old.geom) == old
+    for before, after in ((names, made), (earlier, made.earlier)):
+        for old, new, twin in zip(
+            before._entries, after._entries, copy.faces(), strict=True
+        ):
+            assert new.face.IsSame(twin.wrapped)
+            assert (new.geom is None) == (old.geom is None)
+            assert replace(new, face=old.face, geom=old.geom) == old
 
 
 # --- stability across the edit ----------------------------------------------------

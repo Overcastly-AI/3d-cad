@@ -43,6 +43,7 @@ from OCP.TopoDS import TopoDS
 from OCP.TopTools import TopTools_ListOfShape
 
 from geometry.kernel.extrude import extrude_face
+from geometry.kernel.naming import OpHistory
 from geometry.kernel.types import BodyShape
 
 ExtentKind = Literal["through_all", "through_all_both", "to_next", "to_face"]
@@ -89,9 +90,11 @@ class UntilPrism:
 
 @dataclass(frozen=True)
 class UntilSolid:
-    """The extrusion solid itself (trimmed by a tilted or curved end)."""
+    """The extrusion solid itself (trimmed by a tilted or curved end), and the
+    history of the longer prism it was cut from."""
 
     solid: Solid
+    history: OpHistory
 
 
 def _box(shapes: Sequence[BodyShape | Face]) -> Bnd_Box:
@@ -206,10 +209,11 @@ def _square(plane: Plane, target: Plane) -> bool:
 
 def _trimmed(
     face: Face, plane: Plane, reverse: bool, depth: float, target: Plane
-) -> Solid:
+) -> UntilSolid:
     """The prism run *depth* plus a margin, cut back at the *target* plane."""
     box = _box([face])
-    long = extrude_face(face, plane, depth + _margin(box), reverse)
+    history = OpHistory()
+    long = extrude_face(face, plane, depth + _margin(box), reverse, history=history)
     sense = _sense(plane, reverse)
     keep_normal = target.z_dir if target.z_dir.dot(sense) > 0 else -target.z_dir
     cutter = Plane(origin=target.origin, x_dir=target.x_dir, z_dir=keep_normal)
@@ -220,7 +224,7 @@ def _trimmed(
             "The extrusion could not be ended on that face or plane; pick "
             "another, or use a distance."
         )
-    return solids[0]
+    return UntilSolid(solids[0], history)
 
 
 def to_plane(face: Face, plane: Plane, target: Plane) -> UntilPrism | UntilSolid:
@@ -233,7 +237,7 @@ def to_plane(face: Face, plane: Plane, target: Plane) -> UntilPrism | UntilSolid
     reverse, depth = _toward(face, plane, target)
     if _square(plane, target):
         return UntilPrism(face, plane, depth, reverse)
-    return UntilSolid(_trimmed(face, plane, reverse, depth, target))
+    return _trimmed(face, plane, reverse, depth, target)
 
 
 # --- To Next ----------------------------------------------------------------------
@@ -353,9 +357,9 @@ def to_next(
         corners = _corners(_box([face]))
         depth = max((end.origin - c).dot(end.z_dir) / along for c in corners)
         depth = max(depth, *(hit.distance for hit in hits))
-        return UntilSolid(_trimmed(face, plane, reverse, depth, end))
+        return _trimmed(face, plane, reverse, depth, end)
     if all(hit.face.is_same(first.face) for hit in hits):
-        return UntilSolid(_split_at(face, plane, reverse, hits, first.face))
+        return _split_at(face, plane, reverse, hits, first.face)
     raise ExtentNoNextError(
         "No single next face: the profile meets faces at different depths. "
         "Use To Face, a distance, or split the profile."
@@ -374,7 +378,7 @@ def _on_plane(hit: _Hit, end: Plane) -> bool:
 
 def _split_at(
     face: Face, plane: Plane, reverse: bool, hits: Sequence[_Hit], end: Face
-) -> Solid:
+) -> UntilSolid:
     """The prism cut back at the curved face *end*: the piece holding the
     profile's start.
 
@@ -388,7 +392,8 @@ def _split_at(
         *(hit.distance for hit in hits),
     )
     margin = _margin(box)
-    long = extrude_face(face, plane, depth + margin, reverse)
+    history = OpHistory()
+    long = extrude_face(face, plane, depth + margin, reverse, history=history)
     arguments, tools = TopTools_ListOfShape(), TopTools_ListOfShape()
     arguments.Append(long.wrapped)
     tools.Append(end.wrapped)
@@ -408,7 +413,7 @@ def _split_at(
         if BRepClass3d_SolidClassifier(piece.wrapped, point, 1e-7).State() == TopAbs_IN:
             reach = _reach(_corners(_box([piece])), plane.origin, sense)
             if reach < depth + margin / 2.0:
-                return piece
+                return UntilSolid(piece, history)
     raise ExtentNoNextError(
         "The next face does not close off the whole profile; use To Face or a distance."
     )

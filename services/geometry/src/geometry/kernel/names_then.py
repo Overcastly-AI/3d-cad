@@ -1,0 +1,149 @@
+"""Reading a stored reference by the names its part had when it was stored.
+
+Sweeps, twists and trimmed extrudes named nothing at first. A reference stored then
+calls a face of one by its surface, by nothing, or by the name of the face it was
+joined to, and no rule on today's names tells which. So both sets of names are carried
+(:attr:`geometry.kernel.naming.BodyNames.earlier`), and there is ONE rule, for every
+pick, joint, dimension and section edge (:func:`read_by_either`): a reference today's
+names do not find exactly as it was stored is read once more, by the earlier names and
+by the very same matcher. Colors have a rule of their own (:mod:`geometry.appearance`).
+
+Only a reference those names could have written is read so. A name only today's hold
+says which face was picked; when that face is gone, the answer is that it is gone.
+"""
+
+from __future__ import annotations
+
+import json
+from collections.abc import Callable, Iterable, Sequence
+
+from loft_wire.features import EdgeSignature
+
+from geometry.kernel.name_match import has_former, same_face_base
+
+_SETTLED = ("aliases", "regions", "former", "parts")
+
+
+class FaceNamesNow(list[str | None]):
+    """A body's face names, with the ``earlier`` ones in the same order."""
+
+    def __init__(
+        self, now: Iterable[str | None], earlier: Sequence[str | None]
+    ) -> None:
+        super().__init__(now)
+        self.earlier = list(earlier)
+
+
+def both_names(
+    now: list[str | None], earlier: Sequence[str | None]
+) -> list[str | None]:
+    """*now*, carrying *earlier* when they differ."""
+    alike = all(
+        a is b or (a == b and all(_told(a, f) == _told(b, f) for f in _SETTLED))
+        for a, b in zip(now, earlier, strict=True)
+    )
+    return now if alike else FaceNamesNow(now, earlier)
+
+
+def _told(name: str | None, field: str) -> object:
+    return getattr(name, field, None) or None
+
+
+def earlier_names(names: Sequence[str | None] | None) -> list[str | None] | None:
+    """The earlier names :func:`both_names` gave *names*, or ``None``."""
+    return names.earlier if isinstance(names, FaceNamesNow) else None
+
+
+def stored_pair(name: str | None) -> tuple[str, str] | None:
+    """The two face names an edge name pairs, or ``None`` when it pairs none."""
+    if name is None:
+        return None
+    try:
+        pair = json.loads(name)
+    except ValueError:
+        return None
+    if (
+        isinstance(pair, list)
+        and len(pair) == 2
+        and all(isinstance(n, str) for n in pair)
+    ):
+        return pair[0], pair[1]
+    return None
+
+
+def edge_face_names(target: EdgeSignature) -> list[str | None]:
+    """Every face name the stored edge *target* goes by."""
+    beside = [face.topo_name for face in target.adjacent_faces or ()]
+    return [*(stored_pair(target.topo_name) or ()), *beside]
+
+
+def could_have_written(
+    earlier: Sequence[str | None], stored: Iterable[str | None]
+) -> bool:
+    """Whether a reference that calls its faces *stored* can be from before."""
+    return all(
+        name is None
+        or any(
+            held is not None and (same_face_base(held, name) or has_former(held, name))
+            for held in earlier
+        )
+        for name in stored
+    )
+
+
+def read_by_either[Found, Tier: str](
+    names: Sequence[str | None] | None,
+    stored: Iterable[str | None],
+    read: Callable[[Sequence[str | None] | None], tuple[list[Found], Tier]],
+) -> tuple[list[Found], Tier]:
+    """What *read*, a matcher given the face names, finds for a reference that calls
+    its faces *stored*: the one rule of this module.
+
+    An exact answer stands, by today's names first. Then whichever finds it at all."""
+    earlier = earlier_names(names)
+    if earlier is None or not could_have_written(earlier, stored):
+        return read(names)
+    return either_of(read(names), lambda: read(earlier))
+
+
+def either_of[Found, Tier: str](
+    found: tuple[list[Found], Tier], earlier: Callable[[], tuple[list[Found], Tier]]
+) -> tuple[list[Found], Tier]:
+    """The choice of :func:`read_by_either`."""
+    if _exact(found):
+        return found
+    was = earlier()
+    return was if _exact(was) or (_settled(was) and not _settled(found)) else found
+
+
+def _exact[Found](answer: tuple[list[Found], str]) -> bool:
+    return len(answer[0]) == 1 and answer[1] == "exact"
+
+
+def _settled[Found](answer: tuple[list[Found], str]) -> bool:
+    return len(answer[0]) == 1 or (len(answer[0]) > 1 and answer[1] == "named")
+
+
+def resolve_by_either[Found](
+    names: Sequence[str | None] | None,
+    stored: Iterable[str | None],
+    resolve: Callable[[Sequence[str | None] | None], tuple[Found, bool]],
+    refusals: tuple[type[Exception], ...],
+) -> Found:
+    """:func:`read_by_either` for a resolver that raises one of *refusals*, and says
+    with its answer whether that is exact. When neither names find it, what today's
+    raised is raised."""
+    raised: list[Exception] = []
+
+    def read(by: Sequence[str | None] | None) -> tuple[list[Found], str]:
+        try:
+            answer, exact = resolve(by)
+        except refusals as exc:
+            raised.append(exc)
+            return [], "durable"
+        return [answer], "exact" if exact else "durable"
+
+    found, _ = read_by_either(names, stored, read)
+    if not found:
+        raise raised[0]
+    return found[0]
