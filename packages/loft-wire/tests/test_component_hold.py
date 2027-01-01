@@ -62,7 +62,7 @@ def test_the_sketch_stands_upright_on_each_side_of_a_box(normal: V, x: V, y: V) 
 
 def test_z_is_straight_out_of_any_face() -> None:
     steps = (-1.0, -0.3, -0.01, 0.0, 0.01, 0.3, 1.0)
-    for n in itertools.product(steps, repeat=3):
+    for n in itertools.product(steps, steps, steps):
         length = math.hypot(*n)
         if length == 0:
             continue

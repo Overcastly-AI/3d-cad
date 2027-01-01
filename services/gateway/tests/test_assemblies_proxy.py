@@ -377,7 +377,11 @@ def test_new_component_passthrough(db_url: str, seen: list[httpx.Request]) -> No
     assert (made.part.name, made.part.design_id) == ("Leaf", ASSEMBLY)
     [upstream] = seen
     assert upstream.headers[PRINCIPAL_HEADER] == user_id
-    assert json.loads(upstream.content) == {"expected_version": 0, "name": "Leaf"}
+    assert json.loads(upstream.content) == {
+        "expected_version": 0,
+        "name": "Leaf",
+        "on": None,
+    }
 
 
 @pytest.mark.parametrize(

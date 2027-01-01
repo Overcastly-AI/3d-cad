@@ -59,7 +59,8 @@ def test_0046_up_down_and_up_again(
             f"CAST(:place AS jsonb), {at})",
             place=json.dumps(PLACE),
         )
-    for seq, state in enumerate((rows(), {"name": "Empty", "instances": []})):
+    empty: dict[str, Any] = {"name": "Empty", "instances": []}
+    for seq, state in enumerate((rows(), empty)):
         run(
             "INSERT INTO assembly_snapshots (assembly_id, seq, state) VALUES "
             f"('{DESIGN}', {seq}, CAST(:state AS jsonb))",
