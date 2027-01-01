@@ -685,6 +685,26 @@ describe("TimelineStrip — asks for the part before a step", () => {
     expect(asked()).toEqual(["f2"]);
   });
 
+  it("for the step with the focus, until Escape, which does no more", async () => {
+    renderStrip();
+    const behind = vi.fn();
+    window.addEventListener("keydown", behind);
+    fireEvent.keyDown(document.body, { key: "Tab" });
+    behind.mockClear();
+    act(() => mark(1).focus());
+    await rest();
+    expect(asked()).toEqual(["f2"]);
+    fireEvent.keyDown(mark(1), { key: "Escape" });
+    expect(screen.queryByTestId("timeline-card")).toBeNull();
+    expect(vi.mocked(fetchStepShape).mock.calls[0]![3].aborted).toBe(true);
+    expect(mark(1)).toHaveFocus();
+    expect(behind).not.toHaveBeenCalled();
+    // With nothing of its own left, the key goes on.
+    fireEvent.keyDown(mark(1), { key: "Escape" });
+    expect(behind).toHaveBeenCalledOnce();
+    window.removeEventListener("keydown", behind);
+  });
+
   it.each([
     [
       "touch",

@@ -269,6 +269,13 @@ function Strip({
       }
       return;
     }
+    if (event.key === "Escape" && shownId !== null) {
+      // The card and its shape go; the focus stays on the mark.
+      event.preventDefault();
+      event.stopPropagation();
+      setShownId(null);
+      return;
+    }
     const delta = moveDelta(event, "x");
     if (delta !== null) {
       // Alt+Left is also the browser's Back.

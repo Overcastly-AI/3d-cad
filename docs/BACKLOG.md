@@ -761,6 +761,7 @@ without work.
 - MESH-CARRY (tried 2027-01-01, closed): copying the mesh of unchanged faces across an edit matched a fresh mesh in all 37 edits tried, but saved only 1 to 6% of Enter-to-mesh on the three timed edits. On the tray one large face costs nearly as much to mesh as the whole part.
 - HOLD-BUSY-CLICK: if the page is busy for 450 ms right after a press, a quick click counts as a hold: Select Other opens and the click is lost. Judge the hold by the events' own times (`EdgeBandLayer.tsx`, `HOLD_MS`).
 - ASM-SOLVE-STUCK: after deleting copies and pressing Ctrl+Z at once, an assembly can stay "solving" with no request out, until the next edit (1 run in 12 on 71939265, more on a busy machine; `assembly-tree.spec.ts`, "Ctrl+Z is not lost"). Cause not found.
+- STEP-SHAPE-HIDDEN: a hidden body shows again in the shape drawn before a timeline step; the earlier mesh is the whole part, not one per body.
 - FIRST-KEY-LOST: O pressed right after a part loads did not open Hole once in 13 runs (`feature-dialog-keys.spec.ts`). Not explained.
 - RELIEF-REACH: a corner relief cuts from the base to the body's box, so it could reach sheet folded back under the base (read, not reproduced).
 - PERF-LOCAL-REMAINING: at 200 features a local hole costs about 114 ms, fillets 226 ms, publish 1.8 s (RESEARCH §15b).
