@@ -764,6 +764,10 @@ without work.
 - VIEW-DROP-SWITCH: a view dropped while the sheet is saving goes back, with no message, if the user switches sheets before it is saved.
 - MESH-CARRY (tried 2027-01-01, closed): copying the mesh of unchanged faces across an edit matched a fresh mesh in all 37 edits tried, but saved only 1 to 6% of Enter-to-mesh on the three timed edits. On the tray one large face costs nearly as much to mesh as the whole part.
 - STEP-SHAPE-HIDDEN: a hidden body shows again in the shape drawn before a timeline step; the earlier mesh is the whole part, not one per body.
+- TRIMMED-CAP-REGION-COUNT: a pick on the end of a tilted To Face or sloped To Next extrude is refused once deletions leave it one region (`end:c0` becomes `end`); a blind extrude does the same.
+- EDGE-REF-NAMELESS-TAKES-PLACE: an edge picked on a blind boss lands on a sweep or trimmed extrude that takes its exact place, though today's names alone find the right edge.
+- UNDO-LOST-SLOW: with the connection still down, the "No answer came to that undo" message waits for the read's retries (8.3 s); show it before the re-read. A 502 or 504 takes the plain "failed" path and is not read again (`UNANSWERED` in `api/envelope.ts` lists them).
+- ASM-HISTORY-MESSAGE: `useAssemblyHistory` keeps its message when another assembly opens (read, not run).
 - PATTERN-LAST-CUT-LABEL: editing an old body pattern or mirror says "Last cut" even when the cut is on another body (`patternScope.ts` `olderCut`); the kernel copies the newest body and saving keeps the shape.
 - FIRST-KEY-LOST: O pressed right after a part loads did not open Hole once in 13 runs (`feature-dialog-keys.spec.ts`). Not explained.
 - RELIEF-REACH: a corner relief cuts from the base to the body's box, so it could reach sheet folded back under the base (read, not reproduced).
