@@ -8,10 +8,12 @@ import {
   cutThrough,
   dim,
   labels,
+  layOutPlate,
   openDimension,
   sideEdge,
 } from "./drawingBench";
 import { expect, test, type Page } from "./fixtures";
+import { quiet } from "./quiet";
 import { seedSession } from "./support";
 
 /**
@@ -48,11 +50,7 @@ const plateMm = (page: Page, name: string) =>
 
 /** Drag a view by its frame's lower-left corner, clear of any pick on it. */
 async function dragView(page: Page, name: string, dx: number, dy: number) {
-  // A drag is refused while the last change to the sheet is being saved.
   const plate = view(page, name).getByTestId("drawing-view-drag");
-  await expect(plate).toHaveAttribute("aria-busy", "false", {
-    timeout: 30_000,
-  });
   const box = (await plate.boundingBox())!;
   const x = box.x + 3;
   const y = box.y + box.height - 3;
@@ -308,4 +306,80 @@ test("typing in the next cell survives the sheet being drawn again", async ({
     .toContain("Drill jig bracket");
   expect((await blockText(page)).join(" ")).toContain("LB-1042");
   await expect(page.getByTestId("drawing-action-error")).toHaveCount(0);
+});
+
+test("a view dragged while the sheet is saving waits for the change", async ({
+  page,
+}) => {
+  test.setTimeout(180_000);
+  const { token } = await seedSession(page);
+  // Where the server last put the isometric view.
+  let anchor: { x_mm: number; y_mm: number } | undefined;
+  page.on("response", async (response) => {
+    if (!/\/sheet(\?|$)/.test(response.url()) || !response.ok()) return;
+    const { views } = (await response.json()) as {
+      views: { projection: string; anchor: typeof anchor }[];
+    };
+    anchor = views.find((v) => v.projection === "iso")?.anchor;
+  });
+  await layOutPlate(page, token);
+  const row = (name: string) =>
+    page.locator(`[data-testid="drawing-view-row"][data-view="${name}"]`);
+  const iso = view(page, "iso");
+
+  /** Make a change, and drag the isometric view 40 px left before it is saved. */
+  const dragDuring = async (change: () => Promise<unknown>) => {
+    let release = () => undefined as void;
+    const held = new Promise<void>((resolve) => (release = resolve));
+    let sent = 0;
+    const sheets = "**/api/v1/drawings/*/sheets/*";
+    await page.route(sheets, async (route) => {
+      if (route.request().method() === "PATCH") {
+        sent += 1;
+        await held;
+      }
+      await route.continue();
+    });
+    const from = anchor!;
+    await change();
+    await expect.poll(() => sent).toBe(1);
+    const plate = iso.getByTestId("drawing-view-drag");
+    await expect(plate).toHaveAttribute("aria-busy", "true");
+    const { perPx } = await plateMm(page, "iso");
+    const box = (await plate.boundingBox())!;
+    const at = { x: box.x + 3, y: box.y + box.height - 3 };
+    await page.mouse.move(at.x, at.y);
+    await page.mouse.down();
+    await page.mouse.move(at.x - 40, at.y, { steps: 6 });
+    await page.mouse.up();
+    // It stays where it was put, and nothing about it is sent yet.
+    await expect(iso).toHaveAttribute("data-dragging", "true");
+    expect(sent).toBe(1);
+    release();
+    await expect(iso).toHaveAttribute("data-dragging", "false", {
+      timeout: 30_000,
+    });
+    await quiet(page);
+    await page.unroute(sheets);
+    await expect(page.getByTestId("drawing-action-error")).toHaveCount(0);
+    return { from, to: anchor!, dragged: 40 * perPx, sent };
+  };
+
+  // A new scale moves the view itself: the drop was measured where it no longer
+  // is, so the view goes to its new place and nothing is saved.
+  const moved = await dragDuring(() =>
+    row("iso").getByTestId("view-scale").selectOption("1:2"),
+  );
+  expect(moved.to).not.toEqual(moved.from);
+  expect(moved.sent).toBe(1);
+  await expect(iso).toHaveAttribute("data-placed", "false");
+
+  // Another view's alignment leaves it where it was: the drop is saved after.
+  const placed = await dragDuring(() =>
+    row("right").getByTestId("view-aligned").click(),
+  );
+  expect(placed.sent).toBe(2);
+  expect(placed.to.x_mm).toBeCloseTo(placed.from.x_mm - placed.dragged, 0);
+  expect(placed.to.y_mm).toBeCloseTo(placed.from.y_mm, 0);
+  await expect(iso).toHaveAttribute("data-placed", "true");
 });
