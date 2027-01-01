@@ -291,6 +291,22 @@ def test_a_flat_along_the_whole_path_outlives_every_path_curve() -> None:
         assert _near(got.center(), (0, -4, 0))
 
 
+def test_the_end_edge_of_the_flat_stays_picked_when_a_leg_goes() -> None:
+    """Where one path curve is left, the flat is called after that, and answers to
+    its name along the whole path."""
+    before = evaluate(_sweep(_box(10, 8), _bent(40, 60)))
+    after = evaluate(_sweep(_box(10, 8), _bent(40, 60)[:1]))
+    assert before.body is not None and after.body is not None
+    picks = annotated_edge_signatures(before.body, before.face_names())
+    (pick,) = [
+        pick
+        for edge, pick in zip(before.body.edges(), picks, strict=True)
+        if _near(edge.center(), (60, -4, 40))
+    ]
+    got = resolve_edge_durable(after.body, pick, face_names=after.face_names()).edge
+    assert _near(got.center(), (0, -4, 40))
+
+
 def test_a_leg_cut_away_takes_its_name_off_the_flat_side() -> None:
     """Up 30, then 40 along: the side facing -Y is one flat face on both legs, which
     meet on the diagonal from (5, 25) to (-5, 35). A cut from z 25 up takes all of

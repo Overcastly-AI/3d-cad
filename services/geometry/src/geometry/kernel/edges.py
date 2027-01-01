@@ -1025,11 +1025,14 @@ def _answering(
 
 
 def _own_lengths(name: str) -> str:
-    """*name*, answering only to the lengths it was itself made of."""
+    """*name*, answering only to the lengths it was itself made of, or, where the
+    path is one curve and the face is called after that, to the whole side."""
     if not isinstance(name, FaceName):
         return name
     of = base_face_name(name) + ":"
-    own = frozenset(alias for alias in name.aliases if alias.startswith(of))
+    own = frozenset(
+        a for a in name.aliases if a.startswith(of) or of.startswith(a + ":")
+    )
     return FaceName(str(name), own, parts=name.parts)
 
 
