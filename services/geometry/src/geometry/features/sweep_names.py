@@ -28,7 +28,7 @@ from loft_wire.sketch import SketchEntity
 
 from geometry.features.naming_hooks import curve_ids, entity_ids, prism_names
 from geometry.kernel.extrude_until import UntilSolid
-from geometry.kernel.face_lineage import first_id
+from geometry.kernel.face_lineage import as_first_named, first_id
 from geometry.kernel.face_overlap import Region
 from geometry.kernel.name_transfer import RawName, names_onto
 from geometry.kernel.naming import FaceName, NameHook, OpHistory, face_name
@@ -214,7 +214,8 @@ def trimmed_once_nameless(
         return frozenset()
     if len(trimmed) == regions:
         return _ids(feature_id)
-    return frozenset(str(name) for hook in trimmed for _, name in hook if name)
+    names = {str(name) for hook in trimmed for _, name in hook if name}
+    return frozenset(names | {as_first_named(name) for name in names})
 
 
 def _ids(feature_id: uuid.UUID) -> frozenset[str]:

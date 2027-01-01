@@ -13,11 +13,13 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+from geometry.features import evaluate_tree
 from geometry.features.tree import TreeEvaluation
 from geometry.kernel.edges import annotated_edge_signatures
-from geometry.kernel.names_then import could_have_written, nameless_then
+from geometry.kernel.names_then import FaceNamesNow, nameless_then, names_any
 
 sys.path.insert(0, str(Path(__file__).parent))
+from loft_wire.features import EvaluateTreeRequest
 from test_colors_before_sweep_names import Tree, evaluate
 
 Spot = tuple[float, float, float, float]
@@ -152,8 +154,80 @@ def test_a_chamfer_on_a_stays_on_a(kind: str, a: Spot, b: Spot) -> None:
 
 def test_only_the_region_that_was_trimmed_had_no_names() -> None:
     names = evaluate(_part("mixed", LEFT, RIGHT)).face_names()
-    nameless = nameless_then(names)
-    assert could_have_written(nameless, [f"{_id(22)}:side:e1"])
-    assert not could_have_written(nameless, [f"{_id(22)}:side:s1"])
+    assert isinstance(names, FaceNamesNow)
+    now, told = (
+        {name for name in every if name and name.startswith(_id(22))}
+        for every in (names, names.earlier)
+    )
+    assert told == {name for name in now if ":e" in name}
+    assert len(told) < len(now)
+    assert names_any(f"{_id(22)}:side:s1", names.nameless)
+    assert not names_any(f"{_id(22)}:side:s12", names.nameless)
     square = evaluate(_part("box", LEFT, RIGHT)).face_names()
     assert nameless_then(square) == frozenset()
+
+
+def _two_regions(flat: Spot | None, slope: Spot | None) -> Tree:
+    """``mixed``, its region ``e`` at *flat* and its region ``s`` at *slope*."""
+    tree = _part("mixed", LEFT, RIGHT)
+    (sketch,) = (one for one in tree if one["id"] == _id(20))
+    sketch["feature"]["params"]["entities"] = [
+        *(_drawn(flat, False) if flat else ()),
+        *(_drawn(slope, False, "s") if slope else ()),
+    ]
+    return tree
+
+
+def _edges_of_s(built: TreeEvaluation) -> list[dict[str, Any]]:
+    """The edges of the region ``s``, as picked while it ended on the slope."""
+    assert built.body is not None
+    signatures = annotated_edge_signatures(built.body, built.face_names())
+    return [
+        s.model_dump(mode="json", exclude_none=True)
+        for s in signatures
+        if s.topo_name and f"{_id(22)}:side:s" in s.topo_name
+    ]
+
+
+def _chamfered(tree: Tree, edge: dict[str, Any]) -> TreeEvaluation:
+    """*tree* with a chamfer on *edge*, which may fail."""
+    ref = {
+        "kind": "subshape",
+        "feature_id": _id(22),
+        "subshape_type": "edge",
+        "selector": {"selector_version": 1, "signature": edge},
+    }
+    edges = {"kind": "edges", "refs": [ref]}
+    chamfer = _feature(30, "chamfer", distance_mm=1.0, edges=edges)
+    request = {"part_id": _id(9), "tree_version": 1, "features": [*tree, chamfer]}
+    return evaluate_tree(EvaluateTreeRequest.model_validate(request))
+
+
+def test_a_region_picked_on_the_slope_is_followed_onto_the_flat() -> None:
+    """Its names are new ones, though today it ends square and the other does not."""
+    for edge in _edges_of_s(evaluate(_two_regions(RIGHT, SLOPE))):
+        built = _chamfered(_two_regions(SLOPE, RIGHT), edge)
+        assert built.body is not None
+        made = [
+            face.center().X
+            for face, name in zip(built.body.faces(), built.face_names(), strict=True)
+            if name is not None and name.startswith(_id(30))
+        ]
+        # The edges on the slope itself have no like on the flat.
+        at_the_top = edge["end_a"]["z"] == edge["end_b"]["z"] == 20.0
+        assert made or not at_the_top, edge
+        assert all(RIGHT[0] - 1.1 <= x <= RIGHT[2] + 1.1 for x in made), edge
+
+
+def test_a_region_picked_on_the_slope_and_deleted_is_gone() -> None:
+    """With a third region still on the slope, the earlier names are still carried."""
+    before, after = _two_regions(RIGHT, SLOPE), _two_regions(RIGHT, None)
+    third = _drawn((125.0, 0.0, 135.0, 10.0), False, "t")
+    for tree in (before, after):
+        (sketch,) = (one for one in tree if one["id"] == _id(20))
+        sketch["feature"]["params"]["entities"] += third
+    for edge in _edges_of_s(evaluate(before)):
+        built = _chamfered(after, edge)
+        assert [r.error.code for r in built.result.features if r.error] == [
+            "subshape_unresolved"
+        ], edge

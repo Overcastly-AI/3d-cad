@@ -109,8 +109,15 @@ def edge_face_names(target: EdgeSignature) -> list[str | None]:
 
 def could_have_written(ids: frozenset[str], stored: Iterable[str | None]) -> bool:
     """Whether a reference that calls its faces *stored* can be from before the
-    features *ids* named any."""
-    return not any(name is not None and names_any(name, ids) for name in stored)
+    features *ids* named any.
+
+    Asked of the whole feature, though *ids* may tell only some of its faces: which of
+    them were nameless follows the part (:func:`~geometry.features.sweep_names
+    .trimmed_once_nameless`). A name of a face that is square today, or gone, may be
+    from a day when it was not, and the earlier names would give it to a sibling.
+    """
+    features = frozenset(one.split(":", 1)[0] for one in ids)
+    return not any(name is not None and names_any(name, features) for name in stored)
 
 
 #: The tier of a resolver that raised because several things answer.
