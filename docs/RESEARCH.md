@@ -424,8 +424,8 @@ subshape or nothing (`subshape_unresolved`). A split piece's qualifier
 - These three named nothing at first (an extrude that ends square always did), so a
   part with one carries both sets of names (`BodyNames.earlier`). Both are settled
   by the same rules on the same faces, which are measured once
-  (`kernel/face_measures.py`); on a 200-feature part that costs about a tenth of a
-  rebuild. A reference that names none of their faces reads as it did
+  (`kernel/face_measures.py`); on a 200-feature part the second set adds 15% to
+  a cold rebuild's CPU and 10% to an early edit's. A reference that names none of their faces reads as it did
   then, unless today's names find it exactly (`kernel/names_then.py`, one rule for
   picks, joints, dimensions and section edges).
 - A pattern copy is `<pattern>:i<k>:<source face>`, a mirror image
