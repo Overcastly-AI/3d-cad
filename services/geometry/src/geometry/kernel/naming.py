@@ -232,6 +232,9 @@ class FaceName(str):
     #: On a name a body hands out: the part of the face each alias stands for, for
     #: an edge of that face (:mod:`geometry.kernel.edge_sides`).
     parts: Regions
+    #: Where the face's name among the :attr:`BodyNames.earlier` is another: that
+    #: name, alone in a tuple (the face may have had none).
+    then: tuple[str | None] | None = None
 
     def __new__(
         cls,
@@ -247,6 +250,36 @@ class FaceName(str):
         made.former = former
         made.parts = parts or {}
         return made
+
+
+def then_of(name: str | None) -> str | None:
+    """The name the face called *name* has among the :attr:`BodyNames.earlier`."""
+    then = getattr(name, "then", None)
+    return name if then is None else then[0]
+
+
+def with_then(name: str | None, then: str | None) -> str | None:
+    """*name*, telling *then* as its :func:`then_of`."""
+    if name is None or then == name:
+        return name
+    if isinstance(name, FaceName):
+        made = FaceName(name, name.aliases, name.regions, name.former, name.parts)
+    else:
+        made = FaceName(name, frozenset())
+    made.then = (then,)
+    return made
+
+
+def named_after(feature_id: uuid.UUID, label: str, name: str | None) -> str | None:
+    """``"<feature id>:<label>:<name>"``, then as now: a face made from the one (or
+    from the edge) called *name*. ``None`` when that has no name."""
+    if name is None:
+        return None
+    then = then_of(name)
+    return with_then(
+        face_name(feature_id, f"{label}:{carried(name)}"),
+        None if then is None else face_name(feature_id, f"{label}:{carried(then)}"),
+    )
 
 
 def carried(name: str) -> str:
@@ -387,8 +420,14 @@ class BodyNames:
 
     def name_of(self, face: Face) -> str | None:
         """The name of *face*, or ``None`` when it has none (or is not held)."""
-        entry = self._lookup(face.wrapped)
-        return None if entry is None else _held(entry)
+        return self._handed(face.wrapped)
+
+    def _handed(self, face: TopoDS_Shape) -> str | None:
+        entry = self._lookup(face)
+        name = None if entry is None else _held(entry)
+        if name is None or self.earlier is None:
+            return name
+        return with_then(name, self.earlier._handed(face))
 
     def lineage_of(self, face: TopoDS_Shape) -> tuple[str | None, frozenset[HeldName]]:
         """The name of *face* (aliases included) and its :attr:`_Entry.past`."""
@@ -423,10 +462,7 @@ class BodyNames:
         """Names aligned with ``body.faces()`` (the enumeration every resolver
         and the selection overlay walk); a merged face's is a
         :class:`FaceName` carrying its aliases."""
-        return [
-            None if (entry := self._lookup(face)) is None else _held(entry)
-            for face in explore_faces(body)
-        ]
+        return [self._handed(face) for face in explore_faces(body)]
 
     def described_name_of(self, face: Face) -> str | None:
         """:meth:`name_of`, or what :attr:`copies` calls a face it leaves unnamed.
@@ -536,9 +572,10 @@ def carry_names(
             BodyNames.of_pairs(
                 # Those features told nothing of their own faces; an op on them (a
                 # copy, a chamfer) told of a face without a name.
-                (face, None if name and _names_any(name, once_nameless) else name)
+                (face, None if then and _names_any(then, once_nameless) else then)
                 for face, name in generated
                 if name is None or name.split(":")[0] not in once_nameless
+                for then in (then_of(name),)
             ),
             merged,
             owner,
@@ -1387,11 +1424,7 @@ def generated_names(
     """
     out: list[tuple[Face, str | None]] = []
     for source, produced in history.generated:
-        name = sources.name_of(source)
-        label = (
-            None if name is None else face_name(feature_id, f"{kind}:{carried(name)}")
-        )
-        out.append((produced, label))
+        out.append((produced, named_after(feature_id, kind, sources.name_of(source))))
     return out
 
 
@@ -1413,7 +1446,15 @@ def tool_face_names(
     for all the tools: a Hole of many points has one tool per point, and
     indexing it per tool cost the square of the points."""
     hook = BodyNames.of_pairs(generated)
-    return [_carry(tool, [], hook).face_names(tool) for tool in tools]
+    now = [_carry(tool, [], hook).face_names(tool) for tool in tools]
+    if all(getattr(name, "then", None) is None for _, name in generated):
+        return now
+    hook = BodyNames.of_pairs((face, then_of(name)) for face, name in generated)
+    then = [_carry(tool, [], hook).face_names(tool) for tool in tools]
+    return [
+        [with_then(a, b) for a, b in zip(ours, theirs, strict=True)]
+        for ours, theirs in zip(now, then, strict=True)
+    ]
 
 
 def copied_names(
@@ -1443,8 +1484,5 @@ def copied_names(
         twin_face = Face(TopoDS.Face_s(twin))
         if Face(TopoDS.Face_s(original)).geom_type != twin_face.geom_type:
             return []
-        label_name = (
-            None if name is None else face_name(feature_id, f"{label}:{carried(name)}")
-        )
-        out.append((twin_face, label_name))
+        out.append((twin_face, named_after(feature_id, label, name)))
     return out

@@ -131,6 +131,26 @@ PARTS: dict[str, Tree] = {
     "flush with one side of a block": [*_block(-5, -20, 30, 20), *_sweep()],
     "flush with three sides of a block": [*_block(-5, -4, 5, 20), *_sweep()],
     "a block set flush on it": [*_sweep(), *_block(-5, -20, 30, 20)],
+    "flush with a block, chamfered": [
+        *_sweep(),
+        *_block(-5, -20, 30, 20),
+        _f(
+            12,
+            "chamfer",
+            edges={"kind": "axis_parallel", "axis": "Z"},
+            distance_mm=0.5,
+        ),
+    ],
+    "flush with a block, mirrored": [
+        *_block(-5, -4, 30, 20),
+        *_sweep(),
+        *_mirror("YZ", -25.0),
+    ],
+    "flush with a block, patterned": [
+        *_block(-5, -4, 30, 20),
+        *_sweep(),
+        *_pattern(y=24.0),
+    ],
     "mirrored, then cut": [
         *_sweep(),
         *_mirror("XY", 0.0),

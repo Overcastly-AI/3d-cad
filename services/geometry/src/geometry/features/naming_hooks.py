@@ -28,6 +28,8 @@ from geometry.kernel.naming import (
     face_name,
     generated_names,
     modified_names,
+    then_of,
+    with_then,
 )
 from geometry.kernel.profile_edges import profile_entities
 from geometry.kernel.tolerances import KERNEL_LINEAR_TOL_MM
@@ -241,7 +243,13 @@ def edge_sources(
     the op runs: an OCCT op may rewrite a shared subshape of its input in place."""
     # What the op makes is named after these: by the names the faces carry.
     held = [None if name is None else carried(name) for name in face_names]
-    return ShapeNames(edges, edge_names(body, held, edges))
+    names = edge_names(body, held, edges)
+    earlier = [then_of(name) for name in face_names]
+    if earlier != list(face_names):
+        was = [None if name is None else carried(name) for name in earlier]
+        pairs = zip(names, edge_names(body, was, edges), strict=True)
+        names = [with_then(name, then) for name, then in pairs]
+    return ShapeNames(edges, names)
 
 
 def face_sources(body: BodyShape, face_names: Sequence[str | None]) -> ShapeNames:
