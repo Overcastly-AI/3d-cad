@@ -755,6 +755,7 @@ without work.
 - FACE-REF-PIECE-GONE: a pick on one piece of a split face takes the last piece left of that face, on the same plane, when its own piece is gone.
 - FACE-REF-REMADE-WALL: a wall that an earlier feature now makes answers to that feature only; a pick on the later one's wall there is lost.
 - FACE-REF-EQUAL-PADS: two equal pads trade places and one of them is cut: a pick on it takes the face now in exactly the same place, of the same size.
+- FACE-REF-OLD-JOINED-NAME: a pick main stored on a wall two pads share carries one pad's name; if the pads then trade places and change height, it follows that pad (5 of 20,619 such picks; main refuses them).
 - FACE-REF-COPY-NAMES: faces made by a whole-body mirror or pattern of a cut stay unnamed (naming them renamed the faces a copy merged with), so a pick among them is refused more often than it need be.
 - PATTERN-OVERLAP-LOST-MATERIAL (wrong geometry, on main too): a whole-body pattern whose copy overlaps the part can lose material and report ok. Pads 5-10 x 0-8 x 3, 0-5 x 0-8 x 4 and 10-15 x 0-8 x 4, cut 0-5 x 0-8 above 2 and 4-8 x 2-6 from 2 to 3, patterned 5 along X: 332 mm3 from a part of 348, should be 508.
 - EDGE-REF-RESIZE: about 1 in 6 edges still on the part are not found after a random edit in the grid test (never a wrong edge).
