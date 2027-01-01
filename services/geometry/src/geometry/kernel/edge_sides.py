@@ -4,16 +4,19 @@
 # pyright: reportUnknownVariableType=false, reportUnknownArgumentType=false
 # pyright: reportAttributeAccessIssue=false
 
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 
 from build123d import Edge
 from OCP.TopAbs import TopAbs_EDGE, TopAbs_FACE
 from OCP.TopExp import TopExp
+from OCP.TopLoc import TopLoc_Location
 from OCP.TopTools import (
     TopTools_IndexedDataMapOfShapeListOfShape,
     TopTools_IndexedMapOfShape,
 )
 
+from geometry.kernel.export import placement_trsf
+from geometry.kernel.face_overlap import Region
 from geometry.kernel.naming import FaceName
 from geometry.kernel.occt_lists import items_of
 from geometry.kernel.provenance import explore_faces
@@ -24,7 +27,7 @@ from geometry.kernel.types import BodyShape
 _STATIONS = (0.5, 0.25, 0.75, 0.1, 0.9)
 
 
-def _reaching(name: str, edge: Edge) -> str:
+def reaching(name: str, edge: Edge) -> str:
     """*name* without the merged names whose part of the face is elsewhere: the floor
     of a pocket 5 mm away, now flush with this face, had none of its edges."""
     if not isinstance(name, FaceName) or not name.parts:
@@ -38,6 +41,26 @@ def _reaching(name: str, edge: Edge) -> str:
     if near == name.aliases:
         return name
     return FaceName(str(name), near, former=name.former)
+
+
+def placed_name(
+    name: str, call: Callable[[str], str], place: Sequence[float]
+) -> FaceName:
+    """*name* and what it answers to, each as *call* gives it, for a copy of the face
+    at *place*: a translation, then a quaternion."""
+    if not isinstance(name, FaceName):
+        return FaceName(call(name), frozenset())
+    x, y, z, a, b, c, d = place
+    where = TopLoc_Location(placement_trsf((x, y, z), (a, b, c, d)))
+    return FaceName(
+        call(name),
+        frozenset(call(alias) for alias in name.aliases),
+        former=None if name.former is None else call(name.former),
+        parts={
+            call(own): tuple(Region(part.face.Moved(where)) for part in parts)
+            for own, parts in name.parts.items()
+        },
+    )
 
 
 def face_name_pairs(
@@ -63,7 +86,7 @@ def face_name_pairs(
                 at = [face_index.FindIndex(f) for f in incident]
                 a, b = (face_names[i - 1] if i > 0 else None for i in at)
                 if a is not None and b is not None:
-                    pair = (_reaching(a, edge), _reaching(b, edge))
+                    pair = (reaching(a, edge), reaching(b, edge))
         out.append(pair)
     return out
 
