@@ -21,17 +21,15 @@ from geometry.kernel.extrude import entity_edges
 from geometry.kernel.naming import (
     NameHook,
     OpHistory,
-    ShapeNames,
     carried,
     copied_names,
     edge_names,
     face_name,
-    generated_names,
-    modified_names,
     then_of,
     with_then,
 )
 from geometry.kernel.profile_edges import profile_entities
+from geometry.kernel.source_names import ShapeNames, generated_names, modified_names
 from geometry.kernel.tolerances import KERNEL_LINEAR_TOL_MM
 from geometry.kernel.types import BodyShape
 
