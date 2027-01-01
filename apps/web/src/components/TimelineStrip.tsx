@@ -29,7 +29,7 @@ import type {
   FeatureResponse,
   FeatureTreeResponse,
 } from "../api/parts";
-import { featureRows, movableRows } from "../features/partBrowser";
+import { timelineRows } from "../features/partBrowser";
 import { usePrefetchIntent } from "../features/prefetch";
 import { barSlotIndex, rollbackIdForSlot } from "../features/rollback";
 import { useShapeBefore } from "../features/shapeBefore";
@@ -122,11 +122,7 @@ function Strip({
   const held = busy || previewing;
   const features = tree?.features ?? NONE;
   const lastBuilt = barSlotIndex(features, tree?.rollback_feature_id ?? null);
-  // Nested as if all were built, so rolling back never adds or takes a mark.
-  const rows = useMemo(
-    () => movableRows(featureRows(features, features.length - 1)),
-    [features],
-  );
+  const rows = useMemo(() => timelineRows(features), [features]);
   const count = rows.length;
   // Rolled back to a sketch under a later feature: before that feature.
   const committed = rows.filter((row) => row.index <= lastBuilt).length - 1;
