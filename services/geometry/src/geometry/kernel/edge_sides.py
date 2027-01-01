@@ -16,7 +16,7 @@ from OCP.TopTools import (
 )
 
 from geometry.kernel.export import placement_trsf
-from geometry.kernel.face_overlap import Region
+from geometry.kernel.face_overlap import Region, box_of
 from geometry.kernel.naming import FaceName
 from geometry.kernel.occt_lists import items_of
 from geometry.kernel.provenance import explore_faces
@@ -33,10 +33,14 @@ def reaching(name: str, edge: Edge) -> str:
     if not isinstance(name, FaceName) or not name.parts:
         return name
     points = [edge.position_at(at).to_pnt() for at in _STATIONS]
+    box = box_of(edge.wrapped)
     near = frozenset(
         alias
         for alias in name.aliases
-        if any(r.touches(p) for r in name.parts.get(alias, ()) for p in points)
+        if any(
+            not box.IsOut(part.box) and any(part.touches(p) for p in points)
+            for part in name.parts.get(alias, ())
+        )
     )
     if near == name.aliases:
         return name

@@ -42,11 +42,11 @@ _AREA_TOL_MM2 = 1e-4
 def near_any(face: TopoDS_Shape, others: Sequence[TopoDS_Shape]) -> bool:
     """Whether *face*'s bounding box meets any of *others*' (kernel tolerance
     gap). Boxes are conservative, so ``False`` proves the faces are apart."""
-    box = _box(face)
-    return any(not box.IsOut(_box(other)) for other in others)
+    box = box_of(face)
+    return any(not box.IsOut(box_of(other)) for other in others)
 
 
-def _box(face: TopoDS_Shape) -> Bnd_Box:
+def box_of(face: TopoDS_Shape) -> Bnd_Box:
     box = Bnd_Box()
     BRepBndLib.Add_s(face, box, False)
     box.Enlarge(CLASSIFY_TOL)
@@ -109,7 +109,7 @@ class Region:
     @property
     def box(self) -> Bnd_Box:
         if self._box is None:
-            self._box = _box(self.face)
+            self._box = box_of(self.face)
         return self._box
 
     @property
