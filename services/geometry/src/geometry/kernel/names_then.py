@@ -15,7 +15,9 @@ says which face was picked; when that face is gone, the answer is that it is gon
 from __future__ import annotations
 
 import json
+import re
 from collections.abc import Callable, Iterable, Sequence
+from functools import lru_cache
 from typing import cast
 
 from loft_wire.features import EdgeSignature
@@ -61,9 +63,19 @@ def nameless_then(names: Sequence[str | None] | None) -> frozenset[str]:
 
 
 def names_any(name: str, ids: frozenset[str]) -> bool:
-    """Whether *name* is, or is made from, the name of a face one of *ids* made."""
+    """Whether *name* is, or is made from, the name of a face one of *ids* made: a
+    feature's id, or the whole name of one of its faces."""
+    if not ids:
+        return False
     text = " ".join((name, *spelled_out(name).values()))
-    return any(one in text for one in ids)
+    return _any_of(ids).search(text) is not None
+
+
+@lru_cache(maxsize=64)
+def _any_of(ids: frozenset[str]) -> re.Pattern[str]:
+    """One of *ids*, and not the start of a longer one (``e1`` in ``e12``)."""
+    every = "|".join(re.escape(one) for one in sorted(ids))
+    return re.compile(f"(?:{every})(?![\\w-])")
 
 
 def earlier_names(names: Sequence[str | None] | None) -> list[str | None] | None:

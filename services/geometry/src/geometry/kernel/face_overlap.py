@@ -10,8 +10,6 @@ nothing (a sliver is easily missed), so the shared area is then computed.
 # pyright: reportUnknownVariableType=false, reportUnknownArgumentType=false
 # pyright: reportAttributeAccessIssue=false, reportUnknownParameterType=false
 
-from collections.abc import Sequence
-
 from OCP.Bnd import Bnd_Box
 from OCP.BRep import BRep_Tool
 from OCP.BRepAdaptor import BRepAdaptor_Surface
@@ -37,13 +35,6 @@ CLASSIFY_TOL = KERNEL_LINEAR_TOL_MM
 #: Shared area (mm^2) below this is a common edge, not a part of the face: a
 #: strip one linear tolerance wide and a meter long.
 _AREA_TOL_MM2 = 1e-4
-
-
-def near_any(face: TopoDS_Shape, others: Sequence[TopoDS_Shape]) -> bool:
-    """Whether *face*'s bounding box meets any of *others*' (kernel tolerance
-    gap). Boxes are conservative, so ``False`` proves the faces are apart."""
-    box = box_of(face)
-    return any(not box.IsOut(box_of(other)) for other in others)
 
 
 def box_of(face: TopoDS_Shape) -> Bnd_Box:

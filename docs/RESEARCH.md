@@ -416,13 +416,16 @@ subshape or nothing (`subshape_unresolved`). A split piece's qualifier
   in its own plane) is `side:<profile curve>` and answers to each of them, so
   deleting or redrawing a path curve does not lose it. The cap on the profile is `start`, whichever way
   the path is drawn, and the other is `end`. If the profile stands part-way along
-  the path neither cap is on it, so each is `cap:<path curve>:<a|b>`, the end of
-  that curve. (_Rejected:_ `start` as the path's first point: OCCT may walk the
+  the path neither cap is on it, so the one that leaves the profile's plane on the
+  side its normal points to is `cap:front` and the other `cap:back`. (_Rejected:_ `start` as the path's first point: OCCT may walk the
   path either way, and the caps would trade names.)
 - A twist, and an extrude ended on a tilted or curved face, have the names of the
   straight extrude or sweep, so turning either on or off keeps every pick.
-- These three named nothing at first, so a part carries both sets of names
-  (`BodyNames.earlier`). A reference that names none of their faces reads as it did
+- These three named nothing at first (an extrude that ends square always did), so a
+  part with one carries both sets of names (`BodyNames.earlier`). Both are settled
+  by the same rules on the same faces, which are measured once
+  (`kernel/face_measures.py`); on a 200-feature part that costs about a tenth of a
+  rebuild. A reference that names none of their faces reads as it did
   then, unless today's names find it exactly (`kernel/names_then.py`, one rule for
   picks, joints, dimensions and section edges).
 - A pattern copy is `<pattern>:i<k>:<source face>`, a mirror image

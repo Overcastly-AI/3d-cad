@@ -21,6 +21,7 @@ import pytest
 from build123d import Edge, Face, GeomType, Plane, Solid, Wire
 from geometry.features.evaluate import reset_rebuild_cache
 from geometry.features.state import EvaluationState
+from geometry.kernel.face_measures import geom_of
 from geometry.kernel.face_overlap import Region
 from geometry.kernel.faces import (
     match_face_records_tiered,
@@ -31,7 +32,6 @@ from geometry.kernel.naming import (
     BodyNames,
     FaceName,
     _Entry,
-    _geom_of,
     carry_names,
     edge_name,
     edge_names,
@@ -150,7 +150,7 @@ def test_a_copy_keeps_everything_known_of_a_face() -> None:
             face.wrapped,
             f"a{i}/{'0' * 32}",
             None if i == 0 else surface_key(face),
-            geom=_geom_of(face.wrapped) if i == 0 else None,
+            geom=geom_of(face.wrapped) if i == 0 else None,
             base=f"a{i}",
             aliases=frozenset({f"b{i}"}),
             regions={f"b{i}": (Region.kept(face.wrapped),)},

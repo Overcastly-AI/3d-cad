@@ -59,17 +59,12 @@ from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass, field, replace
 
 from build123d import Edge, Face
-from OCP.BRep import BRep_Tool
-from OCP.BRepClass import BRepClass_FaceClassifier
 from OCP.TopAbs import (
     TopAbs_EDGE,
     TopAbs_FACE,
-    TopAbs_IN,
-    TopAbs_OUT,
     TopAbs_VERTEX,
 )
 from OCP.TopExp import TopExp
-from OCP.TopLoc import TopLoc_Location
 from OCP.TopoDS import TopoDS, TopoDS_Shape
 from OCP.TopTools import (
     TopTools_IndexedDataMapOfShapeListOfShape,
@@ -83,20 +78,20 @@ from geometry.kernel.face_lineage import (
     face_spot,
     place_mark,
 )
-from geometry.kernel.face_overlap import (
-    CLASSIFY_TOL,
-    Region,
-    interior_points,
-    near_any,
-    overlap,
+from geometry.kernel.face_measures import (
+    FaceMeasures,
+    GeomKey,
+    SurfaceOf,
+    geom_of,
+    surface_of,
 )
+from geometry.kernel.face_overlap import Region
 from geometry.kernel.names_then import both_names, names_any
 from geometry.kernel.occt_lists import items_of
 from geometry.kernel.provenance import (
     CopiedFaces,
     SurfaceKey,
     explore_faces,
-    surface_key,
 )
 from geometry.kernel.types import BodyShape
 
@@ -162,14 +157,6 @@ class OpHistory:
     #: The copy of the input the op worked on, when it did not work on the
     #: input itself (a fillet): the result's untouched faces are this copy's.
     worked_on: BodyShape | None = None
-
-
-#: A free-form face's identity across an op: its supporting ``Geom_Surface``
-#: OBJECT (compared by handle, never by value) and the 3x4 matrix of its
-#: location. A boolean or ``clean`` that re-bounds a B-spline face keeps the very
-#: same surface object, and pattern copies (which share one ``TShape`` at
-#: different locations) differ in the matrix, so this tells copies apart.
-GeomKey = tuple[object, tuple[float, ...]]
 
 
 #: A name as a face of ONE body has held it: the body the name was given on (its
@@ -294,26 +281,13 @@ def carried(name: str) -> str:
     return getattr(name, "former", None) or name
 
 
-def _key_of(face: TopoDS_Shape) -> SurfaceKey | None:
-    return surface_key(Face(TopoDS.Face_s(face)))
+def _entry(
+    face: TopoDS_Shape, name: str | None, surface: SurfaceOf = surface_of
+) -> _Entry:
+    return _Entry(face, name, *surface(face), name)
 
 
-def _geom_of(face: TopoDS_Shape) -> GeomKey:
-    location = TopLoc_Location()
-    surface = BRep_Tool.Surface_s(TopoDS.Face_s(face), location)
-    matrix = location.Transformation()
-    return (
-        surface,
-        tuple(matrix.Value(row, col) for row in (1, 2, 3) for col in (1, 2, 3, 4)),
-    )
-
-
-def _entry(face: TopoDS_Shape, name: str | None) -> _Entry:
-    key = _key_of(face)
-    return _Entry(face, name, key, _geom_of(face) if key is None else None, name)
-
-
-def _named(face: TopoDS_Shape, name: str | None) -> _Entry:
+def _named(face: TopoDS_Shape, name: str | None, surface: SurfaceOf) -> _Entry:
     """The entry of a face an op's hook calls *name*.
 
     A :class:`FaceName` made by the op says what each of its names stands for, and
@@ -323,16 +297,18 @@ def _named(face: TopoDS_Shape, name: str | None) -> _Entry:
     still, and the name of what was left stands for all of it.
     """
     if not isinstance(name, FaceName):
-        return _entry(face, name)
+        return _entry(face, name, surface)
     if name.former is None:
         known = name.aliases & name.regions.keys()
-        entry = _entry(face, str(name))
+        entry = _entry(face, str(name), surface)
         return replace(entry, aliases=known, regions=name.regions if known else {})
     if name.aliases:
-        return _entry(face, None)  # several are left, and nothing says which is where
+        return _entry(
+            face, None, surface
+        )  # several are left, and nothing says which is where
     left = str(name)
     return replace(
-        _entry(face, str(name.former)),
+        _entry(face, str(name.former), surface),
         aliases=frozenset({left}),
         regions={left: (Region.kept(face),)},
         outlived=True,
@@ -403,9 +379,13 @@ class BodyNames:
         return self._hashed
 
     @classmethod
-    def of_pairs(cls, pairs: Iterable[tuple[Face, str | None]]) -> "BodyNames":
+    def of_pairs(
+        cls,
+        pairs: Iterable[tuple[Face, str | None]],
+        surface: SurfaceOf = surface_of,
+    ) -> "BodyNames":
         """Entries for explicit ``(face, name)`` pairs (an op's naming hook)."""
-        return cls(_named(face.wrapped, name) for face, name in pairs)
+        return cls(_named(face.wrapped, name, surface) for face, name in pairs)
 
     def _as_held(self, face: TopoDS_Shape, at: int) -> _Entry | None:
         """The entry of the very *face* (its hash is *at*), if carrying it on would
@@ -524,7 +504,7 @@ class BodyNames:
             entry = guess if here else self._lookup(face)
             if entry is not None:
                 # Everything else about the entry goes with the face.
-                geom = None if entry.key is not None else _geom_of(twin)
+                geom = None if entry.key is not None else geom_of(twin)
                 entries.append(replace(entry, face=twin, geom=geom))
         copies = None if self.copies is None else self.copies.fork(body)
         earlier = None if self.earlier is None else self.earlier.fork(body)
@@ -598,21 +578,25 @@ def carry_names(
     that come from them.
     """
 
+    seen = FaceMeasures()
+
     def carry(
         held: Sequence[BodyNames], hook: NameHook, owner: uuid.UUID | None
     ) -> BodyNames:
-        names = _carry(body, held, BodyNames.of_pairs(hook), merged, owner)
+        told = BodyNames.of_pairs(hook, seen.surface)
+        names = _carry(body, held, told, merged, owner, seen)
         if once_nameless:
             before = [one.as_earlier() for one in held]
             # Those features told nothing of their own faces; an op on them (a copy,
             # a chamfer) told of a face without a name.
-            told = BodyNames.of_pairs(
+            pairs = (
                 (face, None if then and names_any(then, once_nameless) else then)
                 for face, name in hook
-                if name is None or name.split(":")[0] not in once_nameless
+                if name is None or not {str(name), name.split(":")[0]} & once_nameless
                 for then in (then_of(name),)
             )
-            names.earlier = _carry(body, before, told, merged, owner)
+            told = BodyNames.of_pairs(pairs, seen.surface)
+            names.earlier = _carry(body, before, told, merged, owner, seen)
             names.earlier.nameless = once_nameless
         return names
 
@@ -654,17 +638,20 @@ def _carry(
     hook: BodyNames,
     merged: Sequence[MergedFaces] = (),
     owner: uuid.UUID | None = None,
+    seen: FaceMeasures | None = None,
 ) -> BodyNames:
     """The rules of :func:`carry_names`, for one set of names. With *owner*,
-    each face's past is brought up to date too (:func:`_note_past`).
+    each face's past is brought up to date too (:func:`_note_past`). What is *seen*
+    of the faces is the same for both sets.
 
     A face the op left alone, on a body with ONE source, keeps its entry object
     (RESEARCH §15c): the rules would only write the same one again."""
-    olds = [*sources, *_merge_entries(merged, sources, hook)]
+    seen = seen or FaceMeasures()
+    olds = [*sources, *_merge_entries(merged, sources, hook, seen)]
     holders = (*olds, hook)
     entries: list[_Entry] = []
     certain: list[bool] = []
-    at = _Regions(holders)
+    at = _Regions(holders, seen)
     only = sources[0] if len(sources) == 1 else None
     elsewhere = {at for names in holders if names is not only for at in names._by_hash}  # pyright: ignore[reportPrivateUsage]
     for face in explore_faces(body):
@@ -680,7 +667,7 @@ def _carry(
             name, base, aliases = _settle(hits)
             past = frozenset[HeldName]().union(*(entry.past for entry in hits))
             regions = (
-                {n: _merged_regions(n, hits) for n in (base, *aliases)}
+                {n: _merged_regions(n, hits, seen) for n in (base, *aliases)}
                 if aliases and base is not None
                 else {}
             )
@@ -873,18 +860,18 @@ def _mark(
 
 
 def _unnamed_past(
-    face: TopoDS_Shape, claimants: Sequence[_Entry]
+    face: TopoDS_Shape, claimants: Sequence[_Entry], seen: FaceMeasures
 ) -> frozenset[HeldName]:
     """The past of an unnamed *face* on the surface of the *claimants*: that of
     the one it was cut from, else what the ones it touches all share. Nothing
     when it lies clear of them (new material)."""
     if not any(entry.past for entry in claimants):
         return frozenset()
-    near = [entry for entry in claimants if near_any(face, [entry.face])]
+    near = [entry for entry in claimants if seen.near(face, [entry.face])]
     if len({entry.past for entry in near}) > 1:
         # Told apart by position in the list: they may have no names.
         told = [replace(entry, name=str(i)) for i, entry in enumerate(near)]
-        inside = _containing(face, told)
+        inside = _containing(face, told, seen)
         if inside is not None:
             return inside.past
     return _shared_past(near)
@@ -903,8 +890,7 @@ def _by_surface(
     body before the op) rather than the op's own hook. It answers to the other
     names of its claimants whose part of it is left: a pocket that takes all of
     B's half of a joined top takes B's name with it."""
-    key = _key_of(face)
-    geom = _geom_of(face) if key is None else None
+    key, geom = at.seen.surface(face)
     ours = [e for src in sources for e in src._on_surface(key, geom)]  # pyright: ignore[reportPrivateUsage]
     theirs = hook._on_surface(key, geom)  # pyright: ignore[reportPrivateUsage]
     name, base, aliases = _settle(ours or theirs)
@@ -912,11 +898,11 @@ def _by_surface(
     claimants = [*ours, *theirs]
     region: _Entry | None = None
     if len({entry.name for entry in claimants}) > 1:
-        region = _containing(face, claimants)
+        region = _containing(face, claimants, at.seen)
         if region is not None:
             name, base, aliases = region.name, region.base, region.aliases
             from_source = any(region is entry for entry in ours)
-    if base is not None and not near_any(
+    if base is not None and not at.seen.near(
         face, [e.face for e in claimants if e.base == base]
     ):
         # Only the surface is shared: the face lies clear of every face
@@ -924,7 +910,7 @@ def _by_surface(
         name = base = None
     if name is None:
         aliases = frozenset[str]()
-        past = _unnamed_past(face, claimants)
+        past = _unnamed_past(face, claimants, at.seen)
     elif region is not None:
         past = region.past
     else:
@@ -937,7 +923,10 @@ def _by_surface(
 
 
 def _merge_entries(
-    merged: Sequence[MergedFaces], sources: Sequence[BodyNames], hook: BodyNames
+    merged: Sequence[MergedFaces],
+    sources: Sequence[BodyNames],
+    hook: BodyNames,
+    seen: FaceMeasures,
 ) -> list[BodyNames]:
     """One holder per ``clean`` merge, in order, naming its merged face.
 
@@ -959,7 +948,7 @@ def _merge_entries(
         parts: list[_Entry] = []
         live: set[str] = set()
         regions: dict[str, tuple[Region, ...]] = {}
-        at = _Regions([*sources, *out, hook])
+        at = _Regions([*sources, *out, hook], seen)
         for member in members:
             entry, from_source = _by_surface(member.wrapped, [*sources, *out], hook, at)
             parts.append(entry)
@@ -967,7 +956,7 @@ def _merge_entries(
                 continue
             (olds if from_source else news).add(entry.base)
             every.update(entry.aliases)
-            own = dict(entry.regions) or {entry.base: (Region.kept(member.wrapped),)}
+            own = dict(entry.regions) or {entry.base: (seen.kept(member.wrapped),)}
             if entry.outlived:
                 own.pop(entry.base, None)
             else:
@@ -990,7 +979,9 @@ def _merge_entries(
     return out
 
 
-def _containing(face: TopoDS_Shape, claimants: Sequence[_Entry]) -> _Entry | None:
+def _containing(
+    face: TopoDS_Shape, claimants: Sequence[_Entry], seen: FaceMeasures
+) -> _Entry | None:
     """The claimant whose face CONTAINS *face* (all on one surface), or ``None``.
 
     A few points strictly inside *face* are classified against each claimant's
@@ -999,31 +990,26 @@ def _containing(face: TopoDS_Shape, claimants: Sequence[_Entry]) -> _Entry | Non
     points on both sides: *face* is a merge of several claimants) decides
     nothing, and neither do containers with different names. Doubt is ``None``.
     """
-    points = interior_points(TopoDS.Face_s(face))
-    if not points:
+    if not seen.points(face):
         return None
     inside: list[_Entry] = []
     for entry in claimants:
-        claimant = TopoDS.Face_s(entry.face)
-        states = {
-            BRepClass_FaceClassifier(claimant, point, CLASSIFY_TOL).State()
-            for point in points
-        }
-        if states == {TopAbs_IN}:
-            inside.append(entry)
-        elif states != {TopAbs_OUT}:
+        holds = seen.holds(entry.face, face)
+        if holds is None:
             return None
+        if holds:
+            inside.append(entry)
     return inside[0] if len({entry.name for entry in inside}) == 1 else None
 
 
 class _Regions:
     """What the names of *holders* stand for, looked up once per operation."""
 
-    def __init__(self, holders: Sequence[BodyNames]) -> None:
+    def __init__(self, holders: Sequence[BodyNames], seen: FaceMeasures) -> None:
         self._holders = holders
+        self.seen = seen
         self._by_name: dict[str, list[_Entry]] | None = None
         self._of: dict[str, tuple[Region, ...]] = {}
-        self._faces: dict[int, Region] = {}
 
     def of(self, name: str) -> tuple[Region, ...]:
         """The regions kept with *name*, else the whole faces that are called so."""
@@ -1033,23 +1019,28 @@ class _Regions:
                 for held in {entry.base, *entry.aliases} - {None}:
                     self._by_name.setdefault(str(held), []).append(entry)
         if name not in self._of:
-            self._of[name] = _merged_regions(name, self._by_name.get(name, ()))
+            self._of[name] = _merged_regions(
+                name, self._by_name.get(name, ()), self.seen
+            )
         return self._of[name]
 
     def left(self, name: str, entry: _Entry) -> bool:
         """Whether *entry*'s face has some of what *name* stands for."""
-        now = self._faces.setdefault(id(entry.face), Region(entry.face))
+        now = self.seen.now(entry.face)
         return any(
-            overlap(part, now) for part in entry.regions.get(name, self.of(name))
+            self.seen.share(part, now)
+            for part in entry.regions.get(name, self.of(name))
         )
 
 
-def _merged_regions(name: str, entries: Iterable[_Entry]) -> tuple[Region, ...]:
+def _merged_regions(
+    name: str, entries: Iterable[_Entry], seen: FaceMeasures
+) -> tuple[Region, ...]:
     out: list[Region] = []
     for entry in entries:
         if name != entry.base and name not in entry.aliases:
             continue
-        for region in entry.regions.get(name) or (Region.kept(entry.face),):
+        for region in entry.regions.get(name) or (seen.kept(entry.face),):
             if not any(region.face.IsSame(seen.face) for seen in out):
                 out.append(region)
     return tuple(out)

@@ -28,6 +28,7 @@ from loft_wire.sketch import SketchEntity
 
 from geometry.features.naming_hooks import curve_ids, entity_ids, prism_names
 from geometry.kernel.extrude_until import UntilSolid
+from geometry.kernel.face_lineage import first_id
 from geometry.kernel.face_overlap import Region
 from geometry.kernel.name_transfer import RawName, names_onto
 from geometry.kernel.naming import FaceName, NameHook, OpHistory, face_name
@@ -192,12 +193,29 @@ def _ranked(hook: NameHook) -> list[RawName]:
 
 
 def once_nameless(item: EvaluatedFeatureInput) -> frozenset[str]:
-    """The ids *item*'s faces are named by, if it is of the kinds this module names:
-    they had no names at first (:attr:`~geometry.kernel.naming.BodyNames.earlier`)."""
+    """What *item*'s faces are named by, if it is a sweep or a twist: they had no names
+    at first (:attr:`~geometry.kernel.naming.BodyNames.earlier`). Of the extrudes that
+    end on something only a trimmed one had none (:func:`trimmed_once_nameless`)."""
     params = item.feature.params
     if item.feature.type == "sweep" or (
-        isinstance(params, ExtrudeParamsV1)
-        and (params.extent in ("to_next", "to_face") or bool(params.twist_angle_deg))
+        isinstance(params, ExtrudeParamsV1) and params.is_twisted
     ):
-        return frozenset(str(i) for i in (item.id, item.naming_id) if i is not None)
+        return _ids(item.id)
     return frozenset()
+
+
+def trimmed_once_nameless(
+    feature_id: uuid.UUID, trimmed: Sequence[NameHook], regions: int
+) -> frozenset[str]:
+    """:func:`once_nameless` for an extrude of several *regions*, of which *trimmed*
+    ended on a tilted or curved face. One that ended square always had its names. So
+    with both kinds in one extrude, only the trimmed ones' own names are new."""
+    if not trimmed:
+        return frozenset()
+    if len(trimmed) == regions:
+        return _ids(feature_id)
+    return frozenset(str(name) for hook in trimmed for _, name in hook if name)
+
+
+def _ids(feature_id: uuid.UUID) -> frozenset[str]:
+    return frozenset({str(feature_id), str(first_id(feature_id))})

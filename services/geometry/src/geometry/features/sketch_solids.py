@@ -43,7 +43,12 @@ from geometry.features.state import (
     InvalidBodyError,
     _add_body,
 )
-from geometry.features.sweep_names import sweep_names, trimmed_names, twisted_names
+from geometry.features.sweep_names import (
+    sweep_names,
+    trimmed_names,
+    trimmed_once_nameless,
+    twisted_names,
+)
 from geometry.kernel import (
     AxisIntersectsProfileError,
     AxisNotInSketchPlaneError,
@@ -204,6 +209,7 @@ def _until_tools(
         )
     tools: list[Solid] = []
     hooks: list[NameHook] = []
+    trimmed: list[NameHook] = []
     for face in faces:
         try:
             if params.extent == "to_face":
@@ -225,6 +231,7 @@ def _until_tools(
             hooks.append(
                 trimmed_names(feature_id, until, plane, solved.entities, region=region)
             )
+            trimmed.append(hooks[-1])
             continue
         history = OpHistory()
         tools.append(
@@ -237,6 +244,7 @@ def _until_tools(
                 feature_id, history, until.plane, solved.entities, region=region
             )
         )
+    state.once_nameless |= trimmed_once_nameless(feature_id, trimmed, len(faces))
     return tools, hooks
 
 
