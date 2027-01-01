@@ -10,6 +10,7 @@ import { updatePartBodyNames } from "../../api/bodyNames";
 import { fetchPart, type PartResponse } from "../../api/parts";
 import { type BodyInfo, withBodyRename } from "../../features/bodies";
 import { saveEdit } from "../../lib/saveEdit";
+import { keepBuild } from "./rebuild";
 import type { PartDocument } from "./usePartDocument";
 
 type BodyRenamesParams = Pick<PartDocument, "partId" | "queryClient">;
@@ -56,12 +57,14 @@ export function useBodyRenames({ partId, queryClient }: BodyRenamesParams) {
             version: now.tree_version,
             versionOf: (part) => part.tree_version,
             fetch: async () => (now = await fetchPart(partId)),
-            send: (version) =>
-              updatePartBodyNames(
+            send: async (version) => {
+              const reply = await updatePartBodyNames(
                 partId,
                 named(now, wanted).body_names ?? [],
                 version,
-              ),
+              );
+              keepBuild(queryClient, partId, version, reply.tree_version);
+            },
             landed: () => null,
           });
         } catch (failure) {

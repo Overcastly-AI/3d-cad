@@ -91,6 +91,16 @@ export function useInContext({
         ...request,
         linear_deflection: MESH_LINEAR_DEFLECTION_MM,
       });
+      // A link of this part moved: the gateway stored it, so rebuild from it.
+      // Here, since the gateway says so once: a rename made meanwhile has this
+      // hook reading the next version's answer, not this one.
+      const moved = (evaluation.in_context ?? []).some(
+        (status) => status.part_id === partId && status.changed,
+      );
+      if (moved) {
+        void queryClient.invalidateQueries({ queryKey: ["features", partId] });
+        void queryClient.invalidateQueries({ queryKey: ["evaluate", partId] });
+      }
       return { request, evaluation };
     },
     staleTime: Infinity,
@@ -106,14 +116,7 @@ export function useInContext({
       queryKey: ["assembly-part-docs", assemblyId],
     });
     void queryClient.invalidateQueries({ queryKey: ["assembly-sub-requests"] });
-    // A link of this part moved: the gateway stored it, so rebuild from it.
-    const moved = (evaluation.in_context ?? []).some(
-      (status) => status.part_id === partId && status.changed,
-    );
-    if (!moved) return;
-    void queryClient.invalidateQueries({ queryKey: ["features", partId] });
-    void queryClient.invalidateQueries({ queryKey: ["evaluate", partId] });
-  }, [evaluation, assemblyId, partId, queryClient]);
+  }, [evaluation, assemblyId, queryClient]);
 
   const scene = useMemo(
     () =>

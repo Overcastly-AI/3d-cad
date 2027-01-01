@@ -38,6 +38,7 @@ import {
   saveTreeEdit,
   withFeature,
 } from "./saveTreeEdit";
+import { hasFeatures, keepBuild } from "./rebuild";
 import type { PartDocument } from "./usePartDocument";
 import type { EditorSeat } from "./useEditorSeat";
 import type { TreeWrites } from "./useTreeWrites";
@@ -250,7 +251,10 @@ export function useTreeActions({
             // The user was asked about it as it was then.
             withFeature(feature),
           );
-          noteWrittenTreeVersion(version);
+          noteWrittenTreeVersion(
+            version,
+            !hasFeatures(queryClient, partId, feature.id),
+          );
           if (selectedFeatureId === feature.id) {
             setSelectedFeatureId(null);
             closeEditor();
@@ -425,7 +429,11 @@ export function useTreeActions({
             partId,
             queryClient,
             featureRename(feature, name),
-            (at) => renameFeature(partId, feature.id, name, at),
+            async (at) => {
+              const reply = await renameFeature(partId, feature.id, name, at);
+              keepBuild(queryClient, partId, at, reply.tree_version);
+              return reply;
+            },
             withFeature({ ...feature, name: shown }),
             true,
           );

@@ -18,6 +18,7 @@ import {
   type SettingsAt,
   useDocumentSettings,
 } from "../../lib/useDocumentSettings";
+import { refreshTree, startRebuild } from "./rebuild";
 import type { PartDocument } from "./usePartDocument";
 
 type TreeWritesParams = Pick<
@@ -42,11 +43,10 @@ export function useTreeWrites({
     return (await fetchFeatureTree(partId)).tree_version;
   }, [partId, tree.data]);
 
-  const refreshTreeAndBody = useCallback(async () => {
-    await queryClient.invalidateQueries({ queryKey: ["features", partId] });
-    await queryClient.invalidateQueries({ queryKey: ["evaluate", partId] });
-    await queryClient.invalidateQueries({ queryKey: ["mesh", partId] });
-  }, [partId, queryClient]);
+  const refreshTreeAndBody = useCallback(
+    () => refreshTree(queryClient, partId),
+    [partId, queryClient],
+  );
 
   // ---------------------------------------------------------------------
   // WHAT THE WORKSPACE KNOWS BEFORE ITS CACHES DO (QA-R4).
@@ -86,13 +86,22 @@ export function useTreeWrites({
       pending: Math.max(0, state.pending - 1),
     }));
   }, []);
-  /** Monotonic, like the counter itself: a later write can only move it up. */
-  const noteWrittenTreeVersion = useCallback((version: number) => {
-    setTreeWrite((state) => ({
-      ...state,
-      version: Math.max(state.version ?? version, version),
-    }));
-  }, []);
+  /**
+   * Call as soon as a write is answered: the rebuild starts here, and the tree
+   * is read beside it. A write that leaves the part with no features (*empty*)
+   * has nothing to rebuild.
+   * Monotonic, like the counter itself: a later write can only move it up.
+   */
+  const noteWrittenTreeVersion = useCallback(
+    (version: number, empty = false) => {
+      if (!empty) void startRebuild(queryClient, partId, version);
+      setTreeWrite((state) => ({
+        ...state,
+        version: Math.max(state.version ?? version, version),
+      }));
+    },
+    [partId, queryClient],
+  );
 
   // The document's units and decimals. Nothing is rebuilt: every readout
   // formats again from what the DocumentUnitProvider then gives it.

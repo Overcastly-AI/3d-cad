@@ -48,10 +48,11 @@ const plateMm = (page: Page, name: string) =>
 
 /** Drag a view by its frame's lower-left corner, clear of any pick on it. */
 async function dragView(page: Page, name: string, dx: number, dy: number) {
-  // A drag is refused while the last change to the sheet is being saved, and
-  // the header's own controls are off for just as long.
-  await expect(page.getByTestId("drawing-scale-select")).toBeEnabled();
+  // A drag is refused while the last change to the sheet is being saved.
   const plate = view(page, name).getByTestId("drawing-view-drag");
+  await expect(plate).toHaveAttribute("aria-busy", "false", {
+    timeout: 30_000,
+  });
   const box = (await plate.boundingBox())!;
   const x = box.x + 3;
   const y = box.y + box.height - 3;
