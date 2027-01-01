@@ -13,9 +13,9 @@ Geometry finds the face again in every evaluation of the assembly and reports it
 
 import math
 import uuid
-from typing import Any, Literal
+from typing import Any, Literal, Self
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, model_validator
 
 from loft_wire.assembly_mates import MateFaceRef
 from loft_wire.geometry import Vec3
@@ -57,6 +57,17 @@ class ComponentStart(BaseModel):
     host_placement: Placement = Field(
         description="Where that part stands in the assembly now, as last solved"
     )
+
+    @model_validator(mode="after")
+    def _has_directions(self) -> Self:
+        q, n = self.host_placement.orientation, self.face.signature.normal
+        c, p = self.face.signature.centroid, self.host_placement.position
+        for length in (math.hypot(q.x, q.y, q.z, q.w), math.hypot(n.x, n.y, n.z)):
+            if not 1e-6 < length < math.inf:
+                raise ValueError("the face or its part has no direction")
+        if not all(map(math.isfinite, (c.x, c.y, c.z, p.x, p.y, p.z))):
+            raise ValueError("the face or its part is nowhere")
+        return self
 
 
 class HoldPlaceItem(BaseModel):

@@ -8,6 +8,7 @@ import pytest
 from loft_wire.assemblies import MateFaceRef
 from loft_wire.component_hold import (
     ComponentHold,
+    ComponentStart,
     same_hold,
     standing,
     start_place,
@@ -15,6 +16,7 @@ from loft_wire.component_hold import (
 from loft_wire.geometry import Vec3
 from loft_wire.placement import IDENTITY_PLACEMENT, Placement, Quat
 from loft_wire.signatures import PlanarFaceSignature
+from pydantic import ValidationError
 
 V = tuple[float, float, float]
 
@@ -93,3 +95,20 @@ def test_two_holds_are_the_same_wherever_the_component_was_last() -> None:
     moved = hold.model_copy(update={"place": start_place(_face((1, 0, 0)))})
     assert same_hold(hold, moved)
     assert not same_hold(hold, hold.model_copy(update={"gap_mm": 1.0}))
+
+
+@pytest.mark.parametrize(
+    ("normal", "turn", "x"),
+    [((0, 0, 0), 1.0, 0.0), ((0, 0, 1), 0.0, 0.0), ((0, 0, 1), 1.0, math.inf)],
+)
+def test_a_start_without_a_direction_or_a_place_is_refused(
+    normal: V, turn: float, x: float
+) -> None:
+    with pytest.raises(ValidationError):
+        ComponentStart(
+            face=MateFaceRef(instance_id=uuid.UUID(int=1), signature=_face(normal)),
+            host_placement=Placement(
+                position=Vec3(x=x, y=0.0, z=0.0),
+                orientation=Quat(x=0.0, y=0.0, z=0.0, w=turn),
+            ),
+        )
