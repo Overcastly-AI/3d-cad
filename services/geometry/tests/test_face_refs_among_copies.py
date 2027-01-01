@@ -240,8 +240,8 @@ def test_an_edge_that_is_gone_is_not_another_one(
     """In the first, a level face elsewhere took the pocket's floor in and answers to
     its name, and had none of its edges. In the second, one neighbor is found by its
     name alone and the other, which has none, by its shape: they meet elsewhere. In the
-    last two, a wall joined of two answers to the picked edge's names on a stretch the
-    pick never covered."""
+    last two, a wall joined of two features answers to the picked edge's names on a
+    stretch the pick never covered."""
     old, new = evaluate(before), evaluate(after)
     assert _errors(old) == _errors(new) == []
     assert old.body is not None and new.body is not None
