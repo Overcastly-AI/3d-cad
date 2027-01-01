@@ -6,6 +6,9 @@ and ABSENT whenever the history does not pin one face or edge. Each of those is
 a test here. The end-to-end revision lives in ``test_design_intent_enclosure.py``.
 """
 
+# pyright: reportPrivateUsage=false, reportUnknownVariableType=false
+# pyright: reportUnknownMemberType=false, reportUnknownArgumentType=false
+
 import dataclasses
 import importlib.util
 import uuid
