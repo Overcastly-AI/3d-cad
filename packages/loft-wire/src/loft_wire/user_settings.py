@@ -59,6 +59,10 @@ class UserSettings(BaseModel):
     show_timeline: StrictBool = Field(
         default=True, description="A part shows its timeline."
     )
+    show_step_shape: StrictBool = Field(
+        default=True,
+        description="Resting on a step of the timeline draws the part before it.",
+    )
 
 
 class UserSettingsUpdate(BaseModel):
@@ -77,6 +81,7 @@ class UserSettingsUpdate(BaseModel):
     display_style: Literal["auto", "realistic", "shaded"] | None = None
     group_components: StrictBool | None = None
     show_timeline: StrictBool | None = None
+    show_step_shape: StrictBool | None = None
 
 
 class UserSettingsResponse(BaseModel):

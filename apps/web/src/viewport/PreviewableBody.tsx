@@ -21,8 +21,10 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import type { BufferGeometry } from "three";
 
 import { useBlendPreviewStore } from "../features/blendPreviewStore";
+import { useStepShapeStore } from "../features/shapeBefore";
 import { ModelMesh, type ModelMeshProps } from "./ModelMesh";
 import { useViewportPickStamp } from "./pickStamp";
+import { StepShapeLayer } from "./StepShapeLayer";
 
 export type { BodyHighlight } from "./ModelMesh";
 
@@ -47,12 +49,17 @@ export function PreviewableBody({
     if (shown === null) setDrawn(false);
   }, [shown]);
   const previewing = shown !== null && drawn;
+  /** The step pointed at in the timeline: the part before it, over this one. */
+  const step = useStepShapeStore((s) =>
+    s.shown?.partId === partId ? s.shown : null,
+  );
+  const [now, setNow] = useState<BufferGeometry | null>(null);
   // A mesh that goes takes its own effects with it, and r3f asks for no frame
   // on a removal: without this the last picture of it stays on the canvas.
   const invalidate = useThree((s) => s.invalidate);
   useEffect(() => {
     invalidate();
-  }, [glb, shown, previewing, invalidate]);
+  }, [glb, shown, previewing, step, invalidate]);
 
   const tints = useMemo(
     () =>
@@ -69,6 +76,7 @@ export function PreviewableBody({
   const partGeometry = useCallback(
     (geometry: BufferGeometry) => {
       onGeometry?.(geometry);
+      setNow(geometry);
       // The saved feature's own mesh is here: the stand-in is done.
       const { landing, landed } = useBlendPreviewStore.getState();
       if (landing === "rebuilt") landed();
@@ -96,8 +104,11 @@ export function PreviewableBody({
           {...props}
           glb={glb}
           onGeometry={partGeometry}
-          veiled={previewing}
+          veiled={previewing || step !== null}
         />
+      ) : null}
+      {step !== null ? (
+        <StepShapeLayer shape={step} now={glb === undefined ? null : now} />
       ) : null}
       {shown !== null ? (
         <ModelMesh

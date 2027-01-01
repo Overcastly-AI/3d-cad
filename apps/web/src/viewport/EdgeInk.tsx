@@ -12,7 +12,7 @@
  */
 import { useThree } from "@react-three/fiber";
 import { useEffect, useMemo } from "react";
-import type { BufferGeometry, Plane } from "three";
+import { type BufferGeometry, NotEqualStencilFunc, type Plane } from "three";
 import {
   LineMaterial,
   LineSegments2,
@@ -35,6 +35,11 @@ export interface EdgeInkProps {
   clip?: Plane | null;
   /** Later than a see-through surface it lies on, which would wash it out. */
   renderOrder?: number;
+  /**
+   * Only where the stencil buffer is not this value, and over everything: an
+   * outline around whatever wrote it.
+   */
+  outside?: number;
 }
 
 /** The screen-space quads for `edges`: one upload for every body sharing it. */
@@ -52,6 +57,7 @@ export function EdgeInk({
   opacity = 1,
   clip = null,
   renderOrder = 0,
+  outside,
 }: EdgeInkProps) {
   const width = useThree((s) => s.size.width);
   const height = useThree((s) => s.size.height);
@@ -79,8 +85,12 @@ export function EdgeInk({
     material.opacity = opacity;
     material.depthWrite = opacity >= 1;
     material.resolution.set(width, height);
+    material.depthTest = outside === undefined;
+    material.stencilWrite = outside !== undefined;
+    material.stencilFunc = NotEqualStencilFunc;
+    material.stencilRef = outside ?? 0;
     invalidate();
-  }, [material, color, widthPx, opacity, width, height, invalidate]);
+  }, [material, color, widthPx, opacity, width, height, outside, invalidate]);
 
   useEffect(() => {
     material.clippingPlanes = clip === null ? null : [clip];

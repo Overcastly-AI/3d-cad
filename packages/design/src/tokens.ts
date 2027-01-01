@@ -49,6 +49,10 @@ export const color = {
  */
 const highlightXrayOpacity = 0.22;
 
+/** Taken away, by a cut or a blend. Apart from brass under every common color
+ * deficiency. */
+const CUT_BLUE = "#5FA8F0";
+
 /**
  * WebGL scene palette — consumed by the r3f viewport. Values reference the
  * DOM palette above so the two renderers can never drift.
@@ -123,7 +127,7 @@ export const viewport = {
    * colour. Multiplies the studio matcap, so the round keeps its shading.
    */
   blendPreview: {
-    concave: "#5FA8F0",
+    concave: CUT_BLUE,
     convex: "#F0993A",
     mixed: "#C79BFF",
     other: "#E4BE85",
@@ -270,6 +274,27 @@ export const viewport = {
       /** Void silhouette opacity. */
       edgeOpacity: 0.8,
     },
+  },
+  /**
+   * The part before a step, while the pointer rests on that step in the
+   * timeline (`docs/design/timeline`, A-7): the model as it is now goes dim,
+   * the earlier part stands over it as a pale outline with a faint fill, what
+   * the step added is brass and what it cut is the timeline's cut blue.
+   */
+  stepShape: {
+    // The tints multiply the studio matcap, so they are lighter than what shows.
+    now: { tint: "#A3ACB6", opacity: 0.5 },
+    before: {
+      tint: "#C6CDD4",
+      opacity: 0.45,
+      edge: color.gauge,
+      edgeOpacity: 0.35,
+      outline: color.mist,
+      outlinePx: 2,
+    },
+    added: { tint: "#FFCB7A", edge: color.brassHover },
+    removed: { tint: "#93C6FF", edge: "#A9D0FA" },
+    changeOpacity: 0.85,
   },
   /**
    * DIRECT-MANIPULATION HANDLES (T-23) — the depth gauge you pull to set an
@@ -989,9 +1014,8 @@ export const spacing = {
  * The second exception this comment used to carry — the feature tree's 8 px
  * rollback drop slots, "drag targets whose y-position IS their meaning" — is
  * RETIRED, because the element is gone (UI-W1, 2026-07-30): rollback moved to the
- * bottom timeline strip, where a slot is a 24 x `timelineHeight` target on the
- * machine way and the travel stop is a 24 px-wide draggable, keyboard-operable
- * slider. Nothing in the product now claims the essential exception.
+ * bottom timeline strip, whose marker is a wide draggable, keyboard-operable
+ * slider, and to a step's menu. Nothing in the product now claims the essential exception.
  *
  * Anything else under `dense` is a defect. `apps/web/e2e/p1-token-scale.spec.ts`
  * measures the named set with `getBoundingClientRect` plus an `elementFromPoint`
@@ -1303,12 +1327,12 @@ export const layout = {
    * floating occupants (the HUD lane, the reference cube, status banners) and a
    * fourth would fight all of them.
    *
-   * The SUM of what it holds, not a round number: a `target.comfortable` op chip
-   * (32) + 6 px of seat above and below + the strip's own top rule (1) = 45,
-   * plus 3 px of slack so the chips' focus rings never clip. The travel stop
-   * spans the full height — it is the one element that touches both rails.
+   * One line of 24 px icons and nothing else (`docs/design/timeline/`,
+   * direction A). A touch screen gets more, below.
    */
-  timelineHeight: 48,
+  timelineHeight: 32,
+  /** The same strip where the pointer is a finger. */
+  timelineTouchHeight: 44,
 } as const;
 
 /**

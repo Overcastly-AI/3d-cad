@@ -127,7 +127,7 @@ test.describe("extrude authoring", () => {
     await expect(page.getByTestId("feature-row")).toHaveCount(2);
 
     // Roll forward to the tip: the body comes back.
-    await page.getByTestId("rollback-slot-1").click();
+    await rollTo(page, 1);
     await expect(page.getByTestId("body-inspector")).toBeVisible({
       timeout: 30_000,
     });

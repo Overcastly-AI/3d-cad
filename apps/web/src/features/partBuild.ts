@@ -35,6 +35,7 @@ import type {
   PartLastEvalStatus,
   PartResponse,
 } from "../api/parts";
+import { timelineRows } from "./partBrowser";
 import { barSlotIndex } from "./rollback";
 
 /** A feature named as a cause, a boundary, or a casualty. */
@@ -91,6 +92,9 @@ export interface PartBuild {
   readonly waiting: readonly WaitingFeature[];
   /** Features held below the travel stop — never evaluated, deliberately. */
   readonly rolledBack: readonly BuildFeatureRef[];
+  /** How many of those the timeline shows: a sketch under a feature is no step
+   * of its own. This is the number to say. */
+  readonly stepsPastStop: number;
   /** `last_good_feature_id` resolved to a row: the last feature that built.
    * Earlier ones may have failed, so it never says where a broken body stops. */
   readonly lastGood: BuildFeatureRef | null;
@@ -316,6 +320,8 @@ export function derivePartBuild({
     failures,
     waiting,
     rolledBack,
+    stepsPastStop: timelineRows(features).filter((row) => row.index > barSlot)
+      .length,
     lastGood,
     hasBody,
     scope,
@@ -429,7 +435,7 @@ export function bodyStatusReadout(build: PartBuild): BodyStatusReadout {
       label: "Rolled back",
       detail: `Travel stop at ${
         build.lastGood?.name ?? "the start of the build"
-      } · ${excludedCount(build.rolledBack.length)}`,
+      } · ${excludedCount(build.stepsPastStop)}`,
       tone: "quiet",
     };
   }
@@ -477,7 +483,7 @@ function leftOut(build: PartBuild): string {
         ]
       : []),
     ...(build.rolledBack.length > 0
-      ? [`${build.rolledBack.length} past the travel stop`]
+      ? [`${build.stepsPastStop} past the travel stop`]
       : []),
   ];
   return `${missing} features (${parts.join(", ")})`;
@@ -570,7 +576,7 @@ export interface ExportGate {
 function missingFromFile(build: PartBuild): number {
   // No tree yet means no rows to count, and still at least one failure.
   const failed = Math.max(1, build.failures.length);
-  return failed + build.waiting.length + build.rolledBack.length;
+  return failed + build.waiting.length + build.stepsPastStop;
 }
 
 export function exportGate(build: PartBuild): ExportGate {
@@ -635,7 +641,7 @@ export function exportGate(build: PartBuild): ExportGate {
       state: "partial",
       partial: true,
       notice: `${excludedCount(
-        build.rolledBack.length,
+        build.stepsPastStop,
       )} by the travel stop. The file will be the rolled-back body, and its name will say partial.`,
     };
   }
