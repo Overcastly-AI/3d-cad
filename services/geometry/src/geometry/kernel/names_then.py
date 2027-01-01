@@ -16,6 +16,7 @@ from __future__ import annotations
 
 import json
 from collections.abc import Callable, Iterable, Sequence
+from typing import cast
 
 from loft_wire.features import EdgeSignature
 
@@ -75,16 +76,17 @@ def stored_pair(name: str | None) -> tuple[str, str] | None:
     if name is None:
         return None
     try:
-        pair = json.loads(name)
+        pair = cast("object", json.loads(name))
     except ValueError:
         return None
-    if (
-        isinstance(pair, list)
-        and len(pair) == 2
-        and all(isinstance(n, str) for n in pair)
-    ):
-        return pair[0], pair[1]
-    return None
+    if not isinstance(pair, list):
+        return None
+    names = [n for n in cast("list[object]", pair) if isinstance(n, str)]
+    return (
+        (names[0], names[1])
+        if len(names) == len(cast("list[object]", pair)) == 2
+        else None
+    )
 
 
 def edge_face_names(target: EdgeSignature) -> list[str | None]:

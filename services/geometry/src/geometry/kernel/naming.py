@@ -629,11 +629,11 @@ def names_across(
     """The name of each face of *body*, in ``body.faces()`` order, by the first of
     *bodies* that has one; with *described*, what a copy of a cut is a copy of too."""
     sets = tuple(bodies)
-    faces = explore_faces(body)
+    faces = body.faces()
 
     def read(every: Sequence[BodyNames]) -> list[str | None]:
         return [
-            next((n for s in every if (n := s._handed(face)) is not None), None)
+            next((n for s in every if (n := s.name_of(face)) is not None), None)
             for face in faces
         ]
 

@@ -62,8 +62,8 @@ from geometry.kernel.faces import (
     coplanar_signatures_match,
     planar_faces,
     resolve_faces,
-    same_face_base,
 )
+from geometry.kernel.name_match import same_face_base
 from geometry.kernel.occt_lists import items_of
 from geometry.kernel.resolution import ResolutionTally
 from geometry.kernel.types import BodyShape
