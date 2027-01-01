@@ -35,7 +35,7 @@ from dataclasses import dataclass
 from functools import cached_property
 from typing import Literal
 
-from build123d import Face, GeomType
+from build123d import Edge, Face, GeomType
 from loft_wire.features import EdgeSignature
 from loft_wire.hole_params import HoleParamsV1, implied_point_id
 from loft_wire.signatures import EdgeHolder
@@ -48,7 +48,9 @@ from OCP.TopTools import (
     TopTools_IndexedMapOfShape,
 )
 
+from geometry.kernel.edge_sides import reaching
 from geometry.kernel.faces import base_face_name
+from geometry.kernel.naming import FaceName, carried
 from geometry.kernel.occt_lists import items_of
 from geometry.kernel.provenance import SurfaceKey
 from geometry.kernel.types import BodyShape
@@ -213,9 +215,29 @@ class FaceIdentities:
         self.names: list[str | None] = [
             d if n is None else n for n, d in zip(own, known, strict=True)
         ]
+        self._described = known
         self._holes: Holes = holes or {}
         self._evidence: dict[str, Evidence] = {}
-        self._spelled: dict[int, tuple[frozenset[str], frozenset[str]]] = {}
+        self._near: dict[tuple[int, int], list[tuple[Edge, str]]] = {}
+        self._spelled: dict[
+            tuple[int, frozenset[str]], tuple[frozenset[str], frozenset[str]]
+        ] = {}
+
+    @cached_property
+    def carried(self) -> FaceIdentities | None:
+        """These faces by the names they are CARRIED under, which is what a reference
+        stored before :class:`~geometry.kernel.naming.FaceName` had a ``former`` calls
+        a face whose first part is cut away. Such a reference is this face only where
+        the edge is exactly as stored. ``None`` when there is no such face."""
+        if all(getattr(name, "former", None) is None for name in self.names):
+            return None
+        names = [
+            name
+            if name is None or carried(name) == name
+            else FaceName(carried(name), frozenset(_spellings(name)))
+            for name in self.names
+        ]
+        return FaceIdentities(self._faces, names, self._described, self._holes)
 
     # --- what a name's numbers mean on this body --------------------------------------
 
@@ -295,18 +317,30 @@ class FaceIdentities:
         """*name* with each hole's number replaced by its point's id."""
         return _with_points(name, self.evidence(name).points)
 
-    def _spelled_at(self, index: int) -> tuple[frozenset[str], frozenset[str]]:
-        """Every name the face at *index* answers to, and the same without their
-        split qualifiers."""
-        if index not in self._spelled:
-            name = self.names[index]
-            every = (
-                frozenset[str]()
-                if name is None
-                else frozenset(self.spelled(n) for n in _spellings(name))
-            )
-            self._spelled[index] = every, frozenset(base_face_name(n) for n in every)
-        return self._spelled[index]
+    def _at(self, index: int, name: str, edge: Edge) -> str:
+        """*name*, the face's at *index*, as *edge* may be known by. Asked of every
+        edge for every dimension that has moved, so each is worked out once."""
+        known = self._near.setdefault((index, hash(edge.wrapped)), [])
+        for other, near in known:
+            if other.is_same(edge):
+                return near
+        known.append((edge, reaching(name, edge)))
+        return known[-1][1]
+
+    def _spelled_at(
+        self, index: int, edge: Edge | None
+    ) -> tuple[frozenset[str], frozenset[str]]:
+        """Every name the face at *index* answers to, at its *edge* when given, and
+        the same without their split qualifiers."""
+        name = self.names[index]
+        if name is not None and edge is not None and getattr(name, "parts", None):
+            name = self._at(index, name, edge)
+        names = frozenset(_spellings(name)) if name is not None else frozenset[str]()
+        key = (index, names)
+        if key not in self._spelled:
+            every = frozenset(self.spelled(n) for n in names)
+            self._spelled[key] = every, frozenset(base_face_name(n) for n in every)
+        return self._spelled[key]
 
     # --- a reference's evidence -------------------------------------------------------
 
@@ -348,8 +382,10 @@ class FaceIdentities:
         holder: EdgeHolder | None,
         *,
         in_place: bool = False,
+        edge: Edge | None = None,
     ) -> Match | None:
-        """Whether the face at *index* is the one stored as *stored* (module rules).
+        """Whether the face at *index* is the one stored as *stored* (module rules),
+        asked of its *edge* when given.
 
         *in_place* says the edge itself is exactly where and what it was: all that
         can prove a number without evidence."""
@@ -364,7 +400,7 @@ class FaceIdentities:
             None if holder is None else holder.hidden,
         )
         want = _with_points(stored, then.points)
-        every, bases = self._spelled_at(index)
+        every, bases = self._spelled_at(index, edge)
         level: Match | None = (
             "same"
             if want in every
@@ -434,8 +470,10 @@ def match_edge(
     target: EdgeSignature,
     *,
     in_place: bool = False,
+    edge: Edge | None = None,
 ) -> Match | None:
-    """Whether the edge between the faces *pair* is the one *target* names."""
+    """Whether the edge between the faces *pair* (*edge* itself, when given) is the
+    one *target* names."""
     names = reference_pair(target)
     if names is None or pair is None:
         return None
@@ -443,13 +481,18 @@ def match_edge(
     best: Match | None = None
     for first, second in (pair, pair[::-1]):
         found = [
-            identities.match(index, names[at], held.get(at), in_place=in_place)
+            identities.match(
+                index, names[at], held.get(at), in_place=in_place, edge=edge
+            )
             for at, index in enumerate((first, second))
         ]
         if found == ["same", "same"]:
             return "same"
         if None not in found:
             best = "drift"
+    if best is None and in_place and (was := identities.carried) is not None:
+        called = match_edge(was, pair, target, in_place=True, edge=edge)
+        return None if called is None else "drift"
     return best
 
 

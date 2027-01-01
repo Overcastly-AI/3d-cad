@@ -301,4 +301,41 @@ describe("edits of a drawing", () => {
     await waitFor(() => expect(result.current.exports.exporting).toBe(false));
     expect(setActionError).toHaveBeenLastCalledWith("refused");
   });
+
+  it("keeps the message that came up while a dropped view waited", async () => {
+    const { result, setActionError } = setup();
+    await act(() =>
+      result.current.write(
+        () => Promise.reject(new Error("refused")),
+        "not saved",
+      ),
+    );
+    act(() =>
+      result.current.release.handleSheetEdit({ size: "A4" }, undefined, true),
+    );
+    await waitFor(() => expect(version).toBe(2));
+    expect(setActionError).toHaveBeenLastCalledWith("refused");
+  });
+
+  it("exports a view dropped during a save where it was dropped", async () => {
+    const { result } = setup();
+    vi.mocked(exportDrawing).mockResolvedValue({} as never);
+    let over = () => undefined as void;
+    act(() => {
+      over = result.current.exports.waitForDrop();
+      result.current.exports.handleExportPdf();
+    });
+    await act(() => result.current.inTurn(() => undefined));
+    expect(exportDrawing).not.toHaveBeenCalled();
+    let savedAs = 0;
+    vi.mocked(exportDrawing).mockImplementation(async () => {
+      savedAs = version;
+      return {} as never;
+    });
+    act(() => {
+      result.current.release.handleSheetEdit({ size: "A4" }, undefined, true);
+      over();
+    });
+    await waitFor(() => expect(savedAs).toBe(2));
+  });
 });

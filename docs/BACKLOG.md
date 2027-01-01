@@ -215,12 +215,9 @@ UI-RIGHT-PANEL (5), UI-SELECT-FACE (6).
       across a centerline for revolve profiles, and an infinite construction
       line. _Accept:_ a shaft's half-profile is dimensioned by its diameters.
 
-- [ ] **PATTERN-OVERLAP-LOST-MATERIAL** (blocking, being fixed; on main too): a whole-body pattern with overlapping copies can lose material and report ok (332 mm³ for a true 508).
-- [ ] **FACE-REF-JUMPS** (blocking, being fixed): a sketch on a face can move to
-      another face after an edit and still report ok, because the match trusts a
-      face's shape over its name. Pads 10 and 12 high, sizes swapped: a boss on the
-      second stays at 12. _Accept:_ no reference ever resolves to another face in
-      random edits; one that is gone says so.
+- [ ] **PATTERN-BODY-AFTER-CUT**: a NEW pattern or mirror of "This body" repeats the
+  whole body, as Fusion does, also right after a cut. Today it repeats the cut. Stored
+  features keep what they do now, so no existing part changes shape.
 - [ ] **MATERIALS-TARGET**: with the picker open, a click on a body in the
       view makes it the target, and a swatch can be dragged onto a body or face.
 - [ ] **DRAWING-RELEASED-COPY** (before 1.0): a sheet is redrawn from the part
@@ -744,7 +741,16 @@ without work.
 - CARRY-REF-BROAD-EXCEPT: `update_feature` wraps the registry load in `except Exception` (FEATURES-IMPORTS-BACKFILL is closed: no cycle).
 - CARRY-REF-NO-EXPIRY: a name a user strips by hand comes back on every save.
 - EDGE-REF-CONCENTRIC: over-refuses hole rims on resize and circles on unnamed operations.
-- Naming: a merged coplanar face's name can flip with dimensions, and `_containing` checks only 3 points.
+- Naming: a merged coplanar face's name can flip with dimensions (it answers to both since FACE-REF-JUMP), and `_containing` checks only 3 points.
+- FACE-REF-DRAFT-JOINED: after a draft tilts a joined face, nothing says which part of it was whose: the second name is dropped, but if the first part is then cut away, a pick on it still takes what is left.
+- FACE-REF-SEAM-BAND: two full-turn cylinders or spheres with turned seams that share only a thin band can read as sharing nothing, so a name is dropped that could have stayed.
+- FACE-REF-PIECES-PLANE: a sketch on a face that is now in several pieces is ambiguous, though all of them lie on one plane.
+- FACE-REF-PIECE-GONE: a pick on one piece of a split face takes the last piece left of that face, on the same plane, when its own piece is gone.
+- FACE-REF-REMADE-WALL: a wall that an earlier feature now makes answers to that feature only; a pick on the later one's wall there is lost.
+- FACE-REF-EQUAL-PADS: two equal pads trade places and one of them is cut: a pick on it takes the face now in exactly the same place, of the same size.
+- FACE-REF-OLD-JOINED-NAME: a pick main stored on a wall two pads share carries one pad's name; if the pads then trade places and change height, it follows that pad (5 of 20,619 such picks; main refuses them).
+- FACE-REF-COPY-NAMES: faces made by a whole-body mirror or pattern of a cut stay unnamed (naming them renamed the faces a copy merged with), so a pick among them is refused more often than it need be.
+- EDGE-REF-RESIZE: about 1 in 6 edges still on the part are not found after a random edit in the grid test (never a wrong edge).
 - Naming: a fillet's source edge cut by a seam gets no name, nor do faces rounded from a chain's unclicked edges.
 - PERF-STEP1: more picks now resolve by name; untested on old saved parts.
 - LIP-SEAM-UNIFY: a lip flush with a wall keeps a seam face per wall (34 faces where 19 would do).
@@ -758,8 +764,8 @@ without work.
 - FIT-ROD-END: a part over about 1,600 times longer than thick (20 m x 12 mm) should lose its end face seen end-on in perspective: the near plane has a 20 mm floor (`projection.ts`; calculated, not run).
 - LINK-MOVED-ROUND-TRIP: a link that moves and moves back between two reads of the tree, with the build made in between, could still keep the wrong shape. Sure only if each build reports the link values it used (wire change).
 - OVERLAY-LINK-RACE: pick data is matched to a mesh by tree version only, so just after a link moves it can briefly belong to the next shape (`bodyOverlay.ts`).
+- VIEW-DROP-SWITCH: a view dropped while the sheet is saving goes back, with no message, if the user switches sheets before it is saved.
 - MESH-CARRY (tried 2027-01-01, closed): copying the mesh of unchanged faces across an edit matched a fresh mesh in all 37 edits tried, but saved only 1 to 6% of Enter-to-mesh on the three timed edits. On the tray one large face costs nearly as much to mesh as the whole part.
-- HOLD-BUSY-CLICK: if the page is busy for 450 ms right after a press, a quick click counts as a hold: Select Other opens and the click is lost. Judge the hold by the events' own times (`EdgeBandLayer.tsx`, `HOLD_MS`).
 - RELIEF-REACH: a corner relief cuts from the base to the body's box, so it could reach sheet folded back under the base (read, not reproduced).
 - PERF-LOCAL-REMAINING: at 200 features a local hole costs about 114 ms, fillets 226 ms, publish 1.8 s (RESEARCH §15b).
 - PERF-GC-PASS: `gc.freeze()` at worker start was tried and dropped. It saves 0.14 s of a 200-feature edit on average, and after 200 rebuilds the worker held 836 MB against 735 (one run each). Python freezes 375 objects itself, so test for it with a flag.
@@ -848,7 +854,6 @@ without work.
 - JOINT-CARD-OVERLAP: the joint card overlaps the inspector's DOF text.
 - JOINT-ESC-INFLIGHT: Esc while OK is saving closes the dialog but still creates the joint.
 - JOINT-DRAG-BUSY: a drag released during the previous save is dropped.
-- VIEW-DRAG-BUSY: a drawing view pressed while the sheet's last change is saving (about 0.1 s) does not drag; the pointer shows it is busy. Better: let the drag start and save it after.
 - JOINT-DRAG-REFRESH-ERR: a failed refresh after a good drag reports "could not be driven".
 - JOINT-HANDLE-RMB: a right or middle press on a jointed part does nothing.
 - JOINT-REDUNDANT-DRIVEN: two identical driven joints read under-constrained, not redundant.

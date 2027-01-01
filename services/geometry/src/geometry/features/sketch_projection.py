@@ -46,7 +46,7 @@ from geometry.kernel.edges import (
 )
 from geometry.kernel.faces import SubshapeAmbiguousError
 from geometry.kernel.in_context_curve import curve_edge
-from geometry.kernel.naming import EdgeEnds
+from geometry.kernel.naming import EdgeEnds, ends_on
 from geometry.kernel.project import (
     ProjectedArc,
     ProjectedCircle,
@@ -131,7 +131,7 @@ def _current_a(
     anchor = stored.end_a_topo_name
     if anchor is None:
         return None
-    hits = [at for at, name in ends.get().of(resolved.edge) if name == anchor]
+    hits = [at for at, name in ends.get().of(resolved.edge) if ends_on(name, anchor)]
     if len(hits) != 1:
         return None
     if math.dist(hits[0], line.a_3d) <= _END_TOL_MM:

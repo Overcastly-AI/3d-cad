@@ -79,7 +79,7 @@ from geometry.drawings.project import ViewDirection, ViewProjectionError, projec
 from geometry.drawings.seam_lines import measured_by
 from geometry.drawings.section_refs import hole_rims
 from geometry.kernel import place_body
-from geometry.kernel.naming import FaceName
+from geometry.kernel.edge_sides import placed_name
 from geometry.kernel.provenance import surface_key
 from geometry.kernel.types import BodyShape
 
@@ -137,12 +137,13 @@ def _occurrence_names(
     OWN frame, which stays the same wherever the part is put."""
     part = solved.parts[placed.part_key]
     who = placed.instance_id
+    pose = Pose.from_placement(placed.placement)
+    place = [float(v) for v in (*pose.t, *pose.q)]
 
     def scope(name: str | None) -> str | None:
         if name is None:
             return None
-        aliases = frozenset(scoped(who, a) for a in getattr(name, "aliases", ()))
-        return FaceName(scoped(who, name), aliases)
+        return placed_name(name, lambda own: scoped(who, own), place)
 
     blank: list[str | None] = [None] * count
     names = part.face_names() or []

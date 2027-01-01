@@ -716,6 +716,7 @@ export function DrawingPage() {
                     onPick: handlePickCentre,
                   }}
                   onPlaceView={setup.handlePlaceView}
+                  onDropWait={exportTools.waitForDrop}
                   onPlacePointer={
                     menus.lit === null ? handlePlacePointer : undefined
                   }

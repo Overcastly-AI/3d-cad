@@ -66,7 +66,7 @@ from __future__ import annotations
 import contextlib
 import math
 from collections.abc import Callable, Sequence
-from dataclasses import dataclass, replace
+from dataclasses import dataclass, field, replace
 
 from build123d import Edge
 from loft_wire.drawing_section import is_section_cut_edge
@@ -144,6 +144,8 @@ class BodyNaming:
     #: The edges of the section view a dimension sits on (None on any other view):
     #: what a reference to an edge the cutting plane made resolves against.
     section: SectionEdges | None = None
+    #: ``body.edges()``.
+    edges: list[Edge] = field(default_factory=list[Edge])
     #: On an assembly, the placed part an edge belongs to.
     part_of: Callable[[Edge], BodyShape | None] | None = None
 
@@ -151,6 +153,9 @@ class BodyNaming:
         if 0 <= index < len(self.signatures):
             return self.signatures[index]
         return None
+
+    def edge_at(self, index: int) -> Edge | None:
+        return self.edges[index] if 0 <= index < len(self.edges) else None
 
 
 def body_naming(
@@ -171,6 +176,7 @@ def body_naming(
         face_pairs=pairs,
         identities=identities,
         described_names=face_names if described_names is None else described_names,
+        edges=list(body.edges()),
     )
 
 
@@ -420,7 +426,9 @@ def _verdict(
     pair = naming.face_pairs[index] if 0 <= index < len(naming.face_pairs) else None
     if pair is None or None in (naming.identities.names[i] for i in pair):
         return None if _told_apart(target) else "same"
-    return match_edge(naming.identities, pair, target, in_place=in_place)
+    return match_edge(
+        naming.identities, pair, target, in_place=in_place, edge=naming.edge_at(index)
+    )
 
 
 def _told_apart(target: EdgeSignature) -> bool:
@@ -459,8 +467,8 @@ def _name_guard(
     # A holder must actually HOLD the name: an edge the body cannot name is not
     # evidence that the picked edge is elsewhere.
     held = any(
-        match_edge(naming.identities, pair, target) == "same"
-        for pair in naming.face_pairs
+        match_edge(naming.identities, pair, target, edge=naming.edge_at(i)) == "same"
+        for i, pair in enumerate(naming.face_pairs)
     )
     return [] if held else drift
 
@@ -474,7 +482,9 @@ def _identity_resolve(
         return None
     found: dict[Match, list[int]] = {"same": [], "drift": []}
     for index, pair in enumerate(naming.face_pairs):
-        verdict = match_edge(naming.identities, pair, target)
+        verdict = match_edge(
+            naming.identities, pair, target, edge=naming.edge_at(index)
+        )
         if verdict is not None and naming.signatures[index].curve == target.curve:
             found[verdict].append(index)
     hits = found["same"] or (found["drift"] if _told_apart(target) else [])
@@ -679,7 +689,7 @@ def resolve_anchor_edge(
         # tiers above let it be found by.
         proved = (
             naming is not None
-            and match_edge(naming.identities, pair, target) is not None
+            and match_edge(naming.identities, pair, target, edge=found.edge) is not None
         ) or (reference_pair(target) is None and target.curve == "circle")
         return replace(found, proved=proved)
     except SubshapeUnresolvedError:
