@@ -62,6 +62,7 @@ from geometry.kernel.faces import (
     coplanar_signatures_match,
     planar_faces,
     resolve_faces,
+    same_face_base,
 )
 from geometry.kernel.occt_lists import items_of
 from geometry.kernel.resolution import ResolutionTally
@@ -170,8 +171,10 @@ def side_faces(
     *owners* is the per-face feature attribution of *body* (aligned with
     ``body.faces()``). A picked face is resolved as every picked face is
     (history name, then the signature tiers) and then widened to every face on
-    its plane; when it no longer resolves to one face (an edit split it, or it
-    is gone), its STORED plane is used, which is the same widening.
+    its plane. When an edit split it, the planes of its pieces are used. A face
+    known by name that is gone raises: the plane it was picked in may hold another
+    face now (FACE-REF-JUMP). One without a name, or on a body without names, falls
+    back to its STORED plane, all that is known of it.
     """
     wanted = {ref.feature_id for ref in side.features}
     faces: set[int] = set()
@@ -184,10 +187,8 @@ def side_faces(
             )
         faces |= {index for index, owner in enumerate(owners) if owner in wanted}
     if side.faces:
-        records = [
-            (record.index, record.signature)
-            for record in planar_faces(body, face_names)
-        ]
+        named = planar_faces(body, face_names)
+        records = [(record.index, record.signature) for record in named]
         index_of = {record_index for record_index, _ in records}
         for ref in side.faces:
             target = ref.selector.signature
@@ -198,7 +199,19 @@ def side_faces(
             except (SubshapeUnresolvedError, SubshapeAmbiguousError):
                 if tally is not None and tally.strict:
                     raise  # an incomplete body: the stored plane is a guess
-                faces |= _plane_faces(records, target)
+                name = target.topo_name
+                pieces = [
+                    record.signature
+                    for record in named
+                    if name is not None
+                    and record.name is not None
+                    and same_face_base(record.name, name)
+                ]
+                known = name is not None and any(r.name is not None for r in named)
+                if known and not pieces:
+                    raise
+                for plane in pieces or [target]:
+                    faces |= _plane_faces(records, plane)
                 continue
             position = next(
                 (

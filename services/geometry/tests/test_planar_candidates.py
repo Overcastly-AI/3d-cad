@@ -6,6 +6,9 @@ them all."""
 # pyright: reportMissingTypeStubs=false, reportAttributeAccessIssue=false
 # pyright: reportUnknownVariableType=false, reportUnknownArgumentType=false
 
+import random
+from collections.abc import Callable
+
 import pytest
 from build123d import (
     CenterOf,
@@ -26,6 +29,7 @@ from geometry.kernel.faces import (
     planar_faces,
     planar_signatures_match,
 )
+from geometry.kernel.naming import FaceName
 from geometry.kernel.types import BodyShape
 from loft_wire.features import PlanarFaceSignature
 from OCP.BRep import BRep_Tool
@@ -130,6 +134,35 @@ def test_it_answers_as_if_every_face_were_measured(place: Location) -> None:
                 exact += answer[1] == "exact"
                 tiers.add(answer[1])
     assert exact > 100
+    assert tiers == {"exact", "named", "durable"}
+
+
+@pytest.mark.parametrize("place", PLACES)
+@pytest.mark.parametrize("seed", range(4))
+def test_it_answers_as_if_every_face_were_measured_whatever_they_are_called(
+    place: Location, seed: int
+) -> None:
+    """Pieces of split faces, faces without a name and ones that outlived theirs: the
+    name can turn down every face in the stored plane, and a later tier answers."""
+    body = place * _stepped()
+    draw = random.Random(seed)
+    piece = ["/" + digit * 32 for digit in "abc"]
+    kinds: list[Callable[[], str | None]] = [
+        lambda: None,
+        lambda: "f0" + draw.choice(piece),
+        lambda: "f1" + draw.choice(piece),
+        lambda: FaceName("f2", frozenset(), former="f0"),
+        lambda: "f1",
+    ]
+    names = [draw.choice(kinds)() for _ in body.faces()]
+    records, tiers = planar_faces(body, names), set[str]()
+    for sig in [record.signature for record in records]:
+        for target in _near_misses(sig):
+            for name in ("f0", "f1", "f0" + piece[0], "gone"):
+                wanted = target.model_copy(update={"topo_name": name})
+                answer = match_face_records_tiered(records, wanted)
+                assert PlanarCandidates(body, names).match(wanted) == answer
+                tiers.add(answer[1])
     assert tiers == {"exact", "named", "durable"}
 
 

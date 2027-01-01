@@ -165,9 +165,27 @@ class SectionEdges:
     cuts: list[CutEdge]
     hole_rims: list[bool | None] = field(default_factory=list["bool | None"])
     round_walls: list[bool] = field(default_factory=list[bool])
+    #: The same edges by the names :attr:`FaceIdentities.carried` tells.
+    carried: SectionEdges | None = None
 
     def resolve(self, target: EdgeSignature, need: Need) -> CutEdge:
-        """The cut edge *target* names today, for a dimension that takes *need*.
+        """The cut edge *target* names today, for a dimension that takes *need*. One
+        stored under a carried name is found only exactly where it was."""
+        try:
+            return self._named(target, need)
+        except SubshapeUnresolvedError:
+            if self.carried is None:
+                raise
+            try:
+                was = self.carried._named(target, need)
+            except (SubshapeUnresolvedError, SubshapeAmbiguousError):
+                was = None
+            if was is None or not edge_signatures_match(was.signature, target):
+                raise
+            return next(cut for cut in self.cuts if cut.index == was.index)
+
+    def _named(self, target: EdgeSignature, need: Need) -> CutEdge:
+        """:meth:`resolve`, by one set of names.
 
         Raises:
             SubshapeUnresolvedError: the section no longer has it.
@@ -303,7 +321,21 @@ def section_edges(
             originals[i] = original
             signatures[i] = body_signatures[original]
 
-    made = SectionEdges(axis, offset, identities, signatures, named)
+    was = identities.carried
+    carried = (
+        None
+        if was is None
+        else SectionEdges(
+            axis,
+            offset,
+            was,
+            signatures,
+            _name_cuts(cuts, remaining, position, index, was),
+        )
+    )
+    made = SectionEdges(
+        axis, offset, identities, signatures, named, [], [], carried=carried
+    )
     rims = hole_rims(body)
     walls = [False] * len(edges)
     hollow: list[bool | None] = [None] * len(edges)

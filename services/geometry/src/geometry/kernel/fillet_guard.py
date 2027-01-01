@@ -78,7 +78,7 @@ from OCP.TopTools import (
 )
 
 from geometry.kernel.export import export_step_bytes
-from geometry.kernel.naming import interior_points
+from geometry.kernel.face_overlap import interior_points
 from geometry.kernel.occt_lists import items_of
 from geometry.kernel.provenance import explore_faces
 from geometry.kernel.tolerances import KERNEL_LINEAR_TOL_MM

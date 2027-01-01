@@ -42,7 +42,13 @@ from geometry.kernel import (
     extrude_face,
     resolve_edge_durable,
 )
-from geometry.kernel.naming import EdgeEnds, EndNames, OpHistory
+from geometry.kernel.naming import (
+    EdgeEnds,
+    EndNames,
+    OpHistory,
+    carried,
+    ends_on,
+)
 from geometry.kernel.tolerances import KERNEL_LINEAR_TOL_MM
 from geometry.sheet_metal import (
     BendProvenance,
@@ -226,7 +232,7 @@ def _fold_flange_off_edge(
             width_mm=width_mm,
             offset_mm=offset_mm,
             history=history,
-            end_names=ends.of(edge),
+            end_names=[(at, carried(name)) for at, name in ends.of(edge)],
             offset_from=offset_from,
         )
     except EdgeFlangeEdgeError as exc:
@@ -313,7 +319,7 @@ def _offset_end(
     if durable_edge_match(current, stored):
         return None
     anchor = stored.end_a_topo_name
-    hits = [] if anchor is None else [at for at, name in ends if name == anchor]
+    hits = [] if anchor is None else [at for at, name in ends if ends_on(name, anchor)]
     if len(hits) == 1:
         return hits[0]
     return (

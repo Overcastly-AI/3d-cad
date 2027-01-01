@@ -43,6 +43,7 @@ from build123d import (
 from geometry.features.evaluate import reset_rebuild_cache
 from geometry.harness import evaluate_model, load_model_request
 from geometry.kernel import measure_shape
+from geometry.kernel.faces import face_signature_dto
 from geometry.schemas import ShapeProperties
 from loft_wire.features import EvaluateTreeRequest
 
@@ -175,16 +176,28 @@ def test_the_edit_back_and_beyond_rebuilds_from_the_same_stored_names() -> None:
         assert rebuilt.body.volume == pytest.approx(_closed_form(width), abs=1e-6)
 
 
-def test_a_forged_name_cannot_override_the_geometric_tiers() -> None:
-    """A stored name only ever breaks a tie the geometric tiers found, or
-    stands in when they find nothing. Forging the hole's name to Edge
-    flange1's TIP (not among the faces the geometric tiers admit) leaves the
-    ambiguity exactly as without a name."""
-    tree = revised(authored_tree(AUTHORED_W), REVISED_W)
-    sig = tree[6]["feature"]["params"]["face"]["selector"]["signature"]
-    sig["topo_name"] = f"{B.FLANGE1_ID}:tip"
-    forged = evaluate(tree, 11)
-    assert statuses(forged)[-1] == ("7c07", "error", "subshape_ambiguous")
+def test_the_name_decides_the_face_whatever_the_stored_shape_says() -> None:
+    """The name comes first (FACE-REF-JUMP): the shape is stale after an edit.
+    With Edge flange1's TIP as the stored name, the hole is the one a direct
+    pick of the tip makes, not a tie between the faces the old shape fits."""
+    tip = f"{B.FLANGE1_ID}:tip"
+
+    def drilled(signature: dict[str, Any], version: int) -> tuple[str, Any]:
+        tree = revised(authored_tree(AUTHORED_W), REVISED_W)
+        face = tree[6]["feature"]["params"]["face"]
+        face["selector"]["signature"] = signature
+        return _artifact(tree, version)
+
+    before = evaluate(revised(authored_tree(AUTHORED_W), REVISED_W)[:6], 12)
+    names = before.face_names()
+    picked = face_signature_dto(before.body.faces()[names.index(tip)], tip)
+    assert picked is not None
+    stale = revised(authored_tree(AUTHORED_W), REVISED_W)[6]["feature"]["params"]
+    signature = {**stale["face"]["selector"]["signature"], "topo_name": tip}
+    named_hash, named = drilled(signature, 13)
+    direct_hash, direct = drilled(picked.model_dump(mode="json"), 14)
+    assert named_hash == direct_hash
+    assert named.properties == direct.properties
 
 
 # --- an edge turned past square: the ends must not swap (review 2026-10-01) -------

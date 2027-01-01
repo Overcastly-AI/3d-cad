@@ -6,8 +6,13 @@ and ABSENT whenever the history does not pin one face or edge. Each of those is
 a test here. The end-to-end revision lives in ``test_design_intent_enclosure.py``.
 """
 
+# pyright: reportPrivateUsage=false, reportUnknownVariableType=false
+# pyright: reportUnknownMemberType=false, reportUnknownArgumentType=false
+
+import dataclasses
 import importlib.util
 import uuid
+from dataclasses import replace
 from pathlib import Path
 from types import ModuleType
 from typing import Any
@@ -16,6 +21,7 @@ import pytest
 from build123d import Edge, Face, GeomType, Plane, Solid, Wire
 from geometry.features.evaluate import reset_rebuild_cache
 from geometry.features.state import EvaluationState
+from geometry.kernel.face_overlap import Region
 from geometry.kernel.faces import (
     match_face_records_tiered,
     planar_faces,
@@ -24,12 +30,14 @@ from geometry.kernel.fork import fork_shapes
 from geometry.kernel.naming import (
     BodyNames,
     FaceName,
+    _Entry,
+    _geom_of,
     carry_names,
     edge_name,
     edge_names,
     face_name,
 )
-from geometry.kernel.provenance import CopiedFaces
+from geometry.kernel.provenance import CopiedFaces, surface_key
 from loft_wire.features import PlanarFaceSignature
 
 _BUILDER_PATH = Path(__file__).resolve().parent / "_enclosure_builder.py"
@@ -131,6 +139,39 @@ def test_a_copy_finds_names_that_are_not_in_face_order() -> None:
         assert set(names.face_names(body)) - {None} == {n for _, n in shuffled}
     other = CopiedFaces.of(body, Solid.make_cylinder(3.0, 5.0))
     assert BodyNames.of_pairs(pairs).fork(other).face_names(copy) == [None] * 6
+
+
+def test_a_copy_keeps_everything_known_of_a_face() -> None:
+    """Every field of an entry, so one added later cannot be left behind."""
+    body = Solid.make_box(10.0, 20.0, 30.0)
+    copy = fork_shapes([body]).shapes[0]
+    entries = [
+        _Entry(
+            face.wrapped,
+            f"a{i}/{'0' * 32}",
+            None if i == 0 else surface_key(face),
+            geom=_geom_of(face.wrapped) if i == 0 else None,
+            base=f"a{i}",
+            aliases=frozenset({f"b{i}"}),
+            regions={f"b{i}": (Region.kept(face.wrapped),)},
+            outlived=True,
+            past=frozenset({("body", f"a{i}")}),
+        )
+        for i, face in enumerate(body.faces())
+    ]
+    for field in dataclasses.fields(_Entry):
+        blank = field.default, None, frozenset(), {}
+        assert any(getattr(e, field.name) not in blank for e in entries), field.name
+    described = BodyNames.of_pairs((face, "copy") for face in body.faces())
+    names = BodyNames(entries, described, "body")
+    made = names.fork(CopiedFaces.of(body, copy))
+    assert made._noted == "body"
+    assert made.copies is not None
+    assert made.copies.face_names(copy) == ["copy"] * 6
+    for old, new, twin in zip(names._entries, made._entries, copy.faces(), strict=True):
+        assert new.face.IsSame(twin.wrapped)
+        assert (new.geom is None) == (old.geom is None)
+        assert replace(new, face=old.face, geom=old.geom) == old
 
 
 # --- stability across the edit ----------------------------------------------------
@@ -250,10 +291,10 @@ def test_a_face_pair_meeting_along_two_edges_names_neither_edge() -> None:
     assert sum(n is not None for n in named) == 4
 
 
-def test_a_name_that_disagrees_with_the_geometric_tiers_yields_to_them() -> None:
-    """Doubt is refusal: when the geometric tiers find a face and the named
-    face is another one, the geometric answer stands (as it would with no
-    name). With no geometric answer, the name decides."""
+def test_a_name_outranks_the_geometric_tiers() -> None:
+    """When the geometric tiers find a face and the named face is another one, the
+    named face is the picked one (FACE-REF-JUMP). A name no face holds is a face
+    that is gone, not the face standing where it was."""
     box = Solid.make_box(40, 20, 10)
     names = _box_names(box)
     records = planar_faces(box, names)
@@ -264,8 +305,10 @@ def test_a_name_that_disagrees_with_the_geometric_tiers_yields_to_them() -> None
         update={"area_mm2": top.signature.area_mm2 * 0.5, "topo_name": bottom.name}
     )
     matches, tier = match_face_records_tiered(records, moved)
-    assert [m.index for m in matches] == [top.index]
-    assert tier == "durable"
+    assert [m.index for m in matches] == [bottom.index]
+    assert tier == "named"
+    gone = moved.model_copy(update={"topo_name": "f:gone"})
+    assert match_face_records_tiered(records, gone)[0] == []
     # A plane no tier can reach: only the name finds it.
     lost = PlanarFaceSignature.model_validate(
         {
@@ -288,7 +331,7 @@ def test_a_name_that_disagrees_with_the_geometric_tiers_yields_to_them() -> None
     assert matches == []
 
 
-def test_a_name_held_by_two_faces_is_no_evidence() -> None:
+def test_a_name_held_by_two_faces_never_picks_one() -> None:
     box = Solid.make_box(40, 20, 10)
     names = ["dup", "dup", *[f"f{i}" for i in range(2, 6)]]
     records = planar_faces(box, names)
@@ -303,7 +346,7 @@ def test_a_name_held_by_two_faces_is_no_evidence() -> None:
         }
     )
     matches, _tier = match_face_records_tiered(records, lost)
-    assert matches == []
+    assert [m.index for m in matches] == [0, 1]  # ambiguous for every caller
 
 
 def test_signatures_without_names_resolve_exactly_as_before() -> None:
@@ -719,10 +762,13 @@ def test_every_bracket_face_is_named_and_no_name_is_held_twice() -> None:
     flange1 = sorted(
         n for n in names if n is not None and n.startswith(f"{BR.FLANGE1_ID}:")
     )
-    assert flange1 == [
+    # The fold's end is flush with the base flange's side. Where the relief cut the
+    # side off, what is left of that joined face is the fold's own end.
+    side = face_name(BR.BASE_ID, "side:e3")
+    assert flange1 == sorted(
         face_name(BR.FLANGE1_ID, role)
-        for role in ("bend_inner", "bend_outer", "inner", "outer", "tip")
-    ]
+        for role in ("bend_inner", "bend_outer", f"cap:{side}", "inner", "outer", "tip")
+    )
     # Edge flange3's edge ends on Edge flange1's and Edge flange2's bends.
     reliefs = sorted(n for n in names if n is not None and ":relief:" in n)
     assert reliefs == sorted(
