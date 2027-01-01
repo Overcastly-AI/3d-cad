@@ -8,6 +8,7 @@ import { nullStorage } from "../auth/storage";
 import {
   executeHistoryStep,
   HISTORY_STEP_FALLBACK,
+  HISTORY_STEP_UNANSWERED,
   type HistoryStepPorts,
 } from "./historyStep";
 
@@ -83,6 +84,18 @@ describe("executeHistoryStep", () => {
       message: "gateway exploded",
     });
     expect(p.resync).not.toHaveBeenCalled();
+  });
+
+  it("no answer at all: reads the document again, and says it may be done", async () => {
+    const lost = () => Promise.reject(new TypeError("Failed to fetch"));
+    for (const resync of [vi.fn(), vi.fn(lost)]) {
+      const p = ports({ run: vi.fn(lost), resync });
+      await expect(executeHistoryStep("undo", p)).resolves.toEqual({
+        kind: "failed",
+        message: HISTORY_STEP_UNANSWERED.undo,
+      });
+      expect(resync).toHaveBeenCalledOnce();
+    }
   });
 
   it("a messageless / non-Error failure falls back per step", async () => {

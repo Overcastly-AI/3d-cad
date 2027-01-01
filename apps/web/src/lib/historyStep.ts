@@ -11,7 +11,9 @@
  *      the echoed document, NO re-evaluate) from a real restore (hygiene +
  *      resync through the SAME post-mutation refresh path every save uses),
  *   4. a stale write (typed error) → quiet resync, never a scary banner,
- *   5. anything else → an honest failure message for the history-error alert.
+ *   5. no answer at all (fetch's TypeError) → the step may be stored: resync,
+ *      and say so, or the page would stay at the version before it,
+ *   6. anything else → an honest failure message for the history-error alert.
  *
  * Only the PORTS differ per document type (version field, endpoints, query
  * keys, hygiene), so those are parameters; the page keeps a thin wrapper that
@@ -78,6 +80,12 @@ export const HISTORY_STEP_FALLBACK: Record<HistoryStep, string> = {
   redo: "The edit could not be redone.",
 };
 
+/** Said when the step was sent and no answer came: it may have been done. */
+export const HISTORY_STEP_UNANSWERED: Record<HistoryStep, string> = {
+  undo: "No answer came to that undo, so it may have been done already. Look before you press it again.",
+  redo: "No answer came to that redo, so it may have been done already. Look before you press it again.",
+};
+
 /** Run one undo/redo step through the shared sequence. Never throws. */
 export async function executeHistoryStep<TDoc>(
   step: HistoryStep,
@@ -85,12 +93,24 @@ export async function executeHistoryStep<TDoc>(
 ): Promise<HistoryStepOutcome> {
   const owner = ports.owner();
   const outlived = () => ports.owner() !== owner;
+  // Best-effort: this function never throws, and a failed refetch re-triggers
+  // on the next interaction.
+  const resync = async () => {
+    try {
+      await ports.resync();
+    } catch {
+      // Swallowed on purpose (above).
+    }
+  };
+  let sent = false;
   try {
     const expected = await ports.version();
     // The version read can be a refetch: a switch that landed during it must
     // not send the old user's step at all (review N2 on 5acb08e).
     if (outlived()) return { kind: "abandoned" };
+    sent = true;
     const doc = await ports.run(step, expected);
+    sent = false;
     if (outlived()) return { kind: "abandoned" };
     if (ports.versionOf(doc) === expected) {
       ports.adoptNoOp(doc);
@@ -101,18 +121,14 @@ export async function executeHistoryStep<TDoc>(
   } catch (error) {
     if (outlived()) return { kind: "abandoned" };
     if (ports.isStale(error)) {
-      // Best-effort resync: the step WAS stale regardless of whether the
-      // refetch settles, and this function's contract is never-throws (both
-      // ports today are invalidateQueries-based and can't reject, but a future
-      // port must not be able to break the contract).
-      try {
-        await ports.resync();
-      } catch {
-        // Swallow — a failed refetch re-triggers on the next interaction.
-      }
+      await resync();
       return { kind: "stale" };
     }
-    // A transient network/server failure: the document is unchanged
+    if (sent && error instanceof TypeError) {
+      await resync();
+      return { kind: "failed", message: HISTORY_STEP_UNANSWERED[step] };
+    }
+    // A failure the server answered with: the document is unchanged
     // server-side — say so honestly, never a silent busy flash.
     return {
       kind: "failed",
