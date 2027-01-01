@@ -113,6 +113,7 @@ from geometry.kernel.faces import (
     SubshapeAmbiguousError,
     SubshapeUnresolvedError,
     answers_to,
+    base_face_name,
     face_signature_dto,
     has_former,
     match_face_records_tiered,
@@ -120,7 +121,7 @@ from geometry.kernel.faces import (
     same_face_base,
 )
 from geometry.kernel.fillet_guard import tangent_chain
-from geometry.kernel.naming import edge_name, edge_names
+from geometry.kernel.naming import FaceName, edge_name, edge_names
 from geometry.kernel.occt_lists import items_of
 from geometry.kernel.resolution import ResolutionTally
 from geometry.kernel.seams import seam_map
@@ -972,11 +973,9 @@ def _match_edge_records(
     by_index = {r.index: n for r, n in zip(records, names, strict=True)}
     named = [r for r in records if by_index[r.index] == name]
     if not named:
-        # A merged face keeps one name in its edges' names and answers to others.
         answering = _answering(body, records, name, face_names)
-        here = [r for r in answering if _overlap_along(r.signature, target)]
-        by_index |= {r.index: name for r in here}
-        named = here if len(answering) == 1 else []
+        by_index |= {r.index: name for r in answering}
+        named = answering if len(answering) == 1 else []
     fits = geometric
     geometric = [r for r in fits if by_index[r.index] in (None, name)]
     known = any(by_index[r.index] == name for r in geometric)
@@ -1003,36 +1002,38 @@ def _match_edge_records(
     return geometric, tier
 
 
-def _overlap_along(candidate: EdgeSignature, target: EdgeSignature) -> bool:
-    """Whether a straight *candidate* has some of *target*'s extent along it. A face
-    joined of two answers to both names on every one of its edges; one further along
-    the line borders the part the edge was not picked on."""
-    start, end = _t(target.end_a), _t(target.end_b)
-    along = _unit(_sub(end, start))
-    if "line" not in (candidate.curve, target.curve) or along is None:
-        return True
-    ends = [
-        _dot3(_sub(_t(p), start), along) for p in (candidate.end_a, candidate.end_b)
-    ]
-    length = _dot3(_sub(end, start), along)
-    return min(length, max(ends)) - max(0.0, min(ends)) > _EDGE_POINT_TOL_MM
-
-
 def _answering(
     body: BodyShape,
     records: list[EdgeRecord],
     name: str,
     face_names: Sequence[str | None] | None,
 ) -> list[EdgeRecord]:
-    """The edges whose two faces answer to the faces of *name* by an alias."""
+    """The edges of *name*, where a face of it is now one length of a longer one: a
+    sweep's side along its whole path answers to its piece on each path curve.
+
+    No other merged name counts. Where two FEATURES are joined flush, the face answers
+    to both along all of its edges, the ones the pick was never near as well."""
     if face_names is None or not any(getattr(n, "aliases", None) for n in face_names):
         return []
-    pairs = face_name_pairs(body, [r.edge for r in records], face_names)
+    whole = [None if n is None else _own_lengths(n) for n in face_names]
+    pairs = face_name_pairs(body, [r.edge for r in records], whole)
     return [
         r
         for r, pair in zip(records, pairs, strict=True)
         if pair is not None and edge_name_agreement(pair, name) == "same"
     ]
+
+
+def _own_lengths(name: str) -> str:
+    """*name*, answering only to the lengths it was itself made of, or, where the
+    path is one curve and the face is called after that, to the whole side."""
+    if not isinstance(name, FaceName):
+        return name
+    of = base_face_name(name) + ":"
+    own = frozenset(
+        a for a in name.aliases if a.startswith(of) or of.startswith(a + ":")
+    )
+    return FaceName(str(name), own, parts=name.parts)
 
 
 def _strict_agreeing(
