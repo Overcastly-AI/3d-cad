@@ -974,8 +974,9 @@ def _match_edge_records(
     if not named:
         # A merged face keeps one name in its edges' names and answers to others.
         answering = _answering(body, records, name, face_names)
-        by_index |= {r.index: name for r in answering}
-        named = answering if len(answering) == 1 else []
+        here = [r for r in answering if _overlap_along(r.signature, target)]
+        by_index |= {r.index: name for r in here}
+        named = here if len(answering) == 1 else []
     fits = geometric
     geometric = [r for r in fits if by_index[r.index] in (None, name)]
     known = any(by_index[r.index] == name for r in geometric)
@@ -1000,6 +1001,21 @@ def _match_edge_records(
         # one may be gone, so the shape does not decide (as for a face).
         return fits, tier
     return geometric, tier
+
+
+def _overlap_along(candidate: EdgeSignature, target: EdgeSignature) -> bool:
+    """Whether a straight *candidate* has some of *target*'s extent along it. A face
+    joined of two answers to both names on every one of its edges; one further along
+    the line borders the part the edge was not picked on."""
+    start, end = _t(target.end_a), _t(target.end_b)
+    along = _unit(_sub(end, start))
+    if "line" not in (candidate.curve, target.curve) or along is None:
+        return True
+    ends = [
+        _dot3(_sub(_t(p), start), along) for p in (candidate.end_a, candidate.end_b)
+    ]
+    length = _dot3(_sub(end, start), along)
+    return min(length, max(ends)) - max(0.0, min(ends)) > _EDGE_POINT_TOL_MM
 
 
 def _answering(

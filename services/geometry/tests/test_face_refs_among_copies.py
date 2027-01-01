@@ -134,6 +134,10 @@ def _blocks(*blocks: Block) -> Tree:
         if of >= 0:
             only = {"kind": "features", "features": [_ref(int(10 * of + 3))]}
             scope = {"scope": only}
+        if kind == "mirror y":
+            plane = {"kind": "datum_plane", "plane": "XZ"}
+            out.append(_feature(n, "mirror", plane=plane, **scope))
+            continue
         if kind == "ring":
             about = {
                 "kind": "circular",
@@ -191,15 +195,53 @@ def _blocks(*blocks: Block) -> Tree:
             ),
             (4, 0, 4),
         ),
+        (
+            _blocks(
+                ("add", 5, 0, 0, 10, 8, 4),
+                ("row y", 8, 2, 0),
+                ("add", 0, 0, 0, 5, 8, 4),
+                ("cut", 0, 0, 2, 5, 8, 9),
+            ),
+            _blocks(
+                ("add", 5, 0, 0, 10, 8, 4),
+                ("row", 5, 3, 0),
+                ("add", 0, 0, 0, 5, 8, 4),
+                ("cut", 0, 0, 2, 4, 8, 9),
+            ),
+            (5, 8, 1),
+        ),
+        (
+            _blocks(
+                ("add", 0, 0, 0, 5, 6, 3),
+                ("mirror y", 0),
+                ("add", 5, 0, 0, 10, 3, 2),
+                ("add", 0, 0, 0, 5, 8, 4),
+            ),
+            _blocks(
+                ("add", 0, 0, 0, 5, 6, 3),
+                ("mirror y", 0),
+                ("add", 5, 0, 0, 10, 3, 2),
+                ("add", 5, 0, 0, 10, 8, 4),
+                ("add", 2, 0, 0, 5, 3, 3),
+            ),
+            (5, 0, 3.5),
+        ),
     ],
-    ids=["the floor is joined elsewhere", "one neighbor has no name"],
+    ids=[
+        "the floor is joined elsewhere",
+        "one neighbor has no name",
+        "a joined wall meets its neighbor higher up",
+        "a joined wall meets its neighbor lower down",
+    ],
 )
 def test_an_edge_that_is_gone_is_not_another_one(
     before: Tree, after: Tree, picked: tuple[float, float, float]
 ) -> None:
     """In the first, a level face elsewhere took the pocket's floor in and answers to
     its name, and had none of its edges. In the second, one neighbor is found by its
-    name alone and the other, which has none, by its shape: they meet elsewhere."""
+    name alone and the other, which has none, by its shape: they meet elsewhere. In the
+    last two, a wall joined of two answers to the picked edge's names on a stretch the
+    pick never covered."""
     old, new = evaluate(before), evaluate(after)
     assert _errors(old) == _errors(new) == []
     assert old.body is not None and new.body is not None
