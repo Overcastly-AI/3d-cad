@@ -57,7 +57,7 @@ describe("buildMirrorParams", () => {
     );
     expect(params).toEqual<MirrorParams>({
       plane: { kind: "datum_plane", plane: "XZ" },
-      scope: { kind: "body" },
+      scope: { kind: "body", whole: true },
     });
   });
 
@@ -66,7 +66,7 @@ describe("buildMirrorParams", () => {
       buildMirrorParams(DATUM_OPTION.spec, WHOLE_BODY),
     ).toEqual<MirrorParams>({
       plane: { kind: "feature", feature_id: "d1" },
-      scope: { kind: "body" },
+      scope: { kind: "body", whole: true },
     });
   });
 

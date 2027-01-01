@@ -368,6 +368,7 @@ export function PatternEditor({
               verb="pattern"
               mode={form.scope}
               features={form.scopeFeatures}
+              olderCut={form.olderCut}
               onChange={(scope) => set("scope", scope)}
               candidates={candidates}
               onFeaturesChange={(features) => set("scopeFeatures", features)}
@@ -399,7 +400,8 @@ export function PatternEditor({
                 className="-mt-1 font-body text-xs text-gauge"
                 data-testid="pattern-count-note"
               >
-                {form.scope === "features"
+                {form.scope === "features" ||
+                (form.scope === "older" && form.olderCut)
                   ? "Includes the original — a count of 3 makes 2 more."
                   : "Includes the seed body — a count of 3 makes 2 more."}
               </p>

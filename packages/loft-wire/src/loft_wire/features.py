@@ -101,6 +101,7 @@ from loft_wire.pattern_params import MAX_PATTERN_COUNT as MAX_PATTERN_COUNT
 from loft_wire.pattern_params import (
     MAX_PATTERN_SCOPE_FEATURES as MAX_PATTERN_SCOPE_FEATURES,
 )
+from loft_wire.pattern_params import WHOLE_BODY
 from loft_wire.pattern_params import AxisOriginRef as AxisOriginRef
 from loft_wire.pattern_params import CircularPatternParamsV1 as CircularPatternParamsV1
 from loft_wire.pattern_params import CylinderFaceAxisRef as CylinderFaceAxisRef
@@ -1060,17 +1061,15 @@ class DraftParamsV1(BaseModel):
 
 
 class MirrorBodyScope(BaseModel):
-    """``scope: {"kind": "body"}`` — reflect the CURRENT BODY (the v1 reading).
+    """``scope: {"kind": "body", "whole": true}`` — reflect the CURRENT BODY.
 
-    The v1 semantic, NAMED rather than implied (design §3.1): the mirror reflects
-    the body that exists at its point in the tree, cut-aware — when the active body
-    carries a recorded cut whose reflected tool still reaches it the mirror reflects
-    that REMOVAL, otherwise it reflects and unions the whole body. Kept verbatim
-    (§6.1): the shipped goldens' byte identity is STRUCTURAL, not measured, because
-    this scope dispatches to code the v2 work did not touch.
+    Without ``whole`` this is the v1 reading, kept verbatim (design §3.1, §6.1) and
+    cut-aware: when the active body carries a recorded cut whose reflected tool still
+    reaches it the mirror reflects that REMOVAL, otherwise the whole body.
     """
 
     kind: Literal["body"] = "body"
+    whole: bool = WHOLE_BODY
 
 
 class MirrorFeaturesScope(BaseModel):

@@ -740,11 +740,11 @@ could not be shown to be right.
   opening, an early edit and the pointer's edge list, on the tray (200 features), the
   gearbox (72) and a motor bracket (30).
 
-| CPU s, before -> after `items_of` | Open | Early edit | Edge list |
-| --- | --- | --- | --- |
-| Tray, 200 features | 8.9 -> 8.9 | 9.7 -> 8.9 (noise 8.5 to 13.7) | 0.67 -> 0.18 |
-| Gearbox, 72 | 2.70 -> 1.93 | 2.59 -> 1.61 | 0.21 -> 0.06 |
-| Bracket, 30 | 0.96 -> 0.97 | 0.97 -> 0.89 | 0.14 -> 0.03 |
+| CPU s, before -> after `items_of` | Open         | Early edit                     | Edge list    |
+| --------------------------------- | ------------ | ------------------------------ | ------------ |
+| Tray, 200 features                | 8.9 -> 8.9   | 9.7 -> 8.9 (noise 8.5 to 13.7) | 0.67 -> 0.18 |
+| Gearbox, 72                       | 2.70 -> 1.93 | 2.59 -> 1.61                   | 0.21 -> 0.06 |
+| Bracket, 30                       | 0.96 -> 0.97 | 0.97 -> 0.89                   | 0.14 -> 0.03 |
 
 Medians of three, both versions taking turns on a busy machine. The mesh ids are the
 same before and after.
@@ -1924,3 +1924,20 @@ step past the rollback bar is answered too, and the bar stays.
   is kept, so a pointer moving along the strip pays one feature per step.
 - **Cached by the features up to the step**, in the process, with meshes apart from
   those of open parts. A restart forgets them.
+
+## 42. "This body" is the whole body (PATTERN-BODY-AFTER-CUT)
+
+**Decision (2027-01-01).** A new pattern or mirror of This body copies the whole
+body and joins the copies, as Fusion 360 does. To copy a cut, name its feature.
+
+- **`scope.whole`** on the `body` scope says so. It is left out while false, so a
+  stored feature keeps its bytes, its digests and the older rule: a pattern right
+  after a cut, or a mirror of a body with a cut, copies that cut. Duplicated parts
+  copy the params, so they keep the rule too.
+- **Absent is never upgraded**, not even on a create over the API: a script that
+  leaves it out gets what it got before. The web writes it on every new feature.
+- **An old feature says so** in its editor ("Last cut") and can be switched there.
+  Saving without switching keeps the older rule.
+- **A join fills.** Where a copy's metal covers a hole, the hole is gone.
+- Checked by `body-pattern-and-mirror-after-cuts-54x60x10` and
+  `tests/test_whole_body_scope.py`.
