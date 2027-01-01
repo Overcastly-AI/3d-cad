@@ -29,10 +29,8 @@ interface Stored {
   angle: number;
 }
 
-const server = vi.hoisted(() => ({
-  call: (_name: string, ..._args: never[]): Promise<never> =>
-    Promise.reject(new Error("no server")),
-}));
+type Call = (name: string, ...args: never[]) => Promise<never>;
+const server = vi.hoisted(() => ({ call: null as unknown as Call }));
 vi.mock("../api/assemblies", async (original) => {
   const to =
     (name: string) =>
