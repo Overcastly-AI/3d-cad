@@ -763,6 +763,8 @@ without work.
 - DIM-ARC-END: a point-to-point dimension on an arc's end, made through the API, can measure from the arc's other end (`_endpoint`, `drawings/measure.py`); take the end nearest the stored point.
 - COPY-SKIN: a copy more than 0.01 mm under its face, from a roughly typed API direction, is closed by a thin skin.
 - COPY-SKIN-EXTRUDE: an extruded cut's copy a hair under its face leaves a skin over it; holes no longer do (`kernel/tool_ends.py`).
+- GRID-PITCH: the ground grid is a fixed 25 mm, so a large fitted part shows few lines; step the pitch with zoom (1-2-5, or inch fractions by the unit setting).
+- FIT-ROD-END: a part over about 1,600 times longer than thick (20 m x 12 mm) should lose its end face seen end-on in perspective: the near plane has a 20 mm floor (`projection.ts`; calculated, not run).
 - RELIEF-REACH: a corner relief cuts from the base to the body's box, so it could reach sheet folded back under the base (read, not reproduced).
 - PERF-LOCAL-REMAINING: at 200 features a local hole costs about 114 ms, fillets 226 ms, publish 1.8 s (RESEARCH §15b).
 - PERF-LOCAL-SCOPE: `boolean`, mirror and pattern still use the whole-body boolean.
@@ -771,6 +773,8 @@ without work.
 - GEAR-LOFT-CUT-COST: the ruled helical gear takes 3.6-19 s (RESEARCH §15b).
 - BIG-PART-MESH: a real imported part's mesh payload is 142 MB; quantize or compress.
 - REBUILD-TIME-LIMIT-REPEAT: a feature that fails on a time limit is not cached, so its part is rebuilt slowly at every open.
+- STEP-SHAPE-TIME-LIMIT: a feature that hits its time limit makes every later hover on the timeline run it again.
+- STEP-SHAPE-S3-CHECK: with the S3 store, each cached hover answer downloads its meshes only to check that they exist.
 - ADMISSION-ONE-USER-FILLS: one user's heavy jobs can take all 8 places in a worker's queue; cap them per user.
 - ADMISSION-CACHED-COLD: cached and cold rebuilds share an average, so a cold burst looks cheap and times out.
 - STALE-OVERLAY: superseded overlay, measure and drawing requests are not aborted.

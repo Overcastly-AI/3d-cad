@@ -2,12 +2,14 @@
 (:mod:`documents.step_shapes`). Same database posture as test_evaluation_request.py.
 """
 
+# pyright: reportPrivateUsage=false
+
 import uuid
 from collections.abc import Iterator
 from typing import Any
 
 import pytest
-from documents import custom_features
+from documents import custom_features, features, step_shapes
 from documents.main import DocumentsSettings, build_app
 from fastapi.testclient import TestClient
 from loft_plugins import PluginRegistry
@@ -119,6 +121,23 @@ def test_unknown_and_foreign_ids_are_a_404(client: TestClient) -> None:
         assert client.get(url.format(part, step), headers=who).status_code == 404
     unsigned = client.get(url.format(part_id, ids[0]))
     assert unsigned.status_code in (401, 422)
+
+
+def test_a_step_deleted_between_the_two_reads_is_a_404(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    part_id, ids = _part(client, 2)
+    read = features._ordered_features
+
+    async def without_the_step(*args: Any) -> list[Any]:
+        return [row for row in await read(*args) if str(row.id) != ids[1]]
+
+    monkeypatch.setattr(step_shapes, "_ordered_features", without_the_step)
+    response = client.get(
+        f"/api/v1/parts/{part_id}/features/{ids[1]}/shape-request", headers=OWNER
+    )
+    assert response.status_code == 404, response.text
+    assert response.json()["error"]["code"] == "feature_not_found"
 
 
 def test_a_custom_feature_is_one_step(

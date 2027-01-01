@@ -71,6 +71,7 @@ import {
   type CameraSpacePoint,
   type Rect,
 } from "./fitFraming";
+import type { Framing } from "./fitPlacement";
 
 /**
  * Plane-pick vantage floor (mm) — the studio iso the shell opens with, for a
@@ -111,14 +112,21 @@ export function boxCornersInCameraAxes(
   return corners;
 }
 
-/** The canvas rect and the rect the chrome leaves free, for a viewport node. */
-export function framingOf(
-  container: Element | null,
-): { canvas: Rect; free: Rect } | null {
+/** Between the model and a panel's edge, where a fit has no margin to give. */
+const EDGE_GAP_PX = 2;
+
+/** What a fit reads of the chrome, for a viewport node. */
+export function framingOf(container: Element | null): Framing | null {
   if (container === null) return null;
-  const { canvas, obstructions } = measureChrome(container, "fit");
+  const { canvas, obstructions } = measureChrome(container, "panels");
   if (canvas.width <= 0 || canvas.height <= 0) return null;
-  return { canvas, free: unobstructedRect(canvas, obstructions) };
+  const cards = measureChrome(container, "cards").obstructions;
+  return {
+    canvas,
+    free: unobstructedRect(canvas, obstructions),
+    panels: unobstructedRect(canvas, obstructions, EDGE_GAP_PX),
+    cards: unobstructedRect(canvas, cards, EDGE_GAP_PX),
+  };
 }
 
 export interface PlanePickStandoff {

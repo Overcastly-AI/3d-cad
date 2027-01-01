@@ -391,4 +391,97 @@ test.describe("the right panel of an assembly", () => {
     );
     await expect(card(page, "without")).toHaveCount(0);
   });
+
+  for (const [width, height] of [
+    [1280, 800],
+    [1440, 900],
+  ] as const)
+    test(`keeps its words and its view tabs whole at ${width}`, async ({
+      page,
+    }) => {
+      await page.setViewportSize({ width, height });
+      const { token } = await seedSession(page);
+      const headers = { Authorization: `Bearer ${token}` };
+      const { id } = await createPartViaApi(page, token, "Block");
+      await new PartWriter(page, token, id).extrude(
+        "Block",
+        rectangleSketch(0, 0, 20, 20),
+        20,
+      );
+      const top = await page.request.post("/api/v1/assemblies", {
+        data: { name: "Top" },
+        headers,
+      });
+      const assembly = ((await top.json()) as { id: string }).id;
+      const placed = await page.request.post(
+        `/api/v1/assemblies/${assembly}/instances`,
+        {
+          data: {
+            name: "Block",
+            ref_document_id: id,
+            ref_document_kind: "part",
+            grounded: true,
+            placement: {
+              position: { x: 0, y: 0, z: 0 },
+              orientation: { x: 0, y: 0, z: 0, w: 1 },
+            },
+            expected_version: 0,
+          },
+          headers,
+        },
+      );
+      expect(placed.ok(), await placed.text()).toBe(true);
+      await page.goto(`/assemblies/${assembly}`);
+      await page.locator('[data-testid^="instance-select-"]').first().click();
+      const material = card(page, "material");
+      await expect(material).toContainText("None. Set it in the part.", {
+        timeout: 120_000,
+      });
+      await shot(page, `whole-${width}`);
+
+      // No line of the note starts or ends inside a word.
+      const broken = await material.evaluate((row) => {
+        const text = row.lastElementChild!.firstChild as Text;
+        const top = (at: number) => {
+          const range = document.createRange();
+          range.setStart(text, at);
+          range.setEnd(text, at + 1);
+          return range.getBoundingClientRect().top;
+        };
+        return [...text.data].flatMap((letter, at) =>
+          at > 0 &&
+          letter !== " " &&
+          text.data[at - 1] !== " " &&
+          Math.abs(top(at) - top(at - 1)) > 2
+            ? [text.data.slice(0, at)]
+            : [],
+        );
+      });
+      expect(broken).toEqual([]);
+
+      const clash = page.getByTestId("inspector-view-clash");
+      const fold = (await page
+        .getByTestId("panel-collapse-inspector")
+        .boundingBox())!;
+      expect((await clash.boundingBox())!.y).toBeGreaterThanOrEqual(
+        fold.y + fold.height,
+      );
+
+      // A short window gives the panel its scroll bar.
+      await page.setViewportSize({ width, height: 480 });
+      const bar = page.getByTestId("scroll-travel").filter({ visible: true });
+      await expect(bar).toHaveCount(1);
+      await shot(page, `whole-scrolls-${width}`);
+      const group = (await clash.locator("..").boundingBox())!;
+      expect(group.x + group.width).toBeLessThanOrEqual(
+        (await bar.boundingBox())!.x,
+      );
+      const cut = await clash.evaluate((last) =>
+        [...last.parentElement!.children]
+          .map((tab) => tab.querySelector("span")!)
+          .filter((word) => word.scrollWidth > word.clientWidth)
+          .map((word) => word.textContent),
+      );
+      expect(cut).toEqual([]);
+    });
 });
