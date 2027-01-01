@@ -341,6 +341,33 @@ test("Ctrl+Z is not lost while the server is slow to answer", async ({
   await page.unroute(read);
 });
 
+test("an undo whose answer is lost is shown as the server has it", async ({
+  page,
+}) => {
+  const unit = await open(page);
+  const feet = row(page, /^Rubber foot, 4 of them/);
+  const before = await stored(page, unit);
+  await feet.click({ button: "right" });
+  await page.getByTestId("copies-ctx-remove").click();
+  await expect(feet).toHaveCount(0, { timeout: 15_000 });
+  await waitForSolved(page);
+
+  // Done by the server, and the connection drops before it can say so.
+  await page.route(
+    /\/undo$/,
+    async (route) => {
+      await route.fetch();
+      await route.abort("connectionreset");
+    },
+    { times: 1 },
+  );
+  await page.keyboard.press("Control+z");
+  await expect(feet).toBeVisible({ timeout: 15_000 });
+  await expect(page.getByText("No answer came to that undo")).toBeVisible();
+  await waitForSolved(page);
+  expect((await stored(page, unit)).instances).toEqual(before.instances);
+});
+
 test("F2 renames a component, never over another window's name", async ({
   page,
 }) => {
