@@ -230,6 +230,20 @@ describe("a rename", () => {
     expect(asked).toHaveLength(1);
   });
 
+  it("does not keep a build that a moved link has made out of date", async () => {
+    const { client, view, shown } = await page();
+    // The link's new value is stored without a new version.
+    act(() => void client.invalidateQueries({ queryKey: ["evaluate", "p"] }));
+    await waitFor(() => expect(asked).toHaveLength(2));
+    keepBuild(client, "p", 1, 2);
+    server.version = 2;
+    act(() => void view.result.current.writes.refreshTreeAndBody());
+    await waitFor(() => expect(asked).toHaveLength(3));
+    await act(async () => asked[2]!.answer(built(2)));
+    await waitFor(() => expect(shown()).toBe(2));
+    expect(view.result.current.built?.mesh_glb_id).toBe("mesh-2");
+  });
+
   it("over another window's change rebuilds that change", async () => {
     const { client, view } = await page();
     // The rename went in at 2, which this window never built.
