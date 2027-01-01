@@ -3588,6 +3588,28 @@ export interface components {
             name?: string | null;
         };
         /**
+         * ComponentHold
+         * @description Where a component is held: a flat face of another component.
+         */
+        ComponentHold: {
+            /** @description The face, in its part's frame, and the occurrence that has it (a component of this assembly, or a part inside a sub-assembly) */
+            face: components["schemas"]["MateFaceRef"];
+            /**
+             * Gap Mm
+             * @description From the face to the held component's origin, along the face's outward normal (mm). It never changes; the place along the normal does.
+             * @default 0
+             */
+            gap_mm: number;
+            /**
+             * Host Part Id
+             * Format: uuid
+             * @description The part the occurrence placed when the face was picked: another part there is an error, never a face by guess
+             */
+            host_part_id: string;
+            /** @description The held component's last good place, in the host part's frame */
+            place: components["schemas"]["Placement"];
+        };
+        /**
          * ComponentMirror
          * @description Reflect ``seed_instance_ids`` about ``plane`` (see the module docstring).
          *
@@ -5689,6 +5711,8 @@ export interface components {
              * @default false
              */
             grounded: boolean;
+            /** @description The face this component is held on, if any: it then moves with that component, and `placement` is only where it stands without it */
+            hold?: components["schemas"]["ComponentHold"] | null;
             /**
              * Instance Id
              * Format: uuid

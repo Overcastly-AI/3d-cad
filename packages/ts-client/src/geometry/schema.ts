@@ -2250,6 +2250,28 @@ export interface components {
             kind: "collinear";
         };
         /**
+         * ComponentHold
+         * @description Where a component is held: a flat face of another component.
+         */
+        ComponentHold: {
+            /** @description The face, in its part's frame, and the occurrence that has it (a component of this assembly, or a part inside a sub-assembly) */
+            face: components["schemas"]["MateFaceRef"];
+            /**
+             * Gap Mm
+             * @description From the face to the held component's origin, along the face's outward normal (mm). It never changes; the place along the normal does.
+             * @default 0
+             */
+            gap_mm: number;
+            /**
+             * Host Part Id
+             * Format: uuid
+             * @description The part the occurrence placed when the face was picked: another part there is an error, never a face by guess
+             */
+            host_part_id: string;
+            /** @description The held component's last good place, in the host part's frame */
+            place: components["schemas"]["Placement"];
+        };
+        /**
          * ComponentMirror
          * @description Reflect ``seed_instance_ids`` about ``plane`` (see the module docstring).
          *
@@ -5143,6 +5165,11 @@ export interface components {
             /** @description Remaining DOF + offending mate ids; None for a clean well_constrained solve (design §2.4) */
             diagnosis?: components["schemas"]["AssemblySolveDiagnosis"] | null;
             /**
+             * Holds
+             * @description Each component of this assembly held on a face: found, or why not. The placements above already follow. Omitted while empty.
+             */
+            holds?: components["schemas"]["HoldStatus"][];
+            /**
              * In Context
              * @description Each in-context link whose context is this assembly (ASM-A3-IN-CONTEXT): resolved, or why not. The meshes above already use the resolved values. Omitted while empty.
              */
@@ -5439,6 +5466,8 @@ export interface components {
              * @default false
              */
             grounded: boolean;
+            /** @description The face this component is held on, if any: it then moves with that component, and `placement` is only where it stands without it */
+            hold?: components["schemas"]["ComponentHold"] | null;
             /**
              * Instance Id
              * Format: uuid
@@ -6263,6 +6292,43 @@ export interface components {
         HTTPValidationError: {
             /** Detail */
             detail?: components["schemas"]["ValidationError"][];
+        };
+        /**
+         * HoldStatus
+         * @description How one component's hold resolved. ``error`` keeps its last good place.
+         */
+        HoldStatus: {
+            /**
+             * Changed
+             * @description Whether `place` differs from the one sent
+             * @default false
+             */
+            changed: boolean;
+            /**
+             * Host Instance Id
+             * Format: uuid
+             * @description The occurrence it is held on
+             */
+            host_instance_id: string;
+            /**
+             * Instance Id
+             * Format: uuid
+             * @description The held component
+             */
+            instance_id: string;
+            /** Message */
+            message?: string | null;
+            /** @description Its place in the host part's frame */
+            place: components["schemas"]["Placement"];
+            /** @description The same place in the assembly */
+            placement: components["schemas"]["Placement"];
+            /** Reason */
+            reason?: ("host_missing" | "host_replaced" | "host_failed" | "face_gone" | "face_tilted" | "face_split" | "cycle") | null;
+            /**
+             * State
+             * @enum {string}
+             */
+            state: "ok" | "error";
         };
         /**
          * HoleBlindDepth

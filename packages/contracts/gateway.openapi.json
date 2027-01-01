@@ -3024,6 +3024,38 @@
         "title": "ComponentCreate",
         "type": "object"
       },
+      "ComponentHold": {
+        "description": "Where a component is held: a flat face of another component.",
+        "properties": {
+          "face": {
+            "$ref": "#/components/schemas/MateFaceRef",
+            "description": "The face, in its part's frame, and the occurrence that has it (a component of this assembly, or a part inside a sub-assembly)"
+          },
+          "gap_mm": {
+            "default": 0.0,
+            "description": "From the face to the held component's origin, along the face's outward normal (mm). It never changes; the place along the normal does.",
+            "title": "Gap Mm",
+            "type": "number"
+          },
+          "host_part_id": {
+            "description": "The part the occurrence placed when the face was picked: another part there is an error, never a face by guess",
+            "format": "uuid",
+            "title": "Host Part Id",
+            "type": "string"
+          },
+          "place": {
+            "$ref": "#/components/schemas/Placement",
+            "description": "The held component's last good place, in the host part's frame"
+          }
+        },
+        "required": [
+          "face",
+          "host_part_id",
+          "place"
+        ],
+        "title": "ComponentHold",
+        "type": "object"
+      },
       "ComponentMirror": {
         "description": "Reflect ``seed_instance_ids`` about ``plane`` (see the module docstring).\n\nA seed listed in ``opposite_hand_instance_ids`` gets an opposite-hand\nversion; every other seed gets a mirrored copy of itself.",
         "properties": {
@@ -8806,6 +8838,15 @@
             ],
             "description": "Remaining DOF + offending mate ids; None for a clean well_constrained solve (design \u00a72.4)"
           },
+          "holds": {
+            "description": "Each component of this assembly held on a face: found, or why not. The placements above already follow. Omitted while empty.",
+            "items": {
+              "$ref": "#/components/schemas/HoldStatus"
+            },
+            "maxItems": 1000,
+            "title": "Holds",
+            "type": "array"
+          },
           "in_context": {
             "description": "Each in-context link whose context is this assembly (ASM-A3-IN-CONTEXT): resolved, or why not. The meshes above already use the resolved values. Omitted while empty.",
             "items": {
@@ -9438,6 +9479,17 @@
             "title": "Grounded",
             "type": "boolean"
           },
+          "hold": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ComponentHold"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The face this component is held on, if any: it then moves with that component, and `placement` is only where it stands without it"
+          },
           "instance_id": {
             "description": "Instance identity (result keying)",
             "format": "uuid",
@@ -9539,6 +9591,17 @@
             "description": "Fix this instance at its placement (0 DOF) \u2014 the solver anchor; an assembly with none grounded floats (under_constrained, \u00a71.2)",
             "title": "Grounded",
             "type": "boolean"
+          },
+          "hold": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ComponentHold"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The face this component is held on, if any: it then moves with that component, and `placement` is only where it stands without it"
           },
           "instance_id": {
             "description": "Instance identity (result keying)",
@@ -12924,6 +12987,85 @@
           "quantity"
         ],
         "title": "HardwareCount",
+        "type": "object"
+      },
+      "HoldStatus": {
+        "description": "How one component's hold resolved. ``error`` keeps its last good place.",
+        "properties": {
+          "changed": {
+            "default": false,
+            "description": "Whether `place` differs from the one sent",
+            "title": "Changed",
+            "type": "boolean"
+          },
+          "host_instance_id": {
+            "description": "The occurrence it is held on",
+            "format": "uuid",
+            "title": "Host Instance Id",
+            "type": "string"
+          },
+          "instance_id": {
+            "description": "The held component",
+            "format": "uuid",
+            "title": "Instance Id",
+            "type": "string"
+          },
+          "message": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Message"
+          },
+          "place": {
+            "$ref": "#/components/schemas/Placement",
+            "description": "Its place in the host part's frame"
+          },
+          "placement": {
+            "$ref": "#/components/schemas/Placement",
+            "description": "The same place in the assembly"
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "enum": [
+                  "host_missing",
+                  "host_replaced",
+                  "host_failed",
+                  "face_gone",
+                  "face_tilted",
+                  "face_split",
+                  "cycle"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason"
+          },
+          "state": {
+            "enum": [
+              "ok",
+              "error"
+            ],
+            "title": "State",
+            "type": "string"
+          }
+        },
+        "required": [
+          "instance_id",
+          "host_instance_id",
+          "state",
+          "place",
+          "placement"
+        ],
+        "title": "HoldStatus",
         "type": "object"
       },
       "HoleBlindDepth": {
