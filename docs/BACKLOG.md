@@ -30,7 +30,7 @@ journey; `docs/BUILDINGS.md`.
        marked. _Accept:_ B7's floor plan tags 19 joists once, `2x10 @ 16" O.C.`,
        span 15'-1", with its rims and PT sills; its roof plan tags 26 commons
        `2x8 @ 24" O.C.` span 7'-5 3/4", the 2x10 ridge, 11 ceiling joists `2x8 @
-    24" O.C.` span 15'-1" and 11 gable studs a side `2x6 @ 16" O.C.`; each of
+       24" O.C.` span 15'-1" and 11 gable studs a side `2x6 @ 16" O.C.`; each of
        the 6 openings is tagged `(3) 2x6`; two-story B7's floor 2 shows 17
        joists, `(2) 2x10` trimmers and headers round a 3'-7 1/2" x 10'-0"
        opening, 4 tails and 8 hangers; the sheets print in the plan's set.
@@ -765,6 +765,7 @@ without work.
 - MESH-CARRY (tried 2027-01-01, closed): copying the mesh of unchanged faces across an edit matched a fresh mesh in all 37 edits tried, but saved only 1 to 6% of Enter-to-mesh on the three timed edits. On the tray one large face costs nearly as much to mesh as the whole part.
 - ASM-SOLVE-STUCK: after deleting copies and pressing Ctrl+Z at once, an assembly can stay "solving" with no request out, until the next edit (1 run in 12 on 71939265, more on a busy machine; `assembly-tree.spec.ts`, "Ctrl+Z is not lost"). Cause not found.
 - STEP-SHAPE-HIDDEN: a hidden body shows again in the shape drawn before a timeline step; the earlier mesh is the whole part, not one per body.
+- PATTERN-LAST-CUT-LABEL: editing an old body pattern or mirror says "Last cut" even when the cut is on another body (`patternScope.ts` `olderCut`); the kernel copies the newest body and saving keeps the shape.
 - FIRST-KEY-LOST: O pressed right after a part loads did not open Hole once in 13 runs (`feature-dialog-keys.spec.ts`). Not explained.
 - RELIEF-REACH: a corner relief cuts from the base to the body's box, so it could reach sheet folded back under the base (read, not reproduced).
 - PERF-LOCAL-REMAINING: at 200 features a local hole costs about 114 ms, fillets 226 ms, publish 1.8 s (RESEARCH §15b).
