@@ -10,8 +10,8 @@
  *
  * The assembly is re-evaluated whenever this part's tree moves on. That
  * evaluation is what keeps the links current: the gateway stores the values it
- * resolved, so when one of THIS part's links changed, the part's own body and
- * tree are refetched and the sketch rebuilds from them.
+ * resolved, so after it the tree of a part with links is read again, and a value
+ * that is new there gives the part a new build (`rebuild.ts`, the rule for links).
  */
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useMemo } from "react";
@@ -35,6 +35,7 @@ import {
   type InContextStatus,
 } from "../../assembly/inContext";
 import { partRoute } from "../../router";
+import { hasLinks } from "./rebuild";
 import { useSketchStore } from "../../sketch/store";
 import {
   type InstanceGeometry,
@@ -86,22 +87,21 @@ export function useInContext({
     queryKey: ["in-context-eval", assemblyId, partId, treeVersion],
     enabled: active && treeVersion !== undefined,
     queryFn: async () => {
-      const request = await fetchAssemblyEvaluationRequest(assemblyId ?? "");
-      const evaluation = await evaluateCommittedAssembly({
-        ...request,
-        linear_deflection: MESH_LINEAR_DEFLECTION_MM,
-      });
-      // A link of this part moved: the gateway stored it, so rebuild from it.
-      // Here, since the gateway says so once: a rename made meanwhile has this
-      // hook reading the next version's answer, not this one.
-      const moved = (evaluation.in_context ?? []).some(
-        (status) => status.part_id === partId && status.changed,
-      );
-      if (moved) {
-        void queryClient.invalidateQueries({ queryKey: ["features", partId] });
-        void queryClient.invalidateQueries({ queryKey: ["evaluate", partId] });
+      try {
+        const request = await fetchAssemblyEvaluationRequest(assemblyId ?? "");
+        const evaluation = await evaluateCommittedAssembly({
+          ...request,
+          linear_deflection: MESH_LINEAR_DEFLECTION_MM,
+        });
+        return { request, evaluation };
+      } finally {
+        // Whatever it says, and if its answer was lost: another window may have
+        // stored a link's new value first, and then nothing "changed" here.
+        if (hasLinks(queryClient, partId))
+          void queryClient.invalidateQueries({
+            queryKey: ["features", partId],
+          });
       }
-      return { request, evaluation };
     },
     staleTime: Infinity,
     retry: false,

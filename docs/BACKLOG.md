@@ -216,7 +216,6 @@ UI-RIGHT-PANEL (5), UI-SELECT-FACE (6).
       line. _Accept:_ a shaft's half-profile is dimensioned by its diameters.
 
 - [ ] **PATTERN-OVERLAP-LOST-MATERIAL** (blocking, being fixed; on main too): a whole-body pattern with overlapping copies can lose material and report ok (332 mm³ for a true 508).
-- [ ] **LINK-MOVED-MISSED** (blocking, being fixed; on main too): Edit in Place keeps a link's old shape, shown as Solved, when the part's first build outlasts the assembly check, or when another window's check stored the new value first.
 - [ ] **FACE-REF-JUMPS** (blocking, being fixed): a sketch on a face can move to
       another face after an edit and still report ok, because the match trusts a
       face's shape over its name. Pads 10 and 12 high, sizes swapped: a boss on the

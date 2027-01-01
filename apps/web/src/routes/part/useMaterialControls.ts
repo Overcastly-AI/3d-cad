@@ -15,7 +15,7 @@ import {
 import { fetchOwnMaterials, OWN_MATERIALS } from "../../api/ownMaterials";
 import { bodyMaterialRows, sameAssignment } from "../../features/materials";
 import { copyPrints, knownMaterials } from "../../features/ownMaterials";
-import { hasFeatures, refreshTree, startRebuild } from "./rebuild";
+import { refreshTree, startRebuild } from "./rebuild";
 import type { PartDocument } from "./usePartDocument";
 import type { FeatureCatalog } from "./useFeatureCatalog";
 import { notSaved } from "../../lib/notSaved";
@@ -122,8 +122,7 @@ export function useMaterialControls({
             sameAssignment(sent, fresh.materials ?? NOTHING),
           send: async (next, version) => {
             const reply = await updatePartMaterials(partId, next, version);
-            if (hasFeatures(queryClient, partId))
-              void startRebuild(queryClient, partId, reply.tree_version);
+            startRebuild(queryClient, partId, reply.tree_version);
             return reply;
           },
         });

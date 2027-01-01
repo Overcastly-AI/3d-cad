@@ -23,6 +23,7 @@ import {
   type EvaluateTreeResult,
   type FeatureTreeResponse,
 } from "../api/parts";
+import { linkValues } from "./linkValues";
 
 /**
  * Where the timeline's stop reads while `featureId` is edited: the feature
@@ -74,8 +75,15 @@ export function editPreviewKey(
   partId: string,
   treeVersion: number | undefined,
   beforeFeatureId: string | null,
+  /** The part's `linkValues`: they change without a new version. */
+  links: string | null = null,
 ): readonly unknown[] {
-  return ["evaluate", partId, treeVersion, { before: beforeFeatureId }];
+  return [
+    "evaluate",
+    partId,
+    treeVersion,
+    { before: beforeFeatureId, ...(links === null ? {} : { links }) },
+  ];
 }
 
 /** What `useEditPreview` needs to know about the open editor. */
@@ -147,7 +155,12 @@ export function useEditPreview(
       : editPreviewStop(tree.features, featureId);
   const previewed = stop === undefined ? null : featureId;
   const inputBody = useQuery({
-    queryKey: editPreviewKey(partId, tree?.tree_version, previewed),
+    queryKey: editPreviewKey(
+      partId,
+      tree?.tree_version,
+      previewed,
+      linkValues(tree?.features ?? []),
+    ),
     queryFn: ({ signal }) =>
       evaluatePart(partId, undefined, previewed as string, signal),
     enabled: previewed !== null,

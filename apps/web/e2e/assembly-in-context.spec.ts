@@ -3,7 +3,12 @@ import { expect, test, type Page } from "./fixtures";
 import { fromRowMenu, pickDispatch, waitForSolved } from "./assemblyFlow";
 import { installSceneProbe, waitForCameraStill } from "./invariants";
 import { showFeature } from "./partBrowser";
-import { distinctCanvasColors, SCREENSHOT_DIR, seedSession } from "./support";
+import {
+  distinctCanvasColors,
+  SCREENSHOT_DIR,
+  seedSession,
+  seedStoredSession,
+} from "./support";
 
 /**
  * ASM-A3-IN-CONTEXT — Edit in Place, end to end on the real stack.
@@ -165,6 +170,88 @@ async function stage(page: Page, token: string) {
     railOcc: ids[0] ?? "",
     plateOcc: ids[1] ?? "",
   };
+}
+
+type Stage = Awaited<ReturnType<typeof stage>>;
+
+/** The plate with a hole cut from a circle linked to the rail's 8th hole. */
+async function linkPlate(page: Page, token: string, s: Stage): Promise<void> {
+  const sketch = await api<{
+    feature: { id: string };
+    tree_version: number;
+  }>(page, token, "post", `/parts/${s.plate}/features`, {
+    name: "Sketch2",
+    feature: {
+      type: "sketch",
+      version: 1,
+      params: {
+        plane: { kind: "datum_plane", plane: "XY" },
+        entities: [
+          {
+            id: "c1",
+            kind: "circle",
+            center: { x: 12.5, y: 40 },
+            radius: R,
+            construction: false,
+            projection: {
+              in_context: {
+                assembly_id: s.assembly,
+                host_occurrence_id: s.plateOcc,
+                occurrence_id: s.railOcc,
+                part_id: s.rail,
+                edge: {
+                  curve: "circle",
+                  end_a: { x: 189.25, y: 0, z: 8 },
+                  end_b: { x: 189.25, y: 0, z: 8 },
+                  midpoint: { x: 185.75, y: 0, z: 8 },
+                  length_mm: 2 * Math.PI * R,
+                },
+              },
+            },
+          },
+        ],
+        constraints: [],
+      },
+    },
+    expected_tree_version: 2,
+  });
+  await api(page, token, "post", `/parts/${s.plate}/features`, {
+    name: "Cut",
+    feature: {
+      type: "extrude",
+      version: 1,
+      params: {
+        profile: { kind: "feature", feature_id: sketch.feature.id },
+        distance_mm: 8,
+        operation: "cut",
+        direction: "normal",
+      },
+    },
+    expected_tree_version: sketch.tree_version,
+  });
+}
+
+/** The rail to Y +45, which moves the hole the plate is linked to. */
+async function moveRail(page: Page, token: string, s: Stage): Promise<void> {
+  const graph = await api<{ doc_version: number }>(
+    page,
+    token,
+    "get",
+    `/assemblies/${s.assembly}`,
+  );
+  await api(
+    page,
+    token,
+    "patch",
+    `/assemblies/${s.assembly}/instances/${s.railOcc}`,
+    {
+      expected_version: graph.doc_version,
+      placement: {
+        position: { x: 25, y: 45, z: 10 },
+        orientation: { x: 0, y: 0, z: 0, w: 1 },
+      },
+    },
+  );
 }
 
 interface Evaluated {
@@ -408,81 +495,11 @@ test.describe("ASM-A3-IN-CONTEXT — Edit in Place", () => {
       test.setTimeout(180_000);
       const { token } = await seedSession(page);
       const s = await stage(page, token);
-      const sketch = await api<{
-        feature: { id: string };
-        tree_version: number;
-      }>(page, token, "post", `/parts/${s.plate}/features`, {
-        name: "Sketch2",
-        feature: {
-          type: "sketch",
-          version: 1,
-          params: {
-            plane: { kind: "datum_plane", plane: "XY" },
-            entities: [
-              {
-                id: "c1",
-                kind: "circle",
-                center: { x: 12.5, y: 40 },
-                radius: R,
-                construction: false,
-                projection: {
-                  in_context: {
-                    assembly_id: s.assembly,
-                    host_occurrence_id: s.plateOcc,
-                    occurrence_id: s.railOcc,
-                    part_id: s.rail,
-                    edge: {
-                      curve: "circle",
-                      end_a: { x: 189.25, y: 0, z: 8 },
-                      end_b: { x: 189.25, y: 0, z: 8 },
-                      midpoint: { x: 185.75, y: 0, z: 8 },
-                      length_mm: 2 * Math.PI * R,
-                    },
-                  },
-                },
-              },
-            ],
-            constraints: [],
-          },
-        },
-        expected_tree_version: 2,
-      });
-      await api(page, token, "post", `/parts/${s.plate}/features`, {
-        name: "Cut",
-        feature: {
-          type: "extrude",
-          version: 1,
-          params: {
-            profile: { kind: "feature", feature_id: sketch.feature.id },
-            distance_mm: 8,
-            operation: "cut",
-            direction: "normal",
-          },
-        },
-        expected_tree_version: sketch.tree_version,
-      });
+      await linkPlate(page, token, s);
       await page.goto(`/assemblies/${s.assembly}`);
       await waitForSolved(page);
       await expect.poll(() => storedHoleY(page, token, s.plate)).toBe(40);
-      const graph = await api<{ doc_version: number }>(
-        page,
-        token,
-        "get",
-        `/assemblies/${s.assembly}`,
-      );
-      await api(
-        page,
-        token,
-        "patch",
-        `/assemblies/${s.assembly}/instances/${s.railOcc}`,
-        {
-          expected_version: graph.doc_version,
-          placement: {
-            position: { x: 25, y: 45, z: 10 },
-            orientation: { x: 0, y: 0, z: 0, w: 1 },
-          },
-        },
-      );
+      await moveRail(page, token, s);
 
       const meshes: string[] = [];
       page.on("request", (request) => {
@@ -533,6 +550,154 @@ test.describe("ASM-A3-IN-CONTEXT — Edit in Place", () => {
         })
         .toBe(true);
       await waitPartSolved(page);
+    });
+  }
+
+  // ONE RULE: the shape shown was built from the link values stored now, whoever
+  // stored them and whenever this window asked.
+  for (const how of [
+    "while its first build runs",
+    "by another window's check",
+    "while the part is open alone",
+  ] as const) {
+    test(`a link's new value stored ${how} shows the new shape`, async ({
+      page,
+      context,
+    }) => {
+      test.setTimeout(180_000);
+      const { token, user } = await seedSession(page);
+      const s = await stage(page, token);
+      await linkPlate(page, token, s);
+      await page.goto(`/assemblies/${s.assembly}`);
+      await waitForSolved(page);
+      await expect.poll(() => storedHoleY(page, token, s.plate)).toBe(40);
+      await moveRail(page, token, s);
+
+      const plate = new RegExp(`/parts/${s.plate}/evaluate$`);
+      const meshes: string[] = [];
+      let builds = 0;
+      page.on("request", (request) => {
+        if (request.url().includes("/meshes/"))
+          meshes.push(decodeURIComponent(request.url()));
+        if (plate.test(request.url())) builds += 1;
+      });
+      const shows = async (mesh: string) => {
+        await expect
+          .poll(() => meshes.some((url) => url.includes(mesh)), {
+            message: `the plate's mesh ${mesh} is fetched`,
+            timeout: 60_000,
+          })
+          .toBe(true);
+        await waitPartSolved(page);
+      };
+      const builtNow = async () =>
+        (
+          await api<{ mesh_glb_id: string }>(
+            page,
+            token,
+            "post",
+            `/parts/${s.plate}/evaluate`,
+          )
+        ).mesh_glb_id;
+      const otherWindowChecks = async () => {
+        const other = await context.newPage();
+        await seedStoredSession(other, token, user);
+        await other.goto(`/assemblies/${s.assembly}`);
+        await expect
+          .poll(() => storedHoleY(page, token, s.plate), { timeout: 60_000 })
+          .toBe(45);
+        await other.close();
+      };
+      const at40 = await builtNow();
+      const inPlace = `?context=${s.assembly}&occurrence=${s.plateOcc}`;
+      let release = () => {};
+      const open = new Promise<void>((resolve) => (release = resolve));
+
+      if (how === "while its first build runs") {
+        // Answered by the server at once, and held on its way back.
+        await page.route(
+          plate,
+          async (route) => {
+            const reply = await route.fetch();
+            await open;
+            await route.fulfill({ response: reply }).catch(() => undefined);
+          },
+          { times: 1 },
+        );
+        const checked = page.waitForResponse(/\/geometry\/assembly\/evaluate/);
+        await page.goto(`/parts/${s.plate}${inPlace}`);
+        await checked;
+        await expect.poll(() => storedHoleY(page, token, s.plate)).toBe(45);
+        await expect(page.getByTestId("in-context-banner")).toHaveAttribute(
+          "data-loading",
+          "false",
+        );
+        release();
+      } else if (how === "by another window's check") {
+        // This window's check reads the assembly after the other has stored.
+        await page.route(
+          /\/assemblies\/[^/]+\/evaluation-request/,
+          async (route) => {
+            await open;
+            await route.continue();
+          },
+          { times: 1 },
+        );
+        await page.goto(`/parts/${s.plate}${inPlace}`);
+        await shows(at40);
+        await otherWindowChecks();
+        const checked = page.waitForResponse(/\/geometry\/assembly\/evaluate/);
+        release();
+        const said = (await (await checked).json()) as {
+          in_context: { changed?: boolean }[];
+        };
+        expect(said.in_context.some((link) => link.changed)).toBe(false);
+      } else {
+        await page.goto(`/parts/${s.plate}`);
+        await shows(at40);
+        await otherWindowChecks();
+        // The user comes back to this window.
+        await page.evaluate(() =>
+          window.dispatchEvent(new Event("visibilitychange")),
+        );
+      }
+
+      const at45 = await builtNow();
+      expect(at45).not.toBe(at40);
+      await shows(at45);
+      expect(builds).toBe(2);
+      if (how !== "by another window's check") return;
+
+      // No link moves from here on: an edit is one build, and a rename none.
+      await expect(page.getByTestId("in-context-banner")).toHaveAttribute(
+        "data-loading",
+        "false",
+      );
+      const edit = async (act: () => Promise<void>) => {
+        const before = builds;
+        const checked = page.waitForResponse(/\/geometry\/assembly\/evaluate/);
+        await act();
+        expect((await checked).ok()).toBe(true);
+        await waitPartSolved(page);
+        // Anything the check's answer sets off has been asked for by then.
+        await page.waitForTimeout(1_500);
+        return builds - before;
+      };
+      expect(
+        await edit(async () => {
+          await (await showFeature(page, 1)).dblclick();
+          await page.getByTestId("extrude-distance").fill("7");
+          await page.getByTestId("extrude-distance").press("Enter");
+        }),
+      ).toBe(1);
+      expect(
+        await edit(async () => {
+          await (await showFeature(page, 1)).click();
+          await page.keyboard.press("F2");
+          await page.getByTestId("feature-rename-1").fill("Block");
+          await page.keyboard.press("Enter");
+        }),
+      ).toBe(0);
     });
   }
 
