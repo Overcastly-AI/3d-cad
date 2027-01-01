@@ -171,10 +171,7 @@ export function usePartVersions({
             seq,
             await freshTreeVersion(),
           );
-          noteWrittenTreeVersion(
-            restored.tree_version,
-            restored.features.length === 0,
-          );
+          noteWrittenTreeVersion(restored.tree_version, restored.features);
           useMeasureStore.getState().deactivate();
           setSelectedFeatureId(null);
           // Close first: the model is what the user wants to see change.

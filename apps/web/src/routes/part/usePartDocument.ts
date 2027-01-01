@@ -18,7 +18,7 @@ import {
 import { foldCustomResults } from "../../features/customFeature";
 import { useSketchStore } from "../../sketch/store";
 import { partRoute } from "../../router";
-import { isSuperseded, rebuildQuery } from "./rebuild";
+import { isSuperseded, rebuildQuery, useForgetMovedLinks } from "./rebuild";
 
 export function usePartDocument() {
   const { partId } = partRoute.useParams();
@@ -81,7 +81,7 @@ export function usePartDocument() {
     [treeFeatures],
   );
   const evaluation = useQuery({
-    ...rebuildQuery(partId, treeVersion),
+    ...rebuildQuery(partId, treeVersion, treeFeatures),
     enabled:
       tree.data !== undefined &&
       tree.data.features.length > 0 &&
@@ -89,6 +89,7 @@ export function usePartDocument() {
       !isSuperseded(queryClient, partId, tree.data.tree_version),
     select: foldResults,
   });
+  useForgetMovedLinks(queryClient, partId, treeFeatures);
   return {
     partId,
     queryClient,

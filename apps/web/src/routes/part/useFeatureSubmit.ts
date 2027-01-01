@@ -95,6 +95,7 @@ import { pluginErrorSentence } from "../../features/customFeature";
 import { useHeldUnit } from "../../units/documentUnit";
 import type { EditorFormulas } from "./useEditorFormulas";
 import type { OpenEditor } from "./openEditor";
+import { withSaved } from "./rebuild";
 import type { PartDocument } from "./usePartDocument";
 import type { PartBody } from "./usePartBody";
 import type { FeatureCatalog } from "./useFeatureCatalog";
@@ -285,7 +286,10 @@ export function useFeatureSubmit({
           );
           // The reply carries the version the write PRODUCED: the staleness
           // denominator, in hand a full refetch before either cache has it.
-          noteWrittenTreeVersion(response.tree_version);
+          noteWrittenTreeVersion(
+            response.tree_version,
+            withSaved(queryClient, partId, response.feature),
+          );
           onSaved?.();
           if (isCreate) {
             listed = response.feature.name;

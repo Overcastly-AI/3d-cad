@@ -9,7 +9,12 @@ import type { ReactNode } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { evaluatePart, fetchFeatureTree } from "../../api/parts";
-import { isSuperseded, keepBuild, rebuildQuery } from "./rebuild";
+import {
+  isSuperseded,
+  keepBuild,
+  rebuildQuery,
+  useForgetMovedLinks,
+} from "./rebuild";
 import { useTreeWrites } from "./useTreeWrites";
 
 vi.mock("../../api/parts", async (original) => ({
@@ -26,7 +31,28 @@ interface Running {
 }
 
 /** The server: its tree, and the rebuilds it was asked for. */
-const server = { version: 1, features: [{ id: "a" }], trees: 0 };
+const server = { version: 1, features: [] as object[], trees: 0 };
+const plain = () => [{ id: "a", feature: { type: "extrude", params: {} } }];
+/** A part whose sketch has a circle linked to an assembly's, last seen at *y*. */
+const linked = (y: number) => [
+  {
+    id: "s",
+    feature: {
+      type: "sketch",
+      params: {
+        entities: [
+          {
+            id: "c1",
+            kind: "circle",
+            projection: {
+              in_context: { occurrence_id: "o", resolved: { center: { y } } },
+            },
+          },
+        ],
+      },
+    },
+  },
+];
 let asked: Running[] = [];
 const built = (version: number, mesh = `mesh-${version}`) => ({
   tree_version: version,
@@ -35,7 +61,7 @@ const built = (version: number, mesh = `mesh-${version}`) => ({
 });
 
 beforeEach(() => {
-  Object.assign(server, { version: 1, features: [{ id: "a" }], trees: 0 });
+  Object.assign(server, { version: 1, features: plain(), trees: 0 });
   asked = [];
   vi.mocked(fetchFeatureTree).mockImplementation(async () => {
     server.trees += 1;
@@ -59,7 +85,8 @@ beforeEach(() => {
 });
 
 /** The page's own two queries, and its writes. */
-async function page() {
+async function page(features: object[] = server.features) {
+  server.features = features;
   const client = new QueryClient();
   const wrapper = ({ children }: { children: ReactNode }) => (
     <QueryClientProvider client={client}>{children}</QueryClientProvider>
@@ -71,12 +98,13 @@ async function page() {
         queryFn: () => fetchFeatureTree("p"),
       });
       const evaluation = useQuery({
-        ...rebuildQuery("p", tree.data?.tree_version),
+        ...rebuildQuery("p", tree.data?.tree_version, tree.data?.features),
         enabled:
           tree.data !== undefined &&
           tree.data.features.length > 0 &&
           !isSuperseded(client, "p", tree.data.tree_version),
       });
+      useForgetMovedLinks(client, "p", tree.data?.features);
       const writes = useTreeWrites({
         partId: "p",
         queryClient: client,
@@ -98,7 +126,7 @@ async function page() {
     act(() => {
       view.result.current.writes.noteWrittenTreeVersion(
         server.version,
-        server.features.length === 0,
+        server.features as never,
       );
       done = view.result.current.writes.refreshTreeAndBody();
     });
@@ -231,10 +259,11 @@ describe("a rename", () => {
   });
 
   it("does not keep a build that a moved link has made out of date", async () => {
-    const { client, view, shown } = await page();
-    // The link's new value is stored without a new version.
-    act(() => void client.invalidateQueries({ queryKey: ["evaluate", "p"] }));
+    const { client, view, shown } = await page(linked(40));
+    server.features = linked(45);
+    act(() => void view.result.current.writes.refreshTreeAndBody());
     await waitFor(() => expect(asked).toHaveLength(2));
+    // Renamed before the new one is built.
     keepBuild(client, "p", 1, 2);
     server.version = 2;
     act(() => void view.result.current.writes.refreshTreeAndBody());
@@ -244,6 +273,19 @@ describe("a rename", () => {
     expect(view.result.current.built?.mesh_glb_id).toBe("mesh-2");
   });
 
+  it("of a part with links keeps its build, until a value it never saw", async () => {
+    const { client, view, shown } = await page(linked(40));
+    // Another window's check stored 45, and nothing here has heard of it.
+    keepBuild(client, "p", 1, 2);
+    server.version = 2;
+    await act(() => view.result.current.writes.refreshTreeAndBody());
+    await waitFor(() => expect(shown()).toBe(2));
+    expect(asked).toHaveLength(1);
+    server.features = linked(45);
+    act(() => void view.result.current.writes.refreshTreeAndBody());
+    await waitFor(() => expect(asked).toHaveLength(2));
+  });
+
   it("over another window's change rebuilds that change", async () => {
     const { client, view } = await page();
     // The rename went in at 2, which this window never built.
@@ -251,5 +293,81 @@ describe("a rename", () => {
     server.version = 3;
     act(() => void view.result.current.writes.refreshTreeAndBody());
     await waitFor(() => expect(asked).toHaveLength(2));
+  });
+});
+
+describe("a part with links into an assembly", () => {
+  it("is built again when a value moved while its first build ran", async () => {
+    const { client, view } = await page(linked(40));
+    // As the page opens: asked for at 40, and no answer yet.
+    client.removeQueries({ queryKey: ["evaluate", "p"] });
+    act(() => void view.result.current.writes.refreshTreeAndBody());
+    await waitFor(() => expect(asked).toHaveLength(2));
+    server.features = linked(45);
+    act(() => void view.result.current.writes.refreshTreeAndBody());
+    await waitFor(() => expect(asked).toHaveLength(3));
+    await act(async () => {
+      asked[1]!.answer(built(1, "at-40"));
+      asked[2]!.answer(built(1, "at-45"));
+    });
+    await waitFor(() =>
+      expect(view.result.current.built?.mesh_glb_id).toBe("at-45"),
+    );
+  });
+
+  it("is built again when a value moves back", async () => {
+    const { view } = await page(linked(40));
+    for (const [y, count] of [
+      [45, 2],
+      [40, 3],
+    ] as const) {
+      server.features = linked(y);
+      act(() => void view.result.current.writes.refreshTreeAndBody());
+      // The build kept under 40 may have been made when 45 was stored.
+      await waitFor(() => expect(asked).toHaveLength(count));
+      await act(async () => asked[count - 1]!.answer(built(1, `at-${y}`)));
+      await waitFor(() =>
+        expect(view.result.current.built?.mesh_glb_id).toBe(`at-${y}`),
+      );
+    }
+  });
+
+  it("is built once per edit, after its tree was read", async () => {
+    const { saved, shown } = await page(linked(40));
+    const done = saved();
+    expect(asked).toHaveLength(1);
+    await waitFor(() => expect(asked).toHaveLength(2));
+    expect(server.trees).toBe(2);
+    await act(async () => {
+      asked[1]!.answer(built(2));
+      await done;
+    });
+    await waitFor(() => expect(shown()).toBe(2));
+    expect(asked).toHaveLength(2);
+  });
+
+  it("is not built again when its tree is read and no value moved", async () => {
+    const { view } = await page(linked(40));
+    server.features = linked(40);
+    await act(() => view.result.current.writes.refreshTreeAndBody());
+    expect(server.trees).toBe(2);
+    expect(asked).toHaveLength(1);
+  });
+
+  it("gives an edit that makes its first link one build", async () => {
+    const { client, saved } = await page();
+    server.features = linked(40);
+    // The save's answer is put in the tree at once (`writeOverFeature`).
+    client.setQueryData(["features", "p"], {
+      tree_version: 1,
+      features: server.features,
+    });
+    const done = saved();
+    await waitFor(() => expect(asked).toHaveLength(2));
+    await act(async () => {
+      asked[1]!.answer(built(2));
+      await done;
+    });
+    expect(asked).toHaveLength(2);
   });
 });
