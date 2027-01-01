@@ -48,7 +48,7 @@ import {
   overrunNeedsRefit,
 } from "./standoff";
 import { handUnderway, instrumentsMounted, proposalBoxOf } from "./instruments";
-import { orthoClipPlanes } from "./projection";
+import { nearPlane, orthoClipPlanes } from "./projection";
 import { groundShadowTexture } from "./groundShadow";
 import { type BodyHighlight, PreviewableBody } from "./PreviewableBody";
 import {
@@ -287,6 +287,10 @@ function CameraRig({
   const applyPose = useCallback(
     (pose: CameraGoal, instant: boolean) => {
       fittedAs.current = pose.view === "restore" ? null : pose.view;
+      if (camera instanceof PerspectiveCamera) {
+        camera.near = nearPlane(camera.near, boundsRef.current, pose.position);
+        camera.updateProjectionMatrix();
+      }
       // A model fit frames the BODY and knows nothing of a live proposal, so
       // it can land short of one. Owe the proposal watch a look once it
       // lands; its own predicate stays outward-only.
@@ -316,11 +320,7 @@ function CameraRig({
     [camera, controls, invalidate, onSettle],
   );
 
-  /**
-   * The pose that fits `box` from `dir` into what the panels leave of the
-   * canvas (`fitPlacement.ts`), as the live DOM has them: a shut panel gives
-   * its room straight back. Records the rect it framed into as a QA hook.
-   */
+  /** Fits `box` into what the panels leave of the canvas (`fitPlacement.ts`). */
   const framePose = useCallback(
     (
       dir: Vector3,

@@ -16,11 +16,16 @@ import { screenOfOcct } from "./worldScreen";
 type Size = readonly [number, number, number];
 const PLATE: Size = [150, 80, 8];
 
-async function sides(page: Page, [w, d, h]: Size) {
-  const xs: number[] = [];
+async function corners(page: Page, [w, d, h]: Size) {
+  const at: { x: number; y: number }[] = [];
   for (const x of [0, w])
     for (const y of [0, d])
-      for (const z of [0, h]) xs.push((await screenOfOcct(page, [x, y, z])).x);
+      for (const z of [0, h]) at.push(await screenOfOcct(page, [x, y, z]));
+  return at;
+}
+
+async function sides(page: Page, size: Size) {
+  const xs = (await corners(page, size)).map(({ x }) => x);
   return { left: Math.min(...xs), right: Math.max(...xs) };
 }
 
@@ -73,6 +78,7 @@ async function open(page: Page, size: Size) {
 for (const [width, height] of [
   [1280, 800],
   [1440, 900],
+  [1920, 1080],
 ] as const) {
   test(`at ${width}, a tool's card opens beside the model in every fitted view`, async ({
     page,
@@ -132,3 +138,71 @@ for (const [width, height] of [
     }
   });
 }
+
+/** How bright the 3D view is at a point of the page, 0 to 255. */
+const brightness = (page: Page, at: { x: number; y: number }) =>
+  page.evaluate(({ x, y }) => {
+    const view = document.querySelector<HTMLCanvasElement>(
+      '[data-testid="viewport"] canvas',
+    )!;
+    const box = view.getBoundingClientRect();
+    const copy = document.createElement("canvas");
+    copy.width = copy.height = 1;
+    const ink = copy.getContext("2d")!;
+    const scale = view.width / box.width;
+    ink.drawImage(
+      view,
+      (x - box.left) * scale,
+      (y - box.top) * scale,
+      1,
+      1,
+      0,
+      0,
+      1,
+      1,
+    );
+    const [r = 0, g = 0, b = 0] = ink.getImageData(0, 0, 1, 1).data;
+    return (r + g + b) / 3;
+  }, at);
+
+test.describe("a long part seen along its length", () => {
+  test.use({ viewport: { width: 1280, height: 800 } });
+
+  for (const size of [
+    [300, 25, 25],
+    [2000, 5, 5],
+  ] as const)
+    test(`${size.join(" x ")} stays in the view when the lens changes`, async ({
+      page,
+    }) => {
+      test.setTimeout(120_000);
+      await open(page, size);
+      const viewport = page.getByTestId("viewport");
+      const frame = (await viewport.boundingBox())!;
+      const whole = async (when: string) => {
+        await page.waitForTimeout(100);
+        await waitForCameraStill(page);
+        for (const { x, y } of await corners(page, size)) {
+          expect(x, when).toBeGreaterThanOrEqual(frame.x);
+          expect(x, when).toBeLessThanOrEqual(frame.x + frame.width);
+          expect(y, when).toBeGreaterThanOrEqual(frame.y);
+          expect(y, when).toBeLessThanOrEqual(frame.y + frame.height);
+        }
+        // Its end is drawn, not cut away by the near plane.
+        const end = await screenOfOcct(page, [
+          size[0],
+          size[1] * 0.3,
+          size[2] * 0.3,
+        ]);
+        expect(await brightness(page, end), when).toBeGreaterThan(90);
+      };
+      await page.getByTestId("view-right").click();
+      await expect(viewport).toHaveAttribute("data-view", "right");
+      await whole("from the right");
+      await page.getByTestId("view-projection").click();
+      await expect(viewport).toHaveAttribute("data-projection", "perspective");
+      await whole("in perspective");
+      await page.getByTestId("view-fit").click();
+      await whole("fitted again");
+    });
+});
