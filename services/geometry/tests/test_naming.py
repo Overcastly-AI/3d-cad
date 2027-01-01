@@ -20,6 +20,7 @@ from geometry.kernel.faces import (
     match_face_records_tiered,
     planar_faces,
 )
+from geometry.kernel.fork import fork_shapes
 from geometry.kernel.naming import (
     BodyNames,
     FaceName,
@@ -28,6 +29,7 @@ from geometry.kernel.naming import (
     edge_names,
     face_name,
 )
+from geometry.kernel.provenance import CopiedFaces
 from loft_wire.features import PlanarFaceSignature
 
 _BUILDER_PATH = Path(__file__).resolve().parent / "_enclosure_builder.py"
@@ -112,6 +114,23 @@ def test_a_forked_state_carries_the_same_names_onto_its_copies() -> None:
     assert twin_body is not body
     assert twin.face_names() == state.face_names()
     assert sum(n is not None for n in twin.face_names()) == 10
+
+
+def test_a_copy_finds_names_that_are_not_in_face_order() -> None:
+    """A copy pairs names and faces by position as a rule; names in another order,
+    or missing one, still land on their own face, and an odd copy gets none."""
+    body = Solid.make_box(10.0, 20.0, 30.0)
+    copy = fork_shapes([body]).shapes[0]
+    pairs: list[tuple[Face, str | None]] = [
+        (face, f"f{i}") for i, face in enumerate(body.faces())
+    ]
+    followed = CopiedFaces.of(body, copy)
+    for shuffled in (pairs, pairs[::-1], pairs[1:]):
+        names = BodyNames.of_pairs(shuffled)
+        assert names.fork(followed).face_names(copy) == names.face_names(body)
+        assert set(names.face_names(body)) - {None} == {n for _, n in shuffled}
+    other = CopiedFaces.of(body, Solid.make_cylinder(3.0, 5.0))
+    assert BodyNames.of_pairs(pairs).fork(other).face_names(copy) == [None] * 6
 
 
 # --- stability across the edit ----------------------------------------------------
