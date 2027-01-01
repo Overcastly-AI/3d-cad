@@ -215,12 +215,6 @@ UI-RIGHT-PANEL (5), UI-SELECT-FACE (6).
       across a centerline for revolve profiles, and an infinite construction
       line. _Accept:_ a shaft's half-profile is dimensioned by its diameters.
 
-- [ ] **LINK-MOVED-MISSED** (blocking, being fixed; on main too): Edit in Place keeps a link's old shape, shown as Solved, when the part's first build outlasts the assembly check, or when another window's check stored the new value first.
-- [ ] **FACE-REF-JUMPS** (blocking, being fixed): a sketch on a face can move to
-      another face after an edit and still report ok, because the match trusts a
-      face's shape over its name. Pads 10 and 12 high, sizes swapped: a boss on the
-      second stays at 12. _Accept:_ no reference ever resolves to another face in
-      random edits; one that is gone says so.
 - [ ] **MATERIALS-TARGET**: with the picker open, a click on a body in the
       view makes it the target, and a swatch can be dragged onto a body or face.
 - [ ] **DRAWING-RELEASED-COPY** (before 1.0): a sheet is redrawn from the part
@@ -765,6 +759,8 @@ without work.
 - COPY-SKIN-EXTRUDE: an extruded cut's copy a hair under its face leaves a skin over it; holes no longer do (`kernel/tool_ends.py`).
 - GRID-PITCH: the ground grid is a fixed 25 mm, so a large fitted part shows few lines; step the pitch with zoom (1-2-5, or inch fractions by the unit setting).
 - FIT-ROD-END: a part over about 1,600 times longer than thick (20 m x 12 mm) should lose its end face seen end-on in perspective: the near plane has a 20 mm floor (`projection.ts`; calculated, not run).
+- LINK-MOVED-ROUND-TRIP: a link that moves and moves back between two reads of the tree, with the build made in between, could still keep the wrong shape. Sure only if each build reports the link values it used (wire change).
+- OVERLAY-LINK-RACE: pick data is matched to a mesh by tree version only, so just after a link moves it can briefly belong to the next shape (`bodyOverlay.ts`).
 - MESH-CARRY (tried 2027-01-01, closed): copying the mesh of unchanged faces across an edit matched a fresh mesh in all 37 edits tried, but saved only 1 to 6% of Enter-to-mesh on the three timed edits. On the tray one large face costs nearly as much to mesh as the whole part.
 - HOLD-BUSY-CLICK: if the page is busy for 450 ms right after a press, a quick click counts as a hold: Select Other opens and the click is lost. Judge the hold by the events' own times (`EdgeBandLayer.tsx`, `HOLD_MS`).
 - RELIEF-REACH: a corner relief cuts from the base to the body's box, so it could reach sheet folded back under the base (read, not reproduced).

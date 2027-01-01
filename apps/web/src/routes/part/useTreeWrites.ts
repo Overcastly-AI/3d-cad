@@ -7,6 +7,7 @@
 import { useCallback, useEffect, useState } from "react";
 
 import {
+  type FeatureTreeResponse,
   fetchFeatureTree,
   fetchPart,
   updatePartSettings,
@@ -88,13 +89,13 @@ export function useTreeWrites({
   }, []);
   /**
    * Call as soon as a write is answered: the rebuild starts here, and the tree
-   * is read beside it. A write that leaves the part with no features (*empty*)
-   * has nothing to rebuild.
+   * is read beside it. *features*: what the part has after the write, when that
+   * may be another set than this window last read.
    * Monotonic, like the counter itself: a later write can only move it up.
    */
   const noteWrittenTreeVersion = useCallback(
-    (version: number, empty = false) => {
-      if (!empty) void startRebuild(queryClient, partId, version);
+    (version: number, features?: FeatureTreeResponse["features"]) => {
+      startRebuild(queryClient, partId, version, features);
       setTreeWrite((state) => ({
         ...state,
         version: Math.max(state.version ?? version, version),
