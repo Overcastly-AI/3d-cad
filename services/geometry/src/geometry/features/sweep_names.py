@@ -12,7 +12,8 @@ it.
 The caps are ``start``, on the profile, and ``end``. Which way the path was
 drawn does not enter. When the profile stands part-way along the path neither
 cap is on it, and "start" would only say which way OCCT walked the path: then
-each cap is ``cap:<path entity>:<a|b>``, the end of the path curve it closes.
+the caps are ``cap:front``, at the end of the path that leaves the profile's plane
+on the side its normal points to, and ``cap:back``.
 """
 
 # pyright: reportUnknownMemberType=false
@@ -26,13 +27,15 @@ from loft_wire.features import EvaluatedFeatureInput, ExtrudeParamsV1
 from loft_wire.sketch import SketchEntity
 
 from geometry.features.naming_hooks import curve_ids, entity_ids, prism_names
-from geometry.kernel.extrude import entity_edges
 from geometry.kernel.extrude_until import UntilSolid
 from geometry.kernel.face_overlap import Region
 from geometry.kernel.name_transfer import RawName, names_onto
 from geometry.kernel.naming import FaceName, NameHook, OpHistory, face_name
-from geometry.kernel.sweep_closed import path_ends
+from geometry.kernel.sweep_closed import seat_frame
 from geometry.kernel.tolerances import KERNEL_LINEAR_TOL_MM
+
+#: A path that leaves the profile's plane at less than this (the sine) runs in it.
+_IN_PLANE = 1e-6
 
 
 def _at(point: Vector, other: Vector) -> bool:
@@ -81,7 +84,7 @@ def sweep_names(
             name = face_name(feature_id, f"side:{drawn}:{run}")
             raw.append(RawName(made, name, (place[drawn], turn[run])))
             named.setdefault(drawn, []).append(name)
-    labels = _cap_labels(history, face, path, path_plane, curves)
+    labels = _cap_labels(history, face, path, profile[0])
     for cap, label in zip((history.start, history.end), labels, strict=True):
         if cap is not None:
             raw.append(
@@ -129,8 +132,7 @@ def _cap_labels(
     history: OpHistory,
     face: Face,
     path: Wire,
-    path_plane: Plane,
-    curves: Sequence[SketchEntity],
+    plane: Plane,
 ) -> tuple[str | None, str | None]:
     """What to call the caps at the path's first and last point."""
     if history.start is None or history.end is None:
@@ -139,24 +141,11 @@ def _cap_labels(
     first, last = (_at(cap.center(), seat) for cap in (history.start, history.end))
     if first != last:
         return ("start", "end") if first else ("end", "start")
-    ends = path_ends(path)
-    found = [_path_end(point, path_plane, curves) for point in ends]
-    return found[0], found[1]
-
-
-def _path_end(
-    point: Vector, plane: Plane, curves: Sequence[SketchEntity]
-) -> str | None:
-    """``cap:<entity>:<a|b>``: the one path curve that ends at *point*, by its
-    own start (``a``) or end (``b``)."""
-    hits = [
-        f"cap:{entity.id}:{side}"
-        for entity in curves
-        for edge in entity_edges(plane, entity)
-        for side, at in (("a", 0), ("b", 1))
-        if _at(edge.position_at(at), point)
-    ]
-    return hits[0] if len(hits) == 1 else None
+    _, travel = seat_frame(path, seat)
+    onward = travel.dot(plane.z_dir)
+    if abs(onward) <= _IN_PLANE:
+        return None, None  # the path runs in the profile's plane there
+    return ("cap:back", "cap:front") if onward > 0 else ("cap:front", "cap:back")
 
 
 def twisted_names(
@@ -204,7 +193,7 @@ def _ranked(hook: NameHook) -> list[RawName]:
 
 def once_nameless(item: EvaluatedFeatureInput) -> frozenset[str]:
     """The ids *item*'s faces are named by, if it is of the kinds this module names:
-    before that, they had no names (:func:`~geometry.kernel.naming.mark_alike`)."""
+    before that, they had no names (:attr:`~geometry.kernel.naming.BodyNames.earlier`)."""
     params = item.feature.params
     if item.feature.type == "sweep" or (
         isinstance(params, ExtrudeParamsV1)

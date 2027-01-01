@@ -684,6 +684,7 @@ class EvaluationState:
             merged,
             copied,
             body_id,
+            self.once_nameless,
         )
 
     def start_body(

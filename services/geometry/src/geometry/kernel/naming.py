@@ -310,17 +310,33 @@ class BodyNames:
     hole callout, :meth:`described_names`). It is kept apart because every name
     here takes part in resolving STORED references: naming the copies among them
     renamed the faces a copy merged with, and saved picks stopped resolving.
+
+    ``earlier`` holds the names and pasts these faces would have if sweeps, twists
+    and trimmed extrudes still named nothing, as they did at first. Colors stored then
+    go by it (:mod:`geometry.appearance`): a face of one had a mark of its own, or the
+    name of the face it was joined to, and no rule on today's names tells which.
+    ``None`` while the part has no such feature. No pick is resolved by it.
     """
 
-    __slots__ = ("_by_geom", "_by_hash", "_by_key", "_entries", "_noted", "copies")
+    __slots__ = (
+        "_by_geom",
+        "_by_hash",
+        "_by_key",
+        "_entries",
+        "_noted",
+        "copies",
+        "earlier",
+    )
 
     def __init__(
         self,
         entries: Iterable[_Entry] = (),
         copies: "BodyNames | None" = None,
         noted: str | None = None,
+        earlier: "BodyNames | None" = None,
     ) -> None:
         self.copies = copies
+        self.earlier = earlier
         #: The body whose id every past here was brought up to date for.
         self._noted = noted
         self._entries: tuple[_Entry, ...] = tuple(entries)
@@ -388,7 +404,15 @@ class BodyNames:
             ),
             self.copies,
             self._noted,
+            self.earlier,
         )
+
+    def as_earlier(self) -> "BodyNames":
+        """:attr:`earlier`, or these where the two are the same."""
+        return self if self.earlier is None else self.earlier
+
+    def with_earlier(self, earlier: "BodyNames") -> "BodyNames":
+        return BodyNames(self._entries, self.copies, self._noted, earlier)
 
     def face_names(self, body: BodyShape) -> list[str | None]:
         """Names aligned with ``body.faces()`` (the enumeration every resolver
@@ -429,7 +453,8 @@ class BodyNames:
                 geom = None if entry.key is not None else _geom_of(twin)
                 entries.append(replace(entry, face=twin, geom=geom))
         copies = None if self.copies is None else self.copies.fork(original, copy)
-        return BodyNames(entries, copies, self._noted)
+        earlier = None if self.earlier is None else self.earlier.fork(original, copy)
+        return BodyNames(entries, copies, self._noted, earlier)
 
 
 def _held(entry: _Entry) -> str | None:
@@ -448,6 +473,7 @@ def carry_names(
     merged: Sequence[MergedFaces] = (),
     copied: NameHook = (),
     owner: uuid.UUID | None = None,
+    once_nameless: frozenset[str] = frozenset(),
 ) -> BodyNames:
     """Name every face of *body*, the result of an op on the bodies *sources*
     names, plus the faces the op's hook named in *generated*.
@@ -491,12 +517,36 @@ def carry_names(
 
     *owner* is the body *body* is now, by its base feature's id; with it, each
     face's :attr:`_Entry.past` is kept up to date (:func:`_note_past`).
+
+    *once_nameless*: the ids of the part's features that named nothing at first. With
+    any, :attr:`BodyNames.earlier` is carried by the same rules, without the names
+    that come from them.
     """
     names = _carry(body, sources, BodyNames.of_pairs(generated), merged, owner)
+    if once_nameless:
+        names.earlier = _carry(
+            body,
+            [source.as_earlier() for source in sources],
+            BodyNames.of_pairs(
+                # Those features told nothing of their own faces; an op on them (a
+                # copy, a chamfer) told of a face without a name.
+                (face, None if name and _names_any(name, once_nameless) else name)
+                for face, name in generated
+                if name is None or name.split(":")[0] not in once_nameless
+            ),
+            merged,
+            owner,
+        )
     copies = [source.copies for source in sources if source.copies is not None]
     if copies or copied:
         names.copies = _carry(body, copies, BodyNames.of_pairs(copied), merged)
     return names
+
+
+def _names_any(name: str, ids: frozenset[str]) -> bool:
+    """Whether *name* is, or is made from, the name of a face one of *ids* made."""
+    text = " ".join((name, *spelled_out(name).values()))
+    return any(one in text for one in ids)
 
 
 def _carry(
@@ -642,15 +692,32 @@ def mark_alike(
     feature_id: uuid.UUID,
     topo_names: dict[uuid.UUID, BodyNames],
     before: Mapping[uuid.UUID, BodyNames],
-    once_nameless: frozenset[str] = frozenset(),
 ) -> None:
     """After feature *feature_id*: give every face that has neither a name nor a
-    past of its own a mark in its past (:mod:`geometry.kernel.face_lineage`).
+    past of its own a mark in its past (:mod:`geometry.kernel.face_lineage`), among
+    the names of now and among the :attr:`BodyNames.earlier` ones.
 
-    *once_nameless*: the ids of the sweeps, twists and trimmed extrudes so far. Their
-    faces had no names at first, nor did what was made from those faces (a copy, a
-    chamfer, a piece one of them bounds), and colors were stored under their marks.
-    Each keeps the mark it had then, beside its name, so those colors still find it.
+    *before* is *topo_names* as the feature found it.
+    """
+    _mark(feature_id, topo_names, before)
+    if all(names.earlier is None for names in topo_names.values()):
+        return
+    then = {body: names.as_earlier() for body, names in topo_names.items()}
+    _mark(
+        feature_id, then, {body: names.as_earlier() for body, names in before.items()}
+    )
+    for body, names in topo_names.items():
+        if names.earlier is not None:
+            topo_names[body] = names.with_earlier(then[body])
+
+
+def _mark(
+    feature_id: uuid.UUID,
+    topo_names: dict[uuid.UUID, BodyNames],
+    before: Mapping[uuid.UUID, BodyNames],
+) -> None:
+    """:func:`mark_alike` for one set of names: give every face that has neither a
+    name nor a past of its own a mark in its past.
 
     *before* is *topo_names* as the feature found it: only the bodies it touched
     are read, and only a feature that leaves such a face costs more than a look.
@@ -658,24 +725,7 @@ def mark_alike(
     so a body moved to another's place does not pass for it.
     """
     touched = [b for b, names in topo_names.items() if names is not before.get(b)]
-    known: dict[str, bool] = {}
-
-    def had_none(name: str | None) -> bool:
-        """Whether a face with this name had none before those features named theirs."""
-        if name is None:
-            return True
-        if not once_nameless or "~" in name:
-            return False  # a mark is what a face without a name had
-        if name not in known:
-            text = " ".join((name, *spelled_out(name).values()))
-            known[name] = any(one in text for one in once_nameless)
-        return known[name]
-
-    if not any(
-        had_none(e.name)
-        for b in touched
-        for e in topo_names[b]._entries  # pyright: ignore[reportPrivateUsage]
-    ):
+    if not any(e.name is None for b in touched for e in topo_names[b]._entries):  # pyright: ignore[reportPrivateUsage]
         return
     holders: dict[HeldName, list[_Entry]] = {}
     for names in topo_names.values():
@@ -686,15 +736,14 @@ def mark_alike(
     todo: list[tuple[uuid.UUID, int, HeldName | None, HeldName]] = []
     for body_id in touched:
         for index, entry in enumerate(topo_names[body_id]._entries):  # pyright: ignore[reportPrivateUsage]
-            if not had_none(entry.name):
+            if entry.name is not None:
                 continue
-            past = {held for held in entry.past if not had_none(held[1])}
-            if any(len(holders[name]) == 1 for name in past):
+            if any(len(holders[name]) == 1 for name in entry.past):
                 continue
-            if past:
+            if entry.past:
                 # The name the fewest share; the text settles a tie.
                 shared = min(
-                    past,
+                    entry.past,
                     key=lambda held: (len(holders[held]), len(held[1]), held),
                 )
                 alike[shared] = holders[shared]
