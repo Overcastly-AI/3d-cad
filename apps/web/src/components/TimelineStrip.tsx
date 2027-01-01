@@ -29,10 +29,11 @@ import type {
   FeatureResponse,
   FeatureTreeResponse,
 } from "../api/parts";
+import { linkValues } from "../features/linkValues";
 import { timelineRows } from "../features/partBrowser";
 import { usePrefetchIntent } from "../features/prefetch";
 import { barSlotIndex, rollbackIdForSlot } from "../features/rollback";
-import { useShapeBefore } from "../features/shapeBefore";
+import { useForgetMovedShapes, useShapeBefore } from "../features/shapeBefore";
 import { stepKind } from "../features/stepWords";
 import { editsOnClick } from "../lib/editsOnClick";
 import { useGlobalKeys } from "../lib/modalGate";
@@ -329,12 +330,15 @@ function Strip({
   const shapeOf = rows.find(
     ({ feature }) => feature.id === (heldId ?? pointedId),
   )?.feature;
+  const links = useMemo(() => linkValues(features), [features]);
+  useForgetMovedShapes(tree?.part_id, links);
   useShapeBefore(
     showsShape && stepKeys && !held && !building && tree && shapeOf
       ? {
           partId: tree.part_id,
           featureId: shapeOf.id,
           version: tree.tree_version,
+          links,
           cuts: stepKind(shapeOf.feature, features) === "removes",
         }
       : null,

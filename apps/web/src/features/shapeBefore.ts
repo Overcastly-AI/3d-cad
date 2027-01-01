@@ -46,6 +46,8 @@ export interface PointedStep {
   partId: string;
   featureId: string;
   version: number;
+  /** Its links' values (`linkValues`), which change without a new version. */
+  links: string | null;
   cuts: boolean;
 }
 
@@ -67,11 +69,11 @@ const SERVER: ShapeSource = {
 };
 
 /** Final shapes, the last used at the end. The layer frees what it uploads. */
-const kept = new Map<string, ShapeBefore>();
+const kept = new Map<string, { shape: ShapeBefore; links: string | null }>();
 
-function keep(key: string, shape: ShapeBefore): void {
+function keep(key: string, shape: ShapeBefore, links: string | null): void {
   kept.delete(key);
-  kept.set(key, shape);
+  kept.set(key, { shape, links });
   for (const old of kept.keys()) {
     if (kept.size <= SHAPES_KEPT) break;
     kept.delete(old);
@@ -80,6 +82,21 @@ function keep(key: string, shape: ShapeBefore): void {
 
 export function forgetShapes(): void {
   kept.clear();
+}
+
+/**
+ * Forget a part's shapes from other link values than it has now, as its builds
+ * are (`routes/part/rebuild`): one may have been made with newer values than
+ * the part was read with, so a link that moves back is asked for again.
+ */
+export function useForgetMovedShapes(
+  partId: string | undefined,
+  links: string | null,
+): void {
+  useEffect(() => {
+    for (const [key, { shape, links: madeWith }] of kept)
+      if (shape.partId === partId && madeWith !== links) kept.delete(key);
+  }, [partId, links]);
 }
 
 const waitFor = (ms: number, signal: AbortSignal) =>
@@ -114,12 +131,12 @@ async function draw(
   signal: AbortSignal,
   show: (shape: ShapeBefore) => void,
 ): Promise<void> {
-  const { partId, featureId, version, cuts } = step;
-  const key = `${partId}/${featureId}/${version}`;
+  const { partId, featureId, version, links, cuts } = step;
+  const key = `${partId}/${featureId}/${version}/${links ?? ""}`;
   const known = kept.get(key);
   if (known !== undefined) {
-    keep(key, known);
-    show(known);
+    keep(key, known.shape, links);
+    show(known.shape);
     return;
   }
   for (const solids of [false, true]) {
@@ -150,7 +167,7 @@ async function draw(
     if ((before ?? added ?? removed ?? faces) === null) return;
     show(shape);
     if (answer.solids !== "later") {
-      keep(key, shape);
+      keep(key, shape, links);
       return;
     }
   }
@@ -164,7 +181,7 @@ export function useShapeBefore(
   step: PointedStep | null,
   source: ShapeSource = SERVER,
 ): void {
-  const { partId, featureId, version, cuts = false } = step ?? {};
+  const { partId, featureId, version, links = null, cuts = false } = step ?? {};
   useEffect(() => {
     if (
       partId === undefined ||
@@ -176,7 +193,7 @@ export function useShapeBefore(
     const rest = setTimeout(() => {
       draw(
         source,
-        { partId, featureId, version, cuts },
+        { partId, featureId, version, links, cuts },
         leave.signal,
         (shown) => useStepShapeStore.setState({ shown }),
       ).catch(() => undefined);
@@ -186,5 +203,5 @@ export function useShapeBefore(
       leave.abort();
       useStepShapeStore.setState({ shown: null });
     };
-  }, [partId, featureId, version, cuts, source]);
+  }, [partId, featureId, version, links, cuts, source]);
 }

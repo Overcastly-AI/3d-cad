@@ -10,6 +10,7 @@ import {
   SHAPE_REST_MS,
   type ShapeSource,
   SHAPES_KEPT,
+  useForgetMovedShapes,
   useShapeBefore,
   useStepShapeStore,
 } from "./shapeBefore";
@@ -56,10 +57,15 @@ function server() {
   return { asked, source };
 }
 
-const step = (featureId: string, version = 1): PointedStep => ({
+const step = (
+  featureId: string,
+  version = 1,
+  links: string | null = null,
+): PointedStep => ({
   partId: "part",
   featureId,
   version,
+  links,
   cuts: true,
 });
 const point = (source: ShapeSource, at: PointedStep | null = step("a")) =>
@@ -129,6 +135,29 @@ describe("useShapeBefore", () => {
     await asked[1]!.answer(answer({ tree_version: 1 }));
     expect(shown()).toBeNull();
     expect(source.mesh).toHaveBeenCalledTimes(2);
+  });
+
+  it("asks again when a link moved, and when it moves back", async () => {
+    const { asked, source } = server();
+    const at = (links: string) => ({ at: step("a", 1, links) });
+    const { rerender } = renderHook(
+      ({ at }: { at: PointedStep }) => {
+        useForgetMovedShapes(at.partId, at.links);
+        useShapeBefore(at, source);
+      },
+      { initialProps: at("10") },
+    );
+    await wait(SHAPE_REST_MS);
+    await asked[0]!.answer(answer());
+    expect(shown()).not.toBeNull();
+    for (const [turn, links] of ["12", "10"].entries()) {
+      rerender(at(links));
+      expect(shown()).toBeNull();
+      await wait(SHAPE_REST_MS);
+      expect(asked).toHaveLength(turn + 2);
+      await asked[turn + 1]!.answer(answer());
+      expect(shown()).not.toBeNull();
+    }
   });
 
   it("draws a shape it has again without asking, and keeps the last ones", async () => {
