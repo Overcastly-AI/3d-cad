@@ -101,13 +101,13 @@ from loft_wire.pattern_params import MAX_PATTERN_COUNT as MAX_PATTERN_COUNT
 from loft_wire.pattern_params import (
     MAX_PATTERN_SCOPE_FEATURES as MAX_PATTERN_SCOPE_FEATURES,
 )
+from loft_wire.pattern_params import WHOLE_BODY
 from loft_wire.pattern_params import AxisOriginRef as AxisOriginRef
 from loft_wire.pattern_params import CircularPatternParamsV1 as CircularPatternParamsV1
 from loft_wire.pattern_params import CylinderFaceAxisRef as CylinderFaceAxisRef
 from loft_wire.pattern_params import LinearPatternDirection as LinearPatternDirection
 from loft_wire.pattern_params import LinearPatternParamsV1 as LinearPatternParamsV1
 from loft_wire.pattern_params import PatternAxisRef as PatternAxisRef
-from loft_wire.pattern_params import WHOLE_BODY
 from loft_wire.pattern_params import PatternBodyScope as PatternBodyScope
 from loft_wire.pattern_params import PatternDistanceType as PatternDistanceType
 from loft_wire.pattern_params import PatternFeaturesScope as PatternFeaturesScope

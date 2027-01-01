@@ -13,7 +13,7 @@
     "topology: 6 box faces + 4 hole walls = 10 faces; 12 box edges + 8 hole circles = 20 edges (seams are not counted); 1 shell.",
     "mesh (0.1 mm): a hole circle is 126 segments. Two caps of 4 + 4*126 = 508 nodes and 508 - 2 + 2*4 = 514 triangles; four hole walls of 254 nodes and 252 triangles; four sides of 4 nodes and 2 triangles. Totals: 1016 + 1016 + 16 = 2048 vertices, 1028 + 1008 + 8 = 2044 triangles."
   ],
-  "tolerance": 1e-08,
+  "tolerance": 1e-8,
   "tolerance_rationale": "The curved-cut tier of mirror-hole-feature-plate-40x40x20: the placements are an exact translation and an exact reflection, and the residual is the quadrature on the hole walls. Measured against the derived values (2027-01-01): volume 0.0, surface_area 1.8e-12, centroid 1.8e-15, bounds 0.0.",
   "properties": {
     "volume": 30389.380701702532,
