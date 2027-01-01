@@ -94,6 +94,7 @@ export {
 export {
   createHold,
   type Hold,
+  type HoldOptions,
   type HoldPoint,
   useHoldToOpen,
 } from "./primitives/holdToOpen";

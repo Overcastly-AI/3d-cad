@@ -43,11 +43,14 @@ export type NewInDrawing = NewOf<DrawingTreeResponse, any>;
 /** Queue an edit. `send` answers null when there is nothing to change. Resolves to
  * the version the edit made, or null when none was made. `edit` says what it
  * replaces, so that another window's change to that is never written over, or what
- * it adds, so that it is not added twice when only the reply was lost. Without it, the edit is sent once as it is. */
+ * it adds, so that it is not added twice when only the reply was lost. Without it, the edit is sent once as it is.
+ * `waited`: the edit was made before this call, and a message that came up since is
+ * about another one, so it stays. */
 export type DrawingWrite = (
   send: (now: DrawingNow) => Promise<Saved | null | void>,
   failure: string,
   edit?: EditOf<DrawingTreeResponse> | NewInDrawing,
+  waited?: boolean,
 ) => Promise<number | null>;
 
 /** Do something once every edit made so far has been saved or refused. */
@@ -95,10 +98,10 @@ export function useDrawingWrites(
     [drawingId, read],
   );
   const write = useCallback<DrawingWrite>(
-    (send, failure, edit) => {
+    (send, failure, edit, waited = false) => {
       // Cleared by the edit, not by its turn: by then the message may be about
       // another edit that was refused just now.
-      setActionError(null);
+      if (!waited) setActionError(null);
       return inTurn(async (now) => {
         try {
           // Sent again, it is from the drawing as read then.

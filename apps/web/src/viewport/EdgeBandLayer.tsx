@@ -59,6 +59,7 @@
  * predicate, and that predicate could only ever REFUSE the nearest hit, never
  * see past it (SEL-6). One filter, one place, and both handlers inherit it.
  */
+import { createHold } from "@loft/design";
 import { Line } from "@react-three/drei";
 import { useStore, useThree, type ThreeEvent } from "@react-three/fiber";
 import { useCallback, useEffect, useMemo, useRef } from "react";
@@ -157,7 +158,7 @@ export interface EdgeBandLayerProps {
 }
 
 /** How long a still press must be held to open Select Other (Fusion's hold). */
-export const HOLD_MS = 450;
+const HOLD_MS = 450;
 /** How far a held press may wander and still be a hold, in CSS px. */
 const HOLD_SLOP_PX = 5;
 
@@ -297,14 +298,19 @@ export function EdgeBandLayer({
       );
       onStack(stack, { x: clientX, y: clientY });
     };
-    let hold: ReturnType<typeof setTimeout> | null = null;
-    let swallowClick = false;
-    /** The last press, and whether it has wandered: a drag is not a click. */
-    let press = { x: 0, y: 0, travelled: false };
-    const cancelHold = () => {
-      if (hold !== null) clearTimeout(hold);
-      hold = null;
-    };
+    /** The last press, and whether it wandered or was held: then it is no click. */
+    let press = { x: 0, y: 0, spent: false };
+    const hold = createHold(
+      ({ clientX, clientY }) => {
+        press.spent = true;
+        open(clientX, clientY);
+      },
+      {
+        ms: HOLD_MS,
+        slopPx: HOLD_SLOP_PX,
+        takes: (event) => event.pointerType !== "touch",
+      },
+    );
     // A mark over the model is part of it here: Alt+click lists what is under
     // the cursor whether or not a mark happens to sit there.
     const onModel = (target: EventTarget | null) =>
@@ -313,51 +319,37 @@ export function EdgeBandLayer({
         target.closest("[data-pick-slot]") !== null);
     const onDown = (event: PointerEvent) => {
       if (!onModel(event.target)) return;
-      cancelHold();
-      swallowClick = false;
-      press = { x: event.clientX, y: event.clientY, travelled: false };
-      if (event.button !== 0 || event.altKey || event.pointerType === "touch")
-        return;
-      const { clientX, clientY } = event;
-      hold = setTimeout(() => {
-        hold = null;
-        swallowClick = true;
-        open(clientX, clientY);
-      }, HOLD_MS);
+      hold.cancel();
+      press = { x: event.clientX, y: event.clientY, spent: false };
+      if (event.button === 0 && !event.altKey) hold.down(event);
     };
     const onMove = (event: PointerEvent) => {
-      if (
-        press.travelled ||
-        Math.hypot(event.clientX - press.x, event.clientY - press.y) <=
-          HOLD_SLOP_PX
-      )
-        return;
-      press.travelled = true;
-      cancelHold();
+      hold.move(event);
+      const travel = Math.hypot(
+        event.clientX - press.x,
+        event.clientY - press.y,
+      );
+      if (travel > HOLD_SLOP_PX) press.spent = true;
     };
     const onClick = (event: MouseEvent) => {
-      if (swallowClick) {
-        swallowClick = false;
-        event.stopPropagation();
-        event.preventDefault();
-        return;
-      }
       if (!event.altKey || !onModel(event.target) || event.button !== 0) return;
       // An Alt-DRAG is a drag (Alt-orbit), wherever it ends.
-      if (press.travelled) return;
+      if (press.spent) return;
       event.stopPropagation();
       event.preventDefault();
       open(event.clientX, event.clientY);
     };
     window.addEventListener("pointerdown", onDown, true);
     window.addEventListener("pointermove", onMove);
-    window.addEventListener("pointerup", cancelHold);
+    window.addEventListener("pointerup", hold.end);
+    window.addEventListener("pointercancel", hold.end);
     window.addEventListener("click", onClick, true);
     return () => {
-      cancelHold();
+      hold.cancel();
       window.removeEventListener("pointerdown", onDown, true);
       window.removeEventListener("pointermove", onMove);
-      window.removeEventListener("pointerup", cancelHold);
+      window.removeEventListener("pointerup", hold.end);
+      window.removeEventListener("pointercancel", hold.end);
       window.removeEventListener("click", onClick, true);
     };
   }, [onStack, canvas, camera, size, band, bias, column, clip]);

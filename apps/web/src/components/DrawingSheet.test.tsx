@@ -169,3 +169,178 @@ describe("DrawingSheet", () => {
     }
   });
 });
+
+describe("a view dragged while the sheet's last change is saving", () => {
+  const TWO = [
+    { id: "v-top", projection: "top", auto_place: true },
+    { id: "v-front", projection: "front", auto_place: true },
+  ] as unknown as ViewResponse[];
+  /** The sheet drawn again, with the top view `dx` mm along. */
+  const paper = (dx: number, height = 210) =>
+    ({
+      ...COMPOSED,
+      height_mm: height,
+      views: (COMPOSED.views ?? []).map((view) =>
+        view.projection === "top"
+          ? { ...view, anchor: { x_mm: 100 + dx, y_mm: 100 } }
+          : { ...view },
+      ),
+    }) as ComposedSheet;
+
+  beforeAll(() => {
+    // jsdom has neither pointer capture nor a pointer event of its own.
+    Object.assign(SVGElement.prototype, {
+      setPointerCapture: () => undefined,
+      releasePointerCapture: () => undefined,
+    });
+    document.elementsFromPoint = () => [];
+  });
+
+  function bench() {
+    const calls: string[] = [];
+    const onPlaceView = vi.fn(() => void calls.push("placed"));
+    const onDropWait = () => {
+      calls.push("waits");
+      return () => void calls.push("over");
+    };
+    const sheet = (composed: ComposedSheet, busy: boolean, views = TWO) => (
+      <DrawingSheet
+        composed={composed}
+        views={views}
+        resultByProjection={EVALUATED}
+        onPlaceView={onPlaceView}
+        onDropWait={onDropWait}
+        placementBusy={busy}
+      />
+    );
+    const { container, rerender } = render(sheet(COMPOSED, true));
+    const view = (name: string) =>
+      container.querySelector(
+        `[data-testid="drawing-view"][data-view=${name}]`,
+      );
+    const plate = (name: string) =>
+      view(name)!.querySelector('[data-testid="drawing-view-drag"]')!;
+    return {
+      calls,
+      onPlaceView,
+      show: (composed: ComposedSheet, busy: boolean, views = TWO) =>
+        rerender(sheet(composed, busy, views)),
+      press: (name: string) =>
+        fireEvent(plate(name), pointer("pointerdown", 100, 100)),
+      dropAt: (name: string, x: number, y: number) => {
+        fireEvent(plate(name), pointer("pointermove", x, y));
+        fireEvent(plate(name), pointer("pointerup", x, y));
+      },
+      moved: (name: string) => view(name)!.getAttribute("transform"),
+    };
+  }
+  const pointer = (type: string, clientX: number, clientY: number) =>
+    new MouseEvent(type, { bubbles: true, button: 0, clientX, clientY });
+
+  it("stays where it was dropped and is saved once the change has landed", () => {
+    const at = bench();
+    at.press("top");
+    at.dropAt("top", 120, 90);
+    expect(at.onPlaceView).not.toHaveBeenCalled();
+    expect(at.moved("top")).toBe("translate(20 -10)");
+
+    at.show(paper(0), false);
+    expect(at.onPlaceView).toHaveBeenCalledOnce();
+    expect(at.onPlaceView).toHaveBeenCalledWith(
+      "v-top",
+      { x_mm: 120, y_mm: 120 },
+      true,
+    );
+    // Whoever waits for the drop goes on only once its save is under way.
+    expect(at.calls).toEqual(["waits", "placed", "over"]);
+    expect(at.moved("top")).toBe("translate(20 -10)");
+    at.show(paper(20), false);
+    expect(at.moved("top")).toBeNull();
+    expect(at.onPlaceView).toHaveBeenCalledOnce();
+  });
+
+  it.each([
+    ["the view moved", paper(7)],
+    ["the paper's height changed", paper(0, 297)],
+  ])("goes back, unsaved, when %s", (_, landed) => {
+    const at = bench();
+    at.press("top");
+    at.dropAt("top", 120, 90);
+    at.show(landed, false);
+    expect(at.calls).toEqual(["waits", "over"]);
+    expect(at.moved("top")).toBeNull();
+    expect(at.onPlaceView).not.toHaveBeenCalled();
+
+    // The next drag is an ordinary one.
+    at.press("top");
+    at.dropAt("top", 110, 100);
+    expect(at.onPlaceView).toHaveBeenCalledOnce();
+  });
+
+  it("goes back when the view moved under the hand", () => {
+    const at = bench();
+    at.press("top");
+    at.show(paper(7), false);
+    at.dropAt("top", 120, 90);
+    expect(at.moved("top")).toBeNull();
+    expect(at.onPlaceView).not.toHaveBeenCalled();
+  });
+
+  it("is saved at once when the change landed during the drag", () => {
+    const at = bench();
+    at.press("top");
+    at.show(paper(0), false);
+    at.dropAt("top", 120, 90);
+    expect(at.onPlaceView).toHaveBeenCalledOnce();
+  });
+
+  it.each([
+    [
+      "the sheet is switched",
+      COMPOSED,
+      TWO.map((view) => ({ ...view, id: `${view.id}-2` })),
+    ],
+    [
+      "the view is deleted",
+      {
+        ...COMPOSED,
+        views: COMPOSED.views?.filter((v) => v.projection !== "top"),
+      } as ComposedSheet,
+      TWO.filter((view) => view.projection !== "top"),
+    ],
+  ])("keeps nobody waiting when %s", (_, landed, views) => {
+    const at = bench();
+    at.press("top");
+    at.dropAt("top", 120, 90);
+    // Still saving: an export waits for the drop no longer.
+    at.show(landed, true, views);
+    expect(at.calls).toEqual(["waits", "over"]);
+
+    // The view comes back (the sheet is opened again, or an undo) without it.
+    at.show(paper(0), true);
+    expect(at.moved("top")).toBeNull();
+    at.show(paper(0), false);
+    expect(at.calls).toEqual(["waits", "over"]);
+    at.press("front");
+    at.dropAt("front", 130, 100);
+    expect(at.calls).toEqual(["waits", "over", "placed"]);
+  });
+
+  it("takes no second drag while a drop waits", () => {
+    const at = bench();
+    at.press("top");
+    at.dropAt("top", 120, 90);
+    at.press("front");
+    at.dropAt("front", 130, 100);
+    expect(at.moved("front")).toBeNull();
+    at.press("top");
+    at.dropAt("top", 101, 100);
+    at.show(paper(0), false);
+    expect(at.onPlaceView).toHaveBeenCalledOnce();
+    expect(at.onPlaceView).toHaveBeenCalledWith(
+      "v-top",
+      { x_mm: 120, y_mm: 120 },
+      true,
+    );
+  });
+});

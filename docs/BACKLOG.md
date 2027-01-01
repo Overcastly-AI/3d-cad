@@ -759,7 +759,6 @@ without work.
 - LINK-MOVED-ROUND-TRIP: a link that moves and moves back between two reads of the tree, with the build made in between, could still keep the wrong shape. Sure only if each build reports the link values it used (wire change).
 - OVERLAY-LINK-RACE: pick data is matched to a mesh by tree version only, so just after a link moves it can briefly belong to the next shape (`bodyOverlay.ts`).
 - MESH-CARRY (tried 2027-01-01, closed): copying the mesh of unchanged faces across an edit matched a fresh mesh in all 37 edits tried, but saved only 1 to 6% of Enter-to-mesh on the three timed edits. On the tray one large face costs nearly as much to mesh as the whole part.
-- HOLD-BUSY-CLICK: if the page is busy for 450 ms right after a press, a quick click counts as a hold: Select Other opens and the click is lost. Judge the hold by the events' own times (`EdgeBandLayer.tsx`, `HOLD_MS`).
 - RELIEF-REACH: a corner relief cuts from the base to the body's box, so it could reach sheet folded back under the base (read, not reproduced).
 - PERF-LOCAL-REMAINING: at 200 features a local hole costs about 114 ms, fillets 226 ms, publish 1.8 s (RESEARCH §15b).
 - PERF-GC-PASS: `gc.freeze()` at worker start was tried and dropped. It saves 0.14 s of a 200-feature edit on average, and after 200 rebuilds the worker held 836 MB against 735 (one run each). Python freezes 375 objects itself, so test for it with a flag.
@@ -848,7 +847,6 @@ without work.
 - JOINT-CARD-OVERLAP: the joint card overlaps the inspector's DOF text.
 - JOINT-ESC-INFLIGHT: Esc while OK is saving closes the dialog but still creates the joint.
 - JOINT-DRAG-BUSY: a drag released during the previous save is dropped.
-- VIEW-DRAG-BUSY: a drawing view pressed while the sheet's last change is saving (about 0.1 s) does not drag; the pointer shows it is busy. Better: let the drag start and save it after.
 - JOINT-DRAG-REFRESH-ERR: a failed refresh after a good drag reports "could not be driven".
 - JOINT-HANDLE-RMB: a right or middle press on a jointed part does nothing.
 - JOINT-REDUNDANT-DRIVEN: two identical driven joints read under-constrained, not redundant.
