@@ -10,6 +10,7 @@ exactly that face or edge. Never capture it again: the code that wrote it is gon
 import gzip
 import json
 import sys
+from dataclasses import replace
 from functools import cache
 from pathlib import Path
 from typing import Any
@@ -34,22 +35,22 @@ sys.path.insert(0, str(Path(__file__).parent))
 from test_colors_before_sweep_names import (
     PARTS,
     Tree,
-    _block,
-    _mirror,
-    _sweep,
+    block,
     evaluate,
+    mirror,
+    sweep,
 )
 
 STORED = Path(__file__).parent / "fixtures" / "refs_before_sweep_names.json.gz"
 
 ALL: dict[str, Tree] = PARTS | {
-    "swept bar alone": _sweep(),
+    "swept bar alone": sweep(),
     "flush, mirrored about the flush side": [
-        *_block(5, -4, 20, 4, 30.0),
-        *_sweep(),
-        *_mirror("XZ", 4.0),
+        *block(5, -4, 20, 4, 30.0),
+        *sweep(),
+        *mirror("XZ", 4.0),
     ],
-    "the bar on a block": [*_block(-20, -4, 20, 4), *_sweep()],
+    "the bar on a block": [*block(-20, -4, 20, 4), *sweep()],
 }
 
 
@@ -99,7 +100,7 @@ def _check(name: str, built: TreeEvaluation) -> None:
         target = EdgeSignature.model_validate(was)
         anchor = resolve_anchor_edge(built.body, target, naming=names)
         assert (where(anchor.edge), anchor.tier, anchor.proved) == (at, "exact", True)
-    cut = BodyNaming(**{**vars(naming(built)), "section": section(built, names)})
+    cut = replace(names, section=section(built, names))
     for at, was in stored["section"]:
         target = EdgeSignature.model_validate(was)
         anchor = resolve_anchor_edge(built.body, target, naming=cut)
@@ -124,11 +125,11 @@ def test_every_reference_of_before_resolves_on_a_resumed_rebuild(name: str) -> N
 
 def _bar(width: float) -> Tree:
     """A block 8 deep with a swept bar *width* deep on it."""
-    swept = _sweep()
+    swept = sweep()
     for line in swept[0]["feature"]["params"]["entities"]:
         for end in ("start", "end"):
             line[end]["y"] = width / 2 if line[end]["y"] > 0 else -width / 2
-    return [*_block(-20, -4, 20, 4), *swept]
+    return [*block(-20, -4, 20, 4), *swept]
 
 
 def test_a_name_of_before_reads_as_it_did_where_an_edit_split_the_face() -> None:

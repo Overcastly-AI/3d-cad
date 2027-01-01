@@ -78,8 +78,8 @@ from geometry.kernel.faces import (
     CENTROID_TOL_MM,
     SubshapeAmbiguousError,
     SubshapeUnresolvedError,
-    base_face_name,
 )
+from geometry.kernel.name_match import base_face_name
 from geometry.kernel.naming import FaceName, edge_name
 from geometry.kernel.occt_lists import items_of
 from geometry.kernel.provenance import surface_key

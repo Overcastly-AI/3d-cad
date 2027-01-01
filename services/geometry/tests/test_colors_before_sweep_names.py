@@ -60,7 +60,7 @@ def _extrude(n: int, sketch: int, height: float, /, **more: Any) -> dict[str, An
     return _f(n, "extrude", profile=_ref(sketch), distance_mm=height, **params)
 
 
-def _sweep(operation: str = "add") -> Tree:
+def sweep(operation: str = "add") -> Tree:
     """A 10 x 8 bar, up 40 and then along 60."""
     return [
         _sketch(1, _box(-5, -4, 5, 4)),
@@ -69,7 +69,7 @@ def _sweep(operation: str = "add") -> Tree:
     ]
 
 
-def _mirror(base: str, offset: float) -> Tree:
+def mirror(base: str, offset: float) -> Tree:
     return [
         _f(20, "datum", kind="offset", base=base, offset_mm=offset),
         _f(21, "mirror", plane=_ref(20)),
@@ -105,35 +105,35 @@ def _to_plane() -> Tree:
     ]
 
 
-def _block(x0: float, y0: float, x1: float, y1: float, top: float = 10.0) -> Tree:
+def block(x0: float, y0: float, x1: float, y1: float, top: float = 10.0) -> Tree:
     return [_sketch(10, _box(x0, y0, x1, y1)), _extrude(11, 10, top)]
 
 
 PARTS: dict[str, Tree] = {
-    "mirrored about its foot": [*_sweep(), *_mirror("XY", 0.0)],
-    "mirrored about its side": [*_sweep(), *_mirror("XZ", 4.0)],
-    "pattern overlapping in Y": [*_sweep(), *_pattern(y=6.0)],
-    "pattern touching in Y": [*_sweep(), *_pattern(y=8.0)],
+    "mirrored about its foot": [*sweep(), *mirror("XY", 0.0)],
+    "mirrored about its side": [*sweep(), *mirror("XZ", 4.0)],
+    "pattern overlapping in Y": [*sweep(), *_pattern(y=6.0)],
+    "pattern touching in Y": [*sweep(), *_pattern(y=8.0)],
     "twist, pattern touching": [*_twist(), *_pattern(z=30.0)],
-    "twist, mirrored about its foot": [*_twist(), *_mirror("XY", 0.0)],
-    "to a plane, mirrored about its foot": [*_to_plane(), *_mirror("XY", 0.0)],
+    "twist, mirrored about its foot": [*_twist(), *mirror("XY", 0.0)],
+    "to a plane, mirrored about its foot": [*_to_plane(), *mirror("XY", 0.0)],
     "to a plane, pattern touching": [*_to_plane(), *_pattern(x=10.0)],
     "swept cut, pattern overlapping": [
-        *_block(-30, -20, 90, 20, 60.0),
-        *_sweep("cut"),
+        *block(-30, -20, 90, 20, 60.0),
+        *sweep("cut"),
         *_pattern(3, y=6.0),
     ],
     "swept cut, mirrored": [
-        *_block(-30, -4, 90, 20, 60.0),
-        *_sweep("cut"),
-        *_mirror("XZ", 4.0),
+        *block(-30, -4, 90, 20, 60.0),
+        *sweep("cut"),
+        *mirror("XZ", 4.0),
     ],
-    "flush with one side of a block": [*_block(-5, -20, 30, 20), *_sweep()],
-    "flush with three sides of a block": [*_block(-5, -4, 5, 20), *_sweep()],
-    "a block set flush on it": [*_sweep(), *_block(-5, -20, 30, 20)],
+    "flush with one side of a block": [*block(-5, -20, 30, 20), *sweep()],
+    "flush with three sides of a block": [*block(-5, -4, 5, 20), *sweep()],
+    "a block set flush on it": [*sweep(), *block(-5, -20, 30, 20)],
     "flush with a block, chamfered": [
-        *_sweep(),
-        *_block(-5, -20, 30, 20),
+        *sweep(),
+        *block(-5, -20, 30, 20),
         _f(
             12,
             "chamfer",
@@ -142,18 +142,18 @@ PARTS: dict[str, Tree] = {
         ),
     ],
     "flush with a block, mirrored": [
-        *_block(-5, -4, 30, 20),
-        *_sweep(),
-        *_mirror("YZ", -25.0),
+        *block(-5, -4, 30, 20),
+        *sweep(),
+        *mirror("YZ", -25.0),
     ],
     "flush with a block, patterned": [
-        *_block(-5, -4, 30, 20),
-        *_sweep(),
+        *block(-5, -4, 30, 20),
+        *sweep(),
         *_pattern(y=24.0),
     ],
     "mirrored, then cut": [
-        *_sweep(),
-        *_mirror("XY", 0.0),
+        *sweep(),
+        *mirror("XY", 0.0),
         _sketch(30, _box(2, 10, 50, 20), "XZ"),
         _extrude(31, 30, 100.0, operation="cut", extent="symmetric"),
     ],

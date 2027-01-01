@@ -421,6 +421,10 @@ subshape or nothing (`subshape_unresolved`). A split piece's qualifier
   path either way, and the caps would trade names.)
 - A twist, and an extrude ended on a tilted or curved face, have the names of the
   straight extrude or sweep, so turning either on or off keeps every pick.
+- These three named nothing at first, so a part carries both sets of names
+  (`BodyNames.earlier`). A reference that names none of their faces reads as it did
+  then, unless today's names find it exactly (`kernel/names_then.py`, one rule for
+  picks, joints, dimensions and section edges).
 - A pattern copy is `<pattern>:i<k>:<source face>`, a mirror image
   `<mirror>:m:<source face>`.
 - Each piece of a split face is `<name>/<digest of its neighbors' names>`,
