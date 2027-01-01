@@ -85,6 +85,9 @@ export function keepBuild(
   );
   // Built from another version after all, or not built yet.
   if (built?.tree_version !== from) return;
+  // A link into an assembly moved without a new version: being built again.
+  const state = queryClient.getQueryState(builtAt(partId, from));
+  if (state?.isInvalidated === true) return;
   queryClient.setQueryData<EvaluateTreeResult>(builtAt(partId, to), {
     ...built,
     tree_version: to,
