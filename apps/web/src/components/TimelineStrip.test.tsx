@@ -685,7 +685,17 @@ describe("TimelineStrip — asks for the part before a step", () => {
     expect(asked()).toEqual(["f2"]);
   });
 
-  it("for the step a finger holds, until the next touch", async () => {
+  it.each([
+    [
+      "touch",
+      () =>
+        fireEvent.pointerDown(document.body, {
+          pointerType: "touch",
+          isPrimary: true,
+        }),
+    ],
+    ["key", () => fireEvent.keyDown(mark(0), { key: "Enter" })],
+  ])("for the step a finger holds, until the next %s", async (_, next) => {
     renderStrip();
     const at = {
       clientX: 5,
@@ -702,7 +712,7 @@ describe("TimelineStrip — asks for the part before a step", () => {
     const signal = vi.mocked(fetchStepShape).mock.calls[0]![3];
     fireEvent.pointerUp(mark(1), at);
     expect(signal.aborted).toBe(false);
-    fireEvent.pointerDown(document.body, at);
+    next();
     expect(signal.aborted).toBe(true);
   });
 });

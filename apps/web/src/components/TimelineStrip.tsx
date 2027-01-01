@@ -322,12 +322,13 @@ function Strip({
     if (heldId === null) return;
     const end = () => setHeldId(null);
     window.addEventListener("pointerdown", end, true);
-    window.addEventListener("keydown", end, true);
-    return () => {
-      window.removeEventListener("pointerdown", end, true);
-      window.removeEventListener("keydown", end, true);
-    };
+    return () => window.removeEventListener("pointerdown", end, true);
   }, [heldId]);
+  useGlobalKeys(
+    "end the held step's shape",
+    heldId === null ? null : () => setHeldId(null),
+    { capture: true, whileTyping: true, claims: () => true },
+  );
   const showsShape = usePreferencesStore((state) => state.show_step_shape);
   const shapeOf = rows.find(
     ({ feature }) => feature.id === (heldId ?? pointedId),
