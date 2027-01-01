@@ -106,6 +106,8 @@ from OCP.TopTools import (
 )
 
 from geometry.kernel.edge_rules import rule_edges
+from geometry.kernel.edge_sides import edge_face_name_pairs as edge_face_name_pairs
+from geometry.kernel.edge_sides import face_name_pairs
 from geometry.kernel.faces import (
     PlanarFaceRecord,
     SubshapeAmbiguousError,
@@ -120,7 +122,6 @@ from geometry.kernel.faces import (
 from geometry.kernel.fillet_guard import tangent_chain
 from geometry.kernel.naming import edge_name, edge_names
 from geometry.kernel.occt_lists import items_of
-from geometry.kernel.provenance import explore_faces
 from geometry.kernel.resolution import ResolutionTally
 from geometry.kernel.seams import seam_map
 
@@ -841,13 +842,24 @@ def _adjacency_matches(
         return []
 
     resolved: list[Face] = []
+    guessed = False
     for signature in stored:
-        matches, _tier = match_face_records_tiered(face_records, signature)
+        matches, tier = match_face_records_tiered(face_records, signature)
         if len(matches) != 1:
             # Zero -> that neighbour is gone; more than one -> the face resolver
             # itself refuses to guess, and a pair we cannot pin cannot pin an edge.
             return []
         resolved.append(matches[0].face)
+        guessed = guessed or (signature.topo_name is None and tier != "exact")
+    if guessed:
+        # A neighbor without a name was taken for its shape alone. One that only its
+        # name could find must not then make a pair with it: two such faces can meet
+        # along another edge than the picked one.
+        for signature, face in zip(stored, resolved, strict=True):
+            shape = signature.model_copy(update={"topo_name": None})
+            alone, _tier = match_face_records_tiered(face_records, shape)
+            if len(alone) != 1 or not alone[0].face.is_same(face):
+                return []
 
     # OCCT shape identity (IsSame, orientation-blind), not a geometric re-compare:
     # the faces came from THIS body, so their edges ARE the records' edges.
@@ -948,7 +960,7 @@ def _match_edge_records(
     if face_names is not None:
         # An edge can be unnamed though its two faces are named (they meet along
         # several edges): then the faces say whether it can be the picked one.
-        pairs = _face_pairs(body, [r.edge for r in geometric], face_names)
+        pairs = face_name_pairs(body, [r.edge for r in geometric], face_names)
         agree = [pair is None or edge_names_agree(name, pair) for pair in pairs]
         known = known or any(
             pair is not None and ok for pair, ok in zip(pairs, agree, strict=True)
@@ -991,7 +1003,7 @@ def _strict_agreeing(
     last case, so an unedited rebuild still never names every edge."""
     if face_names is None:
         return strict
-    pairs = _face_pairs(body, [r.edge for r in strict], face_names)
+    pairs = face_name_pairs(body, [r.edge for r in strict], face_names)
     out: list[EdgeRecord] = []
     drifted: list[EdgeRecord] = []
     for record, pair in zip(strict, pairs, strict=True):
@@ -1085,42 +1097,6 @@ def _stored_pair(name: str) -> tuple[str, str] | None:
     ):
         return pair[0], pair[1]
     return None
-
-
-def _face_pairs(
-    body: BodyShape, edges: Sequence[Edge], face_names: Sequence[str | None]
-) -> list[tuple[str, str] | None]:
-    """For each of *edges*, the names of the two distinct faces it bounds, or
-    ``None`` when it does not bound exactly two or either is unnamed."""
-    faces = explore_faces(body)
-    if len(faces) != len(face_names):
-        return [None] * len(edges)
-    face_index = TopTools_IndexedMapOfShape()
-    for face in faces:
-        face_index.Add(face)
-    ancestors = TopTools_IndexedDataMapOfShapeListOfShape()
-    TopExp.MapShapesAndAncestors_s(body.wrapped, TopAbs_EDGE, TopAbs_FACE, ancestors)
-    out: list[tuple[str, str] | None] = []
-    for edge in edges:
-        pair: tuple[str, str] | None = None
-        if ancestors.Contains(edge.wrapped):
-            incident = items_of(ancestors.FindFromKey(edge.wrapped))
-            if len(incident) == 2 and not incident[0].IsSame(incident[1]):
-                at = [face_index.FindIndex(f) for f in incident]
-                a, b = (face_names[i - 1] if i > 0 else None for i in at)
-                if a is not None and b is not None:
-                    pair = (a, b)
-        out.append(pair)
-    return out
-
-
-def edge_face_name_pairs(
-    body: BodyShape, face_names: Sequence[str | None]
-) -> list[tuple[str, str] | None]:
-    """Every edge's two face names, aligned with ``body.edges()`` — the
-    alias-preserving *held* form :func:`edge_name_agreement` prefers, for a
-    caller (the drawing anchor) that guards many candidates on one body."""
-    return _face_pairs(body, list(body.edges()), face_names)
 
 
 def _pair_matches(

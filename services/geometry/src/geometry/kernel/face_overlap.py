@@ -25,7 +25,7 @@ from OCP.gp import gp_Pnt2d
 from OCP.GProp import GProp_GProps
 from OCP.ShapeAnalysis import ShapeAnalysis_Surface
 from OCP.Standard import Standard_Failure
-from OCP.TopAbs import TopAbs_IN
+from OCP.TopAbs import TopAbs_IN, TopAbs_ON, TopAbs_OUT
 from OCP.TopoDS import TopoDS, TopoDS_Shape
 from OCP.TopTools import TopTools_ListOfShape
 
@@ -120,6 +120,19 @@ class Region:
 
     def has(self, point: object) -> bool:
         """Whether *point* is strictly inside this face."""
+        return self._state(point) == TopAbs_IN
+
+    def touches(self, point: object) -> bool:
+        """Whether *point* is inside this face or on its boundary. If the kernel
+        cannot tell, it is not."""
+        try:
+            if self.box.IsOut(point):
+                return False
+            return self._state(point) in (TopAbs_IN, TopAbs_ON)
+        except (Standard_Failure, RuntimeError):
+            return False
+
+    def _state(self, point: object) -> object:
         # Not BRepClass_FaceClassifier with a 3D point: on a curved face it takes
         # the nearest point of the PATCH, and calls a point on the far side of a
         # cylinder inside. The point is placed on the whole surface first.
@@ -131,7 +144,9 @@ class Region:
             )
         surface, inside = self._placed
         at = surface.ValueOfUV(point, CLASSIFY_TOL)
-        return surface.Gap() <= CLASSIFY_TOL and inside.Perform(at, True) == TopAbs_IN
+        if surface.Gap() > CLASSIFY_TOL:
+            return TopAbs_OUT
+        return inside.Perform(at, True)
 
 
 def overlap(a: Region, b: Region) -> bool:

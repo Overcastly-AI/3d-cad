@@ -1002,12 +1002,8 @@ def _tiered(
     reads the whole record, which *record* builds for a position on demand.
     """
     name = target.topo_name
-    strict = [
-        p
-        for p, sig in enumerate(signatures)
-        if planar_signatures_match(sig, target)
-        and (may_be(names, p, name) or was_called(names, p, name))
-    ]
+    same = [p for p, s in enumerate(signatures) if planar_signatures_match(s, target)]
+    strict = [p for p in same if may_be(names, p, name) or was_called(names, p, name)]
     named = _named_position(names, name)
     # The one face that holds the name comes before an unnamed one that happens to
     # lie exactly where the picked face lay.
@@ -1016,11 +1012,21 @@ def _tiered(
     if named is not None:
         return [named], "named"
     allowed = frozenset(p for p in range(len(signatures)) if may_be(names, p, name))
+    # A face struck out for its name though it has the stored shape, or was called
+    # this once: where it fits too, a piece with the same first name is no answer.
+    rivals = frozenset(
+        p
+        for p in range(len(signatures))
+        if p not in allowed
+        and (p in same or (name is not None and has_former(names[p], name)))
+    )
     doubtful: list[int] = []
     for found in _geometric_tiers(signatures, record, target):
         kept = [p for p in found if p in allowed]
-        if any(names[p] is not None for p in kept) or (
-            kept and len(kept) == len(found) and not doubtful
+        if kept and (
+            rivals.isdisjoint(found)
+            if any(names[p] is not None for p in kept)
+            else len(kept) == len(found) and not doubtful
         ):
             return kept, "durable"
         # Without a name of its own, a face is only the last one standing here: the
@@ -1030,8 +1036,12 @@ def _tiered(
             unnamed = [p for p in allowed if names[p] is None]
             allowed = allowed.difference(unnamed)
     if name is not None and base_face_name(name) == name:
-        pieces = sorted(p for p in allowed if names[p] is not None)
-        if pieces:
+        pieces = [
+            p
+            for p in sorted(allowed | rivals)
+            if names[p] is not None and _faces_alike(signatures[p], target)
+        ]
+        if len(pieces) > 1 or not rivals.issuperset(pieces):
             return pieces, "named"
     return doubtful, "durable"
 
@@ -1129,6 +1139,12 @@ def _answers_to(held: str | None, name: str) -> bool:
     if held is None:
         return False
     return held == name or name in getattr(held, "aliases", frozenset[str]())
+
+
+def _faces_alike(a: PlanarFaceSignature, b: PlanarFaceSignature) -> bool:
+    """Whether the two faces look to the same side, tilted or not."""
+    m, n = a.normal, b.normal
+    return m.x * n.x + m.y * n.y + m.z * n.z > 0.0
 
 
 def _geometric_tiers(
