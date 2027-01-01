@@ -314,16 +314,58 @@ def test_every_feature_is_here() -> None:
     assert covered | STARTS_A_BODY == BODY_AFFECTING_FEATURE_TYPES
 
 
-def _tree(name: str) -> tuple[Callable[..., Tree], Tree]:
+LINEAR = {
+    "kind": "linear",
+    "direction": {"x": 1, "y": 0, "z": 0},
+    "spacing_mm": 10.0,
+    "count": 2,
+}
+CIRCULAR = {
+    "kind": "circular",
+    "axis_point": {"x": 10, "y": 4, "z": 0},
+    "axis_direction": {"x": 0, "y": 0, "z": 1},
+    "angle_deg": 360.0,
+    "count": 2,
+}
+BOTH = {"kind": "features", "features": [_ref(2), _ref(4)]}
+MIRRORED = {"plane": {"kind": "datum_plane", "plane": "YZ"}}
+
+#: Copies of the two pads beside them, made before the feature and flush with them:
+#: a copy is never the part that was cut away, and the body cannot name all of them.
+COPIES: dict[str, dict[str, Any]] = {
+    "mirrored body": {"kind": "mirror", **MIRRORED},
+    "patterned body": {"kind": "pattern", "pattern": LINEAR},
+    "circular body": {"kind": "pattern", "pattern": CIRCULAR},
+    "mirrored pads": {"kind": "mirror", **MIRRORED, "scope": BOTH},
+    "patterned pads": {"kind": "pattern", "pattern": LINEAR, "scope": BOTH},
+    "circular pad": {
+        "kind": "pattern",
+        "pattern": CIRCULAR,
+        "scope": {"kind": "features", "features": [_ref(4)]},
+    },
+}
+#: The sheet metal ones need a free edge where the copies are.
+AMONG_COPIES = [
+    (name, copies)
+    for name, (kind, _) in AFTER.items()
+    if not kind.startswith("sheet")
+    for copies in COPIES
+]
+
+
+def _tree(name: str, copies: str | None = None) -> tuple[Callable[..., Tree], Tree]:
     kind, build = AFTER[name]
     start = sheet if kind.startswith("sheet") else pads
-    return start, build(start())
+    if copies is None:
+        return start, build(start())
+    made = [_feature(40, **COPIES[copies])]
+    return start, [*made, *build([*start(), *made])]
 
 
-def _cut(x0: float, x1: float) -> Tree:
-    """Everything between *x0* and *x1*."""
+def _cut(x0: float, x1: float, above: float = -30.0) -> Tree:
+    """Everything between *x0* and *x1* that is higher than *above*."""
     box = _rect(x0, -40, x1, 40)
-    return [_plane(90, -30.0), *_solid(91, box, 80.0, _ref(90), operation="cut")]
+    return [_plane(90, above), *_solid(91, box, 80.0, _ref(90), operation="cut")]
 
 
 def _resolve(built: TreeEvaluation, pick: PlanarFaceSignature) -> list[float]:
@@ -359,3 +401,18 @@ def test_the_first_part_cut_away_is_gone(name: str) -> None:
     cut = evaluate([*start(), *between, *_cut(-60.0, 5.0)])
     with pytest.raises((SubshapeUnresolvedError, SubshapeAmbiguousError)):
         _resolve(cut, pick)
+
+
+@pytest.mark.parametrize(("name", "copies"), AMONG_COPIES)
+def test_a_copy_does_not_stand_in_for_the_part_cut_away(name: str, copies: str) -> None:
+    start, between = _tree(name, copies)
+    higher = evaluate(start(TOP, TOP + 2))
+    first, second = _top(higher), _pick(higher, 1, TOP + 2)
+    parts = [(second, 5.0, 10.0)]
+    if name != "draft":  # as above
+        parts.append((first, 0.0, 5.0))
+    for pick, x0, x1 in parts:
+        # A floor stays, so that the body is still one.
+        cut = evaluate([*start(), *between, *_cut(x0, x1, above=1.0)])
+        with pytest.raises((SubshapeUnresolvedError, SubshapeAmbiguousError)):
+            _resolve(cut, pick)

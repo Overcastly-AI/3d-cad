@@ -81,7 +81,9 @@ def _pattern(scope: int | None = None, /, **along: float) -> Tree:
     (step,) = along.values()
     pattern = {"kind": "linear", "direction": direction, "spacing_mm": step, "count": 2}
     of: dict[str, Any] = (
-        {} if scope is None else {"scope": {"kind": "features", "features": [_ref(scope)]}}
+        {}
+        if scope is None
+        else {"scope": {"kind": "features", "features": [_ref(scope)]}}
     )
     return [_f(21, "pattern", pattern=pattern, **of)]
 
@@ -159,8 +161,11 @@ def _check(name: str, built: TreeEvaluation) -> None:
         FaceAppearance(**face, finish="custom", color="#c0392b") for _, face in stored
     ]
     at = wheres(built)
-    for (where, _), entry in zip(stored, place(built, [], entries).entries, strict=True):
-        assert (entry.state, [at[i] for i in entry.faces]) == ("shown", [tuple(where)])
+    for (where, _), entry in zip(
+        stored, place(built, [], entries).entries, strict=True
+    ):
+        shown = [at[i] for i in entry.faces]
+        assert (entry.state, shown) == ("shown", [tuple(where)])
 
 
 @pytest.mark.parametrize("name", PARTS)

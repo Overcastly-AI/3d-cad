@@ -193,7 +193,7 @@ def _ranked(hook: NameHook) -> list[RawName]:
 
 def once_nameless(item: EvaluatedFeatureInput) -> frozenset[str]:
     """The ids *item*'s faces are named by, if it is of the kinds this module names:
-    before that, they had no names (:attr:`~geometry.kernel.naming.BodyNames.earlier`)."""
+    they had no names at first (:attr:`~geometry.kernel.naming.BodyNames.earlier`)."""
     params = item.feature.params
     if item.feature.type == "sweep" or (
         isinstance(params, ExtrudeParamsV1)

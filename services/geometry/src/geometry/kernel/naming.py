@@ -229,6 +229,9 @@ class FaceName(str):
     #: under it is this face only where the face still has the stored shape
     #: (:func:`geometry.kernel.faces.was_called`).
     former: str | None
+    #: On a name a body hands out: the part of the face each alias stands for, for
+    #: an edge of that face (:mod:`geometry.kernel.edge_sides`).
+    parts: Regions
 
     def __new__(
         cls,
@@ -236,11 +239,13 @@ class FaceName(str):
         aliases: frozenset[str],
         regions: Regions | None = None,
         former: str | None = None,
+        parts: Regions | None = None,
     ) -> "FaceName":
         made = super().__new__(cls, name)
         made.aliases = aliases
         made.regions = regions or {}
         made.former = former
+        made.parts = parts or {}
         return made
 
 
@@ -462,8 +467,9 @@ def _held(entry: _Entry) -> str | None:
         return entry.name
     if entry.outlived:
         first = min(entry.aliases)
-        return FaceName(first, entry.aliases - {first}, former=entry.name)
-    return FaceName(entry.name, entry.aliases)
+        others = entry.aliases - {first}
+        return FaceName(first, others, former=entry.name, parts=entry.regions)
+    return FaceName(entry.name, entry.aliases, parts=entry.regions)
 
 
 def carry_names(
