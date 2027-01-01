@@ -1,0 +1,48 @@
+{
+  "description": "FIRST WHOLE-BODY PATTERN AND MIRROR AFTER A CUT (PATTERN-BODY-AFTER-CUT, docs/RESEARCH.md section 42). A 30 x 40 x 10 mm plate, x 0 to 30 and y -10 to 30, with an r4 through-hole at (12,20) and then an r2 through-hole at (3,5); a linear pattern of the whole body (+X, 24 mm, count 2) and a mirror of the whole body about XZ. Both carry scope {kind: body, whole: true}. Without `whole` the older rule copies the r2 cut instead: the plate would stay 30 x 40.",
+  "derivation": [
+    "Hand-derived, never read from the kernel. Every void runs the full 10 mm, so the part is a flat outline times 10.",
+    "Pattern: the plate covers x 0..30 and its copy x 24..54, so the union is x 0..54. The seed r4 hole spans x 8..16, clear of the copy; its copy at x = 36 spans 32..40, clear of the seed. Both stay. The seed r2 hole (x 1..5) is clear of the copy and stays; its copy at x = 27 (25..29) lies inside the seed plate, whose metal fills it.",
+    "The older rule would have cut that r2 copy at (27,5) into the seed plate: 12000 - 160*pi - 2*40*pi = 11246.02 mm^3, x 0..30.",
+    "Mirror about y = 0: the body covers y -10..30 and its reflection y -30..10, so the union is y -30..30. The r4 holes at y = 20 (16..24) are clear of the reflection and stay, as do their reflections at y = -20. The r2 hole at y = 5 (3..7) lies inside the reflection, whose own hole is at y = -5, so each fills the other.",
+    "Result: a 54 x 60 x 10 plate with four r4 through-holes at (12,20), (36,20), (12,-20), (36,-20).",
+    "volume = 54*60*10 - 4*(16*pi)*10 = 32400 - 640*pi = 30389.380701702534 mm^3.",
+    "surface_area = 2*(3240 - 64*pi) + 2*(54 + 60)*10 + 4*(2*pi*4*10) = 8760 + 192*pi = 9363.185789489240 mm^2.",
+    "centroid: x = (32400*27 - 640*pi*24) / (32400 - 640*pi); y = 0 and z = 5 by symmetry.",
+    "bounding_box = [0,-30,0]..[54,30,10].",
+    "topology: 6 box faces + 4 hole walls = 10 faces; 12 box edges + 8 hole circles = 20 edges (seams are not counted); 1 shell.",
+    "mesh (0.1 mm): a hole circle is 126 segments. Two caps of 4 + 4*126 = 508 nodes and 508 - 2 + 2*4 = 514 triangles; four hole walls of 254 nodes and 252 triangles; four sides of 4 nodes and 2 triangles. Totals: 1016 + 1016 + 16 = 2048 vertices, 1028 + 1008 + 8 = 2044 triangles."
+  ],
+  "tolerance": 1e-08,
+  "tolerance_rationale": "The curved-cut tier of mirror-hole-feature-plate-40x40x20: the placements are an exact translation and an exact reflection, and the residual is the quadrature on the hole walls. Measured against the derived values (2027-01-01): volume 0.0, surface_area 1.8e-12, centroid 1.8e-15, bounds 0.0.",
+  "properties": {
+    "volume": 30389.380701702532,
+    "surface_area": 9363.18578948924,
+    "centroid": {
+      "x": 27.19848571295678,
+      "y": 0.0,
+      "z": 5.0
+    },
+    "bounding_box": {
+      "min": {
+        "x": 0.0,
+        "y": -30.0,
+        "z": 0.0
+      },
+      "max": {
+        "x": 54.0,
+        "y": 30.0,
+        "z": 10.0
+      }
+    }
+  },
+  "topology": {
+    "faces": 10,
+    "edges": 20,
+    "shells": 1
+  },
+  "mesh": {
+    "vertices": 2048,
+    "triangles": 2044
+  }
+}

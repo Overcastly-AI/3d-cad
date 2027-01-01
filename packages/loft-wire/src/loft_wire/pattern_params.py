@@ -462,18 +462,31 @@ PatternGeometry = Annotated[
 # job, and the dialog sends `scope` explicitly.
 
 
-class PatternBodyScope(BaseModel):
-    """``scope: {"kind": "body"}`` — repeat the CURRENT BODY (the v1 reading).
+#: ``whole`` on a pattern's or a mirror's ``body`` scope (PATTERN-BODY-AFTER-CUT,
+#: RESEARCH §42). Left out of the serialized params while false, so a stored
+#: feature keeps its meaning, its bytes and its cache keys.
+WHOLE_BODY = Field(
+    default=False,
+    exclude_if=_is_false,
+    json_schema_extra=_drop_schema_default,
+    description="Copy the whole body, whatever came before. Send `true` on every "
+    "new feature. Absent reads false, the older rule: a pattern right after a cut, "
+    "or a mirror of a body with a cut, copies that cut instead of the body.",
+)
 
-    The v1 semantic, NAMED rather than implied (design §2): both inference rules
-    above run verbatim, on the same code path, producing the same bytes — so the
-    shipped pattern goldens' byte identity is STRUCTURAL, not measured. This scope
-    still flips as §1 measures; that is what "additive" costs, and the flip is now a
-    documented property of a legacy reading the UI never authors rather than the
-    only available spelling.
+
+class PatternBodyScope(BaseModel):
+    """``scope: {"kind": "body", "whole": true}`` — repeat the CURRENT BODY.
+
+    Without ``whole`` this is the v1 reading, NAMED rather than implied (design §2):
+    both inference rules above run verbatim, on the same code path, producing the
+    same bytes — so the shipped pattern goldens' byte identity is STRUCTURAL, not
+    measured. That reading still flips as §1 measures, which is why the UI writes
+    ``whole`` on every new pattern.
     """
 
     kind: Literal["body"] = "body"
+    whole: bool = WHOLE_BODY
 
 
 class PatternFeaturesScope(BaseModel):
