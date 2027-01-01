@@ -38,7 +38,7 @@ import {
   saveTreeEdit,
   withFeature,
 } from "./saveTreeEdit";
-import { hasFeatures, keepBuild } from "./rebuild";
+import { keepBuild } from "./rebuild";
 import type { PartDocument } from "./usePartDocument";
 import type { EditorSeat } from "./useEditorSeat";
 import type { TreeWrites } from "./useTreeWrites";
@@ -253,7 +253,9 @@ export function useTreeActions({
           );
           noteWrittenTreeVersion(
             version,
-            !hasFeatures(queryClient, partId, feature.id),
+            queryClient
+              .getQueryData<FeatureTreeResponse>(["features", partId])
+              ?.features.filter((row) => row.id !== feature.id),
           );
           if (selectedFeatureId === feature.id) {
             setSelectedFeatureId(null);
@@ -379,7 +381,7 @@ export function useTreeActions({
               throw error;
             }
           }
-          noteWrittenTreeVersion(restored.tree_version);
+          noteWrittenTreeVersion(restored.tree_version, restored.features);
           setSkippedUpdates(restored.skipped_updates ?? []);
           closeEditor();
           await refreshTreeAndBody();
