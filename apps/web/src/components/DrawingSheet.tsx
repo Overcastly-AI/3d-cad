@@ -28,13 +28,11 @@ import { drawing, font, viewport } from "@loft/design";
 
 import type {
   ComposedBendTable,
-  ComposedPoint,
   ComposedSheet,
   ComposedTitleBlock,
   ComposedView,
   DrawingViewResult,
   EdgeSignature,
-  FeatureError,
   ViewProjection,
   ViewResponse,
 } from "../api/drawings";
@@ -68,6 +66,7 @@ import {
   type EdgePickEvent,
 } from "./PickableEdge";
 import { PlacementFrame } from "./PlacementFrame";
+import { FailedView } from "./SheetFailedView";
 import { PlacementGhostLayer } from "./PlacementGhostLayer";
 import { SheetBlocks, SheetCells } from "./SheetBlocks";
 import { type NoteEditing, SheetNotes } from "./SheetNotes";
@@ -131,14 +130,20 @@ export interface DrawingSheetProps {
   /** Fired when a view is dragged (or nudged) to a new placement — `position` is
    * the view CENTRE in sheet mm, y-up from bottom-left (the SheetViewPlacement
    * convention; the y-flip from SVG space is applied here). Persisted with
-   * `auto_place: false` so the composer honours it verbatim. */
+   * `auto_place: false` so the composer honours it verbatim. `waited`: it was
+   * dropped during an earlier save, which has ended since. */
   onPlaceView?: (
     viewId: string,
     position: { x_mm: number; y_mm: number },
+    waited: boolean,
   ) => void;
+  /** A drop has begun to wait; what it returns is called once it is over, saved
+   * through `onPlaceView` or put back. */
+  onDropWait?: () => () => void;
   /** Fired to return a view to bounds-aware auto-layout (`auto_place: true`). */
   onResetView?: (viewId: string) => void;
-  /** A placement write is in flight — suspend further drag/nudge/reset. */
+  /** The sheet's last change is not on the paper yet. A view may be dragged all
+   * the same: its drop waits for the change (see `waitingDrop`). */
   placementBusy?: boolean;
   /** The in-progress dimension placement to draw, or null when not placing.
    * While it is non-null the sheet takes ALL pointer input (a placement is a
@@ -311,128 +316,6 @@ function VertexHandle({
   );
 }
 
-/** Wrap `text` into lines of at most `maxChars`, at word boundaries (SVG `<text>`
- * does not wrap). Caps at `maxLines`, ellipsizing the overflow. */
-function wrapText(text: string, maxChars: number, maxLines: number): string[] {
-  const words = text.split(/\s+/);
-  const lines: string[] = [];
-  let line = "";
-  for (const word of words) {
-    const candidate = line ? `${line} ${word}` : word;
-    if (candidate.length > maxChars && line) {
-      lines.push(line);
-      line = word;
-    } else {
-      line = candidate;
-    }
-    if (lines.length === maxLines) break;
-  }
-  if (line && lines.length < maxLines) lines.push(line);
-  if (lines.length === maxLines) {
-    const last = lines[maxLines - 1] ?? "";
-    if (last.length > maxChars)
-      lines[maxLines - 1] = `${last.slice(0, maxChars - 1)}…`;
-  }
-  return lines;
-}
-
-/** A friendly headline per typed view error (sheet-metal.md §7 / drawings §1.5). */
-function errorHeadline(
-  projection: ViewProjection,
-  code: string | undefined,
-): string {
-  if (code === "flat_pattern_not_sheet_metal") return "NOT A SHEET-METAL PART";
-  if (code === "subshape_unresolved") return "BEND UNRESOLVED";
-  if (code === "section_plane_not_principal") return "PLANE NOT AXIS-ALIGNED";
-  if (code === "section_plane_misses_body") return "PLANE MISSES THE PART";
-  if (code === "section_empty") return "NO CUT FACE";
-  if (code === "section_params_missing") return "NO CUTTING PLANE SET";
-  if (projection === "section") return "SECTION FAILED";
-  return projection === "flat_pattern" ? "FLAT PATTERN FAILED" : "VIEW FAILED";
-}
-
-/** Forward-looking guidance for a typed section failure (drawings-section.md §7) —
- * an error explains what went wrong and how to fix it (frontend-design). */
-function sectionDetail(code: string | undefined): string | null {
-  if (code === "section_plane_not_principal")
-    return "v1 cuts on an axis-aligned plane. Choose XY, XZ, YZ, or an offset datum parallel to one.";
-  if (code === "section_plane_misses_body")
-    return "The cutting plane doesn't pass through the part. Choose a plane that intersects it.";
-  if (code === "section_empty")
-    return "The plane grazes the part without cutting a face. Move it into the solid.";
-  if (code === "section_params_missing")
-    return "This section view has no cutting plane. Re-create it and pick a plane.";
-  return null;
-}
-
-/** An honest inline error state for a view that produced no geometry — a dashed
- * placeholder box carrying the typed reason (never a crash or a silent blank).
- * The flat-pattern "not sheet metal" case reads as guidance, not a failure mood
- * (frontend-design: an error explains what went wrong and points forward). */
-function FailedView({
-  projection,
-  anchor,
-  error,
-}: {
-  projection: ViewProjection;
-  anchor: ComposedPoint;
-  error: FeatureError | null;
-}) {
-  const headline = errorHeadline(projection, error?.code);
-  const detail =
-    error?.code === "flat_pattern_not_sheet_metal"
-      ? "Add a base flange and an edge flange to unfold a flat blank."
-      : (sectionDetail(error?.code) ??
-        error?.message ??
-        "This view produced no geometry.");
-  const lines = wrapText(detail, 34, 3);
-  const boxW = 78;
-  const boxH = 20 + lines.length * 4.4;
-  return (
-    <g
-      data-testid="drawing-view-error"
-      // On-screen guidance, not drafting content: never exported.
-      data-placement-chrome="view-error"
-      data-error-code={error?.code ?? "unknown"}
-    >
-      <rect
-        x={anchor.x_mm - boxW / 2}
-        y={anchor.y_mm - boxH / 2}
-        width={boxW}
-        height={boxH}
-        fill="none"
-        stroke={drawing.edgeHidden}
-        strokeWidth={drawing.hiddenWeightMm}
-        strokeDasharray={`${drawing.hiddenDashMm} ${drawing.hiddenGapMm}`}
-      />
-      <text
-        x={anchor.x_mm}
-        y={anchor.y_mm - boxH / 2 + 8}
-        textAnchor="middle"
-        fill={drawing.dimensionFlag}
-        fontFamily={font.display}
-        fontSize={3.4}
-        letterSpacing={0.6}
-      >
-        {headline}
-      </text>
-      {lines.map((line, i) => (
-        <text
-          key={i}
-          x={anchor.x_mm}
-          y={anchor.y_mm - boxH / 2 + 14 + i * 4.4}
-          textAnchor="middle"
-          fill={drawing.label}
-          fontFamily={font.data}
-          fontSize={2.8}
-        >
-          {line}
-        </text>
-      ))}
-    </g>
-  );
-}
-
 /** A view's geometry extents in final SVG space (mm) — the box the placement
  * frame wraps. A failed/empty view (no edges) falls back to a box around its
  * anchor so it stays grabbable. */
@@ -504,6 +387,8 @@ function SheetView({
   selectedVertexKeys,
   endpointPickActive,
   placementBusy,
+  waitingDrop,
+  onWaitDrop,
   movingDimensionId,
   menuOpen,
   lit,
@@ -529,6 +414,9 @@ function SheetView({
   /** A point-to-point pick is armed — reveal all endpoint handles. */
   endpointPickActive: boolean;
   placementBusy: boolean;
+  /** The view whose drop waits for the sheet's last change, if any. */
+  waitingDrop: string | null;
+  onWaitDrop: (viewId: string | null) => void;
   /** The dimension being re-placed — drawn as the ghost, not as ink. */
   movingDimensionId: string | null;
   menuOpen: boolean;
@@ -537,10 +425,7 @@ function SheetView({
   onPickEdge?: (event: EdgePickEvent) => void;
   onPickEndpoint?: (event: EndpointPickEvent) => void;
   centres?: CentrePicks;
-  onPlaceView?: (
-    viewId: string,
-    position: { x_mm: number; y_mm: number },
-  ) => void;
+  onPlaceView?: DrawingSheetProps["onPlaceView"];
   onResetView?: (viewId: string) => void;
   /** Hand a press that landed on a dimension grab to that dimension instead of
    * dragging this view. Returns true when the dimension took it. */
@@ -578,12 +463,13 @@ function SheetView({
     placementRef.current = next;
     setPlacement(next);
   };
-  // Clear the local transform once the recompose settles at the new anchor.
+  // Clear the local transform once the recompose settles at the new anchor. A drag
+  // or a waiting drop goes with it: it was measured where the view no longer is.
   useEffect(() => {
     setPlace(null);
     pending.current = false;
     dragStart.current = null;
-  }, [anchorX, anchorY]);
+  }, [anchorX, anchorY, sheetHeightMm]);
   // A new sheet that left the view where it was: the drop did not move it.
   useEffect(() => {
     if (!pending.current) setPlace(null);
@@ -600,7 +486,7 @@ function SheetView({
     if (menuOpen) abandonDrag();
   }, [menuOpen]);
 
-  const commitPlacement = () => {
+  const commitPlacement = (waited = false) => {
     const cur = placementRef.current;
     if (
       !pending.current ||
@@ -614,17 +500,43 @@ function SheetView({
       if (cur && cur.dx === 0 && cur.dy === 0) setPlace(null);
       return;
     }
+    if (placementBusy) {
+      // One at a time: each drop also says where the other views stay.
+      if (waitingDrop === null) onWaitDrop(viewId);
+      else if (waitingDrop !== viewId) {
+        pending.current = false;
+        setPlace(null);
+      }
+      return;
+    }
     pending.current = false;
-    onPlaceView(viewId, {
-      x_mm: anchorX + cur.dx,
-      y_mm: sheetHeightMm - (anchorY + cur.dy),
-    });
+    onPlaceView(
+      viewId,
+      {
+        x_mm: anchorX + cur.dx,
+        y_mm: sheetHeightMm - (anchorY + cur.dy),
+      },
+      waited,
+    );
     // Keep the transform (do not clear) — the anchor-change effect clears it
     // when the composed view lands at its new home.
   };
 
+  // The sheet's change has landed. If it moved this view, the effect above has
+  // already put the drop back, and there is nothing to commit.
+  const dropWaits = viewId !== null && waitingDrop === viewId;
+  useEffect(() => {
+    if (!dropWaits || placementBusy) return;
+    onWaitDrop(null);
+    commitPlacement(true);
+  }, [dropWaits, placementBusy]);
+  /** A drop is on its way: this view's own, or one that waits its turn. */
+  const dropInHand = () =>
+    waitingDrop !== null ||
+    (placementBusy && placementRef.current !== null && !pending.current);
+
   const onFramePointerDown = (event: ReactPointerEvent<SVGElement>) => {
-    if (!placeable || placementBusy || event.button !== 0) return;
+    if (!placeable || dropInHand() || event.button !== 0) return;
     if (isSecondFinger(event)) return;
     // STAND ASIDE FOR A DIMENSION GRAB. The sheet needs three tiers of pick
     // priority — view drag plate < dimension grab < geometry — and SVG has no
@@ -673,7 +585,7 @@ function SheetView({
     commitPlacement();
   };
   const onFrameKeyDown = (event: ReactKeyboardEvent) => {
-    if (!placeable || placementBusy) return;
+    if (!placeable || dropInHand()) return;
     const step = event.shiftKey
       ? drawing.placementNudgeMm * 5
       : drawing.placementNudgeMm;
@@ -885,7 +797,7 @@ function SheetView({
           aria-busy={placementBusy}
           style={{
             cursor:
-              placementBusy && !dragging
+              waitingDrop !== null
                 ? "progress"
                 : dragCursor(dragging, heldAxis),
           }}
@@ -1235,6 +1147,7 @@ export function DrawingSheet({
   onPickEndpoint,
   centres,
   onPlaceView,
+  onDropWait,
   onPlacePointer,
   onPlaceCommit,
   onPlaceRelease,
@@ -1257,6 +1170,19 @@ export function DrawingSheet({
   // Which dimension grab a view's drag plate is currently covering, if any —
   // the plate reports it so the grab can show its affordance through the plate.
   const [hoveredGrabId, setHoveredGrabId] = useState<string | null>(null);
+  const [droppedView, setWaitingDrop] = useState<string | null>(null);
+  // A view that is gone (deleted, or on another sheet) keeps nobody waiting, and
+  // its drop is over for good.
+  const waitingDrop = views.some((v) => v.id === droppedView)
+    ? droppedView
+    : null;
+  useEffect(() => {
+    if (waitingDrop === null) setWaitingDrop(null);
+  }, [waitingDrop]);
+  useEffect(
+    () => (waitingDrop === null ? undefined : onDropWait?.()),
+    [waitingDrop, onDropWait],
+  );
 
   /**
    * Grab a placed dimension BY ID — the route a view's drag plate uses when a
@@ -1379,6 +1305,8 @@ export function DrawingSheet({
             selectedVertexKeys={selectedVertexKeys ?? []}
             endpointPickActive={endpointPickActive ?? false}
             placementBusy={placementBusy ?? false}
+            waitingDrop={waitingDrop}
+            onWaitDrop={setWaitingDrop}
             movingDimensionId={movingDimensionId ?? null}
             menuOpen={menu !== null}
             lit={menu !== null && menu.id === row?.id}

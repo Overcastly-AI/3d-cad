@@ -377,6 +377,9 @@ def _wait_for_reply(
 ) -> None:
     """Until *sock* has something to read. Raises :class:`_Stopped` when *stop* says
     so, :class:`TimeoutError` at *deadline*."""
+    # Given up before the wait began: so, however fast the child was.
+    if stop():
+        raise _Stopped
     while not select.select([sock], [], [], _STOP_POLL_SECONDS)[0]:
         if stop():
             raise _Stopped
