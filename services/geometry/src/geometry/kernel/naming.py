@@ -82,7 +82,6 @@ from geometry.kernel.face_lineage import (
     digest_of,
     face_spot,
     place_mark,
-    spelled_out,
 )
 from geometry.kernel.face_overlap import (
     CLASSIFY_TOL,
@@ -91,7 +90,7 @@ from geometry.kernel.face_overlap import (
     near_any,
     overlap,
 )
-from geometry.kernel.names_then import both_names
+from geometry.kernel.names_then import both_names, names_any
 from geometry.kernel.occt_lists import items_of
 from geometry.kernel.provenance import (
     CopiedFaces,
@@ -371,6 +370,7 @@ class BodyNames:
         "_surfaces",
         "copies",
         "earlier",
+        "nameless",
     )
 
     def __init__(
@@ -379,9 +379,12 @@ class BodyNames:
         copies: "BodyNames | None" = None,
         noted: str | None = None,
         earlier: "BodyNames | None" = None,
+        nameless: frozenset[str] = frozenset(),
     ) -> None:
         self.copies = copies
         self.earlier = earlier
+        #: Where these ARE the earlier names: the ids of the features they leave out.
+        self.nameless = nameless
         #: The body whose id every past here was brought up to date for.
         self._noted = noted
         self._entries: tuple[_Entry, ...] = tuple(entries)
@@ -466,6 +469,7 @@ class BodyNames:
             self.copies,
             self._noted,
             self.earlier,
+            self.nameless,
         )
 
     def as_earlier(self) -> "BodyNames":
@@ -473,7 +477,9 @@ class BodyNames:
         return self if self.earlier is None else self.earlier
 
     def with_earlier(self, earlier: "BodyNames") -> "BodyNames":
-        return BodyNames(self._entries, self.copies, self._noted, earlier)
+        return BodyNames(
+            self._entries, self.copies, self._noted, earlier, self.nameless
+        )
 
     def face_names(self, body: BodyShape) -> list[str | None]:
         """Names aligned with ``body.faces()`` (the enumeration every resolver
@@ -483,7 +489,8 @@ class BodyNames:
         names = [self._handed(face) for face in faces]
         if self.earlier is None:
             return names
-        return both_names(names, [self.earlier._handed(face) for face in faces])
+        then = [self.earlier._handed(face) for face in faces]
+        return both_names(names, then, self.earlier.nameless)
 
     def described_name_of(self, face: Face) -> str | None:
         """:meth:`name_of`, or what :attr:`copies` calls a face it leaves unnamed.
@@ -521,7 +528,7 @@ class BodyNames:
                 entries.append(replace(entry, face=twin, geom=geom))
         copies = None if self.copies is None else self.copies.fork(body)
         earlier = None if self.earlier is None else self.earlier.fork(body)
-        return BodyNames(entries, copies, self._noted, earlier)
+        return BodyNames(entries, copies, self._noted, earlier, self.nameless)
 
 
 def _held(entry: _Entry) -> str | None:
@@ -590,34 +597,38 @@ def carry_names(
     any, :attr:`BodyNames.earlier` is carried by the same rules, without the names
     that come from them.
     """
-    names = _carry(body, sources, BodyNames.of_pairs(generated), merged, owner)
-    if once_nameless:
-        names.earlier = _carry(
-            body,
-            [source.as_earlier() for source in sources],
-            BodyNames.of_pairs(
-                # Those features told nothing of their own faces; an op on them (a
-                # copy, a chamfer) told of a face without a name.
-                (face, None if then and _names_any(then, once_nameless) else then)
-                for face, name in generated
+
+    def carry(
+        held: Sequence[BodyNames], hook: NameHook, owner: uuid.UUID | None
+    ) -> BodyNames:
+        names = _carry(body, held, BodyNames.of_pairs(hook), merged, owner)
+        if once_nameless:
+            before = [one.as_earlier() for one in held]
+            # Those features told nothing of their own faces; an op on them (a copy,
+            # a chamfer) told of a face without a name.
+            told = BodyNames.of_pairs(
+                (face, None if then and names_any(then, once_nameless) else then)
+                for face, name in hook
                 if name is None or name.split(":")[0] not in once_nameless
                 for then in (then_of(name),)
-            ),
-            merged,
-            owner,
-        )
+            )
+            names.earlier = _carry(body, before, told, merged, owner)
+            names.earlier.nameless = once_nameless
+        return names
+
+    names = carry(sources, generated, owner)
     copies = [source.copies for source in sources if source.copies is not None]
     if copies or copied:
-        names.copies = _carry(body, copies, BodyNames.of_pairs(copied), merged)
+        names.copies = carry(copies, copied, None)
     return names
 
 
 def names_across(
-    body: BodyShape, held: Iterable[BodyNames], *, described: bool = False
+    body: BodyShape, bodies: Iterable[BodyNames], *, described: bool = False
 ) -> list[str | None]:
     """The name of each face of *body*, in ``body.faces()`` order, by the first of
-    *held* that has one; with *described*, what a copy of a cut is a copy of too."""
-    sets = tuple(held)
+    *bodies* that has one; with *described*, what a copy of a cut is a copy of too."""
+    sets = tuple(bodies)
     faces = explore_faces(body)
 
     def read(every: Sequence[BodyNames]) -> list[str | None]:
@@ -629,18 +640,12 @@ def names_across(
     names = read(sets)
     then = read([s.as_earlier() for s in sets])
     if described:
-        copies = read([s.copies for s in sets if s.copies is not None])
-        names = [b if a is None else a for a, b in zip(names, copies, strict=True)]
-        then = [
-            then_of(b) if a is None else a for a, b in zip(then, copies, strict=True)
-        ]
-    return both_names(names, then)
-
-
-def _names_any(name: str, ids: frozenset[str]) -> bool:
-    """Whether *name* is, or is made from, the name of a face one of *ids* made."""
-    text = " ".join((name, *spelled_out(name).values()))
-    return any(one in text for one in ids)
+        held = [s.copies for s in sets if s.copies is not None]
+        names = [a or b for a, b in zip(names, read(held), strict=True)]
+        copies = read([one.as_earlier() for one in held])
+        then = [a or b for a, b in zip(then, copies, strict=True)]
+    left_out = frozenset(one for s in sets for one in s.as_earlier().nameless)
+    return both_names(names, then, left_out)
 
 
 def _carry(

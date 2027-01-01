@@ -19,34 +19,50 @@ from collections.abc import Callable, Iterable, Sequence
 
 from loft_wire.features import EdgeSignature
 
-from geometry.kernel.name_match import has_former, same_face_base
+from geometry.kernel.face_lineage import spelled_out
 
 _SETTLED = ("aliases", "regions", "former", "parts")
 
 
 class FaceNamesNow(list[str | None]):
-    """A body's face names, with the ``earlier`` ones in the same order."""
+    """A body's face names, with the ``earlier`` ones in the same order, and the ids of
+    the features that are ``nameless`` in those."""
 
     def __init__(
-        self, now: Iterable[str | None], earlier: Sequence[str | None]
+        self,
+        now: Iterable[str | None],
+        earlier: Sequence[str | None],
+        nameless: frozenset[str],
     ) -> None:
         super().__init__(now)
         self.earlier = list(earlier)
+        self.nameless = nameless
 
 
 def both_names(
-    now: list[str | None], earlier: Sequence[str | None]
+    now: list[str | None], earlier: Sequence[str | None], nameless: frozenset[str]
 ) -> list[str | None]:
     """*now*, carrying *earlier* when they differ."""
     alike = all(
         a is b or (a == b and all(_told(a, f) == _told(b, f) for f in _SETTLED))
         for a, b in zip(now, earlier, strict=True)
     )
-    return now if alike else FaceNamesNow(now, earlier)
+    return now if alike else FaceNamesNow(now, earlier, nameless)
 
 
 def _told(name: str | None, field: str) -> object:
     return getattr(name, field, None) or None
+
+
+def nameless_then(names: Sequence[str | None] | None) -> frozenset[str]:
+    """The ids of the features the earlier names of *names* leave nameless."""
+    return names.nameless if isinstance(names, FaceNamesNow) else frozenset()
+
+
+def names_any(name: str, ids: frozenset[str]) -> bool:
+    """Whether *name* is, or is made from, the name of a face one of *ids* made."""
+    text = " ".join((name, *spelled_out(name).values()))
+    return any(one in text for one in ids)
 
 
 def earlier_names(names: Sequence[str | None] | None) -> list[str | None] | None:
@@ -77,18 +93,14 @@ def edge_face_names(target: EdgeSignature) -> list[str | None]:
     return [*(stored_pair(target.topo_name) or ()), *beside]
 
 
-def could_have_written(
-    earlier: Sequence[str | None], stored: Iterable[str | None]
-) -> bool:
-    """Whether a reference that calls its faces *stored* can be from before."""
-    return all(
-        name is None
-        or any(
-            held is not None and (same_face_base(held, name) or has_former(held, name))
-            for held in earlier
-        )
-        for name in stored
-    )
+def could_have_written(ids: frozenset[str], stored: Iterable[str | None]) -> bool:
+    """Whether a reference that calls its faces *stored* can be from before the
+    features *ids* named any."""
+    return not any(name is not None and names_any(name, ids) for name in stored)
+
+
+#: The tier of a resolver that raised because several things answer.
+SEVERAL = "several"
 
 
 def read_by_either[Found, Tier: str](
@@ -97,11 +109,9 @@ def read_by_either[Found, Tier: str](
     read: Callable[[Sequence[str | None] | None], tuple[list[Found], Tier]],
 ) -> tuple[list[Found], Tier]:
     """What *read*, a matcher given the face names, finds for a reference that calls
-    its faces *stored*: the one rule of this module.
-
-    An exact answer stands, by today's names first. Then whichever finds it at all."""
+    its faces *stored*: the one rule of this module."""
     earlier = earlier_names(names)
-    if earlier is None or not could_have_written(earlier, stored):
+    if earlier is None or not could_have_written(nameless_then(names), stored):
         return read(names)
     return either_of(read(names), lambda: read(earlier))
 
@@ -109,41 +119,54 @@ def read_by_either[Found, Tier: str](
 def either_of[Found, Tier: str](
     found: tuple[list[Found], Tier], earlier: Callable[[], tuple[list[Found], Tier]]
 ) -> tuple[list[Found], Tier]:
-    """The choice of :func:`read_by_either`."""
-    if _exact(found):
+    """The choice of :func:`read_by_either`. *found*, by today's names, stands where it
+    is exact. Otherwise the part was edited, and the reference reads as it did before
+    these names came: the *earlier* answer, several included. Only where that is
+    nothing does today's stand, for a face that
+    had no name then."""
+    if len(found[0]) == 1 and found[1] == "exact":
         return found
     was = earlier()
-    return was if _exact(was) or (_settled(was) and not _settled(found)) else found
-
-
-def _exact[Found](answer: tuple[list[Found], str]) -> bool:
-    return len(answer[0]) == 1 and answer[1] == "exact"
-
-
-def _settled[Found](answer: tuple[list[Found], str]) -> bool:
-    return len(answer[0]) == 1 or (len(answer[0]) > 1 and answer[1] == "named")
+    return was if was[0] or was[1] == SEVERAL else found
 
 
 def resolve_by_either[Found](
     names: Sequence[str | None] | None,
     stored: Iterable[str | None],
     resolve: Callable[[Sequence[str | None] | None], tuple[Found, bool]],
-    refusals: tuple[type[Exception], ...],
+    gone: type[Exception],
+    several: type[Exception],
 ) -> Found:
-    """:func:`read_by_either` for a resolver that raises one of *refusals*, and says
-    with its answer whether that is exact. When neither names find it, what today's
-    raised is raised."""
+    """:func:`read_by_either` for a resolver that raises *gone* or *several*, and says
+    with its answer whether that is exact."""
+    earlier = earlier_names(names)
+    if earlier is None or not could_have_written(nameless_then(names), stored):
+        return resolve(names)[0]
+    return either_raised(
+        lambda: resolve(names), lambda: resolve(earlier), gone, several
+    )
+
+
+def either_raised[Found](
+    now: Callable[[], tuple[Found, bool]],
+    earlier: Callable[[], tuple[Found, bool]],
+    gone: type[Exception],
+    several: type[Exception],
+) -> Found:
+    """:func:`either_of` for two resolvers that raise. What is raised is why the
+    answer that counts is none."""
     raised: list[Exception] = []
 
-    def read(by: Sequence[str | None] | None) -> tuple[list[Found], str]:
+    def read(resolve: Callable[[], tuple[Found, bool]]) -> tuple[list[Found], str]:
         try:
-            answer, exact = resolve(by)
-        except refusals as exc:
+            answer, exact = resolve()
+        except (gone, several) as exc:
             raised.append(exc)
-            return [], "durable"
+            return [], SEVERAL if isinstance(exc, several) else "durable"
         return [answer], "exact" if exact else "durable"
 
-    found, _ = read_by_either(names, stored, read)
+    found, tier = either_of(read(now), lambda: read(earlier))
     if not found:
-        raise raised[0]
+        ours = [exc for exc in raised if isinstance(exc, several)]
+        raise (ours if tier == SEVERAL and ours else raised)[0]
     return found[0]

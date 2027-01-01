@@ -101,7 +101,7 @@ from geometry.kernel.faces import (
     SubshapeAmbiguousError,
     SubshapeUnresolvedError,
 )
-from geometry.kernel.names_then import earlier_names, either_of
+from geometry.kernel.names_then import earlier_names, either_raised
 from geometry.kernel.types import BodyShape
 
 #: Linear coincidence bound (mm) for the durable re-match: how far a stored point may
@@ -698,19 +698,16 @@ def resolve_anchor_edge(
     ):
         return _resolve_by(body, target, drawn, naming, need)
 
-    def read(by: BodyNaming) -> tuple[list[ResolvedAnchor], DimensionAnchorTier]:
-        try:
-            found = _resolve_by(body, target, drawn, by, need)
-        except (SubshapeUnresolvedError, SubshapeAmbiguousError) as exc:
-            raised.append(exc)
-            return [], "durable"
-        return [found], found.tier if found.proved else "durable"
+    def read(by: BodyNaming) -> tuple[ResolvedAnchor, bool]:
+        found = _resolve_by(body, target, drawn, by, need)
+        return found, found.tier == "exact" and found.proved
 
-    raised: list[SubshapeUnresolvedError | SubshapeAmbiguousError] = []
-    found = either_of(read(naming), lambda: read(was))
-    if not found[0]:
-        raise raised[0]
-    answer = found[0][0]
+    answer = either_raised(
+        lambda: read(naming),
+        lambda: read(was),
+        SubshapeUnresolvedError,
+        SubshapeAmbiguousError,
+    )
     if answer.cut is None or naming.section is None:
         return answer
     cut = next(c for c in naming.section.cuts if c.index == answer.cut.index)

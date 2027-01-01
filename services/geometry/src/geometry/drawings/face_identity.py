@@ -35,7 +35,6 @@ from functools import cached_property
 from typing import Literal
 
 from build123d import Edge, Face, GeomType
-from loft_wire.drawing_section import SECTION_CUT_TOKEN
 from loft_wire.features import EdgeSignature
 from loft_wire.hole_params import HoleParamsV1, implied_point_id
 from loft_wire.signatures import EdgeHolder
@@ -53,6 +52,7 @@ from geometry.kernel.name_match import base_face_name
 from geometry.kernel.names_then import (
     could_have_written,
     earlier_names,
+    nameless_then,
     stored_pair,
 )
 from geometry.kernel.naming import FaceName, carried
@@ -103,8 +103,6 @@ def surface_token(key: SurfaceKey | None) -> str:
 
 #: What an unnamed face's stand-in name begins with.
 SURFACE_TOKEN = "surface:"
-#: What a section edge's name says that is no face's name.
-_TOKENS = (SURFACE_TOKEN, SECTION_CUT_TOKEN)
 
 
 def is_numbered(name: str) -> bool:
@@ -228,14 +226,10 @@ class FaceIdentities:
 
     def could_have_written(self, target: EdgeSignature) -> bool:
         """Whether :attr:`earlier` could have written the reference *target*."""
-        was = self.earlier
-        if was is None:
-            return False
         beside = [face.topo_name for face in target.adjacent_faces or ()]
         names = [*(reference_pair(target) or ()), *beside]
-        return could_have_written(
-            was.names, [n for n in names if not n or not n.startswith(_TOKENS)]
-        )
+        ids = nameless_then(self._own) | nameless_then(self._described)
+        return could_have_written(ids, names)
 
     @cached_property
     def carried(self) -> FaceIdentities | None:

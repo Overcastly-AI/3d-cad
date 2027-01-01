@@ -374,7 +374,8 @@ def resolve_cylinder_faces(
         face_names,
         [signature.topo_name],
         lambda by: _cylinder_faces_by(body, signature, by, at),
-        (SubshapeUnresolvedError, SubshapeAmbiguousError),
+        SubshapeUnresolvedError,
+        SubshapeAmbiguousError,
     )
 
 
