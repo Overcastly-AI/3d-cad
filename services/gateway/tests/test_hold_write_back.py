@@ -69,7 +69,7 @@ def _result(
         instance_id=PLATE,
         host_instance_id=BRACKET,
         state="error" if lost else "ok",
-        reason="face_missing" if lost else None,
+        reason="face_gone" if lost else None,
         message="The face is gone." if lost else None,
         place=_at(place),
         placement=_at(stands),

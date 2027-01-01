@@ -6,6 +6,7 @@ import type {
   EvaluateAssemblyResult,
   InstanceResponse,
 } from "../api/assemblies";
+import { lostEdges } from "./inContext";
 import { HOLD_REASON_TEXT, heldOn, HoldIssues } from "./componentHolds";
 import {
   linkErrorOf,
@@ -71,6 +72,24 @@ it("a place the server moved is no other person's edit", () => {
   expect(edit.of(at(held(1)))).toEqual(edit.of(at(held(2))));
   expect(edit.done(at(held(1)))).toBe(false);
   expect(edit.done(at({ id: "p" } as InstanceResponse))).toBe(true);
+});
+
+it("says one reason once for all the edges of a sketch", () => {
+  const lost = (feature_id: string, reason: string) => ({
+    part_id: "p",
+    feature_id,
+    entity_id: "e",
+    state: "error",
+    reason,
+  });
+  const said = lostEdges([
+    lost("s", "edge_unresolved"),
+    lost("s", "edge_unresolved"),
+    lost("s", "edge_ambiguous"),
+    lost("t", "edge_unresolved"),
+    { ...lost("s", "edge_unresolved"), state: "ok" },
+  ] as never);
+  expect(said.map((row) => row.many)).toEqual([", 2 edges", "", ""]);
 });
 
 it("marks the edges of the open sketch that no longer follow", () => {

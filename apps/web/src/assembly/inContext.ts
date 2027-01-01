@@ -186,6 +186,40 @@ export function inContextLink(args: {
   };
 }
 
+/** Edges of one sketch lost for the same reason, which are said once. */
+export interface LostEdges {
+  first: InContextStatus;
+  count: number;
+  /** ", 4 edges", or nothing for one. */
+  many: string;
+  text: string;
+}
+
+/** Every link that does not follow, one entry per sketch and reason. */
+export function lostEdges(statuses: readonly InContextStatus[]): LostEdges[] {
+  const groups = new Map<string, InContextStatus[]>();
+  for (const status of statuses) {
+    if (status.state !== "error") continue;
+    const key = `${status.part_id}/${status.feature_id}/${status.reason ?? status.message ?? ""}`;
+    groups.set(key, [...(groups.get(key) ?? []), status]);
+  }
+  return [...groups.values()].flatMap((group) => {
+    const [first] = group;
+    return first === undefined
+      ? []
+      : [
+          {
+            first,
+            count: group.length,
+            many: group.length > 1 ? `, ${group.length} edges` : "",
+            text: first.reason
+              ? IN_CONTEXT_REASON_TEXT[first.reason]
+              : (first.message ?? ""),
+          },
+        ];
+  });
+}
+
 /** The errors among `statuses` that concern `partId`, by entity id. */
 export function inContextErrors(
   statuses: readonly InContextStatus[],

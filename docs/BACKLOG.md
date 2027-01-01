@@ -377,6 +377,10 @@ without work.
 - QUEUED-OK-TAB-CLOSE: closing the tab while an OK waits loses that edit without a warning (no `beforeunload`).
 - UNDO-NOTICE-WORDS: after the first of two waiting undos ran and the second was dropped, the notice says nothing was undone.
 - COPY-HERE-SUB: "Make a copy here" copies a linked part, not a linked sub-assembly (docs/design/one-file, slice 2).
+- HOLD-REPICK: a component whose face is gone can be released, but not held on another face; it is moved or joined by hand instead (docs/design/one-file, slice 3).
+- HOLD-FROM-A-FACE: "New component" is not in the right-click menu of a face in the 3D view; it is started from the band, then the face is clicked.
+- HOLD-LOST-STATUS: with a held component's face gone the Solve panel still says "Well constrained"; the notice in the view is what says it.
+- HOLD-HOST-NO-BODY: a joint to a part with no body, while a held part has one, is refused as naming a whole sub-assembly.
 - PART-UNDO-SECOND-PRESS: on a part, a second Ctrl+Z pressed while the first is still being saved is dropped; the assembly page now queues it (read in the code, not tested).
 - SOLVING-STUCK-ONCE: once, on an overloaded machine, one part request had no answer for about 29 s and the assembly panel stayed on "Solving..."; not seen again in three repeats.
 - PICK-HIDDEN-MARKS: Draft and Fillet mark hidden faces, but a click there takes the face in front (BENCH-3).

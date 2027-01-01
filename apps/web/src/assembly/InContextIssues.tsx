@@ -18,7 +18,7 @@ import type {
   InstanceResponse,
 } from "../api/assemblies";
 import { HudSeat } from "../components/HudLane";
-import { IN_CONTEXT_REASON_TEXT } from "./inContext";
+import { lostEdges } from "./inContext";
 
 /** Open a part of this assembly in place, at one of its occurrences. */
 export function useEditInPlace(
@@ -50,7 +50,7 @@ export function InContextIssues({
 }) {
   const statuses = evaluation?.in_context ?? [];
   if (statuses.length === 0) return null;
-  const errors = statuses.filter((status) => status.state === "error");
+  const errors = lostEdges(statuses);
   const partName = (partId: string) =>
     instances.find((instance) => instance.ref_document_id === partId)?.name ??
     "A part";
@@ -61,20 +61,21 @@ export function InContextIssues({
       data-testid="assembly-in-context"
       className="flex max-w-[36rem] flex-col gap-1"
     >
-      {errors.map((status) => (
+      {errors.map(({ first, many, text }) => (
         <p
-          key={`${status.feature_id}/${status.entity_id}`}
-          data-testid={`assembly-in-context-error-${status.entity_id}`}
-          data-reason={status.reason ?? ""}
+          key={`${first.feature_id}/${first.entity_id}`}
+          data-testid={`assembly-in-context-error-${first.entity_id}`}
+          data-reason={first.reason ?? ""}
           className="rounded-sm border border-flag/60 bg-anvil/95 px-3 py-2 font-body text-xs text-flag"
         >
           <span className="font-display text-2xs uppercase tracking-[0.18em]">
             In-context reference
           </span>{" "}
-          <span className="font-medium">{partName(status.part_id)}:</span>{" "}
-          {status.reason
-            ? IN_CONTEXT_REASON_TEXT[status.reason]
-            : (status.message ?? "")}
+          <span className="font-medium">
+            {partName(first.part_id)}
+            {many}:
+          </span>{" "}
+          {text}
         </p>
       ))}
       {statuses.map((status) => {

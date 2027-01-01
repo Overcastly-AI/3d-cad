@@ -11,7 +11,7 @@ import { useNavigate } from "@tanstack/react-router";
 import { fetchAssemblyGraph } from "../../api/assemblies";
 import type { FeatureResponse } from "../../api/parts";
 import { HudSeat } from "../../components/HudLane";
-import { IN_CONTEXT_REASON_TEXT } from "../../assembly/inContext";
+import { lostEdges } from "../../assembly/inContext";
 import type { InContextSession } from "./useInContext";
 
 export function InContextBanner({
@@ -35,7 +35,6 @@ export function InContextBanner({
   const assemblyId = session?.assemblyId ?? alone;
   if (assemblyId === null) return null;
   const statuses = session?.statuses ?? [];
-  const errors = statuses.filter((status) => status.state === "error");
   const sketchName = (id: string) =>
     features.find((feature) => feature.id === id)?.name ?? "A sketch";
   return (
@@ -77,18 +76,20 @@ export function InContextBanner({
           {session.problem}
         </p>
       ) : null}
-      {errors.map((status) => (
+      {lostEdges(statuses).map(({ first, count, many, text }) => (
         <p
-          key={`${status.feature_id}/${status.entity_id}`}
+          key={`${first.feature_id}/${first.entity_id}`}
           role="alert"
-          data-testid={`in-context-error-${status.entity_id}`}
-          data-reason={status.reason ?? ""}
+          data-testid={`in-context-error-${first.entity_id}`}
+          data-reason={first.reason ?? ""}
+          data-count={count}
           className="font-body text-xs text-flag"
         >
-          <span className="font-medium">{sketchName(status.feature_id)}:</span>{" "}
-          {status.reason
-            ? IN_CONTEXT_REASON_TEXT[status.reason]
-            : (status.message ?? "")}
+          <span className="font-medium">
+            {sketchName(first.feature_id)}
+            {many}:
+          </span>{" "}
+          {text}
         </p>
       ))}
       {statuses.map((status) => {

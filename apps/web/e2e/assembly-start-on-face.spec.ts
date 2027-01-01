@@ -255,11 +255,12 @@ test("a plate started on a bracket's face stays on it", async ({ page }) => {
     timeout: 60_000,
   });
   const lost = page.locator('[data-testid^="in-context-error-"]');
-  await expect(lost.first()).toBeVisible();
-  const count = await lost.count();
+  // All four, said once, and each marked in the sketch.
+  await expect(lost).toHaveCount(1);
+  await expect(lost).toContainText("Sketch1, 4 edges:");
   await showFeature(page, 0);
   await page.getByTestId("feature-select-0").dblclick();
-  await expect(page.getByTestId("projection-sick")).toHaveCount(count);
+  await expect(page.getByTestId("projection-sick")).toHaveCount(4);
   await page.screenshot({
     path: `${SCREENSHOT_DIR}/start-on-face-5-lost-edges.png`,
   });
