@@ -131,7 +131,7 @@ to pyright; the directives scope that relaxation to this file only, and the type
 
 import math
 import uuid
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Iterable
 from dataclasses import dataclass
 from typing import NamedTuple
 
@@ -470,18 +470,42 @@ def _explore_faces(shape: BodyShape) -> list[TopoDS_Shape]:
     have preserved most of the quadratic PERF-5b exists to delete. The recorder
     wraps only the faces its memo has never seen.
     """
+    return list(_faces_by_hash(shape).values())
+
+
+def _faces_by_hash(shape: BodyShape) -> dict[int, TopoDS_Shape]:
+    """:func:`_explore_faces`, each face with the hash it was told apart by."""
     faces: dict[int, TopoDS_Shape] = {}
     explorer = TopExp_Explorer(shape.wrapped, TopAbs_ShapeEnum.TopAbs_FACE)
     while explorer.More():
         current = explorer.Current()
         faces[hash(current)] = current
         explorer.Next()
-    return list(faces.values())
+    return faces
 
 
 #: Public name of :func:`_explore_faces` (raw faces in ``build123d`` order), shared
 #: with :mod:`geometry.kernel.naming`.
 explore_faces = _explore_faces
+
+
+@dataclass(frozen=True)
+class CopiedFaces:
+    """A body's faces beside those of a ``BRepBuilderAPI_Copy`` of it, in explorer
+    order, which the copy keeps face for face. Walked once for everything that
+    follows a body onto its copy (names, history). Empty when the copy walks to a
+    different face count: it is not trusted, and nothing follows."""
+
+    faces: list[TopoDS_Shape]
+    hashes: list[int]
+    copies: list[TopoDS_Shape]
+
+    @classmethod
+    def of(cls, original: BodyShape, copy: BodyShape) -> "CopiedFaces":
+        seen, copied = _faces_by_hash(original), _explore_faces(copy)
+        if len(seen) != len(copied):
+            return cls([], [], [])
+        return cls(list(seen.values()), list(seen), copied)
 
 
 @dataclass(frozen=True)
@@ -743,19 +767,17 @@ class FaceProvenanceRecorder:
             + HEAP_BYTES_PER_SNAPSHOT_FACE * (self._face_count + folded_faces)
         )
 
-    def fork(
-        self, bodies: Sequence[tuple[BodyShape, BodyShape]] = ()
-    ) -> "FaceProvenanceRecorder":
+    def fork(self, bodies: Iterable[CopiedFaces] = ()) -> "FaceProvenanceRecorder":
         """An independent recorder with the same history, re-anchored on a copy.
 
         For a rebuild-cache ladder rung (:mod:`geometry.rebuild_cache`), which
         forks the evaluator state — shapes included — at fixed positions. *bodies*
-        pairs each body with its copy: ``BRepBuilderAPI_Copy`` rebuilds a shape
-        sub-shape by sub-shape in the original's order, so the two explorer walks
-        align face for face, and each face of the original that this recorder has
-        seen is re-anchored on its copy (same index, same fingerprint, pending or
-        not). A body whose copy walks to a different face count is not trusted and
-        is simply not re-anchored. A seen face that no body still holds cannot be
+        pairs each body's faces with its copy's: ``BRepBuilderAPI_Copy`` rebuilds a
+        shape sub-shape by sub-shape in the original's order, so the two explorer
+        walks align face for face, and each face of the original that this recorder
+        has seen is re-anchored on its copy (same index, same fingerprint, pending
+        or not). A body whose copy walks to a different face count is not trusted
+        and is simply not re-anchored. A seen face that no body still holds cannot be
         re-anchored at all: it is fingerprinted NOW, on the original — the one
         moment it is still certain to be the face that was recorded — and then
         released, so the fork never pins a dead original. Everything appended to in
@@ -763,13 +785,11 @@ class FaceProvenanceRecorder:
         """
         anchors: dict[int, TopoDS_Shape] = {}
         if self._memoize:
-            for original, copy in bodies:
-                seen = _explore_faces(original)
-                copied = _explore_faces(copy)
-                if len(seen) != len(copied):
-                    continue
-                for face, twin_face in zip(seen, copied, strict=True):
-                    index = self._lookup(face)
+            for body in bodies:
+                for face, at, twin_face in zip(
+                    body.faces, body.hashes, body.copies, strict=True
+                ):
+                    index = self._lookup(face, at)
                     if index is not None:
                         anchors[index] = twin_face
         for index, face in enumerate(self._faces):
@@ -791,13 +811,13 @@ class FaceProvenanceRecorder:
         twin._frozen = self._frozen
         return twin
 
-    def reanchor(self, original: BodyShape, copy: BodyShape) -> None:
-        """Re-anchor, in place, the seen faces of *original* on *copy*: the
+    def reanchor(self, body: CopiedFaces) -> None:
+        """Re-anchor, in place, the seen faces of a body on its copy: the
         working copy an op ran on instead of its input (fillet, chamfer, draft,
         shell; :mod:`geometry.kernel.working_faces`).
 
         The op's result shares its untouched faces with the copy, not with
-        *original*, so without this every such op would re-fingerprint the whole
+        the body, so without this every such op would re-fingerprint the whole
         body, the quadratic the memo removes. Same alignment and argument as
         :meth:`fork` (the copy keeps the explorer order face for face, and a copy
         of a face fingerprints to the same numbers); a copy that walks to a
@@ -805,18 +825,14 @@ class FaceProvenanceRecorder:
         """
         if not self._memoize:
             return
-        seen = _explore_faces(original)
-        copied = _explore_faces(copy)
-        if len(seen) != len(copied):
-            return
-        for face, twin in zip(seen, copied, strict=True):
-            index = self._lookup(face)
+        for face, at, twin in zip(body.faces, body.hashes, body.copies, strict=True):
+            index = self._lookup(face, at)
             if index is None:
                 continue
-            bucket = self._memo[hash(face)]
+            bucket = self._memo[at]
             bucket.remove(index)
             if not bucket:
-                del self._memo[hash(face)]
+                del self._memo[at]
             self._faces[index] = twin
             self._memo.setdefault(hash(twin), []).append(index)
 
@@ -831,8 +847,9 @@ class FaceProvenanceRecorder:
                 self._memo.setdefault(hash(face), []).append(index)
         return index
 
-    def _lookup(self, face: TopoDS_Shape) -> int | None:
-        for index in self._memo.get(hash(face), ()):
+    def _lookup(self, face: TopoDS_Shape, at: int | None = None) -> int | None:
+        """The index of *face*, whose hash is *at* when the caller has it."""
+        for index in self._memo.get(hash(face) if at is None else at, ()):
             seen = self._faces[index]
             if seen is not None and face.IsSame(seen):
                 return index

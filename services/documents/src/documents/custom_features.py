@@ -897,20 +897,26 @@ SentMembers = dict[uuid.UUID, tuple[CustomFeature, ExpandedMember]]
 
 
 def evaluation_entries(
-    part: db.Part, rows: Sequence[db.Feature], members_out: SentMembers | None = None
+    part: db.Part,
+    rows: Sequence[db.Feature],
+    members_out: SentMembers | None = None,
+    starts_out: dict[uuid.UUID, int] | None = None,
 ) -> list[EvaluatedFeatureInput]:
     """Evaluation-request entries for *rows*: every formula resolved once and
     every custom feature replaced by its members (module docstring), never
     more than ``MAX_TREE_FEATURES`` in all (:class:`_Budget`). A suppressed
     feature is skipped by geometry, so it carries no error. *members_out*, when
     given, receives every member sent, so the cut list reads the metadata of
-    exactly the expansion geometry builds."""
+    exactly the expansion geometry builds. *starts_out*, when given, receives how
+    many entries come before each row's own."""
     values = parameter_values(part.parameters)
     entries: list[EvaluatedFeatureInput] = []
     earlier: dict[uuid.UUID, AuthoredEnvelope] = {}
     budget = _Budget(rows)
     hosts = Hosts(rows)
     for row in rows:
+        if starts_out is not None:
+            starts_out[row.id] = len(entries)
         envelope, error = load_feature(row)
         earlier[row.id] = as_plugins_see(envelope, values)
         if not isinstance(envelope, CustomFeature):

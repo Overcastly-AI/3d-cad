@@ -1570,6 +1570,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/parts/{part_id}/features/{feature_id}/shape-request": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Step Shape Request
+         * @description The tree and where in it the step is (404 for unknown/foreign ids).
+         */
+        get: operations["get_step_shape_request_api_v1_parts__part_id__features__feature_id__shape_request_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/parts/{part_id}/features/{feature_id}/suppress": {
         parameters: {
             query?: never;
@@ -13619,6 +13639,30 @@ export interface components {
             products: components["schemas"]["ImportedProduct"][];
         };
         /**
+         * StepShapeRequest
+         * @description Entries ``start`` to ``end`` (exclusive) of *tree* are the step.
+         */
+        StepShapeRequest: {
+            /**
+             * End
+             * @description How many there are up to and with it
+             */
+            end: number;
+            /**
+             * Solids
+             * @description Wait for the added and cut solids. Without it, a part of more than 100 features may answer `solids: later`, with the faces the step made instead: draw those, then ask again with `solids=true`.
+             * @default false
+             */
+            solids: boolean;
+            /**
+             * Start
+             * @description How many entries come before the step
+             */
+            start: number;
+            /** @description The part's whole tree, not only up to the step: what is cached for the open part is cached under it */
+            tree: components["schemas"]["EvaluateTreeRequest"];
+        };
+        /**
          * SubshapeRef
          * @description Stage-1 reference to ONE planar face of a body-affecting feature's result.
          *
@@ -17639,6 +17683,41 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["FeatureDependents"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_step_shape_request_api_v1_parts__part_id__features__feature_id__shape_request_get: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Authenticated user id, forwarded by the gateway (documents is internal and trusts this header). */
+                "X-Loft-User"?: string | null;
+            };
+            path: {
+                part_id: string;
+                feature_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StepShapeRequest"];
                 };
             };
             /** @description Validation Error */

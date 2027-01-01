@@ -49,7 +49,9 @@ export type ViewCommand =
       kind: "restore";
       pose: ViewPose;
       nonce: number;
-    };
+    }
+  /** The other lens: a view that is still a fitted one is fitted for it. */
+  | { kind: "lens"; nonce: number };
 
 /**
  * How the camera projects. Not a cosmetic preference — a perspective FRONT view
@@ -81,7 +83,11 @@ export type Projection = "orthographic" | "perspective";
  * `projection`, which this must therefore not touch.
  */
 function orients(command: ViewCommand): boolean {
-  return command.kind !== "fit" && command.kind !== "restore";
+  return (
+    command.kind !== "fit" &&
+    command.kind !== "restore" &&
+    command.kind !== "lens"
+  );
 }
 
 interface ViewCommandState {
@@ -89,7 +95,7 @@ interface ViewCommandState {
   /** What the camera does RIGHT NOW; the view rail's cell reads it back. */
   projection: Projection;
   request: (
-    kind: Exclude<ViewCommand["kind"], "direction" | "restore">,
+    kind: Exclude<ViewCommand["kind"], "direction" | "restore" | "lens">,
   ) => void;
   requestDirection: (dir: readonly [number, number, number]) => void;
   /** Put the camera back at a remembered pose (see {@link ViewPose}). */
@@ -127,6 +133,7 @@ export const useViewCommandStore = create<ViewCommandState>((set, get) => ({
   },
   toggleProjection: () =>
     set({
+      command: { kind: "lens", nonce: (get().command?.nonce ?? 0) + 1 },
       projection:
         get().projection === "orthographic" ? "perspective" : "orthographic",
     }),
@@ -212,7 +219,7 @@ export function safeUp(dir: Vector3, up: Vector3): Vector3 {
  */
 export const VIEW_SHORTCUTS: Record<
   string,
-  Exclude<ViewCommand["kind"], "direction" | "restore">
+  Exclude<ViewCommand["kind"], "direction" | "restore" | "lens">
 > = {
   "Shift+1": "front",
   "Shift+2": "top",

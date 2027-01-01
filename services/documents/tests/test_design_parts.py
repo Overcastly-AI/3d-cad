@@ -885,6 +885,7 @@ _BODIES: dict[tuple[str, str], Any] = {
     ("GET", "/features"): None,
     ("GET", "/features/{feature_id}"): None,
     ("GET", "/features/{feature_id}/dependents"): None,
+    ("GET", "/features/{feature_id}/shape-request"): None,
     ("GET", "/loft-tree"): None,
     ("GET", "/loft-versions"): None,
     ("GET", "/parameters"): None,

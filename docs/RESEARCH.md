@@ -725,6 +725,16 @@ could not be shown to be right.
 Medians of three, both versions taking turns on a busy machine. The mesh ids are the
 same before and after.
 
+- **Measuring faces a pick cannot mean.** Every resolve integrated all planar faces of
+  the body, 7,352 in the tray's edit. Tiers 1 and 2 need a face in the stored plane, so
+  `PlanarCandidates` reads only the planes (20 microseconds each) and integrates the
+  faces that lie in it: 45. About 0.4 s of the tray's edit. When none lies in it, all
+  are measured, because tiers 3 and 4 may answer.
+- **Names and history at a ladder copy** now follow from one pairing of the faces,
+  0.43 -> 0.25 s on the tray. What is left is the history's integral of faces about to
+  be dropped, 177 at 1 ms: big faces with many holes. It cannot wait, since the copy no
+  longer holds them.
+
 ### 15h. DRILL-FROM-FACE: a hole starts at its face, a copy fits its body
 
 **Decision (2026-12-31).** A hole's tool starts in the plane of its face, as in Fusion
@@ -1864,3 +1874,29 @@ Fusion 360 and Onshape show no such edge.
 - **Drawings.** A seam that is not the outline is not drawn, except where a
   saved dimension measures it. One that is the outline can still be dimensioned.
 - Checked by `tests/test_seams.py` and `tests/_seam_views.py`.
+
+## 41. The shape before a step (TIMELINE-2)
+
+**Decision (2026-12-31).** `GET /parts/{id}/features/{feature_id}/shape` answers with
+the part before a step and what the step added and cut, each a mesh. It is a read: a
+step past the rollback bar is answered too, and the bar stays.
+
+- **One request with a flag, not two.** On a part of over 100 features the first
+  answer has the earlier shape and the faces the step made, and says `solids: later`;
+  the same request with `solids=true` then has the added and cut solids. Two requests
+  would each need the ownership check, the replay and the cache entry of the other,
+  and the web would have to know the limit.
+- **Added and cut are the difference of the bodies the step touched**, in both
+  directions. A body it left alone is kept out, or a new body that overlaps it would
+  lose the overlap. If the two do not account for the change in volume, they are not
+  shown and the faces are.
+- **It never delays modeling.** It waits, holding nothing, until no job, evaluation,
+  warm or picture is running or waiting, and stops when one arrives. The replay runs in
+  the service and stops between features, as a warm does. The booleans and the meshing
+  hold Python's lock for up to a second and cannot be stopped, so they run in a child
+  of the blend server, at the lowest priority, which is killed.
+- **It only borrows from the rebuild cache.** It forks rungs and never takes the
+  checkpoint of the open part; the rungs it leaves count as guesses. Its own last state
+  is kept, so a pointer moving along the strip pays one feature per step.
+- **Cached by the features up to the step**, in the process, with meshes apart from
+  those of open parts. A restart forgets them.

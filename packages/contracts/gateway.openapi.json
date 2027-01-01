@@ -26578,6 +26578,107 @@
         "title": "SolvedSketchData",
         "type": "object"
       },
+      "StepShape": {
+        "description": "The part before one step, and what the step changed.",
+        "properties": {
+          "added_mesh_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The material the step added; null when none",
+            "title": "Added Mesh Id"
+          },
+          "added_mm3": {
+            "default": 0.0,
+            "description": "Volume of the added solid",
+            "minimum": 0.0,
+            "title": "Added Mm3",
+            "type": "number"
+          },
+          "before_mesh_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The part before the step. Null means exactly one thing: there is no body before it, as for the first step",
+            "title": "Before Mesh Id"
+          },
+          "faces_mesh_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The faces the step made, given only while `solids` is not `ready`; null when it made none",
+            "title": "Faces Mesh Id"
+          },
+          "removed_mesh_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The material the step cut away; null when none",
+            "title": "Removed Mesh Id"
+          },
+          "removed_mm3": {
+            "default": 0.0,
+            "description": "Volume of the cut solid",
+            "minimum": 0.0,
+            "title": "Removed Mm3",
+            "type": "number"
+          },
+          "solids": {
+            "default": "ready",
+            "description": "`ready`: the added and cut fields are final. `later`: ask again with `solids=true`. `failed`: they cannot be made; draw the faces",
+            "enum": [
+              "ready",
+              "later",
+              "failed"
+            ],
+            "title": "Solids",
+            "type": "string"
+          },
+          "status": {
+            "description": "How the step itself built. Only for `ok` is there more than the shape before it. A custom feature is `error` when one of its features failed; what its other features changed is then not given",
+            "enum": [
+              "ok",
+              "error",
+              "skipped",
+              "suppressed"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
+          "tree_version": {
+            "description": "The version of the part this is of",
+            "title": "Tree Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "tree_version",
+          "status",
+          "before_mesh_id"
+        ],
+        "title": "StepShape",
+        "type": "object"
+      },
       "SubAssemblyFault": {
         "description": "A sub-assembly occurrence whose OWN mates or patterns did not hold.\n\nA rigid sub-assembly is solved in its own frame, so the containing\nassembly's ``status``, ``diagnosis`` and ``mate_errors`` speak of its own\nmates only. Its parts are misplaced all the same when a mate inside it is\ndropped or cannot be met, so each such sub-assembly is listed, at any depth\n(ASM-SUB-MATE-ERRORS). A free or redundant one is not a fault.",
         "properties": {
@@ -35821,6 +35922,77 @@
           }
         ],
         "summary": "Feature Dependents",
+        "tags": [
+          "features"
+        ]
+      }
+    },
+    "/api/v1/parts/{part_id}/features/{feature_id}/shape": {
+      "get": {
+        "description": "The shape before one step of the caller's part, and what the step changed.\n\nA read: the rollback bar, the part and its undo history stay as they are, and a\nstep past the bar is answered too. Answers 503 with ``Retry-After`` when the\nworker had no idle moment, which says nothing about the part.",
+        "operationId": "step_shape_api_v1_parts__part_id__features__feature_id__shape_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "part_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Part Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "feature_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Feature Id",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Wait for the added and cut solids. Without it, a part of more than 100 features may answer `solids: later`, with the faces the step made instead: draw those, then ask again with `solids=true`.",
+            "in": "query",
+            "name": "solids",
+            "required": false,
+            "schema": {
+              "default": false,
+              "description": "Wait for the added and cut solids. Without it, a part of more than 100 features may answer `solids: later`, with the faces the step made instead: draw those, then ask again with `solids=true`.",
+              "title": "Solids",
+              "type": "boolean"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StepShape"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Step Shape",
         "tags": [
           "features"
         ]

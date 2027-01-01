@@ -322,39 +322,11 @@ export function expectReach(
 
 // --- THE ARC CASE (CRAFT-10) -------------------------------------------------
 
-/**
- * THE DRAWN TRACK AS A PROJECTED POLYLINE — every spine segment, in order.
- *
- * {@link projectedSpine} above answers with TWO points and is right for a
- * straight track, whose spine is two points and whose chord is itself. An
- * ANGULAR track's spine is a polyline (25 points for a 90-degree sweep), and
- * two things then go wrong at once, both silently:
- *
- *  · `projectedSpine` keeps the LAST mesh its traverse happens to see, so it
- *    reports one tessellation segment of the arc as though it were the whole
- *    instrument; and
- *  · {@link reach} interpolates a STRAIGHT LINE between the ends it is given,
- *    which for an arc is the CHORD — at radius 20 a 90-degree chord departs
- *    from its arc by 5.86 world units, 29 % of the radius. A census walking it
- *    measures whatever happens to lie across the space the sweep encloses, and
- *    reports a number about somewhere the instrument is not.
- *
- * So this walks EVERY segment mesh and resamples the projected polyline at
- * equal ARC LENGTH, which spreads the census over what the eye actually sees
- * rather than bunching it where the tessellation is dense. **It is exact for a
- * straight track too** — a two-point spine is one segment, and equal arc length
- * along one segment is equal spacing — so it is a strict generalisation and a
- * later pass could fold {@link reach} onto it.
- *
- * EXTENDED here rather than forked: two copies of these helpers already exist
- * on this branch (`gaugeReach.ts` and this file) and a third would make it a
- * pattern.
- */
-export async function projectedTrack(
+/** The drawn track's points in the scene (mm), every spine segment in order. */
+export async function trackPoints(
   page: Page,
   gaugeId: string,
-  samples = REACH_SAMPLES,
-): Promise<Point[]> {
+): Promise<[number, number, number][]> {
   const world = await page.evaluate((wanted: string) => {
     interface Mat {
       elements: number[];
@@ -409,7 +381,43 @@ export async function projectedTrack(
     return [];
   }, `gauge-${gaugeId}-spine`);
   if (world.length === 0) throw new Error(`no spine meshes for ${gaugeId}`);
+  return world;
+}
 
+/**
+ * THE DRAWN TRACK AS A PROJECTED POLYLINE — every spine segment, in order.
+ *
+ * {@link projectedSpine} above answers with TWO points and is right for a
+ * straight track, whose spine is two points and whose chord is itself. An
+ * ANGULAR track's spine is a polyline (25 points for a 90-degree sweep), and
+ * two things then go wrong at once, both silently:
+ *
+ *  · `projectedSpine` keeps the LAST mesh its traverse happens to see, so it
+ *    reports one tessellation segment of the arc as though it were the whole
+ *    instrument; and
+ *  · {@link reach} interpolates a STRAIGHT LINE between the ends it is given,
+ *    which for an arc is the CHORD — at radius 20 a 90-degree chord departs
+ *    from its arc by 5.86 world units, 29 % of the radius. A census walking it
+ *    measures whatever happens to lie across the space the sweep encloses, and
+ *    reports a number about somewhere the instrument is not.
+ *
+ * So this walks EVERY segment mesh and resamples the projected polyline at
+ * equal ARC LENGTH, which spreads the census over what the eye actually sees
+ * rather than bunching it where the tessellation is dense. **It is exact for a
+ * straight track too** — a two-point spine is one segment, and equal arc length
+ * along one segment is equal spacing — so it is a strict generalisation and a
+ * later pass could fold {@link reach} onto it.
+ *
+ * EXTENDED here rather than forked: two copies of these helpers already exist
+ * on this branch (`gaugeReach.ts` and this file) and a third would make it a
+ * pattern.
+ */
+export async function projectedTrack(
+  page: Page,
+  gaugeId: string,
+  samples = REACH_SAMPLES,
+): Promise<Point[]> {
+  const world = await trackPoints(page, gaugeId);
   const projected = await page.evaluate((pts: [number, number, number][]) => {
     interface Mat {
       elements: number[];

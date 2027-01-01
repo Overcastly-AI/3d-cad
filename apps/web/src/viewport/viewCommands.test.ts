@@ -167,6 +167,8 @@ describe("projection policy", () => {
     const { toggleProjection } = useViewCommandStore.getState();
     toggleProjection();
     expect(useViewCommandStore.getState().projection).toBe("orthographic");
+    // The rig is told, so a view that is still a fitted one is fitted again.
+    expect(useViewCommandStore.getState().command?.kind).toBe("lens");
     toggleProjection();
     expect(useViewCommandStore.getState().projection).toBe("perspective");
   });

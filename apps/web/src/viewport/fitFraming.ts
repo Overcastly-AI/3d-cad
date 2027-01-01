@@ -342,7 +342,7 @@ export function targetShift(
  */
 export function measureChrome(
   container: Element,
-  what: "boxes" | "fit" = "boxes",
+  what: "boxes" | "panels" | "cards" = "boxes",
 ): {
   canvas: Rect;
   obstructions: Obstruction[];
@@ -357,16 +357,22 @@ export function measureChrome(
     // Stepped aside for the Output drawer: it covers nothing.
     if (getComputedStyle(node).visibility === "hidden") continue;
     const { side } = railSide(node);
-    // For a FIT only: a tool's card is wider than the panel beside it or in its
-    // place. An open rail is charged as wide as that card from the start, so
-    // opening a tool neither moves the view nor covers the model. (A rail whose
-    // panel is shut gives its room back, and a wider panel is charged in full.)
-    const width =
-      what === "fit" &&
+    // For a FIT, an open rail is as wide as its panel, or as the tool's card
+    // that stands there now or later, whichever is asked: neither changes when
+    // a tool opens. (A shut panel gives its room back, and a wider one is
+    // charged in full.)
+    const { inspectorWidth, editorCardWidth } = layout;
+    const holdsCard =
+      node.querySelector(":scope > [data-rail-seat] > [data-editor-card]") !==
+      null;
+    let width = rect.width;
+    if (what === "panels" && holdsCard) width = Math.min(width, inspectorWidth);
+    if (
+      what === "cards" &&
       node.matches('[data-viewport-chrome^="rail-"]') &&
-      rect.width >= layout.inspectorWidth
-        ? Math.max(rect.width, layout.editorCardWidth)
-        : rect.width;
+      width >= inspectorWidth
+    )
+      width = Math.max(width, editorCardWidth);
     obstructions.push({
       x: (side === "right" ? rect.right - width : rect.x) - box.x,
       y: rect.y - box.y,
