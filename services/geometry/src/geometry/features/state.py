@@ -39,7 +39,7 @@ from geometry.kernel.clean_history import MergedFaces
 from geometry.kernel.fork import fork_shapes
 from geometry.kernel.healing import new_geometry_is_valid, shape_volume
 from geometry.kernel.naming import BodyNames, NameHook, carry_names, tool_face_names
-from geometry.kernel.provenance import FaceProvenanceRecorder
+from geometry.kernel.provenance import CopiedFaces, FaceProvenanceRecorder
 from geometry.kernel.removal import Bounds, shape_bounds
 from geometry.kernel.resolution import ResolutionTally
 from geometry.kernel.stitch import StitchedSolid, stitched_holds
@@ -648,11 +648,10 @@ class EvaluationState:
         if worked_on is not None:
             # The result's untouched faces are the copy's: re-anchor what is
             # keyed on face identity (names, the provenance memo) on it.
-            self.provenance.reanchor(before, worked_on)
+            faces = CopiedFaces.of(before, worked_on)
+            self.provenance.reanchor(faces)
             if body_id in self.topo_names:
-                self.topo_names[body_id] = self.topo_names[body_id].fork(
-                    before, worked_on
-                )
+                self.topo_names[body_id] = self.topo_names[body_id].fork(faces)
         self._rename(body_id, shape, [body_id], generated, merged, copied)
 
     def _leave_short_path(self, body_id: uuid.UUID, shape: BodyShape) -> None:
@@ -834,15 +833,17 @@ class EvaluationState:
         # The provenance recorder is re-anchored on the copied bodies, so a face
         # still live keeps its (possibly not yet computed) fingerprint instead of
         # being fingerprinted again as a stranger (PERF-REAL-3 follow-up).
-        twin.provenance = self.provenance.fork(
-            [(body, twin.bodies[body_id]) for body_id, body in self.bodies.items()]
-        )
+        faces = {
+            body_id: CopiedFaces.of(body, twin.bodies[body_id])
+            for body_id, body in self.bodies.items()
+        }
+        twin.provenance = self.provenance.fork(faces.values())
         # Names are keyed by face identity, so they too are re-anchored on the
         # copies; a name the copy cannot map is dropped, never guessed.
         twin.topo_names = {
-            body_id: names.fork(self.bodies[body_id], twin.bodies[body_id])
+            body_id: names.fork(faces[body_id])
             for body_id, names in self.topo_names.items()
-            if body_id in self.bodies
+            if body_id in faces
         }
         return twin, forked.nbytes
 

@@ -92,7 +92,12 @@ from geometry.kernel.face_overlap import (
     overlap,
 )
 from geometry.kernel.occt_lists import items_of
-from geometry.kernel.provenance import SurfaceKey, explore_faces, surface_key
+from geometry.kernel.provenance import (
+    CopiedFaces,
+    SurfaceKey,
+    explore_faces,
+    surface_key,
+)
 from geometry.kernel.types import BodyShape
 
 #: A name longer than this is replaced by a digest of its label. Nested names
@@ -357,11 +362,10 @@ class BodyNames:
     """
 
     __slots__ = (
-        "_by_geom",
-        "_by_hash",
-        "_by_key",
         "_entries",
+        "_hashed",
         "_noted",
+        "_surfaces",
         "copies",
         "earlier",
     )
@@ -378,15 +382,19 @@ class BodyNames:
         #: The body whose id every past here was brought up to date for.
         self._noted = noted
         self._entries: tuple[_Entry, ...] = tuple(entries)
-        self._by_hash: dict[int, list[_Entry]] = {}
-        self._by_key: dict[SurfaceKey, list[_Entry]] = {}
-        self._by_geom: dict[GeomKey, list[_Entry]] = {}
-        for entry in self._entries:
-            self._by_hash.setdefault(hash(entry.face), []).append(entry)
-            if entry.key is not None:
-                self._by_key.setdefault(entry.key, []).append(entry)
-            elif entry.geom is not None:
-                self._by_geom.setdefault(entry.geom, []).append(entry)
+        # Built when first read: a rebuild-cache rung is mostly copied, never asked.
+        self._hashed: dict[int, list[_Entry]] | None = None
+        self._surfaces: dict[SurfaceKey | GeomKey, list[_Entry]] | None = None
+
+    @property
+    def _by_hash(self) -> dict[int, list[_Entry]]:
+        """The entries by their face's OCCT hash."""
+        if self._hashed is None:
+            hashed: dict[int, list[_Entry]] = {}
+            for entry in self._entries:
+                hashed.setdefault(hash(entry.face), []).append(entry)
+            self._hashed = hashed
+        return self._hashed
 
     @classmethod
     def of_pairs(cls, pairs: Iterable[tuple[Face, str | None]]) -> "BodyNames":
@@ -412,11 +420,17 @@ class BodyNames:
         """The entries on the same supporting surface: the same
         :class:`SurfaceKey`, or for a free-form face the same surface object at
         the same location."""
-        if key is not None:
-            return self._by_key.get(key, [])
-        if geom is not None:
-            return self._by_geom.get(geom, [])
-        return []
+        surface = geom if key is None else key
+        if surface is None:
+            return []
+        if self._surfaces is None:
+            surfaces: dict[SurfaceKey | GeomKey, list[_Entry]] = {}
+            for entry in self._entries:
+                held = entry.geom if entry.key is None else entry.key
+                if held is not None:
+                    surfaces.setdefault(held, []).append(entry)
+            self._surfaces = surfaces
+        return self._surfaces.get(surface, [])
 
     def name_of(self, face: Face) -> str | None:
         """The name of *face*, or ``None`` when it has none (or is not held)."""
@@ -472,9 +486,9 @@ class BodyNames:
             return name
         return self.copies.name_of(face)
 
-    def fork(self, original: BodyShape, copy: BodyShape) -> "BodyNames":
-        """These names re-anchored on *copy*, a ``BRepBuilderAPI_Copy`` of
-        *original* (a rebuild-cache rung).
+    def fork(self, body: CopiedFaces) -> "BodyNames":
+        """These names re-anchored on a ``BRepBuilderAPI_Copy`` of their body (a
+        rebuild-cache rung).
 
         The copy keeps the explorer order face for face (the same alignment
         :meth:`~geometry.kernel.provenance.FaceProvenanceRecorder.fork` relies
@@ -483,18 +497,23 @@ class BodyNames:
         than misnaming anything. A free-form face's surface identity is read
         again on the copy (the copy has its own surface objects).
         """
-        seen = explore_faces(original)
-        copied = explore_faces(copy)
-        if len(seen) != len(copied):
+        if not body.faces:
             return BodyNames()
+        # The entries are in the body's own face order as a rule; one that is not
+        # where it should be is looked up.
+        guesses: Sequence[_Entry | None] = self._entries
+        if len(guesses) != len(body.faces):
+            guesses = [None] * len(body.faces)
         entries: list[_Entry] = []
-        for face, twin in zip(seen, copied, strict=True):
-            entry = self._lookup(face)
+        for face, twin, guess in zip(body.faces, body.copies, guesses, strict=True):
+            here = guess is not None and face.IsSame(guess.face)
+            entry = guess if here else self._lookup(face)
             if entry is not None:
+                # Everything else about the entry goes with the face.
                 geom = None if entry.key is not None else _geom_of(twin)
                 entries.append(replace(entry, face=twin, geom=geom))
-        copies = None if self.copies is None else self.copies.fork(original, copy)
-        earlier = None if self.earlier is None else self.earlier.fork(original, copy)
+        copies = None if self.copies is None else self.copies.fork(body)
+        earlier = None if self.earlier is None else self.earlier.fork(body)
         return BodyNames(entries, copies, self._noted, earlier)
 
 

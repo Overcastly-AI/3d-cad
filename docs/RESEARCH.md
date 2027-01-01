@@ -759,6 +759,16 @@ could not be shown to be right.
 Medians of three, both versions taking turns on a busy machine. The mesh ids are the
 same before and after.
 
+- **Measuring faces a pick cannot mean.** Every resolve integrated all planar faces of
+  the body, 7,352 in the tray's edit. Tiers 1 and 2 need a face in the stored plane, so
+  `PlanarCandidates` reads only the planes (20 microseconds each) and integrates the
+  faces that lie in it: 45. About 0.4 s of the tray's edit. When none lies in it, all
+  are measured, because tiers 3 and 4 may answer.
+- **Names and history at a ladder copy** now follow from one pairing of the faces,
+  0.43 -> 0.25 s on the tray. What is left is the history's integral of faces about to
+  be dropped, 177 at 1 ms: big faces with many holes. It cannot wait, since the copy no
+  longer holds them.
+
 ### 15h. DRILL-FROM-FACE: a hole starts at its face, a copy fits its body
 
 **Decision (2026-12-31).** A hole's tool starts in the plane of its face, as in Fusion

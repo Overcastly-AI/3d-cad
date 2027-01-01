@@ -767,6 +767,7 @@ without work.
 - FIT-ROD-END: a part over about 1,600 times longer than thick (20 m x 12 mm) should lose its end face seen end-on in perspective: the near plane has a 20 mm floor (`projection.ts`; calculated, not run).
 - RELIEF-REACH: a corner relief cuts from the base to the body's box, so it could reach sheet folded back under the base (read, not reproduced).
 - PERF-LOCAL-REMAINING: at 200 features a local hole costs about 114 ms, fillets 226 ms, publish 1.8 s (RESEARCH §15b).
+- PERF-GC-PASS: one full garbage collection walks 500,000 objects made at import and takes about 0.2 s of a 200-feature edit; `gc.freeze()` once a worker has started should avoid it.
 - PERF-LOCAL-SCOPE: `boolean`, mirror and pattern still use the whole-body boolean.
 - PERF-LOCAL-HOLE-POCKET: a hole's pocket and body can come from different booleans when the guard retries.
 - PERF-LOCAL-TRIPWIRE: add a CI check comparing local and whole-body volumes, for OCCT upgrades; fix `pattern.py`'s docstring on emptied copies.
