@@ -246,7 +246,12 @@ test("a second edit made while the first rebuilds is the one that stays", async 
     await expect.poll(() => rebuilds(log.lines).length).toBe(1);
     await editDepth(page, "35");
   });
-  expect(rebuilds(lines)).toEqual(["rebuild", "rebuild", "rebuild cancelled"]);
+  // Dropped as the second one is asked for: the browser tells of either first.
+  expect(rebuilds(lines).sort()).toEqual([
+    "rebuild",
+    "rebuild",
+    "rebuild cancelled",
+  ]);
   await expect.poll(() => volume(page)).toBeCloseTo(20 * 20 * 35, 0);
 });
 
