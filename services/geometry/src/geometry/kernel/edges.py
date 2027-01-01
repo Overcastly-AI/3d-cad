@@ -74,12 +74,11 @@ function, so the selected set and its order are a pure function of the body.
 # pyright: reportUnknownVariableType=false, reportAttributeAccessIssue=false
 # pyright: reportUnknownArgumentType=false, reportUnknownParameterType=false
 
-import json
 import math
 import uuid
 from collections.abc import Callable, Sequence
 from contextvars import ContextVar
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import Literal
 
 from build123d import Edge, Face, GeomType, Vector
@@ -112,15 +111,19 @@ from geometry.kernel.faces import (
     PlanarFaceRecord,
     SubshapeAmbiguousError,
     SubshapeUnresolvedError,
-    answers_to,
     face_signature_dto,
-    has_former,
     match_face_records_tiered,
     planar_faces,
-    same_face_base,
 )
 from geometry.kernel.fillet_guard import tangent_chain
-from geometry.kernel.naming import edge_name, edge_names
+from geometry.kernel.name_match import (
+    answers_to,
+    base_face_name,
+    has_former,
+    same_face_base,
+)
+from geometry.kernel.names_then import edge_face_names, read_by_either, stored_pair
+from geometry.kernel.naming import FaceName, edge_name, edge_names
 from geometry.kernel.occt_lists import items_of
 from geometry.kernel.resolution import ResolutionTally
 from geometry.kernel.seams import seam_map
@@ -913,6 +916,27 @@ def _match_edge_records(
     target: EdgeSignature,
     face_names: Sequence[str | None] | None = None,
 ) -> tuple[list[EdgeRecord], EdgeMatchTier]:
+    """:func:`_match_by`, by today's names or the earlier ones."""
+    return read_by_either(
+        face_names,
+        edge_face_names(target),
+        # The records carry today's names.
+        lambda by: _match_by(
+            body, records if by is face_names else _unnamed(records), target, by
+        ),
+    )
+
+
+def _unnamed(records: list[EdgeRecord]) -> list[EdgeRecord]:
+    return [replace(record, name=None) for record in records]
+
+
+def _match_by(
+    body: BodyShape,
+    records: list[EdgeRecord],
+    target: EdgeSignature,
+    face_names: Sequence[str | None] | None = None,
+) -> tuple[list[EdgeRecord], EdgeMatchTier]:
     """The three-tier picked-edge match shared by every feature-tree consumer.
 
     The edge twin of :func:`geometry.kernel.faces.match_face_records`, each tier
@@ -970,6 +994,11 @@ def _match_edge_records(
         return geometric, tier
     names = _record_names(body, records, face_names)
     by_index = {r.index: n for r, n in zip(records, names, strict=True)}
+    named = [r for r in records if by_index[r.index] == name]
+    if not named:
+        answering = _answering(body, records, name, face_names)
+        by_index |= {r.index: name for r in answering}
+        named = answering if len(answering) == 1 else []
     fits = geometric
     geometric = [r for r in fits if by_index[r.index] in (None, name)]
     known = any(by_index[r.index] == name for r in geometric)
@@ -986,7 +1015,6 @@ def _match_edge_records(
             for r, ok in zip(geometric, agree, strict=True)
             if ok or by_index[r.index] is not None
         ]
-    named = [r for r, n in zip(records, names, strict=True) if n == name]
     held = {r.index for r in named}
     if named and (not geometric or any(r.index in held for r in geometric)):
         return named, "named"
@@ -995,6 +1023,40 @@ def _match_edge_records(
         # one may be gone, so the shape does not decide (as for a face).
         return fits, tier
     return geometric, tier
+
+
+def _answering(
+    body: BodyShape,
+    records: list[EdgeRecord],
+    name: str,
+    face_names: Sequence[str | None] | None,
+) -> list[EdgeRecord]:
+    """The edges of *name*, where a face of it is now one length of a longer one: a
+    sweep's side along its whole path answers to its piece on each path curve.
+
+    No other merged name counts. Where two FEATURES are joined flush, the face answers
+    to both along all of its edges, the ones the pick was never near as well."""
+    if face_names is None or not any(getattr(n, "aliases", None) for n in face_names):
+        return []
+    whole = [None if n is None else _own_lengths(n) for n in face_names]
+    pairs = face_name_pairs(body, [r.edge for r in records], whole)
+    return [
+        r
+        for r, pair in zip(records, pairs, strict=True)
+        if pair is not None and edge_name_agreement(pair, name) == "same"
+    ]
+
+
+def _own_lengths(name: str) -> str:
+    """*name*, answering only to the lengths it was itself made of, or, where the
+    path is one curve and the face is called after that, to the whole side."""
+    if not isinstance(name, FaceName):
+        return name
+    of = base_face_name(name) + ":"
+    own = frozenset(
+        a for a in name.aliases if a.startswith(of) or of.startswith(a + ":")
+    )
+    return FaceName(str(name), own, parts=name.parts)
 
 
 def _strict_agreeing(
@@ -1044,7 +1106,7 @@ def _was_called(pair: tuple[str, str], stored: str) -> bool:
     """Whether *pair*, the faces of an edge that has exactly the stored shape, had
     *stored*'s names before a part they stood for was cut away
     (:func:`~geometry.kernel.faces.was_called`)."""
-    names = _stored_pair(stored)
+    names = stored_pair(stored)
     return names is not None and _pair_matches(pair, names, _is_or_was)
 
 
@@ -1087,32 +1149,16 @@ def edge_name_agreement(held: str | tuple[str, str], stored: str) -> EdgeNameAgr
     * ``"different"``: another edge (h9's rim where h2's was).
 
     A name that is not a face pair compares by equality, same or different."""
-    pair = _stored_pair(held) if isinstance(held, str) else held
-    stored_pair = _stored_pair(stored)
-    if pair is None or stored_pair is None:
+    pair = stored_pair(held) if isinstance(held, str) else held
+    want = stored_pair(stored)
+    if pair is None or want is None:
         whole = held if isinstance(held, str) else edge_name(*held)
         return "same" if whole == stored else "different"
-    if _pair_matches(pair, stored_pair, answers_to):
+    if _pair_matches(pair, want, answers_to):
         return "same"
-    if _pair_matches(pair, stored_pair, same_face_base):
+    if _pair_matches(pair, want, same_face_base):
         return "split_drift"
     return "different"
-
-
-def _stored_pair(name: str) -> tuple[str, str] | None:
-    """The two face names an edge name (:func:`edge_name`) pairs, or ``None``
-    for a name that is not such a pair."""
-    try:
-        pair = json.loads(name)
-    except ValueError:
-        return None
-    if (
-        isinstance(pair, list)
-        and len(pair) == 2
-        and all(isinstance(n, str) for n in pair)
-    ):
-        return pair[0], pair[1]
-    return None
 
 
 def _pair_matches(

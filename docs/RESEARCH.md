@@ -411,6 +411,23 @@ subshape or nothing (`subshape_unresolved`). A split piece's qualifier
 
 - Revolve and loft sides are named from the profile edge's sketch entity
   (`side:<id>:<span>` past two loft sections).
+- A sweep's side is `side:<profile curve>:<path curve>`, read from OCCT's own
+  history. A side that is one face along several path curves (the flat of a bar bent
+  in its own plane) is `side:<profile curve>` and answers to each of them, so
+  deleting or redrawing a path curve does not lose it. The cap on the profile is `start`, whichever way
+  the path is drawn, and the other is `end`. If the profile stands part-way along
+  the path neither cap is on it, so the one that leaves the profile's plane on the
+  side its normal points to is `cap:front` and the other `cap:back`. (_Rejected:_ `start` as the path's first point: OCCT may walk the
+  path either way, and the caps would trade names.)
+- A twist, and an extrude ended on a tilted or curved face, have the names of the
+  straight extrude or sweep, so turning either on or off keeps every pick.
+- These three named nothing at first (an extrude that ends square always did), so a
+  part with one carries both sets of names (`BodyNames.earlier`). Both are settled
+  by the same rules on the same faces, which are measured once
+  (`kernel/face_measures.py`); on a 200-feature part the second set adds 15% to
+  a cold rebuild's CPU and 10% to an early edit's. A reference that names none of their faces reads as it did
+  then, unless today's names find it exactly (`kernel/names_then.py`, one rule for
+  picks, joints, dimensions and section edges).
 - A pattern copy is `<pattern>:i<k>:<source face>`, a mirror image
   `<mirror>:m:<source face>`.
 - Each piece of a split face is `<name>/<digest of its neighbors' names>`,
@@ -1618,7 +1635,7 @@ so switching back restores it.
   origin plane, on whichever side it lies. A parallel plane, or one that crosses
   the profile, is `extent_face_unreachable`.
 - Every extent applies per region (§30). The legacy twist is one-sided only.
-- A trimmed end has no face name yet.
+- A trimmed end is named `end`, as a blind extrude's is (§14).
 
 ## 32. Rule fillets and chamfers (FILLET-RULES)
 

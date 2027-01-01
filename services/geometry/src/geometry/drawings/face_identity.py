@@ -28,7 +28,6 @@ stands exactly as stored, under the number it had.
 from __future__ import annotations
 
 import hashlib
-import json
 import re
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
@@ -49,7 +48,13 @@ from OCP.TopTools import (
 )
 
 from geometry.kernel.edge_sides import reaching
-from geometry.kernel.faces import base_face_name
+from geometry.kernel.name_match import base_face_name
+from geometry.kernel.names_then import (
+    could_have_written,
+    earlier_names,
+    nameless_then,
+    stored_pair,
+)
 from geometry.kernel.naming import FaceName, carried
 from geometry.kernel.occt_lists import items_of
 from geometry.kernel.provenance import SurfaceKey
@@ -103,23 +108,6 @@ SURFACE_TOKEN = "surface:"
 def is_numbered(name: str) -> bool:
     """Whether part of *name* is a number, or hides one: no proof by itself."""
     return any(p.search(name) is not None for p in (_HOLE, _SPAN, _DIGESTED))
-
-
-def stored_pair(name: str | None) -> tuple[str, str] | None:
-    """The two face names an edge name pairs, or ``None`` when it pairs none."""
-    if name is None:
-        return None
-    try:
-        pair = json.loads(name)
-    except ValueError:
-        return None
-    if (
-        isinstance(pair, list)
-        and len(pair) == 2
-        and all(isinstance(n, str) for n in pair)
-    ):
-        return pair[0], pair[1]
-    return None
 
 
 def reference_pair(target: EdgeSignature) -> tuple[str, str] | None:
@@ -210,18 +198,38 @@ class FaceIdentities:
     ) -> None:
         self._faces = faces
         blank: list[str | None] = [None] * len(faces)
-        own = list(names) if len(names) == len(faces) else blank
-        known = list(described) if len(described) == len(faces) else blank
+        own = names if len(names) == len(faces) else blank
+        known = described if len(described) == len(faces) else blank
         self.names: list[str | None] = [
             d if n is None else n for n, d in zip(own, known, strict=True)
         ]
-        self._described = known
+        self._own, self._described = own, known
         self._holes: Holes = holes or {}
         self._evidence: dict[str, Evidence] = {}
         self._near: dict[tuple[int, int], list[tuple[Edge, str]]] = {}
         self._spelled: dict[
             tuple[int, frozenset[str]], tuple[frozenset[str], frozenset[str]]
         ] = {}
+
+    @cached_property
+    def earlier(self) -> FaceIdentities | None:
+        """These faces by the names of :mod:`geometry.kernel.names_then`."""
+        names, described = earlier_names(self._own), earlier_names(self._described)
+        if names is None and described is None:
+            return None
+        return FaceIdentities(
+            self._faces,
+            self._own if names is None else names,
+            self._described if described is None else described,
+            self._holes,
+        )
+
+    def could_have_written(self, target: EdgeSignature) -> bool:
+        """Whether :attr:`earlier` could have written the reference *target*."""
+        beside = [face.topo_name for face in target.adjacent_faces or ()]
+        names = [*(reference_pair(target) or ()), *beside]
+        ids = nameless_then(self._own) | nameless_then(self._described)
+        return could_have_written(ids, names)
 
     @cached_property
     def carried(self) -> FaceIdentities | None:

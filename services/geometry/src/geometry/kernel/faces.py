@@ -60,11 +60,10 @@ the boundary honest.
 # pyright: reportUnknownArgumentType=false, reportUnknownParameterType=false
 
 import math
-import re
 from collections.abc import Callable, Iterator, Sequence
 from contextvars import ContextVar
 from dataclasses import dataclass
-from functools import cached_property
+from functools import cached_property, partial
 
 from build123d import CenterOf, Face, Plane, Vector, Wire
 from loft_wire.features import PlanarFaceSignature, SubshapeResolutionTier
@@ -80,6 +79,13 @@ from OCP.GProp import GProp_GProps
 from OCP.TopLoc import TopLoc_Location
 from OCP.TopoDS import TopoDS
 
+from geometry.kernel.name_match import (
+    answers_to,
+    base_face_name,
+    has_former,
+    same_face_base,
+)
+from geometry.kernel.names_then import earlier_names, read_by_either
 from geometry.kernel.resolution import ResolutionTally
 from geometry.kernel.types import BodyShape
 
@@ -558,6 +564,17 @@ def look_ahead(candidates: PlanarCandidates | None) -> None:
 
 
 def _match_planar_faces(
+    body: BodyShape,
+    names: Sequence[str | None] | None,
+    target: PlanarFaceSignature,
+) -> tuple[list[PlanarFaceRecord], SubshapeResolutionTier]:
+    """:func:`_match_planar_by`, by today's names or the earlier ones."""
+    return read_by_either(
+        names, [target.topo_name], lambda by: _match_planar_by(body, by, target)
+    )
+
+
+def _match_planar_by(
     body: BodyShape,
     names: Sequence[str | None] | None,
     target: PlanarFaceSignature,
@@ -1145,7 +1162,7 @@ def named_match(
     records: Sequence[PlanarFaceRecord], name: str | None
 ) -> PlanarFaceRecord | None:
     """The ONE record whose ``name`` is *name* or answers to it (a face a
-    ``clean`` merged *name* into, :func:`_answers_to`),
+    ``clean`` merged *name* into, :func:`answers_to`),
     or ``None`` (no name, or not exactly one holder)."""
     position = _named_position([r.name for r in records], name)
     return None if position is None else records[position]
@@ -1155,31 +1172,8 @@ def _named_position(names: Sequence[str | None], name: str | None) -> int | None
     """:func:`named_match` over positions in *names*."""
     if name is None:
         return None
-    held = [p for p, held in enumerate(names) if _answers_to(held, name)]
+    held = [p for p, held in enumerate(names) if answers_to(held, name)]
     return held[0] if len(held) == 1 else None
-
-
-#: The qualifier a split-face piece carries after its base name
-#: (:func:`geometry.kernel.naming._split_name`): a digest of its neighbours.
-_SPLIT_QUALIFIER = re.compile(r"/[0-9a-f]{32}$")
-
-
-def base_face_name(name: str) -> str:
-    """*name* without its split qualifier: the face a piece was cut from."""
-    return _SPLIT_QUALIFIER.sub("", name)
-
-
-def same_face_base(held: str, name: str) -> bool:
-    """Whether a face named *held* is, up to the split qualifier, the face a
-    stored *name* designates: it answers to *name* (aliases included), or its
-    name or one of its aliases has the same base. A piece's qualifier hashes
-    its NEIGHBOURS' names, so an edit that only changes what borders a face (a
-    wider slot, a hole added beside it) changes it; the base does not."""
-    if _answers_to(held, name):
-        return True
-    stored = base_face_name(name)
-    aliases: frozenset[str] = getattr(held, "aliases", frozenset[str]())
-    return any(base_face_name(n) == stored for n in (held, *aliases))
 
 
 def may_be(names: Sequence[str | None], position: int, name: str | None) -> bool:
@@ -1189,12 +1183,12 @@ def may_be(names: Sequence[str | None], position: int, name: str | None) -> bool
     face answers to *name* exactly, or did until its first part was cut away (then
     that other face is the picked one)."""
     held = names[position]
-    if held is None or name is None or _answers_to(held, name):
+    if held is None or name is None or answers_to(held, name):
         return True
     if not same_face_base(held, name):
         return False
     return not any(
-        _answers_to(other, name) or getattr(other, "former", None) == name
+        answers_to(other, name) or getattr(other, "former", None) == name
         for p, other in enumerate(names)
         if p != position
     )
@@ -1211,29 +1205,8 @@ def was_called(names: Sequence[str | None], position: int, name: str | None) -> 
     if name is None or not has_former(names[position], name):
         return False
     return not any(
-        _answers_to(other, name) for p, other in enumerate(names) if p != position
+        answers_to(other, name) for p, other in enumerate(names) if p != position
     )
-
-
-def has_former(held: str | None, name: str) -> bool:
-    """Whether *held*'s former name is *name*, up to a piece's qualifier."""
-    former: str | None = getattr(held, "former", None)
-    return former is not None and base_face_name(former) == base_face_name(name)
-
-
-def answers_to(held: str, name: str) -> bool:
-    """:func:`_answers_to` for the edge resolver, which pairs face names."""
-    return _answers_to(held, name)
-
-
-def _answers_to(held: str | None, name: str) -> bool:
-    """Whether a face named *held* is the face a stored *name* designates: its
-    own name, or one a ``clean`` merged into it (a
-    :class:`~geometry.kernel.naming.FaceName`'s aliases; read by attribute
-    because naming imports this module)."""
-    if held is None:
-        return False
-    return held == name or name in getattr(held, "aliases", frozenset[str]())
 
 
 def _faces_alike(a: PlanarFaceSignature, b: PlanarFaceSignature) -> bool:
@@ -1387,6 +1360,17 @@ def face_match_tier(
     return tier if matches else None
 
 
+def _match_records_by(
+    records: list[PlanarFaceRecord],
+    was: list[PlanarFaceRecord],
+    face_names: Sequence[str | None] | None,
+    target: PlanarFaceSignature,
+    by: Sequence[str | None] | None,
+) -> tuple[list[PlanarFaceRecord], SubshapeResolutionTier]:
+    """Match *records*, or *was*, the same by the earlier names."""
+    return match_face_records_tiered(records if by is face_names else was, target)
+
+
 def resolve_faces(
     body: BodyShape,
     targets: list[PlanarFaceSignature],
@@ -1416,13 +1400,19 @@ def resolve_faces(
     ``body.faces()``) enables the ``named`` tier.
     """
     records = planar_faces(body, face_names)
+    earlier = earlier_names(face_names)
+    was = [] if earlier is None else planar_faces(body, earlier)
     chosen: dict[int, Face] = {}
     for target in targets:
         # The tier flag needs no re-anchoring here: this resolver returns the
         # kernel :class:`Face` itself, not a derived POSITION, so there is no
         # origin to move (contrast :func:`resolve_face_plane`). It is still
         # REPORTED, because a resilient match is a best-effort one (§7.3).
-        matches, tier = match_face_records_tiered(records, target)
+        matches, tier = read_by_either(
+            face_names,
+            [target.topo_name],
+            partial(_match_records_by, records, was, face_names, target),
+        )
         if not matches:
             raise SubshapeUnresolvedError(
                 "A picked face is no longer on the body: an earlier edit moved or "

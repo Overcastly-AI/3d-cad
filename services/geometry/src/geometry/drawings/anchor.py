@@ -67,6 +67,7 @@ import contextlib
 import math
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field, replace
+from functools import cached_property
 
 from build123d import Edge
 from loft_wire.drawing_section import is_section_cut_edge
@@ -100,6 +101,7 @@ from geometry.kernel.faces import (
     SubshapeAmbiguousError,
     SubshapeUnresolvedError,
 )
+from geometry.kernel.names_then import earlier_names, either_raised
 from geometry.kernel.types import BodyShape
 
 #: Linear coincidence bound (mm) for the durable re-match: how far a stored point may
@@ -148,6 +150,20 @@ class BodyNaming:
     edges: list[Edge] = field(default_factory=list[Edge])
     #: On an assembly, the placed part an edge belongs to.
     part_of: Callable[[Edge], BodyShape | None] | None = None
+
+    @cached_property
+    def earlier(self) -> BodyNaming | None:
+        """This body by the names of :mod:`geometry.kernel.names_then`. The
+        signatures stay today's: they are what an answer is told by."""
+        was = self.identities.earlier
+        if was is None:
+            return None
+        return replace(
+            self,
+            face_names=earlier_names(self.face_names) or self.face_names,
+            identities=was,
+            section=None if self.section is None else self.section.earlier,
+        )
 
     def signature_at(self, index: int) -> EdgeSignature | None:
         if 0 <= index < len(self.signatures):
@@ -671,7 +687,41 @@ def resolve_anchor_edge(
     :mod:`geometry.drawings.section_refs`). *need* is what the dimension takes from
     it. Every other reference resolves on *body* (:func:`_body_resolve`); one stored
     from a section before those edges had names is then looked for, by exact
-    geometry only, among the section's edges."""
+    geometry only, among the section's edges. A reference this does not find exactly
+    as stored is read by the part's earlier
+    names too (:mod:`geometry.kernel.names_then`)."""
+    was = None if naming is None else naming.earlier
+    if (
+        naming is None
+        or was is None
+        or not naming.identities.could_have_written(target)
+    ):
+        return _resolve_by(body, target, drawn, naming, need)
+
+    def read(by: BodyNaming) -> tuple[ResolvedAnchor, bool]:
+        found = _resolve_by(body, target, drawn, by, need)
+        return found, found.tier == "exact" and found.proved
+
+    answer = either_raised(
+        lambda: read(naming),
+        lambda: read(was),
+        SubshapeUnresolvedError,
+        SubshapeAmbiguousError,
+    )
+    if answer.cut is None or naming.section is None:
+        return answer
+    cut = next(c for c in naming.section.cuts if c.index == answer.cut.index)
+    return replace(answer, cut=cut, signature=cut.signature)
+
+
+def _resolve_by(
+    body: BodyShape,
+    target: EdgeSignature,
+    drawn: Sequence[EdgeSignature],
+    naming: BodyNaming | None,
+    need: Need,
+) -> ResolvedAnchor:
+    """:func:`resolve_anchor_edge`, by one set of names."""
     section = None if naming is None else naming.section
     if is_section_cut_edge(target):
         if section is None:

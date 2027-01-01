@@ -65,7 +65,8 @@ DRAWING_ARTIFACT_STORE_CAPACITY = 64
 #: through-all copy goes through a body that has grown.
 #: 11: a picked face is the one its name says, so a part whose hole or sketch had
 #: jumped to another face is drawn again.
-ARTIFACT_REVISION = 11
+#: 12: an edge of a sweep, a twist or a trimmed extrude is handed out with its name.
+ARTIFACT_REVISION = 12
 
 
 def drawing_artifact_key(request: ComposeDrawingRequest) -> str:

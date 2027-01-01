@@ -78,8 +78,8 @@ from geometry.kernel.faces import (
     CENTROID_TOL_MM,
     SubshapeAmbiguousError,
     SubshapeUnresolvedError,
-    base_face_name,
 )
+from geometry.kernel.name_match import base_face_name
 from geometry.kernel.naming import FaceName, edge_name
 from geometry.kernel.occt_lists import items_of
 from geometry.kernel.provenance import surface_key
@@ -167,6 +167,8 @@ class SectionEdges:
     round_walls: list[bool] = field(default_factory=list[bool])
     #: The same edges by the names :attr:`FaceIdentities.carried` tells.
     carried: SectionEdges | None = None
+    #: And by the names of :mod:`geometry.kernel.names_then`.
+    earlier: SectionEdges | None = None
 
     def resolve(self, target: EdgeSignature, need: Need) -> CutEdge:
         """The cut edge *target* names today, for a dimension that takes *need*. One
@@ -321,20 +323,23 @@ def section_edges(
             originals[i] = original
             signatures[i] = body_signatures[original]
 
-    was = identities.carried
-    carried = (
-        None
-        if was is None
-        else SectionEdges(
-            axis,
-            offset,
-            was,
-            signatures,
-            _name_cuts(cuts, remaining, position, index, was),
-        )
-    )
+    def called_by(
+        was: FaceIdentities | None, carried: SectionEdges | None = None
+    ) -> SectionEdges | None:
+        if was is None:
+            return None
+        again = _name_cuts(cuts, remaining, position, index, was)
+        return SectionEdges(axis, offset, was, signatures, again, carried=carried)
+
+    before = identities.earlier
     made = SectionEdges(
-        axis, offset, identities, signatures, named, [], [], carried=carried
+        axis,
+        offset,
+        identities,
+        signatures,
+        named,
+        carried=called_by(identities.carried),
+        earlier=before and called_by(before, called_by(before.carried)),
     )
     rims = hole_rims(body)
     walls = [False] * len(edges)

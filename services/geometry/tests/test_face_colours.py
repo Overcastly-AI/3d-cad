@@ -305,7 +305,7 @@ def _feature(n: int, kind: str, params: dict[str, Any]) -> dict[str, Any]:
 
 
 def _sweep(n: int, x: float, size: float = 10.0) -> list[dict[str, Any]]:
-    """A body of its own whose sides no rule names: a square swept straight up."""
+    """A body of its own: a square swept straight up."""
     path = {
         "plane": {"kind": "datum_plane", "plane": "XZ"},
         "entities": [
@@ -353,16 +353,167 @@ def test_a_piece_moved_to_anothers_place_does_not_take_its_colour() -> None:
 
 
 def test_a_body_in_anothers_place_does_not_take_its_colour() -> None:
+    """The color goes where its own sweep went, not to the one now in its place."""
     first = [*_sweep(50, 0), *_sweep(60, 40)]
     swapped = [*_sweep(50, 80), *_sweep(60, 0)]
     for centre in _centres(evaluate(first)):
         picked = _picked(first, centre)
         assert _shown(evaluate(first), picked) == {centre: RED}
-        assert _shown(evaluate(swapped), picked) == {}
-        assert _state(evaluate(swapped), picked) == "gone"
+        moved = (centre[0] + (80 if centre[0] <= 10 else -40), *centre[1:])
+        assert _shown(evaluate(swapped), picked) == {moved: RED}
     # Nor one side of a sweep that has moved by its own width another's.
     side = _picked(first, (10.0, 5.0, 10.0))
-    assert _shown(evaluate([*_sweep(50, 10), *_sweep(60, 40)]), side) == {}
+    stepped = evaluate([*_sweep(50, 10), *_sweep(60, 40)])
+    assert _shown(stepped, side) == {(20.0, 5.0, 10.0): RED}
+
+
+#: Colors stored while the faces of a sweep had no names (f310ab53): the mark of
+#: each, for two swept squares, and for one joined to a block and mirrored.
+_MARKS_OF_TWO: dict[Point, str] = {
+    (
+        5.0,
+        0.0,
+        10.0,
+    ): "00000000-0000-0000-0000-000000000034:~6881697c378c6944279e71a86946fc09",
+    (
+        10.0,
+        5.0,
+        10.0,
+    ): "00000000-0000-0000-0000-000000000034:~e245d6b4bfdf9502c6ce15bbc3318634",
+    (
+        5.0,
+        10.0,
+        10.0,
+    ): "00000000-0000-0000-0000-000000000034:~d9706ceaf7ec902db8bb47f44f17d225",
+    (
+        0.0,
+        5.0,
+        10.0,
+    ): "00000000-0000-0000-0000-000000000034:~34f3c19475521695f43d746523062b2d",
+    (
+        5.0,
+        5.0,
+        0.0,
+    ): "00000000-0000-0000-0000-000000000034:~29366e8682c506c981deffb6e999248f",
+    (
+        5.0,
+        5.0,
+        20.0,
+    ): "00000000-0000-0000-0000-000000000034:~f06b723de0570fe702bdf3ef4e1c6ad2",
+    (
+        45.0,
+        0.0,
+        10.0,
+    ): "00000000-0000-0000-0000-00000000003e:~606fc74c62a70edf5284e0f329bbdc97",
+    (
+        50.0,
+        5.0,
+        10.0,
+    ): "00000000-0000-0000-0000-00000000003e:~9fc54ce06d6ae15a4ceb42ebeb59ddda",
+    (
+        45.0,
+        10.0,
+        10.0,
+    ): "00000000-0000-0000-0000-00000000003e:~bc80465eaf996e2af316585739dd6e15",
+    (
+        40.0,
+        5.0,
+        10.0,
+    ): "00000000-0000-0000-0000-00000000003e:~a1577ef2e7445e5e86d7995e4e5b54ea",
+    (
+        45.0,
+        5.0,
+        0.0,
+    ): "00000000-0000-0000-0000-00000000003e:~fde0f47e800e9da30daa0cc6d52314da",
+    (
+        45.0,
+        5.0,
+        20.0,
+    ): "00000000-0000-0000-0000-00000000003e:~01de08e3e7deae677682088ff0b2eb32",
+}
+_MARKS_OF_MIRRORED: dict[Point, str] = {
+    (
+        20.0,
+        5.0,
+        15.0,
+    ): "00000000-0000-0000-0000-000000000034:~ad2a0d59320394c76a01f6ea3abaf4e8",
+    (
+        15.0,
+        10.0,
+        15.0,
+    ): "00000000-0000-0000-0000-000000000034:~223e25546390336cd68ad14f41ad880e",
+    (
+        15.0,
+        5.0,
+        20.0,
+    ): "00000000-0000-0000-0000-000000000034:~5147c7005a03760a6da33998b88879ed",
+    (
+        10.0,
+        5.0,
+        15.0,
+    ): "00000000-0000-0000-0000-000000000034:~43c59cc52f41531a757102d5e6f17e52",
+    (
+        -10.0,
+        5.0,
+        15.0,
+    ): "00000000-0000-0000-0000-000000000046:~af9c5fd372563a5fa0035b4157652000",
+    (
+        -15.0,
+        10.0,
+        15.0,
+    ): "00000000-0000-0000-0000-000000000046:~33c7140deb98b7081c05e6c54daff4ea",
+    (
+        -15.0,
+        5.0,
+        20.0,
+    ): "00000000-0000-0000-0000-000000000046:~e58a88b3823778b3d27f86f4c3f425f4",
+    (
+        -20.0,
+        5.0,
+        15.0,
+    ): "00000000-0000-0000-0000-000000000046:~58ee00178da6fdc5163ecf32db039db8",
+}
+
+
+def _joined_and_mirrored() -> list[dict[str, Any]]:
+    joined = _sweep(50, 10)
+    del joined[-1]["feature"]["params"]["merge"]
+    plane = {"plane": {"kind": "datum_plane", "plane": "YZ"}}
+    return [*block(), *joined, _feature(70, "mirror", plane)]
+
+
+@pytest.mark.parametrize(
+    ("features", "body", "marks"),
+    [
+        ([*_sweep(50, 0), *_sweep(60, 40)], None, _MARKS_OF_TWO),
+        (_joined_and_mirrored(), 2, _MARKS_OF_MIRRORED),
+    ],
+)
+def test_a_color_stored_before_sweeps_had_names_still_shows(
+    features: list[dict[str, Any]], body: int | None, marks: dict[Point, str]
+) -> None:
+    evaluation = evaluate(features)
+    for centre, mark in marks.items():
+        # The body the mark's face is on: the sweep that made it, or the block.
+        entry = _entry(mark, body=body or int(mark.split(":")[0][-4:], 16))
+        assert _shown(evaluation, entry) == {centre: RED}
+
+
+def test_a_color_stored_before_sweeps_had_names_shows_on_a_resumed_rebuild() -> None:
+    """The mirror is built on the kept state of the sweep, not from the start."""
+    reset_rebuild_cache()
+    features = _joined_and_mirrored()
+    evaluate(features[:-1])
+    resumed = evaluate(features)
+    for centre, mark in _MARKS_OF_MIRRORED.items():
+        assert _shown(resumed, _entry(mark)) == {centre: RED}
+
+
+def test_a_color_stored_before_sweeps_had_names_is_never_anothers() -> None:
+    swapped = evaluate([*_sweep(50, 80), *_sweep(60, 0)])
+    for mark in _MARKS_OF_TWO.values():
+        entry = _entry(mark, body=int(mark.split(":")[0][-4:], 16))
+        assert _state(swapped, entry) == "gone"
 
 
 def _two(*after: dict[str, Any], merged: bool = False) -> list[dict[str, Any]]:

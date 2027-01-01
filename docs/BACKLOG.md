@@ -726,7 +726,7 @@ without work.
 - BODY-NAMES-REGION-EXPORT: STEP writes the default name for a renamed second region of an extrude or revolve (`GET /parts/{id}/body-names` drops its id).
 - COPY-DORMANT-MEMBERS: a material or color on a member the plugin does not make right now returns with it on the original, not on a copy.
 - DUPLICATE-NAMES-NULLED: `duplicate.py` clears names in assembly and drawing copies, which did not need it.
-- DESIGN-INTENT-REFS: sweeps, twists, a body-scope cut pattern, `mirror_cut`, the corner-relief notch and curved shell walls have no face names.
+- DESIGN-INTENT-REFS: a body-scope cut pattern, `mirror_cut`, the corner-relief notch and curved shell walls have no face names.
 - DESIGN-INTENT-BACKFILL: mates and drawing anchors are not backfilled; names lost by undo, or past the rollback bar, wait for the sweep or `--part`.
 - BACKFILL-PROJECTED-SKETCH: a sketch that projects an old pick repeats it in its result, so the first rebuild after naming restarts from the checkpoint before it.
 - BACKFILL-GIVEUP-ACTIVE: an active editor can stale three backfill runs and give the part up.

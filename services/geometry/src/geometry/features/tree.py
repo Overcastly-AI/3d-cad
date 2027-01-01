@@ -64,9 +64,8 @@ from geometry.features.failures import (
     suppressed_reference,
 )
 from geometry.features.ref_naming import note_picks
-from geometry.features.state import (
-    EvaluationState,
-)
+from geometry.features.state import EvaluationState
+from geometry.features.sweep_names import once_nameless
 from geometry.kernel import (
     attribute_faces,
     combine_properties,
@@ -80,7 +79,7 @@ from geometry.kernel.faces import look_ahead
 from geometry.kernel.fork import weigh_shapes
 from geometry.kernel.healing import body_is_valid
 from geometry.kernel.lumps import lump_count
-from geometry.kernel.naming import BodyNames, mark_alike
+from geometry.kernel.naming import BodyNames, mark_alike, names_across
 from geometry.kernel.provenance import FaceProvenance, FaceProvenanceRecorder
 from geometry.kernel.removal import Bounds, shape_bounds
 from geometry.kernel.resolution import ResolutionTally
@@ -282,23 +281,15 @@ class TreeEvaluation:
         body = self.body if body is None else body
         if body is None:
             return []
-        out: list[str | None] = []
-        for face in body.faces():
-            names = (n.name_of(face) for n in self.topo_names.values())
-            out.append(next((name for name in names if name is not None), None))
-        return out
+        return names_across(body, self.topo_names.values())
 
     def described_face_names(self) -> list[str | None]:
         """:meth:`face_names` of :attr:`body`, plus what each copy a
         ``body``-scope mirror or pattern cut is a copy of. For reading a face (the
         hole callout), never for storing or resolving a reference."""
-        out = self.face_names()
-        for i, face in enumerate([] if self.body is None else self.body.faces()):
-            if out[i] is None:
-                bodies = self.topo_names.values()
-                names = (n.described_name_of(face) for n in bodies)
-                out[i] = next((name for name in names if name is not None), None)
-        return out
+        if self.body is None:
+            return []
+        return names_across(self.body, self.topo_names.values(), described=True)
 
     @property
     def face_provenance(self) -> FaceProvenance:
@@ -848,11 +839,13 @@ def _dispatch_one(
     if state.picks_are_evidence:
         note_picks(item, state)
     of_the_moment = clock_failures()
-    names_before = dict(state.topo_names)
+    names_before, nameless_before = dict(state.topo_names), state.once_nameless
+    state.once_nameless |= once_nameless(item)
     error = _dispatch(item, state)
     look_ahead(None)
     look_ahead_edges(None, [])
     if error is not None:
+        state.once_nameless = nameless_before
         if clock_failures() != of_the_moment:
             state.failure_may_not_repeat = True
         if after_suppressed is not None and pick_was_lost(error):

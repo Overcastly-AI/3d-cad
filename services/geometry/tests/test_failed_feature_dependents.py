@@ -47,7 +47,7 @@ from geometry.kernel import edges as edges_module
 from geometry.kernel import faces as faces_module
 from geometry.kernel.draft import DraftTimeoutError
 from geometry.kernel.export import export_step_bytes
-from geometry.kernel.faces import base_face_name
+from geometry.kernel.name_match import base_face_name
 from geometry.kernel.shell import ShellTimeout
 from geometry.overlay import evaluate_overlay
 from geometry.rebuild_cache import RUNG_SPACING

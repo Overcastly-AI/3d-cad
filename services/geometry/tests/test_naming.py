@@ -21,6 +21,7 @@ import pytest
 from build123d import Edge, Face, GeomType, Plane, Solid, Wire
 from geometry.features.evaluate import reset_rebuild_cache
 from geometry.features.state import EvaluationState
+from geometry.kernel.face_measures import geom_of
 from geometry.kernel.face_overlap import Region
 from geometry.kernel.faces import (
     match_face_records_tiered,
@@ -31,7 +32,6 @@ from geometry.kernel.naming import (
     BodyNames,
     FaceName,
     _Entry,
-    _geom_of,
     carry_names,
     edge_name,
     edge_names,
@@ -150,7 +150,7 @@ def test_a_copy_keeps_everything_known_of_a_face() -> None:
             face.wrapped,
             f"a{i}/{'0' * 32}",
             None if i == 0 else surface_key(face),
-            geom=_geom_of(face.wrapped) if i == 0 else None,
+            geom=geom_of(face.wrapped) if i == 0 else None,
             base=f"a{i}",
             aliases=frozenset({f"b{i}"}),
             regions={f"b{i}": (Region.kept(face.wrapped),)},
@@ -162,16 +162,20 @@ def test_a_copy_keeps_everything_known_of_a_face() -> None:
     for field in dataclasses.fields(_Entry):
         blank = field.default, None, frozenset(), {}
         assert any(getattr(e, field.name) not in blank for e in entries), field.name
+    earlier = BodyNames(replace(e, name=f"then{i}") for i, e in enumerate(entries))
     described = BodyNames.of_pairs((face, "copy") for face in body.faces())
-    names = BodyNames(entries, described, "body")
+    names = BodyNames(entries, described, "body", earlier)
     made = names.fork(CopiedFaces.of(body, copy))
     assert made._noted == "body"
-    assert made.copies is not None
+    assert made.copies is not None and made.earlier is not None
     assert made.copies.face_names(copy) == ["copy"] * 6
-    for old, new, twin in zip(names._entries, made._entries, copy.faces(), strict=True):
-        assert new.face.IsSame(twin.wrapped)
-        assert (new.geom is None) == (old.geom is None)
-        assert replace(new, face=old.face, geom=old.geom) == old
+    for before, after in ((names, made), (earlier, made.earlier)):
+        for old, new, twin in zip(
+            before._entries, after._entries, copy.faces(), strict=True
+        ):
+            assert new.face.IsSame(twin.wrapped)
+            assert (new.geom is None) == (old.geom is None)
+            assert replace(new, face=old.face, geom=old.geom) == old
 
 
 # --- stability across the edit ----------------------------------------------------

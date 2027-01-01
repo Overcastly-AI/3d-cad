@@ -10,8 +10,6 @@ nothing (a sliver is easily missed), so the shared area is then computed.
 # pyright: reportUnknownVariableType=false, reportUnknownArgumentType=false
 # pyright: reportAttributeAccessIssue=false, reportUnknownParameterType=false
 
-from collections.abc import Sequence
-
 from OCP.Bnd import Bnd_Box
 from OCP.BRep import BRep_Tool
 from OCP.BRepAdaptor import BRepAdaptor_Surface
@@ -25,7 +23,7 @@ from OCP.gp import gp_Pnt2d
 from OCP.GProp import GProp_GProps
 from OCP.ShapeAnalysis import ShapeAnalysis_Surface
 from OCP.Standard import Standard_Failure
-from OCP.TopAbs import TopAbs_IN, TopAbs_ON, TopAbs_OUT
+from OCP.TopAbs import TopAbs_IN, TopAbs_ON
 from OCP.TopoDS import TopoDS, TopoDS_Shape
 from OCP.TopTools import TopTools_ListOfShape
 
@@ -37,13 +35,6 @@ CLASSIFY_TOL = KERNEL_LINEAR_TOL_MM
 #: Shared area (mm^2) below this is a common edge, not a part of the face: a
 #: strip one linear tolerance wide and a meter long.
 _AREA_TOL_MM2 = 1e-4
-
-
-def near_any(face: TopoDS_Shape, others: Sequence[TopoDS_Shape]) -> bool:
-    """Whether *face*'s bounding box meets any of *others*' (kernel tolerance
-    gap). Boxes are conservative, so ``False`` proves the faces are apart."""
-    box = box_of(face)
-    return any(not box.IsOut(box_of(other)) for other in others)
 
 
 def box_of(face: TopoDS_Shape) -> Bnd_Box:
@@ -118,9 +109,11 @@ class Region:
             self._points = interior_points(TopoDS.Face_s(self.face), 9, spread=True)
         return self._points
 
-    def has(self, point: object) -> bool:
-        """Whether *point* is strictly inside this face."""
-        return self._state(point) == TopAbs_IN
+    def has(self, point: object) -> bool | None:
+        """Whether *point* is strictly inside this face; ``None`` when it is not on
+        its surface at all."""
+        state = self._state(point)
+        return None if state is None else state == TopAbs_IN
 
     def touches(self, point: object) -> bool:
         """Whether *point* is inside this face or on its boundary. If the kernel
@@ -132,7 +125,7 @@ class Region:
         except (Standard_Failure, RuntimeError):
             return False
 
-    def _state(self, point: object) -> object:
+    def _state(self, point: object) -> object | None:
         # Not BRepClass_FaceClassifier with a 3D point: on a curved face it takes
         # the nearest point of the PATCH, and calls a point on the far side of a
         # cylinder inside. The point is placed on the whole surface first.
@@ -145,7 +138,7 @@ class Region:
         surface, inside = self._placed
         at = surface.ValueOfUV(point, CLASSIFY_TOL)
         if surface.Gap() > CLASSIFY_TOL:
-            return TopAbs_OUT
+            return None
         return inside.Perform(at, True)
 
 
@@ -161,6 +154,15 @@ def overlap(a: Region, b: Region) -> bool:
         return _shared_area(a.face, b.face) > _AREA_TOL_MM2
     except (Standard_Failure, RuntimeError):
         return False
+
+
+def lies_in(a: Region, b: Region) -> bool:
+    """Whether *a*, not known to share a surface with *b*, does so and overlaps it:
+    every sample of *a* is on *b*'s surface and one is inside *b*. Measured, not read
+    from the surfaces' numbers: the legs of a path give one plane that differs in the
+    last digits."""
+    found = [b.has(point) for point in a.points]
+    return None not in found and any(found)
 
 
 def _shared_area(a: TopoDS_Shape, b: TopoDS_Shape) -> float:
