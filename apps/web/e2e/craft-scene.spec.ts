@@ -5,7 +5,12 @@ import {
 
 import { expect, test, type Page } from "./fixtures";
 
-import { installSceneProbe, namedWorldBox, type WorldBox } from "./invariants";
+import {
+  chromeRects,
+  installSceneProbe,
+  namedWorldBox,
+  type WorldBox,
+} from "./invariants";
 import { createFeature, rectangleSketch } from "./partSeed";
 import {
   createPartViaApi,
@@ -99,6 +104,12 @@ const CLEAR_FRACTION = {
 /** Luminance above which a canvas pixel is the lit BODY rather than scene ink. */
 const BODY_LUMINANCE = 100;
 
+/**
+ * How tall the 12 mm plate stood in the audit's front view at 1280, CSS px: the
+ * scale CRAFT-2's ratio was measured at.
+ */
+const AUDIT_PLATE_PX = 67;
+
 /** Gap left under the body's footprint so its antialiased tail cannot count. */
 const BODY_MARGIN_PX = 14;
 
@@ -174,6 +185,35 @@ function clearBox(frame: CanvasFrame): CanvasBox {
     width: Math.round(w * (CLEAR_FRACTION.right - CLEAR_FRACTION.left)),
     height: Math.round(h * (CLEAR_FRACTION.bottom - CLEAR_FRACTION.top)),
   };
+}
+
+/**
+ * The rows `top` to `bottom` of the canvas, as wide as the cards beside them
+ * leave open. Where the part and the grid's lines fall follows the fit, so a
+ * box of fixed columns can miss them; what a person sees between the cards
+ * cannot.
+ */
+async function openBox(
+  page: Page,
+  frame: CanvasFrame,
+  top: number,
+  bottom: number,
+): Promise<CanvasBox> {
+  const inCanvas = (v: number, from: number) => (v - from) * frame.scale;
+  const middle = (frame.rect.width * frame.scale) / 2;
+  let left = 0;
+  let right = frame.rect.width * frame.scale;
+  for (const card of await chromeRects(page)) {
+    if (inCanvas(card.bottom, frame.rect.y) <= top) continue;
+    if (inCanvas(card.top, frame.rect.y) >= bottom) continue;
+    const from = inCanvas(card.left, frame.rect.x);
+    const to = inCanvas(card.right, frame.rect.x);
+    if (to <= middle) left = Math.max(left, to);
+    else if (from >= middle) right = Math.min(right, from);
+    else throw new Error(`${card.name} lies across the rows being measured`);
+  }
+  const x = Math.ceil(left);
+  return { x, y: top, width: Math.floor(right) - x, height: bottom - top };
 }
 
 /**
@@ -806,6 +846,31 @@ test.describe("CRAFT wave 1 — the scene reads as CAD", () => {
     await snapTo(page, "view-front", "front");
     await setProjection(page, "perspective");
     await parkPointer(page);
+    // AT THE AUDIT'S SCALE. The sheet's pitch is fixed in mm, so its ink thins
+    // as the part is drawn larger, and a fit is free to draw it larger.
+    // Read through the plate's middle: the origin's axis beside it is as bright.
+    const middle: CanvasBox = {
+      ...clear,
+      x: Math.round(((frame.rect.width - 40) / 2) * frame.scale),
+      width: Math.round(40 * frame.scale),
+    };
+    const plateHeight = async (): Promise<number> => {
+      const seen = await bodyFootprint(page, middle);
+      if (seen === null) throw new Error("the plate is not in the middle");
+      return (seen.bottom - seen.top) / frame.scale;
+    };
+    let plate = await plateHeight();
+    for (let turns = 0; turns < 20 && plate > AUDIT_PLATE_PX; turns += 1) {
+      await page.mouse.move(
+        frame.rect.x + frame.rect.width / 2,
+        frame.rect.y + frame.rect.height / 2,
+      );
+      await page.mouse.wheel(0, 40);
+      await parkPointer(page);
+      plate = await plateHeight();
+    }
+    expect(plate).toBeLessThanOrEqual(AUDIT_PLATE_PX);
+    expect(plate).toBeGreaterThan(AUDIT_PLATE_PX * 0.85);
     const body = await bodyFootprint(page, clear);
     expect(body).not.toBeNull();
 
@@ -815,12 +880,7 @@ test.describe("CRAFT wave 1 — the scene reads as CAD", () => {
     // pixel is inside its box.
     const floor =
       (body?.bottom ?? 0) + Math.round(BODY_MARGIN_PX * frame.scale);
-    const band: CanvasBox = {
-      x: clear.x,
-      y: floor,
-      width: clear.width,
-      height: clear.y + clear.height - floor,
-    };
+    const band = await openBox(page, frame, floor, clear.y + clear.height);
     expect(band.height).toBeGreaterThan(60 * frame.scale);
     await shot(page, "craft2-front-perspective");
     const before = await census(page, band);
@@ -854,7 +914,8 @@ test.describe("CRAFT wave 1 — the scene reads as CAD", () => {
         `(drawn ${before.drawn}, lum>32 ${before.auditLuminance}) · ` +
         `ortho ${ortho.coverage.toFixed(0)} ` +
         `(drawn ${ortho.drawn}, lum>32 ${ortho.auditLuminance}) · ` +
-        `back to persp ${after.coverage.toFixed(0)} (drawn ${after.drawn})`,
+        `back to persp ${after.coverage.toFixed(0)} (drawn ${after.drawn}) · ` +
+        `plate ${plate.toFixed(0)} px`,
     );
 
     // No body in the box, in any of the three readings.
@@ -882,7 +943,21 @@ test.describe("CRAFT wave 1 — the scene reads as CAD", () => {
     }
     // THE WIDTH-INDEPENDENT GATE: ink per 1 000 canvas px of the band.
     // Measured 21.2 at 1280 and 13.5 at 1600, against 0.0 before this landed.
-    const density = (ortho.coverage / (band.width * band.height)) * 1000;
+    // Read in the view as it is fitted, which is the one people get.
+    await snapTo(page, "view-front", "front");
+    await setProjection(page, "orthographic");
+    await parkPointer(page);
+    const seated = await bodyFootprint(page, clear);
+    expect(seated).not.toBeNull();
+    const under = await openBox(
+      page,
+      frame,
+      (seated?.bottom ?? 0) + Math.round(BODY_MARGIN_PX * frame.scale),
+      clear.y + clear.height,
+    );
+    const fitted = await census(page, under);
+    expect(fitted.body).toBe(0);
+    const density = (fitted.coverage / (under.width * under.height)) * 1000;
     console.log(
       `    [CRAFT-2] ortho ink density ${density.toFixed(1)} per 1k px`,
     );
@@ -907,7 +982,7 @@ test.describe("CRAFT wave 1 — the scene reads as CAD", () => {
     const partId = await seedPlate(page, 4);
     await openPart(page, partId);
     const frame = await canvasFrame(page);
-    const box = clearBox(frame);
+    const clear = clearBox(frame);
 
     await openGroup(page, "origin");
     // 1. IN THE GRAPH, at rest, with every ORIGIN row still off. This is the
@@ -958,6 +1033,7 @@ test.describe("CRAFT wave 1 — the scene reads as CAD", () => {
     await parkPointer(page);
     // The resting mark carries no engraved letter — that belongs to the datum.
     await expect(page.getByTestId(/^origin-axis-label-/)).toHaveCount(0);
+    const box = await openBox(page, frame, clear.y, clear.y + clear.height);
     const footprint = await bodyFootprint(page, box);
     expect(footprint).not.toBeNull();
     const above: CanvasBox = {

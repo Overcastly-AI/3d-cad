@@ -20,6 +20,7 @@
  * Pure arithmetic, kept out of the rig so the invariant is unit-testable
  * without a GPU — the same posture `fitFraming.ts` takes for framing.
  */
+import type { Box3, Vector3 } from "three";
 
 /** Half the vertical field of view, as a tangent. */
 function halfFovTangent(fovDeg: number): number {
@@ -81,6 +82,20 @@ export function orthoFrustum(width: number, height: number): OrthoFrustum {
     top: height / 2,
     bottom: -height / 2,
   };
+}
+
+/**
+ * The near plane for an eye at `eye`, `usual` at most: an end-on fit brings the
+ * end of a long part closer than a hundredth of its length, and the usual plane
+ * cut that end away. Never so near that depths stop telling faces apart.
+ */
+export function nearPlane(usual: number, body: Box3 | null, eye: Vector3) {
+  if (body === null || body.isEmpty()) return usual;
+  const length = body.min.distanceTo(body.max);
+  return Math.min(
+    usual,
+    Math.max(body.distanceToPoint(eye) / 2, length / 1000),
+  );
 }
 
 /**
