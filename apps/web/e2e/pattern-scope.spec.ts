@@ -480,7 +480,7 @@ test.describe("pattern scope — the tree selection is what gets repeated", () =
     });
   });
 
-  test("flipping to This body states the reading instead of silently changing it", async ({
+  test("flipping to This body says it copies the whole body, and back", async ({
     page,
   }) => {
     const account = await seedSession(page);
@@ -494,28 +494,24 @@ test.describe("pattern scope — the tree selection is what gets repeated", () =
     await expect(page.getByTestId("pattern-editor")).toBeVisible();
 
     // Even with NOTHING selected in the tree, the tip cut is proposed — a
-    // whole-body pattern of a just-drilled hole is §1's coin flip, so the tool
-    // opens on the reading that can only mean one thing.
+    // row of holes is what is almost always wanted right after a hole.
     await expect(page.getByTestId("pattern-scope-features")).toHaveAttribute(
       "aria-pressed",
       "true",
     );
 
-    // Flip to the legacy reading. The editor SAYS what that reading is: today
-    // it happens to repeat the hole, and it stops doing so the moment another
-    // feature lands between them. Both results report `ok`, which is exactly
-    // why silence here was the defect.
+    // This body is the whole body, also right after a cut. Only a stored
+    // feature has the third choice, the older rule.
     await page.getByTestId("pattern-scope-body").click();
     await expect(page.getByTestId("pattern-scope-body")).toHaveAttribute(
       "aria-pressed",
       "true",
     );
     const note = page.getByTestId("pattern-scope-note");
-    await expect(note).toContainText("whatever the tree hands it");
-    await expect(note).toContainText("Hole1's cut today");
-    await expect(note).toContainText(
-      "the whole body once another feature lands between them",
+    await expect(note).toHaveText(
+      "Repeats the whole body and joins the copies. A copy over a hole fills it.",
     );
+    await expect(page.getByTestId("pattern-scope-older")).toHaveCount(0);
 
     await page.screenshot({
       path: `${SCREENSHOT_DIR}/pattern-scope-body-reading.png`,
@@ -1005,7 +1001,7 @@ test.describe("REACH-2-FLOW-B — the tint follows the command, not the selectio
     // carry exactly as much information as this does. The reading is stated in
     // words on the row that asked, where it is legible.
     await expect(page.getByTestId("pattern-scope-note")).toContainText(
-      "whatever the tree hands it",
+      "Repeats the whole body",
     );
 
     // ---- AND BACK ---------------------------------------------------------

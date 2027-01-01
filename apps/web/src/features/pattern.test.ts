@@ -126,7 +126,7 @@ describe("buildPatternParams", () => {
       // The scope is on the wire even for the legacy reading: an ABSENT key
       // means "the whole body" forever (pattern-scope §2.1/§7.1), so naming it
       // is what keeps a later edit's meaning unambiguous.
-      scope: { kind: "body" },
+      scope: { kind: "body", whole: true },
     });
   });
 
@@ -154,7 +154,7 @@ describe("buildPatternParams", () => {
         angle_deg: 360,
         count: 6,
       },
-      scope: { kind: "body" },
+      scope: { kind: "body", whole: true },
     });
   });
 

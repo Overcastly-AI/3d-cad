@@ -12983,14 +12983,11 @@ export interface components {
         };
         /**
          * MirrorBodyScope
-         * @description ``scope: {"kind": "body"}`` — reflect the CURRENT BODY (the v1 reading).
+         * @description ``scope: {"kind": "body", "whole": true}`` — reflect the CURRENT BODY.
          *
-         *     The v1 semantic, NAMED rather than implied (design §3.1): the mirror reflects
-         *     the body that exists at its point in the tree, cut-aware — when the active body
-         *     carries a recorded cut whose reflected tool still reaches it the mirror reflects
-         *     that REMOVAL, otherwise it reflects and unions the whole body. Kept verbatim
-         *     (§6.1): the shipped goldens' byte identity is STRUCTURAL, not measured, because
-         *     this scope dispatches to code the v2 work did not touch.
+         *     Without ``whole`` this is the v1 reading, kept verbatim (design §3.1, §6.1) and
+         *     cut-aware: when the active body carries a recorded cut whose reflected tool still
+         *     reaches it the mirror reflects that REMOVAL, otherwise the whole body.
          */
         MirrorBodyScope: {
             /**
@@ -12998,6 +12995,11 @@ export interface components {
              * @enum {string}
              */
             kind: "body";
+            /**
+             * Whole
+             * @description Copy the whole body, whatever came before. Send `true` on every new feature. Absent reads false, the older rule: a pattern right after a cut, or a mirror of a body with a cut, copies that cut instead of the body.
+             */
+            whole?: boolean;
         };
         /**
          * MirrorCopyRef
@@ -14244,14 +14246,13 @@ export interface components {
         };
         /**
          * PatternBodyScope
-         * @description ``scope: {"kind": "body"}`` — repeat the CURRENT BODY (the v1 reading).
+         * @description ``scope: {"kind": "body", "whole": true}`` — repeat the CURRENT BODY.
          *
-         *     The v1 semantic, NAMED rather than implied (design §2): both inference rules
-         *     above run verbatim, on the same code path, producing the same bytes — so the
-         *     shipped pattern goldens' byte identity is STRUCTURAL, not measured. This scope
-         *     still flips as §1 measures; that is what "additive" costs, and the flip is now a
-         *     documented property of a legacy reading the UI never authors rather than the
-         *     only available spelling.
+         *     Without ``whole`` this is the v1 reading, NAMED rather than implied (design §2):
+         *     both inference rules above run verbatim, on the same code path, producing the
+         *     same bytes — so the shipped pattern goldens' byte identity is STRUCTURAL, not
+         *     measured. That reading still flips as §1 measures, which is why the UI writes
+         *     ``whole`` on every new pattern.
          */
         PatternBodyScope: {
             /**
@@ -14259,6 +14260,11 @@ export interface components {
              * @enum {string}
              */
             kind: "body";
+            /**
+             * Whole
+             * @description Copy the whole body, whatever came before. Send `true` on every new feature. Absent reads false, the older rule: a pattern right after a cut, or a mirror of a body with a cut, copies that cut instead of the body.
+             */
+            whole?: boolean;
         };
         /**
          * PatternCopyRef

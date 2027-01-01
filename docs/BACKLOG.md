@@ -94,7 +94,7 @@ In flight, specified in the tenth pass:
       _Accept:_ B7's front elevation reads 24'-0" and 5'-0", 7'-0", 7'-0",
       5'-0", the back 12'-0" + 12'-0", each side 16'-0" and 8'-0" + 8'-0"; B4's
       plan strings its six faces 10'-0", 20'-0", 20'-0", 10'-0", 10'-0", 10'-0";
-      B10 with C2 shows the base run's 24 in depth on the plan;  an ordinary
+      B10 with C2 shows the base run's 24 in depth on the plan; an ordinary
       drawing of B7 prints 24'-0"; each yard-order Qty is the sum of the lines
       it merges and the total is the cut list's to the cent; the 458-body
       house's four elevations take under 2 s (6.8 s before) on the same host.
@@ -215,9 +215,6 @@ UI-RIGHT-PANEL (5), UI-SELECT-FACE (6).
       across a centerline for revolve profiles, and an infinite construction
       line. _Accept:_ a shaft's half-profile is dimensioned by its diameters.
 
-- [ ] **PATTERN-BODY-AFTER-CUT**: a NEW pattern or mirror of "This body" repeats the
-  whole body, as Fusion does, also right after a cut. Today it repeats the cut. Stored
-  features keep what they do now, so no existing part changes shape.
 - [ ] **MATERIALS-TARGET**: with the picker open, a click on a body in the
       view makes it the target, and a swatch can be dragged onto a body or face.
 - [ ] **DRAWING-RELEASED-COPY** (before 1.0): a sheet is redrawn from the part
@@ -772,6 +769,7 @@ without work.
 - MESH-CARRY (tried 2027-01-01, closed): copying the mesh of unchanged faces across an edit matched a fresh mesh in all 37 edits tried, but saved only 1 to 6% of Enter-to-mesh on the three timed edits. On the tray one large face costs nearly as much to mesh as the whole part.
 - ASM-SOLVE-STUCK: after deleting copies and pressing Ctrl+Z at once, an assembly can stay "solving" with no request out, until the next edit (1 run in 12 on 71939265, more on a busy machine; `assembly-tree.spec.ts`, "Ctrl+Z is not lost"). Cause not found.
 - STEP-SHAPE-HIDDEN: a hidden body shows again in the shape drawn before a timeline step; the earlier mesh is the whole part, not one per body.
+- PATTERN-LAST-CUT-LABEL: editing an old body pattern or mirror says "Last cut" even when the cut is on another body (`patternScope.ts` `olderCut`); the kernel copies the newest body and saving keeps the shape.
 - FIRST-KEY-LOST: O pressed right after a part loads did not open Hole once in 13 runs (`feature-dialog-keys.spec.ts`). Not explained.
 - RELIEF-REACH: a corner relief cuts from the base to the body's box, so it could reach sheet folded back under the base (read, not reproduced).
 - PERF-LOCAL-REMAINING: at 200 features a local hole costs about 114 ms, fillets 226 ms, publish 1.8 s (RESEARCH §15b).

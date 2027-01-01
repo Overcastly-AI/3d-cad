@@ -18,6 +18,8 @@ from loft_wire.features import (
     CylinderFaceAxisRef,
     EdgeSubshapeRef,
     LinearPatternParamsV1,
+    MirrorBodyScope,
+    PatternBodyScope,
     PatternFeature,
     PatternParamsV1,
     feature_references,
@@ -54,6 +56,16 @@ def test_a_stored_pattern_round_trips_byte_identically(stored: dict[str, Any]) -
     params = PatternParamsV1.model_validate(stored)
     assert params.model_dump(mode="json") == stored
     assert json.loads(params.model_dump_json()) == stored
+
+
+@pytest.mark.parametrize("scope", [PatternBodyScope, MirrorBodyScope])
+def test_whole_is_written_only_when_it_is_set(
+    scope: type[PatternBodyScope] | type[MirrorBodyScope],
+) -> None:
+    """PATTERN-BODY-AFTER-CUT: a stored body scope has no ``whole`` and gains none."""
+    assert scope.model_validate({"kind": "body"}).model_dump() == {"kind": "body"}
+    new = {"kind": "body", "whole": True}
+    assert scope.model_validate(new).model_dump() == new
 
 
 def test_a_stored_linear_pattern_reads_the_single_row_meaning() -> None:

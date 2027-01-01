@@ -36,12 +36,17 @@ import type {
   MirrorParams,
   PatternParams,
 } from "../api/parts";
+import { BODY_AFFECTING_FEATURE_TYPES } from "./face";
 
 /** The `scope` wire union, shared verbatim by pattern and mirror (same shape). */
 export type FeatureScope = NonNullable<PatternParams["scope"]>;
 
-/** Which of the two readings a form is currently holding. */
-export type ScopeMode = FeatureScope["kind"];
+/**
+ * Which reading a form is holding. `older` is a stored body scope without
+ * `whole`: a pattern right after a cut, or a mirror of a body with one, copies
+ * that cut instead of the body (docs/RESEARCH.md §42). New features never use it.
+ */
+export type ScopeMode = FeatureScope["kind"] | "older";
 
 /** Which verb is asking — the copy differs, the mechanism does not. */
 export type ScopeVerb = "pattern" | "mirror";
@@ -78,9 +83,8 @@ export interface ScopeFeature {
   /** The user's own name for it ("Hole1") — never the raw uuid (audit M16). */
   name: string;
   /**
-   * This feature REMOVES material. It matters because `body` scope's two
-   * inference rules only ever flip on a cut (§1.1/§1.2), so a subtractive
-   * subject is the one case where the legacy reading is a coin toss.
+   * This feature REMOVES material: the note says "cut", and a new pattern opens
+   * on a cut it was made right after.
    */
   subtractive: boolean;
 }
@@ -181,11 +185,8 @@ export function scopeSeed(
  * Which reading a NEW pattern/mirror opens on.
  *
  * `features` when the user named a row (they said what the subject is), and also
- * when the proposed subject is a CUT — that is precisely §1's coin flip, where
- * `body` means "a hole today, the whole plate once a fillet lands in between",
- * so the tool proposes the reading that can only mean one thing. Everything else
- * opens on `body`: an additive tip reads the same either way, and the legacy
- * spelling is the one every existing part carries.
+ * when the proposed subject is a CUT: right after a hole, a row of holes is what
+ * is almost always wanted. Everything else opens on `body`.
  */
 export function defaultScopeMode(seed: ScopeSeed | null): ScopeMode {
   if (seed === null) return "body";
@@ -195,8 +196,8 @@ export function defaultScopeMode(seed: ScopeSeed | null): ScopeMode {
 /**
  * The `scope` to send, or null when the form is not submittable.
  *
- * ALWAYS sent, on every new feature: an omitted `scope` means `body` forever
- * (§2.1), so a dialog that leaves it out is authoring the §1 defect. Null for an
+ * ALWAYS sent, and `body` always with `whole`: without it the kernel reads the
+ * older rule, which is sent back only for a stored feature nobody switched. Null for an
  * empty `features` selection — `min_length=1`, because an empty selection is
  * authoring nonsense rather than a no-op.
  */
@@ -204,7 +205,8 @@ export function buildScope(
   mode: ScopeMode,
   features: readonly ScopeFeature[],
 ): FeatureScope | null {
-  if (mode === "body") return { kind: "body" };
+  if (mode === "body") return { kind: "body", whole: true };
+  if (mode === "older") return { kind: "body" };
   if (features.length === 0) return null;
   const refs: FeatureRef[] = features.map((f) => ({
     kind: "feature",
@@ -226,17 +228,58 @@ export function asMirrorScope(
 }
 
 /**
+ * The cut an `older` body scope copies, or null where it copies the whole body.
+ * The kernel's two rules (`_pattern_cut_tools`, `_mirror_cut_tools`): a pattern
+ * reads only the body feature right before it, a mirror the latest cut however
+ * far back. `before` is every row ahead of the feature.
+ */
+export function olderCut(
+  verb: ScopeVerb,
+  before: readonly FeatureResponse[],
+): ScopeFeature | null {
+  const built = before.filter(
+    ({ feature }) =>
+      BODY_AFFECTING_FEATURE_TYPES.has(feature.type) &&
+      !(feature.suppressed ?? false),
+  );
+  const cuts = built.filter(({ feature }) => isSubtractive(feature));
+  const row = (verb === "pattern" ? built : cuts).at(-1);
+  if (row === undefined || !isSubtractive(row.feature)) return null;
+  return { id: row.id, name: row.name, subtractive: true };
+}
+
+/** The scope half of a pattern or mirror form. */
+export interface ScopeForm {
+  mode: ScopeMode;
+  features: readonly ScopeFeature[];
+  /** What an `older` scope copies instead of the body (see {@link olderCut}). */
+  cut: ScopeFeature | null;
+}
+
+/**
  * Read a persisted `scope` back into form state, naming each id from the tree.
  *
- * An absent key reads `body`, exactly as the server reads it (§2.1), so opening
- * a pre-v2 pattern shows the reading it actually has rather than a guess.
+ * `id` is the feature being edited. A body scope proposes the feature the user
+ * could name instead: the cut it copies now, else the last one before it.
  */
 export function scopeFromParams(
+  verb: ScopeVerb,
   scope: FeatureScope | null | undefined,
   features: readonly FeatureResponse[],
-): { mode: ScopeMode; features: readonly ScopeFeature[] } {
+  id: string | null = null,
+): ScopeForm {
   if (scope === null || scope === undefined || scope.kind === "body") {
-    return { mode: "body", features: [] };
+    const at = features.findIndex((f) => f.id === id);
+    const before = at < 0 ? [] : features.slice(0, at);
+    const older = !(scope?.whole ?? false);
+    const cut = older ? olderCut(verb, before) : null;
+    const named =
+      cut ?? before.flatMap((row) => scopeFeature(row) ?? []).at(-1);
+    return {
+      mode: older ? "older" : "body",
+      features: named === undefined ? [] : [named],
+      cut,
+    };
   }
   const named: ScopeFeature[] = [];
   for (const ref of scope.features) {
@@ -248,7 +291,7 @@ export function scopeFromParams(
       subtractive: isSubtractive(row.feature),
     });
   }
-  return { mode: "features", features: named };
+  return { mode: "features", features: named, cut: null };
 }
 
 /**
@@ -281,8 +324,8 @@ export function scopeBadgeSuffix(
   features: readonly FeatureResponse[],
 ): string | null {
   if (feature.type !== "pattern" && feature.type !== "mirror") return null;
-  const scope = scopeFromParams(feature.params.scope, features);
-  if (scope.mode === "body" || scope.features.length === 0) return null;
+  const scope = scopeFromParams(feature.type, feature.params.scope, features);
+  if (scope.mode !== "features" || scope.features.length === 0) return null;
   return scopeSubject(scope.features);
 }
 
@@ -303,19 +346,14 @@ const VERB_WHERE: Record<ScopeVerb, string> = {
 };
 
 /**
- * The sentence under the scope row: what this reading will actually do.
- *
- * The `body` + cut case earns the longest sentence in the editor, and it is the
- * whole reason this module exists. `body` there is not wrong, it is UNSTABLE:
- * today the tree hands the pattern the hole's cut, and the day someone adds a
- * fillet above it the identical feature repeats the whole plate (§1.1). Both
- * results report `ok`. So the editor says so, in place, instead of letting the
- * user discover it as a silently doubled part months later.
+ * The sentence under the scope row: what this reading will actually do. The
+ * body's says that a join fills, because a hole under a copy is gone.
  */
 export function scopeNote(
   verb: ScopeVerb,
   mode: ScopeMode,
   features: readonly ScopeFeature[],
+  olderCutName: string | null = null,
 ): string {
   const word = VERB_WORD[verb];
   const subject = scopeSubject(features);
@@ -327,12 +365,12 @@ export function scopeNote(
       ? `${word} ${subject}'s cut ${where}. Nothing else about the body moves.`
       : `${word} ${subject} ${where} and re-applies its own join or cut.`;
   }
-  if (cut) {
-    return `${word} whatever the tree hands it here — ${subject}'s cut today, the whole body once another feature lands between them. Name ${subject} to say which you mean.`;
+  if (mode === "older" && olderCutName !== null) {
+    return `An older ${verb}: ${word.toLowerCase()} ${olderCutName}'s cut, or the whole body if the copied cut misses it. Pick This body to always copy all of it.`;
   }
   return verb === "pattern"
-    ? "Repeats the whole body and fuses the copies into one solid."
-    : "Reflects the whole body and joins the reflection to it.";
+    ? "Repeats the whole body and joins the copies. A copy over a hole fills it."
+    : "Reflects the whole body and joins the copy. A copy over a hole fills it.";
 }
 
 /**

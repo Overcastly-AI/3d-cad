@@ -178,6 +178,7 @@ export function MirrorEditor({
               verb="mirror"
               mode={scope}
               features={initial.scopeFeatures}
+              olderCut={initial.olderCut}
               onChange={setScope}
             />
 

@@ -675,6 +675,9 @@ def _evaluate_pattern(
     pattern goldens' byte identity is STRUCTURAL rather than measured (§2.1): the
     ``body`` branch dispatches to code this work did not touch.
 
+    ``scope.whole`` (PATTERN-BODY-AFTER-CUT, RESEARCH §42), written on every new
+    ``body`` pattern, skips the inference and always repeats the whole body.
+
     Every pattern value is validated in :mod:`geometry.kernel.pattern` and mapped
     1:1 to a per-feature ``pattern_*`` code — bad count/spacing/direction/axis/
     angle, ``pattern_disjoint`` (instances do not merge into / the cut severs one
@@ -703,7 +706,9 @@ def _evaluate_pattern(
     if isinstance(axis, FeatureError):
         return axis
     tools = (
-        None if isinstance(scope, PatternFeaturesScope) else _pattern_cut_tools(state)
+        None
+        if isinstance(scope, PatternFeaturesScope) or scope.whole
+        else _pattern_cut_tools(state)
     )
     placement: Placement | None = None
     try:
@@ -1017,6 +1022,9 @@ def _evaluate_mirror(
       plane — a valid ``2V`` multi-body, §MB-0), an OVERLAPPING merge, or the
       unchanged body (a symmetric source).
 
+    ``scope.whole`` (PATTERN-BODY-AFTER-CUT, RESEARCH §42), written on every new
+    ``body`` mirror, always takes the second mode.
+
     A degenerate reflection / failed union or cut is a per-feature ``mirror_failed``
     error; the active body is only replaced on success (strict-prefix rule
     tessellates the last-good body, §4.3).
@@ -1048,7 +1056,7 @@ def _evaluate_mirror(
         state.record_feature_tool_groups(item.id, applied)
         return None
 
-    tools = _mirror_cut_tools(state)
+    tools = None if scope.whole else _mirror_cut_tools(state)
     chain = _active_chain(state)
     try:
         if tools is not None:

@@ -116,6 +116,8 @@ export interface PatternForm {
   scope: ScopeMode;
   /** The named subject, carried with its NAME so the row can render it. */
   scopeFeatures: readonly ScopeFeature[];
+  /** The cut a stored pattern copies under the older rule (`olderCut`). */
+  olderCut?: ScopeFeature | null;
   /** TOTAL instances INCLUDING the seed; shared by both modes. */
   countInput: string;
   // Linear, direction 1
@@ -192,18 +194,19 @@ function formatDeg(value: number): string {
 /**
  * Seed the form from an existing pattern feature for editing (lengths in
  * `unit`). `features` is the tree, so a persisted `features` scope can be shown
- * by NAME rather than by uuid; omit it and the scope reads as it does on the
- * wire (an absent key is `body`).
+ * by NAME rather than by uuid, and `id` is the pattern's own row in it.
  */
 export function formFromPatternParams(
   params: PatternParams,
   unit: LengthUnit,
   features: readonly FeatureResponse[] = [],
+  id: string | null = null,
 ): PatternForm {
   const base = defaultPatternForm();
-  const scope = scopeFromParams(params.scope, features);
+  const scope = scopeFromParams("pattern", params.scope, features, id);
   base.scope = scope.mode;
   base.scopeFeatures = scope.features;
+  base.olderCut = scope.cut;
   base.stored = params;
   const p = params.pattern;
   base.skip = (p.skip ?? []).map((s) => ({ i: s.i, j: s.j ?? 0 }));
@@ -361,9 +364,8 @@ export function buildPatternParams(
 ): PatternParams | null {
   const count = parseCount(form.countInput);
   if (count === null || totalCountError(form) !== null) return null;
-  // ALWAYS sent, never omitted (pattern-scope §7.1): an absent `scope` key means
-  // "the whole body" forever, so a dialog that leaves it out is authoring the
-  // very ambiguity this row exists to remove. Note the key is `scope` and NOT
+  // ALWAYS sent, never omitted: an absent `scope` key means the older rule
+  // forever (RESEARCH §42). Note the key is `scope` and NOT
   // `features` — params models are pydantic-default `extra="ignore"`, so the
   // wrong spelling would validate, evaluate and silently give the old reading.
   const scope = buildScope(form.scope, form.scopeFeatures);
