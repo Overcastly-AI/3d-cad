@@ -844,7 +844,7 @@ without work.
 - JOINT-CARD-OVERLAP: the joint card overlaps the inspector's DOF text.
 - JOINT-ESC-INFLIGHT: Esc while OK is saving closes the dialog but still creates the joint.
 - JOINT-DRAG-BUSY: a drag released during the previous save is dropped.
-- VIEW-DRAG-BUSY: a drawing view pressed while the sheet's last change is saving (about 0.1 s) does not drag, and nothing says so.
+- VIEW-DRAG-BUSY: a drawing view pressed while the sheet's last change is saving (about 0.1 s) does not drag; the pointer shows it is busy. Better: let the drag start and save it after.
 - JOINT-DRAG-REFRESH-ERR: a failed refresh after a good drag reports "could not be driven".
 - JOINT-HANDLE-RMB: a right or middle press on a jointed part does nothing.
 - JOINT-REDUNDANT-DRIVEN: two identical driven joints read under-constrained, not redundant.
