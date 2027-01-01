@@ -82,6 +82,7 @@ from documents.fastener_rows import fasteners_of
 from documents.features import evaluation_materials, evaluation_prefix
 from documents.filing import resolve_destination
 from documents.history_core import Direction
+from documents.holds import hold_of, refuse_held
 from documents.instance_removal import remove_instances
 from documents.joint_rules import reject_out_of_limits
 from documents.mirror_rows import (
@@ -502,6 +503,7 @@ async def build_evaluate_assembly_request(
                 placement=Placement.model_validate(instance.placement),
                 grounded=instance.grounded,
                 sub_assembly=sub_assembly,
+                hold=hold_of(instance),
                 fastener=fasteners.get(instance.ref_document_id),
             )
         )
@@ -859,7 +861,7 @@ async def update_instance(
     owner_id: Principal,
     session: SessionDep,
 ) -> InstanceMutationResponse:
-    """Re-place / rename / (un)ground / reorder an instance (bumps ``doc_version``).
+    """Re-place / rename / (un)ground / release / reorder (bumps ``doc_version``).
 
     Re-pointing the referenced document is deliberately NOT an update (it
     changes the graph edge the acyclicity walk sees) — delete + recreate.
@@ -869,9 +871,11 @@ async def update_instance(
         and request.placement is None
         and request.grounded is None
         and request.order_index is None
+        and request.release is None
     ):
         raise ValidationApiError(
-            "Provide at least one of name, placement, grounded, or order_index.",
+            "Provide at least one of name, placement, grounded, release or "
+            "order_index.",
             code="empty_instance_update",
         )
     assembly = await get_owned_assembly(session, owner_id, assembly_id, for_update=True)
@@ -883,6 +887,10 @@ async def update_instance(
         before = {instance.id: instance.name}
         instance.name = request.name
         await parts_follow(session, assembly_id, before)
+    if request.release:
+        instance.hold = None
+    if request.placement is not None or request.grounded:
+        refuse_held(instance)
     if request.placement is not None:
         instance.placement = request.placement.model_dump(mode="json")
     if request.grounded is not None:

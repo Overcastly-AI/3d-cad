@@ -20,6 +20,7 @@ import {
   groundedEdit,
   instanceRemoval,
   mateRemoval,
+  releasedEdit,
   saveGraphEdit,
   severalGrounded,
   severalRemoval,
@@ -79,6 +80,21 @@ export function useGraphVerbs({
       ),
     [assemblyId, run],
   );
+  /** Let a component held on a face go, *where* it stands now. */
+  const release = useCallback(
+    ({ id }: InstanceResponse, where?: InstanceResponse["placement"]) =>
+      run(
+        releasedEdit(id),
+        (expected_version) =>
+          updateInstance(assemblyId, id, {
+            expected_version,
+            release: true,
+            ...(where === undefined ? {} : { placement: where }),
+          }),
+        "The component could not be released.",
+      ),
+    [assemblyId, run],
+  );
   const removeInstance = useCallback(
     ({ id }: InstanceResponse) =>
       run(
@@ -127,6 +143,7 @@ export function useGraphVerbs({
   return {
     busy,
     toggleGrounded,
+    release,
     removeInstance,
     removeMate,
     renameInstance,

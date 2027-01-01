@@ -67,6 +67,7 @@ from documents.db_drawing_setup import (
     SheetScaleColumns,
     ViewAlignedColumn,
 )
+from documents.db_hold import Held
 
 
 def _utcnow() -> datetime:
@@ -749,7 +750,7 @@ class Assembly(DocumentSettings, InDesign, Base):
         )
 
 
-class Instance(Base):
+class Instance(Held, Base):
     """One placed instance of a part / sub-assembly in an assembly (§1.2).
 
     References another DOCUMENT (a part or a sub-assembly) by id — a
@@ -761,11 +762,10 @@ class Instance(Base):
     the referenced document's tip). ``placement`` is the Placement DTO (§1.5)
     stored as JSONB. ``order_index`` is a stable display/BOM order — NOT an
     evaluation order (an assembly is a graph, not a linear history — §1.1); it
-    is renumbered dense on insert/delete/reorder exactly like a feature's.
-    ``uq_instances_assembly_order`` is DEFERRABLE INITIALLY DEFERRED on Postgres
-    (migration only; SQLite cannot express it — the split documented for
-    :class:`Feature`), but app code renumbers collision-free so it is correct
-    under IMMEDIATE checking too.
+    is renumbered dense like a feature's. ``uq_instances_assembly_order`` is
+    DEFERRABLE INITIALLY DEFERRED on Postgres (migration only; SQLite cannot
+    express it, see :class:`Feature`), but app code renumbers collision-free so it is
+    correct under IMMEDIATE checking too.
     """
 
     __tablename__ = "instances"

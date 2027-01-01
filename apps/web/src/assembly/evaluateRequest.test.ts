@@ -153,6 +153,18 @@ describe("buildEvaluateAssemblyRequest", () => {
     expect(requestFor(tree("part-1"))).not.toHaveProperty("fastener");
   });
 
+  it("carries what a component is held on, and nothing for a free one", () => {
+    const hold = { gap_mm: 0 } as unknown as NonNullable<
+      InstanceResponse["hold"]
+    >;
+    const sent = buildEvaluateAssemblyRequest(
+      { ...graph(), instances: [instance({}), instance({ hold })] },
+      new Map([["part-1", tree("part-1")]]),
+    ).instances;
+    expect(sent[0]).not.toHaveProperty("hold");
+    expect(sent[1]?.hold).toBe(hold);
+  });
+
   it("carries the graph identity, version, and deflection", () => {
     const req = buildEvaluateAssemblyRequest(
       graph(),

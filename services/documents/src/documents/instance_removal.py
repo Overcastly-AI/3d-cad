@@ -17,6 +17,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from documents import db
 from documents.assembly_history import ordered_instances, ordered_mates
+from documents.holds import let_go
 from documents.mirror_rows import cascade_mirrors_on_instance_delete
 from documents.occurrences import mate_members
 from documents.pattern_rows import cascade_instance_delete
@@ -54,7 +55,8 @@ async def remove_instances(
     With them go the mates that name one, or a part inside one that is a
     sub-assembly (§1.2 graph integrity: a mate is an edge, meaningless without
     both its ends). They leave the seeds of patterns and mirrors, and one left
-    without seeds, or that reads geometry from them, goes too (ASM-A3).
+    without seeds, or that reads geometry from them, goes too (ASM-A3). A component
+    held on one of them is let go where it stands (:mod:`documents.holds`).
     """
     gone = set(instance_ids)
     await session.flush()
@@ -88,6 +90,7 @@ async def remove_instances(
     await cascade_mirrors_on_instance_delete(session, owner_id, assembly_id, gone)
 
     instances = await ordered_instances(session, assembly_id)
+    await let_go(session, owner_id, assembly_id, instances, gone)
     await session.execute(
         delete(db.Instance).where(
             db.Instance.assembly_id == assembly_id, db.Instance.id.in_(gone)

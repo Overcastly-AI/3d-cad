@@ -2357,7 +2357,7 @@
         "type": "object"
       },
       "ComponentCreate": {
-        "description": "``POST /assemblies/{id}/components``: a new, empty part of the design's\nown, placed at its origin. It takes the design's units.",
+        "description": "``POST /assemblies/{id}/components``: a new, empty part of the design's\nown, placed at its origin or on a face. It takes the design's units.",
         "properties": {
           "expected_version": {
             "description": "Optimistic-concurrency guard (design \u00a71.2)",
@@ -2378,6 +2378,17 @@
             ],
             "description": "What to call the part. Absent: the next free 'Part 1', 'Part 2' of the design.",
             "title": "Name"
+          },
+          "on": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ComponentStart"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Start on a face of another component. The new one's origin is at the face's center with Z straight out, and it is held there"
           }
         },
         "required": [
@@ -2489,6 +2500,25 @@
           "part"
         ],
         "title": "ComponentMutationResponse",
+        "type": "object"
+      },
+      "ComponentStart": {
+        "description": "Where a new component starts: on a flat face of another one, and held there.",
+        "properties": {
+          "face": {
+            "$ref": "#/components/schemas/MateFaceRef",
+            "description": "The face, in its part's frame, and the occurrence that has it"
+          },
+          "host_placement": {
+            "$ref": "#/components/schemas/Placement",
+            "description": "Where that part stands in the assembly now, as last solved"
+          }
+        },
+        "required": [
+          "face",
+          "host_placement"
+        ],
+        "title": "ComponentStart",
         "type": "object"
       },
       "ConcentricConstraint": {
@@ -8546,6 +8576,68 @@
         "title": "HardwareCount",
         "type": "object"
       },
+      "HoldPlaceItem": {
+        "description": "One held component's new last good place. It carries the whole hold: the place\nis stored only while the component is still held exactly so.",
+        "properties": {
+          "hold": {
+            "$ref": "#/components/schemas/ComponentHold",
+            "description": "The hold, with the new `place` in the host part's frame"
+          },
+          "instance_id": {
+            "format": "uuid",
+            "title": "Instance Id",
+            "type": "string"
+          },
+          "placement": {
+            "$ref": "#/components/schemas/Placement",
+            "description": "The same place in the assembly, where the component stands once its host is gone"
+          }
+        },
+        "required": [
+          "instance_id",
+          "hold",
+          "placement"
+        ],
+        "title": "HoldPlaceItem",
+        "type": "object"
+      },
+      "HoldPlaceResult": {
+        "description": "How many places were written (the rest had moved on, or were the same).",
+        "properties": {
+          "skipped": {
+            "title": "Skipped",
+            "type": "integer"
+          },
+          "written": {
+            "title": "Written",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "written",
+          "skipped"
+        ],
+        "title": "HoldPlaceResult",
+        "type": "object"
+      },
+      "HoldPlaceWrite": {
+        "description": "``POST /api/v1/assemblies/{id}/holds/places`` (documents).\n\nMetadata, not an edit: no undo step and no ``doc_version`` bump, as for the last\nvalue of an in-context link.",
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/HoldPlaceItem"
+            },
+            "maxItems": 1000,
+            "title": "Items",
+            "type": "array"
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "title": "HoldPlaceWrite",
+        "type": "object"
+      },
       "HoleBlindDepth": {
         "description": "A blind hole drilled ``depth_mm`` into the material (``kind: \"blind\"``).\n\n``depth_mm`` is measured from the placement face INTO the solid along the\n(inward) drill axis. A depth that exceeds the available material \u2014 the drill\nwould break through the far side \u2014 is a per-feature ``hole_too_deep`` rebuild\nerror (use a through-all hole instead), never a silently wrong body.",
         "properties": {
@@ -9764,6 +9856,17 @@
             "title": "Grounded",
             "type": "boolean"
           },
+          "hold": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ComponentHold"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The face this component is held on, if any: it then moves with that component, and `placement` is only where it stands without it"
+          },
           "id": {
             "format": "uuid",
             "title": "Id",
@@ -9883,6 +9986,19 @@
                 "type": "null"
               }
             ]
+          },
+          "release": {
+            "anyOf": [
+              {
+                "const": true,
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Let a component held on a face go: it stays where `placement` says, or where it last stood, and is free to move",
+            "title": "Release"
           }
         },
         "required": [
@@ -21970,7 +22086,7 @@
     },
     "/api/v1/assemblies/{assembly_id}/components": {
       "post": {
-        "description": "Make a part inside the design and place it at the origin (201).\n\nOne undo step. Refusals are an insert's: another user's assembly is a\nuniform 404, a stale ``expected_version`` is 422 ``stale_assembly_version``,\nand a full assembly is 422 ``instance_limit_exceeded``.",
+        "description": "Make a part inside the design, at the origin or on a face (201).\n\nOne undo step. Refusals are an insert's: another user's assembly is a\nuniform 404, a stale ``expected_version`` is 422 ``stale_assembly_version``,\nand a full assembly is 422 ``instance_limit_exceeded``. A face on no part of the\nassembly is 422 ``hold_host_unknown``.",
         "operationId": "create_component_api_v1_assemblies__assembly_id__components_post",
         "parameters": [
           {
@@ -22378,6 +22494,78 @@
         ]
       }
     },
+    "/api/v1/assemblies/{assembly_id}/holds/places": {
+      "post": {
+        "description": "Store held components' last good places, as metadata (module docstring). One that\nis no longer held exactly so is skipped.",
+        "operationId": "write_places_api_v1_assemblies__assembly_id__holds_places_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "assembly_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Assembly Id",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Authenticated user id, forwarded by the gateway (documents is internal and trusts this header).",
+            "in": "header",
+            "name": "X-Loft-User",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Authenticated user id, forwarded by the gateway (documents is internal and trusts this header).",
+              "title": "X-Loft-User"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/HoldPlaceWrite"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HoldPlaceResult"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Write Places",
+        "tags": [
+          "assemblies"
+        ]
+      }
+    },
     "/api/v1/assemblies/{assembly_id}/instances": {
       "post": {
         "description": "Add an instance referencing a part / sub-assembly (append at the tip).\n\nEnforces cross-document integrity (\u00a71.2): the referenced document must exist\nand belong to the caller (else ``ref_document_not_found`` 422), and a\nsub-assembly reference must not create a cycle (``assembly_cycle`` 422 \u2014\nwalked here, never a stack overflow at eval).",
@@ -22606,7 +22794,7 @@
         ]
       },
       "patch": {
-        "description": "Re-place / rename / (un)ground / reorder an instance (bumps ``doc_version``).\n\nRe-pointing the referenced document is deliberately NOT an update (it\nchanges the graph edge the acyclicity walk sees) \u2014 delete + recreate.",
+        "description": "Re-place / rename / (un)ground / release / reorder (bumps ``doc_version``).\n\nRe-pointing the referenced document is deliberately NOT an update (it\nchanges the graph edge the acyclicity walk sees) \u2014 delete + recreate.",
         "operationId": "update_instance_api_v1_assemblies__assembly_id__instances__instance_id__patch",
         "parameters": [
           {

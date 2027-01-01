@@ -9,6 +9,7 @@ import uuid
 
 from pydantic import BaseModel, ConfigDict, Field
 
+from loft_wire.component_hold import ComponentStart
 from loft_wire.parts import PartName
 
 
@@ -23,7 +24,7 @@ class OwnPart(BaseModel):
 
 class ComponentCreate(BaseModel):
     """``POST /assemblies/{id}/components``: a new, empty part of the design's
-    own, placed at its origin. It takes the design's units."""
+    own, placed at its origin or on a face. It takes the design's units."""
 
     expected_version: int = Field(
         ge=0, description="Optimistic-concurrency guard (design §1.2)"
@@ -32,6 +33,11 @@ class ComponentCreate(BaseModel):
         default=None,
         description="What to call the part. Absent: the next free 'Part 1', "
         "'Part 2' of the design.",
+    )
+    on: ComponentStart | None = Field(
+        default=None,
+        description="Start on a face of another component. The new one's origin is "
+        "at the face's center with Z straight out, and it is held there",
     )
 
 

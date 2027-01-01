@@ -31,7 +31,7 @@ import {
 } from "../assembly/mateColumn";
 import { type MatePick, useMateAuthoringStore } from "../assembly/mateStore";
 import { useFastenerPickStore } from "../assembly/fastenerStore";
-import { usePatternPickStore } from "../assembly/patternStore";
+import { picksFace, usePatternPickStore } from "../assembly/patternStore";
 import { faceLabel, isPickableFace } from "../features/face";
 import { groundShadowTexture } from "./groundShadow";
 import { InstanceMateOverlay } from "./InstanceMateOverlay";
@@ -391,7 +391,7 @@ export function AssemblyScene({
   const toggleHole = useFastenerPickStore((s) => s.toggleHole);
   const pickFace = useCallback(
     (instanceId: string, index: number, signature: PlanarFaceSignature) =>
-      patternPick === "plane"
+      picksFace(patternPick)
         ? pickMirrorFace(instanceId, signature)
         : pickMateFace(instanceId, index, signature),
     [patternPick, pickMirrorFace, pickMateFace],
@@ -399,14 +399,13 @@ export function AssemblyScene({
 
   // Distance / angle pick two planar faces like coincident, so they reuse the
   // face overlay; concentric picks circular-edge axes; lock picks the body.
-  const overlayTool: "coincident" | "concentric" | null =
-    patternPick === "plane"
-      ? "coincident"
-      : patternPick !== null || fastening || tool === "concentric"
-        ? "concentric"
-        : tool !== null && tool !== "lock" && tool !== "joint"
-          ? "coincident"
-          : null;
+  const overlayTool: "coincident" | "concentric" | null = picksFace(patternPick)
+    ? "coincident"
+    : patternPick !== null || fastening || tool === "concentric"
+      ? "concentric"
+      : tool !== null && tool !== "lock" && tool !== "joint"
+        ? "coincident"
+        : null;
 
   /**
    * The mate entity under the pointer, ACROSS instances — one pointer, one

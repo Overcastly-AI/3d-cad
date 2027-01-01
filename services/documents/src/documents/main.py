@@ -46,6 +46,7 @@ from documents.folders import assemblies_router as folder_assemblies_router
 from documents.folders import drawings_router as folder_drawings_router
 from documents.folders import parts_router as folder_parts_router
 from documents.folders import router as folders_router
+from documents.holds import router as holds_router
 from documents.in_context import router as in_context_router
 from documents.instance_batch import router as instance_batch_router
 from documents.instance_copy import router as instance_copy_router
@@ -149,6 +150,7 @@ def build_app(settings: DocumentsSettings | None = None) -> FastAPI:
     app.include_router(parameters_router)
     # DESIGN-INTENT-BACKFILL: serve the tree, write names back under the lock.
     app.include_router(ref_backfill_router)
+    app.include_router(holds_router)
     app.include_router(in_context_router)
     app.include_router(ref_backfill_sweep_router)
     # Workspace management (:mod:`documents.duplicate`) — one module, three

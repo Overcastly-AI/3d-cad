@@ -18,6 +18,7 @@ from py_kit.db import SessionDep
 from documents.assemblies import ensure_fresh, graph_response
 from documents.assembly_history import ASSEMBLY_HISTORY, ordered_instances
 from documents.expansion import check_budget
+from documents.holds import refuse_held
 from documents.instance_removal import remove_instances
 from documents.parts import Principal, get_owned_assembly
 
@@ -53,6 +54,8 @@ async def batch_instances(
         await remove_instances(session, owner_id, assembly_id, asked)
     else:
         for instance in instances:
+            if request.action == "ground":
+                refuse_held(instance)
             instance.grounded = request.action == "ground"
     assembly.doc_version += 1
     await ASSEMBLY_HISTORY.record(session, assembly, pre_op)

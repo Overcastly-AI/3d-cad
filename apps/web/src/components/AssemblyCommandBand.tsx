@@ -66,7 +66,9 @@ export interface AssemblyCommandBandProps {
   onRedo: () => void;
   /** Why no new part can be made now, or null. */
   newComponentBlocker: string | null;
-  /** Make a part of this assembly and open it in place. */
+  /** It is asking for a face to start on (a press stops that). */
+  newComponentAsking?: boolean;
+  /** Make a part of this assembly, on a face or at the origin. */
   onNewComponent: () => void;
   canAddPart: boolean;
   onAddPart: () => void;
@@ -157,6 +159,7 @@ export function AssemblyCommandBand(props: AssemblyCommandBandProps) {
     interferenceBusy,
     onCheckInterference,
     newComponentBlocker,
+    newComponentAsking = false,
     onNewComponent,
     search,
   } = props;
@@ -194,6 +197,7 @@ export function AssemblyCommandBand(props: AssemblyCommandBandProps) {
           icon={<NewComponentIcon />}
           label="New component"
           showLabel
+          active={newComponentAsking}
           disabled={newComponentBlocker !== null}
           caption={newComponentBlocker ?? undefined}
           data-testid="new-component"

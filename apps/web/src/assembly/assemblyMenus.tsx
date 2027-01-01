@@ -65,13 +65,17 @@ export interface AssemblyMenu {
 
 const WAITING = "Waiting for the current edit…";
 
+const HELD_STAYS = "It is held on a face. Release it to move it.";
+
 /** Why Move is unavailable for `instance`, or null when it can move. */
 export function moveBlocker(instance: InstanceResponse | null): string | null {
   return instance === null
     ? "Select a component to move"
-    : instance.grounded
-      ? "Grounded components stay put. Unground it to move it."
-      : null;
+    : instance.hold != null
+      ? HELD_STAYS
+      : instance.grounded
+        ? "Grounded components stay put. Unground it to move it."
+        : null;
 }
 
 const blocked = (reason: string | null): Partial<ContextMenuItem> =>
@@ -128,6 +132,8 @@ export interface ComponentActions {
   move: () => void;
   copy: () => void;
   toggleGrounded: () => void;
+  /** Let one held on a face go, where it stands. */
+  release?: (() => void) | undefined;
   toggleVisibility: () => void;
   isolate: () => void;
   setVisibility: (mode: VisibilityMode) => void;
@@ -229,13 +235,22 @@ export function componentMenu(
       shortcut: formatChord(CHORD_COPY_INSTANCE),
       ...waits,
     }),
-    ...row(
-      "ground",
-      instance.grounded ? "Unground" : "Ground",
-      <FixedIcon />,
-      actions.toggleGrounded,
-      waits,
-    ),
+    // A held one has its place: letting it go comes before grounding it.
+    ...(instance.hold == null
+      ? row(
+          "ground",
+          instance.grounded ? "Unground" : "Ground",
+          <FixedIcon />,
+          actions.toggleGrounded,
+          waits,
+        )
+      : row(
+          "release",
+          "Release from face",
+          <FixedIcon />,
+          actions.release,
+          waits,
+        )),
   ];
   const view = [
     ...row(
@@ -295,6 +310,7 @@ export function componentMenu(
       detail: [
         state.own === true ? "In this file" : "Linked",
         ...(instance.grounded ? ["grounded"] : []),
+        ...(instance.hold == null ? [] : ["held on a face"]),
       ].join(", "),
     },
     sections: filled([

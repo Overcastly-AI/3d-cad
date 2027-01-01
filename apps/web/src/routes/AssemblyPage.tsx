@@ -129,7 +129,10 @@ import { useLastCommandStore } from "../shortcuts/lastCommand";
 import { moveBlocker } from "../assembly/assemblyMenus";
 import { useAssemblyPageMenus } from "../assembly/useAssemblyPageMenus";
 import { useNewComponent } from "../assembly/useNewComponent";
+import { HoldIssues } from "../assembly/componentHolds";
 import { InContextIssues } from "../assembly/InContextIssues";
+import { ActionErrorAlert } from "../components/ActionErrorAlert";
+import { NewComponentHud } from "../components/NewComponentHud";
 import { PickGeometryStatus } from "../components/PickGeometryStatus";
 import { AssemblyHeader } from "./assembly/AssemblyHeader";
 import { assemblyRoute } from "../router";
@@ -516,6 +519,7 @@ export function AssemblyPage() {
   const {
     busy,
     toggleGrounded,
+    release,
     removeInstance,
     removeMate,
     renameInstance,
@@ -551,6 +555,7 @@ export function AssemblyPage() {
   const newComponent = useNewComponent({
     assemblyId,
     graph,
+    evaluation,
     refreshGraph,
     onError: setActionError,
   });
@@ -788,7 +793,7 @@ export function AssemblyPage() {
   const noteLast = useLastCommandStore((s) => s.note);
   const startMove = useCallback(
     (instance: InstanceResponse) => {
-      if (instance.grounded) return;
+      if (moveBlocker(instance) !== null) return;
       noteLast("assembly", "move");
       setTool(null);
       cancelJoint();
@@ -843,9 +848,7 @@ export function AssemblyPage() {
   // A session ends when its part is grounded or removed.
   useEffect(() => {
     if (movingId === null) return;
-    if (movingInstance === null || movingInstance.grounded) {
-      cancelMove();
-    }
+    if (moveBlocker(movingInstance) !== null) cancelMove();
   }, [movingId, movingInstance, cancelMove]);
 
   // One command at a time; Enter and Esc act on it (`assembly/assemblyCommands`).
@@ -874,6 +877,7 @@ export function AssemblyPage() {
       ok: () => (movingId === null ? armDrive(null) : moveOk.current?.()),
     },
     { name: "add", open: addOpen, cancel: () => setAddOpen(false) },
+    newComponent.command,
     patterns.command,
     mirrors.command,
     ...fasteners.commands,
@@ -977,6 +981,9 @@ export function AssemblyPage() {
     rename: ({ id, name }) =>
       useAssemblyBrowserStore.getState().rename({ id, was: name }),
     toggleGrounded,
+    release: (instance) =>
+      // Where it is drawn, which a place not stored yet would lag behind.
+      release(instance, solvedById.get(instance.id)?.placement),
     remove: handleDeleteInstance,
     removeMate,
     partsList: () => askInspector("bom"),
@@ -1145,13 +1152,14 @@ export function AssemblyPage() {
               newComponentBlocker={
                 graph === undefined
                   ? "Loading the assembly…"
-                  : command !== null
+                  : command !== null && !newComponent.asking
                     ? "Finish the open command first"
                     : copyWriting
                       ? "Waiting for the current edit…"
                       : null
               }
-              onNewComponent={newComponent.make}
+              newComponentAsking={newComponent.asking}
+              onNewComponent={newComponent.start}
               canAddPart={graph !== undefined}
               onAddPart={() => setAddOpen((open) => !open)}
               fastener={fasteners.band}
@@ -1290,6 +1298,17 @@ export function AssemblyPage() {
                     evaluation={evaluation}
                     instances={instances}
                   />
+                  <HoldIssues
+                    evaluation={evaluation}
+                    nameOf={copyTools.nameOf}
+                  />
+                  {newComponent.asking || newComponent.making ? (
+                    <NewComponentHud
+                      making={newComponent.making}
+                      onOrigin={newComponent.atOrigin}
+                      onCancel={newComponent.cancel}
+                    />
+                  ) : null}
                   <PickGeometryStatus
                     active={overlayActive}
                     overlays={pickOverlays}
@@ -1307,27 +1326,10 @@ export function AssemblyPage() {
                     error={historyError}
                     onDismiss={dismissHistoryError}
                   />
-                  {actionError ? (
-                    <div
-                      role="alert"
-                      data-testid="assembly-action-error"
-                      className="absolute bottom-3 left-3 max-w-sm border border-flag bg-anvil px-3 py-2"
-                    >
-                      <span className="block font-display text-2xs uppercase tracking-[0.18em] text-flag">
-                        Action failed
-                      </span>
-                      <span className="mt-1 block font-body text-xs text-mist">
-                        {actionError}
-                      </span>
-                      <button
-                        type="button"
-                        onClick={() => setActionError(null)}
-                        className="mt-2 font-display text-2xs uppercase tracking-[0.14em] text-brass focus-visible:outline focus-visible:outline-2 focus-visible:outline-brass"
-                      >
-                        Dismiss
-                      </button>
-                    </div>
-                  ) : null}
+                  <ActionErrorAlert
+                    error={actionError}
+                    onDismiss={() => setActionError(null)}
+                  />
                   {instances.length === 0 ? (
                     <div
                       data-testid="assembly-hint"
@@ -1459,6 +1461,7 @@ export function AssemblyPage() {
                     <ComponentCard
                       instance={selectedInstance}
                       evaluation={evaluation}
+                      nameOf={copyTools.nameOf}
                       subPoses={subPoses}
                       materials={partMaterials?.get(
                         selectedInstance.ref_document_id,

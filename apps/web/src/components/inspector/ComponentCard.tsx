@@ -8,6 +8,7 @@ import {
   ExpandIcon,
   ExportIcon,
   FastenerIcon,
+  FixedIcon,
   NewComponentIcon,
   PanelRow,
   RenameIcon,
@@ -27,6 +28,7 @@ import {
   SAVE_OUT,
 } from "../../assembly/assemblyMenus";
 import type { FeatureTreeResponse } from "../../api/parts";
+import { heldOn, holdOf } from "../../assembly/componentHolds";
 import { componentNumbers } from "../../assembly/componentNumbers";
 import { useMadeOf } from "../../assembly/useMadeOf";
 import { componentPose } from "../../assembly/sceneInstances";
@@ -43,6 +45,7 @@ import { SHOW_AS } from "./showAs";
 export function ComponentCard({
   instance,
   evaluation,
+  nameOf,
   subPoses,
   materials,
   tree,
@@ -51,6 +54,7 @@ export function ComponentCard({
 }: {
   instance: InstanceResponse;
   evaluation: EvaluateAssemblyResult | undefined;
+  nameOf: (occurrenceId: string) => string;
   subPoses: ReadonlyMap<string, Placement>;
   /** What its part is made of; it is set in the part. */
   materials: MaterialAssignment | null | undefined;
@@ -72,6 +76,7 @@ export function ComponentCard({
   });
   const known = knownMaterials(library.data ?? [], materials);
   const numbers = componentNumbers(instance, evaluation);
+  const held = heldOn(instance, nameOf);
   const isPart = instance.ref_document_kind === "part";
   const made = useMadeOf(
     instance.ref_document_id,
@@ -114,6 +119,14 @@ export function ComponentCard({
       >
         {formatVec3(position, unit, places)}
       </PanelRow>
+      {held === null ? null : (
+        <PanelRow label="Held on" data-testid="selected-held-on">
+          {held}
+          {holdOf(evaluation, instance.id)?.state === "error"
+            ? ", face lost"
+            : ""}
+        </PanelRow>
+      )}
       <SegmentedControl<VisibilityMode>
         label="Show as"
         value={state.visibility}
@@ -145,6 +158,16 @@ export function ComponentCard({
           >
             <FastenerIcon size={14} />
             Edit fastener
+          </Button>
+        )}
+        {actions.release === undefined ? null : (
+          <Button
+            onClick={actions.release}
+            disabled={state.busy}
+            data-testid="selected-release"
+          >
+            <FixedIcon size={14} />
+            Release from face
           </Button>
         )}
         {actions.partFile?.saveOut === undefined ? null : (

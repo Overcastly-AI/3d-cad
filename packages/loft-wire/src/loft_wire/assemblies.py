@@ -316,6 +316,11 @@ class InstanceUpdate(BaseModel):
     name: InstanceName | None = None
     placement: Placement | None = None
     grounded: bool | None = None
+    release: Literal[True] | None = Field(
+        default=None,
+        description="Let a component held on a face go: it stays where `placement` "
+        "says, or where it last stood, and is free to move",
+    )
     order_index: int | None = Field(
         default=None,
         ge=0,
@@ -397,6 +402,7 @@ class InstanceResponse(BaseModel):
     name: str
     placement: Placement
     grounded: bool
+    hold: ComponentHold | None = hold_field()
     order_index: int = Field(
         description="Stable display/BOM order (NOT an evaluation order — an "
         "assembly is a graph, design §1.1)"

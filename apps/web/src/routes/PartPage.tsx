@@ -95,6 +95,7 @@ import { useRebuildNotices } from "./part/useRebuildNotices";
 import { useViewportState } from "./part/useViewportState";
 import { useSketchProjectSession } from "./part/useSketchProjectSession";
 import { useInContext } from "./part/useInContext";
+import { useFirstSketch } from "./part/firstSketch";
 import { InContextBanner } from "./part/InContextBanner";
 import { InContextLayer } from "../viewport/InContextLayer";
 import { FacePickOverlay } from "../viewport/FacePickOverlay";
@@ -480,6 +481,7 @@ export function PartPage() {
     },
     [handleNewSketch],
   );
+  useFirstSketch(partId, tree.data?.features.length === 0, startSketchOn);
 
   // Measure keyboard path (mode off): M toggles the tool; Escape clears the
   // picks, then exits — the same cascade grammar the sketcher uses. Locked while

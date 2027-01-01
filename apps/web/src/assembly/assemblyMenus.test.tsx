@@ -103,6 +103,30 @@ describe("componentMenu", () => {
     expect(actions.remove).toHaveBeenCalledOnce();
   });
 
+  it("offers to let a held component go, in place of moving and grounding", () => {
+    const release = vi.fn();
+    const held = { ...plate, hold: { gap_mm: 0 } } as unknown as typeof plate;
+    const row = componentMenu(
+      held,
+      {
+        visibility: "solid",
+        alone: false,
+        anyHidden: false,
+        busy: false,
+        last: null,
+      },
+      { release, move: () => {}, toggleGrounded: () => {} } as never,
+    );
+    const items = row.sections.flatMap((section) => section.items);
+    expect(row.heading?.detail).toBe("Linked, held on a face");
+    expect(items.some((item) => item.key === "ground")).toBe(false);
+    expect(items.find((item) => item.key === "move")?.disabledReason).toMatch(
+      /Release it/,
+    );
+    items.find((item) => item.key === "release")?.onSelect();
+    expect(release).toHaveBeenCalledOnce();
+  });
+
   it("stays within ten rows whatever is repeated", () => {
     for (const last of ["move", "copy", "mate-joint", "pattern", "mirror"]) {
       const { menu } = component(plate, { last, anyHidden: true });

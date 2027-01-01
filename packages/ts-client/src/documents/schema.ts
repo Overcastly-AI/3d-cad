@@ -152,11 +152,12 @@ export interface paths {
         put?: never;
         /**
          * Create Component
-         * @description Make a part inside the design and place it at the origin (201).
+         * @description Make a part inside the design, at the origin or on a face (201).
          *
          *     One undo step. Refusals are an insert's: another user's assembly is a
          *     uniform 404, a stale ``expected_version`` is 422 ``stale_assembly_version``,
-         *     and a full assembly is 422 ``instance_limit_exceeded``.
+         *     and a full assembly is 422 ``instance_limit_exceeded``. A face on no part of the
+         *     assembly is 422 ``hold_host_unknown``.
          */
         post: operations["create_component_api_v1_assemblies__assembly_id__components_post"];
         delete?: never;
@@ -262,6 +263,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/assemblies/{assembly_id}/holds/places": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Write Places
+         * @description Store held components' last good places, as metadata (module docstring). One that
+         *     is no longer held exactly so is skipped.
+         */
+        post: operations["write_places_api_v1_assemblies__assembly_id__holds_places_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/assemblies/{assembly_id}/instances": {
         parameters: {
             query?: never;
@@ -337,7 +359,7 @@ export interface paths {
         head?: never;
         /**
          * Update Instance
-         * @description Re-place / rename / (un)ground / reorder an instance (bumps ``doc_version``).
+         * @description Re-place / rename / (un)ground / release / reorder (bumps ``doc_version``).
          *
          *     Re-pointing the referenced document is deliberately NOT an update (it
          *     changes the graph edge the acyclicity walk sees) — delete + recreate.
@@ -3573,7 +3595,7 @@ export interface components {
         /**
          * ComponentCreate
          * @description ``POST /assemblies/{id}/components``: a new, empty part of the design's
-         *     own, placed at its origin. It takes the design's units.
+         *     own, placed at its origin or on a face. It takes the design's units.
          */
         ComponentCreate: {
             /**
@@ -3586,6 +3608,8 @@ export interface components {
              * @description What to call the part. Absent: the next free 'Part 1', 'Part 2' of the design.
              */
             name?: string | null;
+            /** @description Start on a face of another component. The new one's origin is at the face's center with Z straight out, and it is held there */
+            on?: components["schemas"]["ComponentStart"] | null;
         };
         /**
          * ComponentHold
@@ -3642,6 +3666,16 @@ export interface components {
             doc_version: number;
             instance: components["schemas"]["InstanceResponse"];
             part: components["schemas"]["PartResponse"];
+        };
+        /**
+         * ComponentStart
+         * @description Where a new component starts: on a flat face of another one, and held there.
+         */
+        ComponentStart: {
+            /** @description The face, in its part's frame, and the occurrence that has it */
+            face: components["schemas"]["MateFaceRef"];
+            /** @description Where that part stands in the assembly now, as last solved */
+            host_placement: components["schemas"]["Placement"];
         };
         /**
          * ConcentricConstraint
@@ -7124,6 +7158,43 @@ export interface components {
             quantity: number;
         };
         /**
+         * HoldPlaceItem
+         * @description One held component's new last good place. It carries the whole hold: the place
+         *     is stored only while the component is still held exactly so.
+         */
+        HoldPlaceItem: {
+            /** @description The hold, with the new `place` in the host part's frame */
+            hold: components["schemas"]["ComponentHold"];
+            /**
+             * Instance Id
+             * Format: uuid
+             */
+            instance_id: string;
+            /** @description The same place in the assembly, where the component stands once its host is gone */
+            placement: components["schemas"]["Placement"];
+        };
+        /**
+         * HoldPlaceResult
+         * @description How many places were written (the rest had moved on, or were the same).
+         */
+        HoldPlaceResult: {
+            /** Skipped */
+            skipped: number;
+            /** Written */
+            written: number;
+        };
+        /**
+         * HoldPlaceWrite
+         * @description ``POST /api/v1/assemblies/{id}/holds/places`` (documents).
+         *
+         *     Metadata, not an edit: no undo step and no ``doc_version`` bump, as for the last
+         *     value of an in-context link.
+         */
+        HoldPlaceWrite: {
+            /** Items */
+            items: components["schemas"]["HoldPlaceItem"][];
+        };
+        /**
          * HoleBlindDepth
          * @description A blind hole drilled ``depth_mm`` into the material (``kind: "blind"``).
          *
@@ -7985,6 +8056,8 @@ export interface components {
             created_at: string;
             /** Grounded */
             grounded: boolean;
+            /** @description The face this component is held on, if any: it then moves with that component, and `placement` is only where it stands without it */
+            hold?: components["schemas"]["ComponentHold"] | null;
             /**
              * Id
              * Format: uuid
@@ -8043,6 +8116,11 @@ export interface components {
              */
             order_index?: number | null;
             placement?: components["schemas"]["Placement"] | null;
+            /**
+             * Release
+             * @description Let a component held on a face go: it stays where `placement` says, or where it last stood, and is free to move
+             */
+            release?: true | null;
         };
         /**
          * Iso2768Tolerance
@@ -15092,6 +15170,44 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["FastenerEditPreview"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    write_places_api_v1_assemblies__assembly_id__holds_places_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Authenticated user id, forwarded by the gateway (documents is internal and trusts this header). */
+                "X-Loft-User"?: string | null;
+            };
+            path: {
+                assembly_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["HoldPlaceWrite"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HoldPlaceResult"];
                 };
             };
             /** @description Validation Error */

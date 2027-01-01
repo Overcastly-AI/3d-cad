@@ -3,7 +3,8 @@
 Fusion's New Component (docs/design/one-file): one step makes an empty part that
 belongs to the design and places it at the origin. The part takes the design's
 units and is in no list. The first component is grounded, as the first of a STEP
-import is; a later one is free to move.
+import is; a later one is free to move, or held on the face it was started on
+(:mod:`documents.holds`).
 
 Undoing the step takes the component out and keeps the part's row, so redo (or
 an undo of a later delete) brings back everything drawn in it since
@@ -30,6 +31,7 @@ from documents.assemblies import ensure_fresh
 from documents.assembly_history import ASSEMBLY_HISTORY, ordered_instances
 from documents.component_names import copy_instance_name
 from documents.db_document_settings import DOCUMENT_SETTINGS
+from documents.holds import start_hold
 from documents.occurrences import reject_oversize
 from documents.own_parts import placed_own_parts
 from documents.parts import Principal, get_owned_assembly
@@ -55,11 +57,12 @@ async def create_component(
     owner_id: Principal,
     session: SessionDep,
 ) -> ComponentMutationResponse:
-    """Make a part inside the design and place it at the origin (201).
+    """Make a part inside the design, at the origin or on a face (201).
 
     One undo step. Refusals are an insert's: another user's assembly is a
     uniform 404, a stale ``expected_version`` is 422 ``stale_assembly_version``,
-    and a full assembly is 422 ``instance_limit_exceeded``.
+    and a full assembly is 422 ``instance_limit_exceeded``. A face on no part of the
+    assembly is 422 ``hold_host_unknown``.
     """
     assembly = await get_owned_assembly(session, owner_id, assembly_id, for_update=True)
     ensure_fresh(assembly, request.expected_version)
@@ -71,6 +74,9 @@ async def create_component(
             code="instance_limit_exceeded",
             details={"max_instances": MAX_ASSEMBLY_INSTANCES},
         )
+    hold, placement = None, IDENTITY_PLACEMENT
+    if request.on is not None:
+        hold, placement = await start_hold(session, owner_id, assembly_id, request.on)
     pre_op = await ASSEMBLY_HISTORY.baseline_state(session, assembly)
     name = request.name or _next_part_name(
         {part.name for part in await placed_own_parts(session, assembly_id)}
@@ -94,7 +100,8 @@ async def create_component(
         ref_pinned_version=None,
         name=copy_instance_name(name, (row.name for row in siblings)),
         grounded=not siblings,
-        placement=IDENTITY_PLACEMENT.model_dump(mode="json"),
+        placement=placement.model_dump(mode="json"),
+        hold=None if hold is None else hold.model_dump(mode="json"),
         order_index=len(siblings),
     )
     session.add(instance)

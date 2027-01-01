@@ -122,11 +122,35 @@ async def _targets(params: Any, placed: _Placed) -> set[uuid.UUID]:
     return out
 
 
+async def _held_on(
+    session: AsyncSession, assembly_id: uuid.UUID, placed: _Placed
+) -> dict[uuid.UUID, set[uuid.UUID]]:
+    """``part -> parts`` it is held on in *assembly_id* (:mod:`documents.holds`): where
+    it stands there depends on them, as what a sketch follows does."""
+    parts = await placed.of(assembly_id) or {}
+    rows = await session.execute(
+        select(db.Instance.ref_document_id, db.Instance.hold).where(
+            db.Instance.assembly_id == assembly_id, db.Instance.hold.is_not(None)
+        )
+    )
+    out: dict[uuid.UUID, set[uuid.UUID]] = {}
+    for part_id, hold in rows.all():
+        host = uuid.UUID(hold["face"]["instance_id"])
+        named = uuid.UUID(hold["host_part_id"])
+        out.setdefault(part_id, set()).add(parts.get(host, named))
+    return out
+
+
 async def _loop_from(
-    session: AsyncSession, start: uuid.UUID, goal: uuid.UUID, placed: _Placed
+    session: AsyncSession,
+    start: uuid.UUID,
+    goal: uuid.UUID,
+    placed: _Placed,
+    held_on: dict[uuid.UUID, set[uuid.UUID]],
 ) -> list[uuid.UUID] | None:
-    """The chain of part ids from *start* to *goal* through stored links, or
-    None (breadth first, bounded by :data:`_MAX_PARTS_WALKED`)."""
+    """The chain of part ids from *start* to *goal* through stored links and the faces
+    parts are *held_on*, or None (breadth first, bounded by
+    :data:`_MAX_PARTS_WALKED`)."""
     parent: dict[uuid.UUID, uuid.UUID | None] = {start: None}
     frontier = [start]
     while frontier and len(parent) <= _MAX_PARTS_WALKED:
@@ -135,9 +159,12 @@ async def _loop_from(
                 db.Feature.part_id.in_(frontier), db.Feature.type == "sketch"
             )
         )
+        follows = [
+            (part_id, await _targets(params, placed)) for part_id, params in rows.all()
+        ] + [(part_id, held_on.get(part_id, set())) for part_id in frontier]
         nxt: list[uuid.UUID] = []
-        for part_id, params in rows.all():
-            for target in sorted(await _targets(params, placed)):
+        for part_id, targets in follows:
+            for target in sorted(targets):
                 if target in parent:
                     continue
                 parent[target] = part_id
@@ -208,7 +235,13 @@ async def check_links(
         chain = (
             [part.id, part.id]
             if referenced == part.id
-            else await _loop_from(session, referenced, part.id, placed)
+            else await _loop_from(
+                session,
+                referenced,
+                part.id,
+                placed,
+                await _held_on(session, link.assembly_id, placed),
+            )
         )
         if chain is not None:
             if chain[0] != part.id:
@@ -218,7 +251,8 @@ async def check_links(
             raise _refuse(
                 "in_context_cycle",
                 f"That reference would make a loop: {shown}. A part cannot "
-                "depend on itself through in-context references.",
+                "depend on itself through in-context references and the faces "
+                "components are held on.",
                 chain=[str(p) for p in chain],
             )
 

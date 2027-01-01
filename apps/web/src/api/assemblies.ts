@@ -40,6 +40,8 @@ export type InstanceCreate = components["schemas"]["InstanceCreate"];
 export type InstanceBatch = components["schemas"]["InstanceBatch"];
 export type InstanceUpdate = components["schemas"]["InstanceUpdate"];
 export type InstanceCopy = components["schemas"]["InstanceCopy"];
+/** Where a new component starts: on a face, and held there. */
+export type ComponentStart = components["schemas"]["ComponentStart"];
 export type ComponentMutationResponse =
   components["schemas"]["ComponentMutationResponse"];
 export type InstanceMutationResponse =
@@ -334,13 +336,18 @@ export async function fetchAssemblyEvaluationRequest(
 export async function createComponent(
   assemblyId: string,
   expectedVersion: number,
+  /** The face it starts on and is held to; none, and it is at the origin. */
+  on?: ComponentStart,
   client: GatewayClient = gatewayClient,
 ): Promise<ComponentMutationResponse> {
   const { data, error } = await client.POST(
     "/api/v1/assemblies/{assembly_id}/components",
     {
       params: { path: { assembly_id: assemblyId } },
-      body: { expected_version: expectedVersion },
+      body: {
+        expected_version: expectedVersion,
+        ...(on === undefined ? {} : { on }),
+      },
     },
   );
   if (error !== undefined)

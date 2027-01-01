@@ -4842,7 +4842,7 @@ export interface components {
         /**
          * ComponentCreate
          * @description ``POST /assemblies/{id}/components``: a new, empty part of the design's
-         *     own, placed at its origin. It takes the design's units.
+         *     own, placed at its origin or on a face. It takes the design's units.
          */
         ComponentCreate: {
             /**
@@ -4855,6 +4855,8 @@ export interface components {
              * @description What to call the part. Absent: the next free 'Part 1', 'Part 2' of the design.
              */
             name?: string | null;
+            /** @description Start on a face of another component. The new one's origin is at the face's center with Z straight out, and it is held there */
+            on?: components["schemas"]["ComponentStart"] | null;
         };
         /**
          * ComponentHold
@@ -4911,6 +4913,16 @@ export interface components {
             doc_version: number;
             instance: components["schemas"]["InstanceResponse"];
             part: components["schemas"]["PartResponse"];
+        };
+        /**
+         * ComponentStart
+         * @description Where a new component starts: on a flat face of another one, and held there.
+         */
+        ComponentStart: {
+            /** @description The face, in its part's frame, and the occurrence that has it */
+            face: components["schemas"]["MateFaceRef"];
+            /** @description Where that part stands in the assembly now, as last solved */
+            host_placement: components["schemas"]["Placement"];
         };
         /**
          * ComposedArrow
@@ -11471,6 +11483,8 @@ export interface components {
             created_at: string;
             /** Grounded */
             grounded: boolean;
+            /** @description The face this component is held on, if any: it then moves with that component, and `placement` is only where it stands without it */
+            hold?: components["schemas"]["ComponentHold"] | null;
             /**
              * Id
              * Format: uuid
@@ -11529,6 +11543,11 @@ export interface components {
              */
             order_index?: number | null;
             placement?: components["schemas"]["Placement"] | null;
+            /**
+             * Release
+             * @description Let a component held on a face go: it stays where `placement` says, or where it last stood, and is free to move
+             */
+            release?: true | null;
         };
         /**
          * InterferenceResult

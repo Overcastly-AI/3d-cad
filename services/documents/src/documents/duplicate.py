@@ -260,22 +260,27 @@ async def duplicate_assembly(
             for tree in held
         ]
     new_part = {tree.source.id: uuid.uuid4() for tree in held}
+    copies: list[tuple[Instance, Instance]] = []
     for instance in instances:
-        session.add(
-            Instance(
-                id=new_id[instance.id],
-                assembly_id=copy.id,
-                ref_document_id=new_part.get(
-                    instance.ref_document_id, instance.ref_document_id
+        copies.append(
+            (
+                instance,
+                Instance(
+                    id=new_id[instance.id],
+                    assembly_id=copy.id,
+                    ref_document_id=new_part.get(
+                        instance.ref_document_id, instance.ref_document_id
+                    ),
+                    ref_document_kind=instance.ref_document_kind,
+                    ref_pinned_version=instance.ref_pinned_version,
+                    name=instance.name,
+                    grounded=instance.grounded,
+                    placement=instance.placement,
+                    order_index=instance.order_index,
                 ),
-                ref_document_kind=instance.ref_document_kind,
-                ref_pinned_version=instance.ref_pinned_version,
-                name=instance.name,
-                grounded=instance.grounded,
-                placement=instance.placement,
-                order_index=instance.order_index,
             )
         )
+    session.add_all(made for _, made in copies)
     mates = (
         (
             await session.execute(
@@ -324,6 +329,9 @@ async def duplicate_assembly(
         if link.get("assembly_id") == str(source.id)
     ]
     named |= {uuid.UUID(link[key]) for link in links for key in _LINK_OCCURRENCES}
+    named |= {
+        uuid.UUID(row.hold["face"]["instance_id"]) for row in instances if row.hold
+    }
     nested: dict[str, str] = {}
     if not named.issubset(new_id.keys()):
         await OccurrenceWalk(session, source.owner_id).require_within_bounds(source.id)
@@ -369,6 +377,10 @@ async def duplicate_assembly(
                 params=remap_ids(mate.params, mapping, elsewhere=elsewhere),
             )
         )
+    for was, made in copies:
+        if was.hold is not None:
+            inside = was.hold["face"]["instance_id"] in elsewhere.occurrences
+            made.hold = remap_ids(was.hold, elsewhere.mapping if inside else mapping)
     # Component patterns name their seeds and references by the same ids.
     for row in patterns:
         session.add(

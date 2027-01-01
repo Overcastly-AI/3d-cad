@@ -69,6 +69,7 @@ function show(
             } as unknown as InstanceResponse
           }
           evaluation={{ instances: rows } as unknown as EvaluateAssemblyResult}
+          nameOf={() => "Bracket"}
           subPoses={new Map()}
           materials={materials}
           tree={{ features } as never}

@@ -35,7 +35,13 @@ const componentIn = (graph: GraphPart, id: string) => {
   const row = instanceIn(graph, id);
   return row === undefined
     ? null
-    : [row.name, row.grounded, row.placement, row.ref_document_id];
+    : [
+        row.name,
+        row.grounded,
+        // A held one's place is found by the server, without an edit.
+        row.hold == null ? row.placement : row.hold.face,
+        row.ref_document_id,
+      ];
 };
 
 /** Rows of a list that name one of *ids*. */
@@ -106,6 +112,19 @@ export const groundedEdit = (id: string, grounded: boolean): GraphEdit => ({
   what: "This component",
   of: (graph) => instanceIn(graph, id)?.grounded,
   done: (graph) => instanceIn(graph, id)?.grounded === grounded,
+});
+
+export const releasedEdit = (id: string): GraphEdit => ({
+  what: "This component",
+  of: (graph) => {
+    const hold = instanceIn(graph, id)?.hold;
+    // Not its last place there, which the server moves by itself.
+    return hold == null ? null : [hold.face, hold.host_part_id];
+  },
+  done: (graph) => {
+    const row = instanceIn(graph, id);
+    return row !== undefined && row.hold == null;
+  },
 });
 
 const showing = (graph: GraphPart, partId: string) =>

@@ -73,6 +73,7 @@ export interface AssemblyPageMenusInput extends Pick<
   /** Puts the tree's name field on it. */
   rename: (instance: InstanceResponse) => void;
   toggleGrounded: (instance: InstanceResponse) => unknown;
+  release: (instance: InstanceResponse) => unknown;
   remove: (instance: InstanceResponse) => unknown;
   removeMate: (mate: MateResponse) => unknown;
   /** Link a part is open; an interference check is running (for Repeat). */
@@ -84,6 +85,7 @@ const COMMAND_LABELS: Readonly<Record<string, string>> = {
   mate: "Joint",
   move: "Move",
   add: "Link a part",
+  "new component": "New component",
   pattern: "Pattern",
   mirror: "Mirror",
   fastener: "Fastener",
@@ -225,6 +227,9 @@ export function useAssemblyPageMenus(page: AssemblyPageMenusInput) {
         copy: () => page.copyComponent(instance),
         rename: () => page.rename(instance),
         toggleGrounded: () => void page.toggleGrounded(instance),
+        ...(instance.hold == null
+          ? {}
+          : { release: () => void page.release(instance) }),
         toggleVisibility: () => view.toggleVisibility(id),
         isolate: () => view.isolate(id),
         setVisibility: (mode: VisibilityMode) =>

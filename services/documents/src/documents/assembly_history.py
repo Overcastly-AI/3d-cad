@@ -126,6 +126,12 @@ async def _serialize_state(
                 "placement": copy.deepcopy(instance.placement),
                 "created_at": instance.created_at.isoformat(),
                 "updated_at": instance.updated_at.isoformat(),
+                # Only where there is one, so older snapshots stay as they are.
+                **(
+                    {}
+                    if instance.hold is None
+                    else {"hold": copy.deepcopy(instance.hold)}
+                ),
             }
             for instance in instances
         ],
@@ -205,6 +211,7 @@ async def _apply_state(
                 name=row["name"],
                 grounded=row["grounded"],
                 placement=row["placement"],
+                hold=row.get("hold"),
                 order_index=row["order_index"],
                 created_at=datetime.fromisoformat(row["created_at"]),
                 updated_at=datetime.fromisoformat(row["updated_at"]),

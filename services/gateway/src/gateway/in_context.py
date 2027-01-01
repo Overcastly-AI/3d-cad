@@ -15,6 +15,10 @@ and patterns. Anything else is a draft, and nothing is written. One documents
 write per edited part, as the caller (documents checks ownership and that each
 item's link is still exactly the one resolved). A failed write is logged and
 the evaluation still answers: the next committed evaluation writes it again.
+
+The places of components held on a face (:mod:`loft_wire.component_hold`) go the same
+way, in one documents write for the assembly. A place is what an evaluation finds, so
+two requests that differ only there are the same assembly.
 """
 
 import uuid
@@ -22,7 +26,13 @@ from collections import defaultdict
 from typing import Any
 
 from fastapi import Request
-from loft_wire.assemblies import EvaluateAssemblyRequest, EvaluateAssemblyResult
+from loft_wire.assemblies import (
+    EvaluateAssemblyRequest,
+    EvaluateAssemblyResult,
+    EvaluatedInstance,
+    Placement,
+)
+from loft_wire.component_hold import HoldPlaceItem, HoldPlaceWrite
 from loft_wire.in_context import InContextResolvedItem, InContextResolvedWrite
 from py_kit import get_logger
 
@@ -58,7 +68,49 @@ def resolved_writes(
     }
 
 
-def _structure(request: EvaluateAssemblyRequest) -> Any:
+#: A pose that differs by less (mm, or a quaternion's part) is the same one.
+_SAME = 1e-9
+
+
+def _numbers(at: Placement) -> tuple[float, ...]:
+    p, q = at.position, at.orientation
+    return (p.x, p.y, p.z, q.x, q.y, q.z, q.w)
+
+
+def held_places(
+    request: EvaluateAssemblyRequest, result: EvaluateAssemblyResult
+) -> HoldPlaceWrite | None:
+    """Where the held components stand now, in their host and in the assembly, if that
+    is not what *request* says; ``None`` when none moved. One whose face is lost keeps
+    its place in the host, and still goes where the host goes."""
+    sent = {inst.instance_id: inst for inst in request.instances}
+    items: list[HoldPlaceItem] = []
+    for status in result.holds:
+        inst = sent.get(status.instance_id)
+        if inst is None or inst.hold is None:
+            continue
+        was, now = _numbers(inst.placement), _numbers(status.placement)
+        stood = all(abs(a - b) <= _SAME for a, b in zip(was, now, strict=True))
+        if status.changed or not stood:
+            hold = inst.hold.model_copy(update={"place": status.place})
+            items.append(
+                HoldPlaceItem(
+                    instance_id=status.instance_id,
+                    hold=hold,
+                    placement=status.placement,
+                )
+            )
+    return HoldPlaceWrite(items=items) if items else None
+
+
+def _pose(inst: EvaluatedInstance) -> str:
+    """Where a component stands, or, for a held one, what it is held on."""
+    if inst.hold is None:
+        return inst.placement.model_dump_json()
+    return "held " + inst.hold.model_dump_json(exclude={"place"})
+
+
+def structure_of(request: EvaluateAssemblyRequest) -> Any:
     """What makes a request the stored assembly (and not a draft): its
     version, and every instance's pose, grounding, part and sub-assembly
     structure, every mate, every pattern and every mirror, at every level. Part features
@@ -70,7 +122,7 @@ def _structure(request: EvaluateAssemblyRequest) -> Any:
                 (
                     str(inst.instance_id),
                     inst.part_key,
-                    inst.placement.model_dump_json(),
+                    _pose(inst),
                     inst.grounded,
                     None if inst.sub_assembly is None else level(inst.sub_assembly),
                 )
@@ -100,7 +152,7 @@ async def _is_committed(
     if upstream.status_code != 200:
         return False
     stored = EvaluateAssemblyRequest.model_validate_json(upstream.content)
-    return _structure(stored) == _structure(request)
+    return structure_of(stored) == structure_of(request)
 
 
 async def write_back(
@@ -109,9 +161,16 @@ async def write_back(
     request: EvaluateAssemblyRequest,
     result: EvaluateAssemblyResult,
 ) -> None:
-    """Store every changed resolved value of *result* in documents, when
+    """Store every changed resolved value and held place of *result* in documents, when
     *request* is the committed assembly (module docstring)."""
-    writes = resolved_writes(result)
+    writes = {
+        f"/api/v1/parts/{part_id}/in-context/resolved": body.model_dump_json()
+        for part_id, body in resolved_writes(result).items()
+    }
+    held = held_places(request, result)
+    if held is not None:
+        path = f"/api/v1/assemblies/{request.assembly_id}/holds/places"
+        writes[path] = held.model_dump_json()
     if not writes:
         return
     try:
@@ -124,23 +183,15 @@ async def write_back(
             "in_context_write_skipped_draft", assembly_id=str(request.assembly_id)
         )
         return
-    for part_id, body in writes.items():
+    for path, body in writes.items():
         try:
             upstream = await forward_documents(
-                http_request,
-                user,
-                "POST",
-                f"/api/v1/parts/{part_id}/in-context/resolved",
-                json_content=body.model_dump_json(),
+                http_request, user, "POST", path, json_content=body
             )
         except Exception as exc:
-            _logger.warning(
-                "in_context_write_failed", part_id=str(part_id), error=str(exc)
-            )
+            _logger.warning("in_context_write_failed", path=path, error=str(exc))
             continue
         if upstream.status_code != 200:
             _logger.warning(
-                "in_context_write_refused",
-                part_id=str(part_id),
-                status=upstream.status_code,
+                "in_context_write_refused", path=path, status=upstream.status_code
             )

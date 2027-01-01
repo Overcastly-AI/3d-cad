@@ -8,6 +8,7 @@ import { sketch } from "@loft/design/tokens";
 import { Html } from "@react-three/drei";
 import { useMemo } from "react";
 
+import { linkErrorOf, useLinkErrorStore } from "../assembly/linkErrors";
 import { planeToWorld, type PlaneBasis } from "../sketch/plane";
 import {
   isProjected,
@@ -65,18 +66,27 @@ export function ProjectedInk({
 export function SickProjectionMarks({ basis }: { basis: PlaneBasis }) {
   const entities = useSketchStore((state) => state.entities);
   const statuses = useSketchStore((state) => state.projections);
+  const featureId = useSketchStore((state) => state.featureId);
+  // An edge of another component is found by the assembly, not by the part.
+  const linkErrors = useLinkErrorStore((state) => state.errors);
   const marks = useMemo(() => {
     const sick = sickProjections(statuses);
     return entities.flatMap((entity) => {
       const reason = sick.get(entity.id);
-      if (reason === undefined || !isProjected(entity)) return [];
+      const text =
+        reason === undefined
+          ? linkErrorOf(linkErrors, featureId, entity.id)
+          : SICK_REASON_TEXT[reason];
+      if (text === undefined || !isProjected(entity)) return [];
       const at =
         entity.kind === "circle"
           ? { x: entity.center.x, y: entity.center.y + entity.radius }
           : midpointOf(entity);
-      return at === null ? [] : [{ id: entity.id, at, reason }];
+      return at === null
+        ? []
+        : [{ id: entity.id, at, reason: reason ?? "in_context", text }];
     });
-  }, [entities, statuses]);
+  }, [entities, statuses, featureId, linkErrors]);
   return (
     <>
       {marks.map((mark) => (
@@ -91,8 +101,8 @@ export function SickProjectionMarks({ basis }: { basis: PlaneBasis }) {
             data-testid="projection-sick"
             data-entity={mark.id}
             data-reason={mark.reason}
-            aria-label={`Projection lost: ${SICK_REASON_TEXT[mark.reason]}`}
-            title={SICK_REASON_TEXT[mark.reason]}
+            aria-label={`Projection lost: ${mark.text}`}
+            title={mark.text}
             className="block cursor-help"
             style={{ color: sketch.projectedSickInk }}
           >

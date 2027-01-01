@@ -34,6 +34,7 @@ import {
   contextOf,
   type InContextStatus,
 } from "../../assembly/inContext";
+import { publishLinkErrors } from "../../assembly/linkErrors";
 import { partRoute } from "../../router";
 import { hasLinks } from "./rebuild";
 import { useSketchStore } from "../../sketch/store";
@@ -129,6 +130,13 @@ export function useInContext({
           ),
     [solved.data, hostOccurrenceId],
   );
+  // For the marks in the open sketch.
+  useEffect(() => {
+    publishLinkErrors(
+      (evaluation?.in_context ?? []).filter((row) => row.part_id === partId),
+    );
+    return () => publishLinkErrors([]);
+  }, [evaluation, partId]);
   const components = useMemo(() => scene?.components ?? [], [scene]);
 
   const nested = useMemo(
