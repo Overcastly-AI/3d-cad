@@ -404,3 +404,57 @@ test("a view dragged while the sheet is saving waits for the change", async ({
     "Not this scale",
   );
 });
+
+test("a sheet left while its view's drop waits does not hold up a PDF", async ({
+  page,
+}) => {
+  test.setTimeout(180_000);
+  const { token } = await seedSession(page);
+  const part = await layOutPlate(page, token);
+  await page.getByTestId("sheet-tab-add").click();
+  await expect(page.getByTestId("drawing-setup-hint")).toBeVisible();
+  await page.getByTestId("drawing-part-select").selectOption(part.id);
+  await page.getByTestId("drawing-autolayout").click();
+  const sheet = page.getByTestId("drawing-sheet");
+  await expect(sheet).toBeVisible({ timeout: 30_000 });
+  await quiet(page);
+  await page.getByTestId("sheet-tab-0").click();
+  await expect(sheet).toBeVisible();
+  await quiet(page);
+
+  let release = () => undefined as void;
+  const held = new Promise<void>((resolve) => (release = resolve));
+  let sent = 0;
+  await page.route("**/api/v1/drawings/*/sheets/*", async (route) => {
+    if (route.request().method() === "PATCH") {
+      sent += 1;
+      await held;
+    }
+    await route.continue();
+  });
+  await page
+    .locator('[data-testid="drawing-view-row"][data-view="iso"]')
+    .getByTestId("view-scale")
+    .selectOption("1:2");
+  await expect.poll(() => sent).toBe(1);
+  const iso = view(page, "iso");
+  const box = (await iso.getByTestId("drawing-view-drag").boundingBox())!;
+  const at = { x: box.x + 3, y: box.y + box.height - 3 };
+  await page.mouse.move(at.x, at.y);
+  await page.mouse.down();
+  await page.mouse.move(at.x - 40, at.y, { steps: 6 });
+  await page.mouse.up();
+  await expect(iso).toHaveAttribute("data-dragging", "true");
+
+  await page.getByTestId("sheet-tab-1").click();
+  await expect(page.getByTestId("sheet-tab-1")).toHaveAttribute(
+    "aria-selected",
+    "true",
+  );
+  await expect(iso).toHaveAttribute("data-dragging", "false");
+  await page.evaluate(() => (document.activeElement as HTMLElement).blur());
+  const download = page.waitForEvent("download", { timeout: 30_000 });
+  await page.keyboard.press("p");
+  release();
+  expect((await download).suggestedFilename()).toMatch(/\.pdf$/);
+});

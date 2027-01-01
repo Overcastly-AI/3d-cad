@@ -1170,7 +1170,15 @@ export function DrawingSheet({
   // Which dimension grab a view's drag plate is currently covering, if any —
   // the plate reports it so the grab can show its affordance through the plate.
   const [hoveredGrabId, setHoveredGrabId] = useState<string | null>(null);
-  const [waitingDrop, setWaitingDrop] = useState<string | null>(null);
+  const [droppedView, setWaitingDrop] = useState<string | null>(null);
+  // A view that is gone (deleted, or on another sheet) keeps nobody waiting, and
+  // its drop is over for good.
+  const waitingDrop = views.some((v) => v.id === droppedView)
+    ? droppedView
+    : null;
+  useEffect(() => {
+    if (waitingDrop === null) setWaitingDrop(null);
+  }, [waitingDrop]);
   useEffect(
     () => (waitingDrop === null ? undefined : onDropWait?.()),
     [waitingDrop, onDropWait],
@@ -1297,10 +1305,7 @@ export function DrawingSheet({
             selectedVertexKeys={selectedVertexKeys ?? []}
             endpointPickActive={endpointPickActive ?? false}
             placementBusy={placementBusy ?? false}
-            // A view that is gone (another sheet) keeps nobody waiting.
-            waitingDrop={
-              views.some((v) => v.id === waitingDrop) ? waitingDrop : null
-            }
+            waitingDrop={waitingDrop}
             onWaitDrop={setWaitingDrop}
             movingDimensionId={movingDimensionId ?? null}
             menuOpen={menu !== null}

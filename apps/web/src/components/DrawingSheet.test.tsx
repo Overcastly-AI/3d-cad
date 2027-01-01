@@ -203,10 +203,10 @@ describe("a view dragged while the sheet's last change is saving", () => {
       calls.push("waits");
       return () => void calls.push("over");
     };
-    const sheet = (composed: ComposedSheet, busy: boolean) => (
+    const sheet = (composed: ComposedSheet, busy: boolean, views = TWO) => (
       <DrawingSheet
         composed={composed}
-        views={TWO}
+        views={views}
         resultByProjection={EVALUATED}
         onPlaceView={onPlaceView}
         onDropWait={onDropWait}
@@ -223,8 +223,8 @@ describe("a view dragged while the sheet's last change is saving", () => {
     return {
       calls,
       onPlaceView,
-      show: (composed: ComposedSheet, busy: boolean) =>
-        rerender(sheet(composed, busy)),
+      show: (composed: ComposedSheet, busy: boolean, views = TWO) =>
+        rerender(sheet(composed, busy, views)),
       press: (name: string) =>
         fireEvent(plate(name), pointer("pointerdown", 100, 100)),
       dropAt: (name: string, x: number, y: number) => {
@@ -292,6 +292,38 @@ describe("a view dragged while the sheet's last change is saving", () => {
     at.show(paper(0), false);
     at.dropAt("top", 120, 90);
     expect(at.onPlaceView).toHaveBeenCalledOnce();
+  });
+
+  it.each([
+    [
+      "the sheet is switched",
+      COMPOSED,
+      TWO.map((view) => ({ ...view, id: `${view.id}-2` })),
+    ],
+    [
+      "the view is deleted",
+      {
+        ...COMPOSED,
+        views: COMPOSED.views?.filter((v) => v.projection !== "top"),
+      } as ComposedSheet,
+      TWO.filter((view) => view.projection !== "top"),
+    ],
+  ])("keeps nobody waiting when %s", (_, landed, views) => {
+    const at = bench();
+    at.press("top");
+    at.dropAt("top", 120, 90);
+    // Still saving: an export waits for the drop no longer.
+    at.show(landed, true, views);
+    expect(at.calls).toEqual(["waits", "over"]);
+
+    // The view comes back (the sheet is opened again, or an undo) without it.
+    at.show(paper(0), true);
+    expect(at.moved("top")).toBeNull();
+    at.show(paper(0), false);
+    expect(at.calls).toEqual(["waits", "over"]);
+    at.press("front");
+    at.dropAt("front", 130, 100);
+    expect(at.calls).toEqual(["waits", "over", "placed"]);
   });
 
   it("takes no second drag while a drop waits", () => {
