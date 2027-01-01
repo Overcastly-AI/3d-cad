@@ -680,10 +680,10 @@ test.describe("CRAFT-10 — the revolve sweep gauge", () => {
     expect(bandsBefore).toBeGreaterThan(8);
 
     // Waypoints: the first shrinks the sweep far enough to drop the grabbed
-    // band, the rest swing back out. All three are clear of the instrument.
-    // The first is just inside the ray through the seat, the least the drag can
-    // say without wrapping, and outside the arc. It is worked out in the scene,
-    // on the arc's own plane around the axis, so it holds at any view.
+    // band, the rest swing back out. The first is just inside the ray through
+    // the seat, the least the drag can say without wrapping. All three are
+    // outside the arc, worked out in the scene on its own plane around the axis,
+    // so they are clear of the instrument at any view.
     const ring = await trackPoints(page, "revolve-angle");
     const azimuth = (p: readonly number[]) =>
       Math.atan2(p[2] as number, p[0] as number);
@@ -695,16 +695,17 @@ test.describe("CRAFT-10 — the revolve sweep gauge", () => {
       [number, number, number],
     ];
     expect(Math.abs(azimuth(seat))).toBeLessThan(0.01);
-    const inside = (Math.sign(azimuth(tip)) * Math.PI) / 180;
+    const turn = (Math.sign(azimuth(tip)) * Math.PI) / 180;
     const out = 1.5 * Math.hypot(seat[0], seat[2]);
-    const [least] = await projectAll(page, [
-      [out * Math.cos(inside), seat[1], out * Math.sin(inside)],
-    ]);
-    const away: Point[] = [
-      least as Point,
-      { x: grab.x + 140, y: grab.y - 80 },
-      { x: grab.x - 140, y: grab.y - 80 },
-    ];
+    const away = await projectAll(
+      page,
+      [1, 70, 115].map((deg): [number, number, number] => [
+        out * Math.cos(deg * turn),
+        seat[1],
+        out * Math.sin(deg * turn),
+      ]),
+    );
+    expect(away).toHaveLength(3);
 
     await page.mouse.down();
     const seen: number[] = [];

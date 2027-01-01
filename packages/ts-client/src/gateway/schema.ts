@@ -19178,6 +19178,12 @@ export interface components {
              */
             projection: "perspective" | "orthographic";
             /**
+             * Show Step Shape
+             * @description Resting on a step of the timeline draws the part before it.
+             * @default true
+             */
+            show_step_shape: boolean;
+            /**
              * Show Timeline
              * @description A part shows its timeline.
              * @default true
@@ -19229,6 +19235,8 @@ export interface components {
             pan_speed?: ("slow" | "standard" | "fast") | null;
             /** Projection */
             projection?: ("perspective" | "orthographic") | null;
+            /** Show Step Shape */
+            show_step_shape?: boolean | null;
             /** Show Timeline */
             show_timeline?: boolean | null;
             /** Zoom Speed */

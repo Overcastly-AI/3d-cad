@@ -19,8 +19,8 @@ import {
  *  2. A command-band tool is a comfortable target, not a bare 16px glyph.
  *  3. The bottom TIMELINE is a real instrument: the strip and its way have size,
  *     and the two controls that used to be the design system's one ESSENTIAL
- *     target-size exception (the 8px `rollback-slot-N` drop slots wedged between
- *     tree rows) now MEET the 24px floor as slots on the way plus a draggable
+ *     target-size exception (the 8px drop slots wedged between
+ *     tree rows) now MEET the 24px floor as marks on the way plus a draggable
  *     travel stop (UI-W1 retired that exception — tokens.ts `target`).
  *  4. The measure readout is seated in the BOTTOM HUD lane, below mid-frame and
  *     clear of the command band.
@@ -236,7 +236,7 @@ test.describe("design-system P1 — measured, 1440x900", () => {
     const strip = await box(page, "timeline-strip");
     report("timeline strip", strip);
     expect.soft(strip).not.toBeNull();
-    expect.soft(strip?.height ?? 0).toBeGreaterThanOrEqual(44);
+    expect.soft(strip?.height ?? 0).toBe(32);
     const way = await box(page, "timeline-way");
     report("timeline way", way);
     expect.soft(way?.width ?? 0).toBeGreaterThan(100);
@@ -244,10 +244,12 @@ test.describe("design-system P1 — measured, 1440x900", () => {
     report("travel stop", stop);
     expect.soft(stop?.width ?? 0).toBeGreaterThanOrEqual(24);
     expect.soft(stop?.height ?? 0).toBeGreaterThanOrEqual(24);
-    const slot = await box(page, "rollback-slot-1");
-    report("way slot 1", slot);
-    expect.soft(slot?.width ?? 0).toBeGreaterThanOrEqual(24);
-    expect.soft(slot?.height ?? 0).toBeGreaterThanOrEqual(24);
+    for (const id of ["timeline-chip-1", "timeline-back"]) {
+      const control = await box(page, id);
+      report(id, control);
+      expect.soft(control?.width ?? 0).toBeGreaterThanOrEqual(24);
+      expect.soft(control?.height ?? 0).toBeGreaterThanOrEqual(24);
+    }
     // The strip is docked at the bottom of the frame, under the viewport.
     const frame = page.viewportSize();
     expect
@@ -318,7 +320,7 @@ test.describe("design-system P1 — measured, 1280x800", () => {
 
     const strip = await box(page, "timeline-strip");
     report("timeline strip @1280", strip);
-    expect.soft(strip?.height ?? 0).toBeGreaterThanOrEqual(44);
+    expect.soft(strip?.height ?? 0).toBe(32);
     expect.soft(await isOnScreen(page, "timeline-stop")).toBe(true);
     expect.soft(await isOnScreen(page, "timeline-to-tip")).toBe(true);
 

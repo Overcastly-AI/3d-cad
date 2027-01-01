@@ -701,6 +701,96 @@ test.describe("ASM-A3-IN-CONTEXT — Edit in Place", () => {
     });
   }
 
+  // The same rule for the shape the timeline draws before a step.
+  test("the shape before a step follows a link another window moved", async ({
+    page,
+    context,
+  }) => {
+    test.setTimeout(180_000);
+    const { token, user } = await seedSession(page);
+    const s = await stage(page, token);
+    await linkPlate(page, token, s);
+    const features = `/parts/${s.plate}/features`;
+    const { tree_version } = await api<{ tree_version: number }>(
+      page,
+      token,
+      "get",
+      features,
+    );
+    const outline = await api<{
+      feature: { id: string };
+      tree_version: number;
+    }>(page, token, "post", features, {
+      name: "Slot outline",
+      feature: {
+        type: "sketch",
+        version: 1,
+        params: {
+          plane: { kind: "datum_plane", plane: "XY" },
+          entities: rectangle(-30, -40, 30, -30).map((e) => ({
+            ...e,
+            construction: false,
+          })),
+          constraints: [],
+        },
+      },
+      expected_tree_version: tree_version,
+    });
+    await api(page, token, "post", features, {
+      name: "Slot",
+      feature: {
+        type: "extrude",
+        version: 1,
+        params: {
+          profile: { kind: "feature", feature_id: outline.feature.id },
+          distance_mm: 8,
+          operation: "cut",
+          direction: "normal",
+        },
+      },
+      expected_tree_version: outline.tree_version,
+    });
+    await page.goto(`/assemblies/${s.assembly}`);
+    await waitForSolved(page);
+    await expect.poll(() => storedHoleY(page, token, s.plate)).toBe(40);
+
+    await page.goto(`/parts/${s.plate}`);
+    await waitPartSolved(page);
+    const hoverSlot = async () => {
+      const answered = page.waitForResponse(/\/shape\?/);
+      await page.locator('[data-chip][aria-label^="Slot — "]').hover();
+      const shape = (await (await answered).json()) as {
+        before_mesh_id: string;
+      };
+      await expect(page.getByTestId("viewport")).toHaveAttribute(
+        "data-step-shape",
+        "before removed",
+        { timeout: 60_000 },
+      );
+      return shape.before_mesh_id;
+    };
+    const at40 = await hoverSlot();
+    await page.mouse.move(640, 300);
+
+    await moveRail(page, token, s);
+    const other = await context.newPage();
+    await seedStoredSession(other, token, user);
+    await other.goto(`/assemblies/${s.assembly}`);
+    await expect
+      .poll(() => storedHoleY(page, token, s.plate), { timeout: 60_000 })
+      .toBe(45);
+    await other.close();
+    const rebuilt = page.waitForResponse(
+      new RegExp(`/parts/${s.plate}/evaluate$`),
+    );
+    await page.evaluate(() =>
+      window.dispatchEvent(new Event("visibilitychange")),
+    );
+    await rebuilt;
+    await waitPartSolved(page);
+    expect(await hoverSlot()).not.toBe(at40);
+  });
+
   test("a loop of in-context references is refused with the chain named", async ({
     page,
   }) => {

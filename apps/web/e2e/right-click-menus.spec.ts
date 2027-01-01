@@ -7,6 +7,7 @@ import {
   expectSketchEntities,
   SCREENSHOT_DIR,
   seedSession,
+  waitForFrames,
 } from "./support";
 
 /**
@@ -157,12 +158,28 @@ async function select(page: Page, places: readonly Point[]): Promise<void> {
 }
 
 /** One finger, down at `at`, held for `ms`, then lifted. */
-async function hold(page: Page, at: Point, ms: number): Promise<void> {
+async function hold(
+  page: Page,
+  at: Point | Locator,
+  ms: number,
+): Promise<void> {
   const cdp = await page.context().newCDPSession(page);
   await cdp.send("Emulation.setTouchEmulationEnabled", { enabled: true });
+  let point: Point;
+  if ("x" in at) {
+    point = at;
+  } else {
+    // Measured once the page is laid out for touch, which comes after the
+    // command's own answer: the timeline's marks are wider for a finger.
+    await page.waitForFunction(() => matchMedia("(pointer: coarse)").matches);
+    await waitForFrames(page, 2);
+    const box = await at.boundingBox();
+    if (box === null) throw new Error("nothing there to hold");
+    point = { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+  }
   await cdp.send("Input.dispatchTouchEvent", {
     type: "touchStart",
-    touchPoints: [at],
+    touchPoints: [point],
   });
   await page.waitForTimeout(ms);
   await cdp.send("Input.dispatchTouchEvent", {
@@ -371,12 +388,7 @@ test.describe("the browser's rows and the timeline", () => {
       await expect(thing).toBeFocused();
     }
     for (const thing of [item, chip]) {
-      const box = await thing.boundingBox();
-      const middle = {
-        x: (box?.x ?? 0) + (box?.width ?? 0) / 2,
-        y: (box?.y ?? 0) + (box?.height ?? 0) / 2,
-      };
-      await hold(page, middle, 800);
+      await hold(page, thing, 800);
       await expect(menu).toBeVisible();
       const row = await page.getByTestId("tree-ctx-edit").boundingBox();
       expect(row?.height ?? 0).toBeGreaterThanOrEqual(40);

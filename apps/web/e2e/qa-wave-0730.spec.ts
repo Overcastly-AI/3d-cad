@@ -34,7 +34,7 @@ import {
   SCREENSHOT_DIR,
   seedSession,
 } from "./support";
-import { showFeature } from "./partBrowser";
+import { showFeature, rollTo } from "./partBrowser";
 
 /** Founder-shot tag: `SHOT_TAG=before` captures the pre-change pass. */
 const SHOT_TAG = process.env["SHOT_TAG"] ?? "after";
@@ -734,7 +734,7 @@ test.describe("C — rollback and export", () => {
     });
 
     // Park the travel stop after Extrude1 — the fillet is held out.
-    await page.getByTestId("rollback-slot-1").click();
+    await rollTo(page, 1);
     await expect(page.getByTestId("timeline-strip")).not.toHaveAttribute(
       "data-busy",
       "true",
@@ -944,7 +944,7 @@ test.describe("E — history and the timeline", () => {
     );
 
     // Roll back to Extrude1 — a deliberate state with a control holding it.
-    await page.getByTestId("rollback-slot-1").click();
+    await rollTo(page, 1);
     await expect(page.getByTestId("body-status")).toHaveText("Rolled back", {
       timeout: 60_000,
     });

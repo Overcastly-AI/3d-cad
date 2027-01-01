@@ -66,6 +66,7 @@ export const DEFAULT_PREFERENCES: Preferences = {
   display_style: "auto",
   group_components: true,
   show_timeline: true,
+  show_step_shape: true,
 };
 
 export const PREFERENCE_KEYS = Object.keys(
@@ -99,6 +100,7 @@ const VALID: Readonly<Record<keyof Preferences, (value: unknown) => boolean>> =
     display_style: oneOf("auto", "realistic", "shaded"),
     group_components: SWITCH,
     show_timeline: SWITCH,
+    show_step_shape: SWITCH,
   };
 
 /** What each setting was called in {@link LEGACY_PREFERENCES_KEY}. */

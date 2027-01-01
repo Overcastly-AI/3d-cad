@@ -1,23 +1,24 @@
 /**
- * THE TIMELINE: the part's features in the order they are built, one mark each,
- * along the bottom of the frame. The browser says what is in the part, this says
- * when (docs/design/workspace-redesign/README.md), so a sketch that sits under
- * its feature in the browser has no mark of its own here either.
+ * THE TIMELINE: the part's features in the order they are built, one icon each,
+ * along the bottom of the frame (docs/design/timeline/README.md, direction A).
+ * The browser says what is in the part, this says when, so a sketch that sits
+ * under its feature in the browser has no mark of its own here either.
  *
- *  · The marks carry their names while they fit, and are icons when they do not.
- *  · The brass stop bounds what is built. Drag it, use its arrow keys, or press
- *    a gap. Past it the way and the marks are dashed: not present.
+ *  · A mark says what its step does; resting on it, a card says the rest.
+ *  · The brass stop bounds what is built. Drag it, use its arrow keys, the step
+ *    buttons, or `[` and `]`. A long build scrolls under it, never it away.
  *  · A mark moves in the build order as a browser row does: drag it, Alt+Left /
- *    Alt+Right, or its right-click menu.
+ *    Alt+Right, or its right-click menu, which also rolls back to it.
  *
  * It can be hidden in Settings; every feature's menu in the browser rolls back
  * as well.
  */
-import { BandActionCell, cx } from "@loft/design";
+import { cx } from "@loft/design";
 import {
   Fragment,
   type KeyboardEvent,
   useCallback,
+  useEffect,
   useMemo,
   useRef,
   useState,
@@ -28,11 +29,16 @@ import type {
   FeatureResponse,
   FeatureTreeResponse,
 } from "../api/parts";
-import { featureRows, movableRows } from "../features/partBrowser";
+import { linkValues } from "../features/linkValues";
+import { timelineRows } from "../features/partBrowser";
 import { usePrefetchIntent } from "../features/prefetch";
 import { barSlotIndex, rollbackIdForSlot } from "../features/rollback";
+import { useForgetMovedShapes, useShapeBefore } from "../features/shapeBefore";
+import { stepKind } from "../features/stepWords";
 import { editsOnClick } from "../lib/editsOnClick";
+import { useGlobalKeys } from "../lib/modalGate";
 import { usePreferencesStore } from "../settings/preferences";
+import { stepKeyTarget } from "../shortcuts/registry";
 import { conflictMessage } from "./featureOrder";
 import type { FeatureMoves } from "./partBrowser/PartBrowser";
 import { RefusedNote } from "./partBrowser/ReorderNotes";
@@ -41,10 +47,13 @@ import {
   moveDelta,
   useRowReorder,
 } from "./partBrowser/useRowReorder";
+import { openRange } from "./timeline/openRange";
+import { StepButtons } from "./timeline/StepButtons";
+import { StepCard } from "./timeline/StepCard";
 import { markState, TimelineMark } from "./timeline/TimelineMark";
 import { TravelStop } from "./timeline/TravelStop";
-import { useNamesFit } from "./timeline/useNamesFit";
 import { useTravelStop } from "./timeline/useTravelStop";
+import { useWayScroll } from "./timeline/useWayScroll";
 import { type MenuPlace, useMenuPress } from "./useMenuPress";
 
 export interface TimelineStripProps {
@@ -70,6 +79,13 @@ export interface TimelineStripProps {
    * write a stop the user cannot see (FILLET-EDIT-REPICK).
    */
   previewing?: boolean;
+  /**
+   * No sketch or command is open: `[` and `]` step the stop, and resting on a
+   * step may put the part before it in the view.
+   */
+  stepKeys?: boolean;
+  /** The part is being built: nothing is asked of the server for a hover. */
+  building?: boolean;
   /** Right-click a mark: the menu its row in the browser has. */
   onChipContextMenu?: (
     feature: FeatureResponse,
@@ -88,10 +104,6 @@ export function TimelineStrip(props: TimelineStripProps) {
 
 const NONE: readonly FeatureResponse[] = [];
 
-/** One half of the way in a gap: solid where built, dashed where not. */
-const halfWay = (built: boolean) =>
-  built ? "h-px grow bg-etch" : "h-0 grow border-t border-dashed border-etch";
-
 function Strip({
   tree,
   evaluation,
@@ -102,6 +114,8 @@ function Strip({
   onMoveRollback,
   busy,
   previewing = false,
+  stepKeys = false,
+  building = false,
   onChipContextMenu,
   onReorder,
   onNotMoved,
@@ -109,11 +123,7 @@ function Strip({
   const held = busy || previewing;
   const features = tree?.features ?? NONE;
   const lastBuilt = barSlotIndex(features, tree?.rollback_feature_id ?? null);
-  // Nested as if all were built, so rolling back never adds or takes a mark.
-  const rows = useMemo(
-    () => movableRows(featureRows(features, features.length - 1)),
-    [features],
-  );
+  const rows = useMemo(() => timelineRows(features), [features]);
   const count = rows.length;
   // Rolled back to a sketch under a later feature: before that feature.
   const committed = rows.filter((row) => row.index <= lastBuilt).length - 1;
@@ -123,20 +133,16 @@ function Strip({
     [evaluation],
   );
   const isScoped = (id: string) => scopedFeatureIds?.includes(id) ?? false;
-  const names = useNamesFit(
-    rows
-      .map(
-        ({ feature }) =>
-          `${feature.name}${isScoped(feature.id) ? "\u0001" : ""}`,
-      )
-      .join("\u0000"),
-  );
-  const { slot, dragging, travel, slotRef, stop } = useTravelStop({
+  const way = useRef<HTMLDivElement>(null);
+  const markRefs = useRef(new Map<string, HTMLButtonElement>());
+  const markOf = useCallback((id: string) => markRefs.current.get(id), []);
+  const { slot, dragging, travel, stop } = useTravelStop({
     committed,
     rows,
     busy,
     held,
-    way: names.way,
+    way,
+    markOf,
     onMove: useCallback(
       (to: number) =>
         onMoveRollback(
@@ -164,7 +170,6 @@ function Strip({
 
   // --- MOVING A FEATURE ------------------------------------------------------
 
-  const markRefs = useRef(new Map<string, HTMLButtonElement>());
   /** Moved by key: the mark takes the keyboard along. */
   const keyMoved = useRef(false);
   const reorder = useRowReorder({
@@ -175,7 +180,7 @@ function Strip({
     selectedFeatureId,
     renaming: false,
     onReorder: held ? undefined : onReorder,
-    rowElement: (id) => markRefs.current.get(id) ?? null,
+    rowElement: (id) => markOf(id) ?? null,
     onMoved: (id) => {
       if (!keyMoved.current) return;
       keyMoved.current = false;
@@ -184,18 +189,30 @@ function Strip({
     onNotMoved,
     axis: "x",
   });
-  const { dropping, refused } = reorder;
+  const { dropping, refused, draggingId } = reorder;
+  /** Where the step in hand can go. */
+  const open = useMemo(
+    () =>
+      draggingId === null
+        ? null
+        : openRange(
+            rows,
+            rows.findIndex(({ feature }) => feature.id === draggingId),
+          ),
+    [rows, draggingId],
+  );
   /** The gap a dropped mark would land in, or null; -1 is before the first. */
   const aim = dropping ?? refused;
   const aimAt = rows.findIndex((row) => row.feature.id === aim?.targetId);
   const landing =
     aim === null || aimAt === -1 ? null : aim.after ? aimAt : aimAt - 1;
-  const landingMark = (
+  const landingMark = (side: string) => (
     <span
       aria-hidden
       data-testid="timeline-landing"
       className={cx(
-        "pointer-events-none absolute inset-y-1 left-1/2 w-0.5 -translate-x-1/2",
+        "pointer-events-none absolute inset-y-0 z-10 w-0.5",
+        side,
         aim?.conflict == null ? "bg-brass" : "bg-flag",
       )}
     />
@@ -220,6 +237,7 @@ function Strip({
       down: move(1),
       sideways: true,
     });
+    if (at.touch === true) setHeldId(id);
     return true;
   };
   const press = useMenuPress(openMenu);
@@ -251,6 +269,13 @@ function Strip({
       }
       return;
     }
+    if (event.key === "Escape" && shownId !== null) {
+      // The card and its shape go; the focus stays on the mark.
+      event.preventDefault();
+      event.stopPropagation();
+      setShownId(null);
+      return;
+    }
     const delta = moveDelta(event, "x");
     if (delta !== null) {
       // Alt+Left is also the browser's Back.
@@ -274,9 +299,74 @@ function Strip({
     if (next !== undefined) markRefs.current.get(next.feature.id)?.focus();
   };
 
+  // `[` and `]` from anywhere in the part: the stop is moved while looking at it.
+  useGlobalKeys(
+    "roll the build back and forward",
+    stepKeys && !held && count > 0
+      ? (event) => {
+          const to = stepKeyTarget(event, slot, count);
+          if (to === null) return;
+          event.preventDefault();
+          travel(to);
+        }
+      : null,
+  );
+
+  // --- THE CARD --------------------------------------------------------------
+
+  const [hoveredId, setHoveredId] = useState<string | null>(null);
+  /** The focused mark, where a key put the focus there. */
+  const [shownId, setShownId] = useState<string | null>(null);
+  const pointedId =
+    draggingId !== null || dragging ? null : (hoveredId ?? shownId);
+  const pointedAt = rows.findIndex(({ feature }) => feature.id === pointedId);
+  // A finger has no hover: the step it holds, until the next touch or key.
+  const [heldId, setHeldId] = useState<string | null>(null);
+  useEffect(() => {
+    if (heldId === null) return;
+    const end = () => setHeldId(null);
+    window.addEventListener("pointerdown", end, true);
+    return () => window.removeEventListener("pointerdown", end, true);
+  }, [heldId]);
+  useGlobalKeys(
+    "end the held step's shape",
+    heldId === null ? null : () => setHeldId(null),
+    { capture: true, whileTyping: true, claims: () => true },
+  );
+  const showsShape = usePreferencesStore((state) => state.show_step_shape);
+  const shapeOf = rows.find(
+    ({ feature }) => feature.id === (heldId ?? pointedId),
+  )?.feature;
+  const links = useMemo(() => linkValues(features), [features]);
+  useForgetMovedShapes(tree?.part_id, links);
+  useShapeBefore(
+    showsShape && stepKeys && !held && !building && tree && shapeOf
+      ? {
+          partId: tree.part_id,
+          featureId: shapeOf.id,
+          version: tree.tree_version,
+          links,
+          cuts: stepKind(shapeOf.feature, features) === "removes",
+        }
+      : null,
+  );
+  const cardAt = dragging && slot !== committed ? slot : pointedAt;
+  const cardRow = rows[cardAt];
+
+  const { more, readMore } = useWayScroll(
+    way,
+    markOf,
+    rows[selectedAt]?.feature.id,
+    count,
+  );
+
   const stopHere = (
     <TravelStop
+      key="stop"
       held={held}
+      at={slot}
+      count={count}
+      className="sticky left-0 right-0"
       {...stop}
       aria-valuemin={Math.min(1, slot + 1)}
       aria-valuemax={count}
@@ -294,178 +384,184 @@ function Strip({
     />
   );
 
-  // The reason the cell is gated, where it is not plain from the stop.
+  // The reason the stop is held, where it is not plain from the stop.
   const gate = busy
     ? "Moving the stop…"
     : previewing
       ? "Finish the edit first"
       : undefined;
+  const landed = landing === null ? undefined : rows[landing];
 
   return (
     <section
       aria-label="Timeline"
       data-testid="timeline-strip"
-      data-names={names.fit}
       data-busy={busy || undefined}
       aria-busy={busy || undefined}
-      className="relative flex h-timeline shrink-0 items-stretch border-t border-hairline bg-anvil"
+      className="relative flex h-timeline shrink-0 items-stretch border-t border-hairline bg-anvil [@media(pointer:coarse)]:h-timeline-touch"
     >
-      <div className="flex shrink-0 flex-col justify-center gap-1 border-r border-hairline px-3">
-        <span className="font-display text-2xs uppercase leading-none tracking-[0.18em] text-gauge">
-          Timeline
-        </span>
-        <span
-          className="font-data text-xs leading-none tabular-nums text-mist"
-          data-testid="timeline-position"
+      <StepButtons slot={slot} count={count} gate={gate} onTravel={travel} />
+
+      <div className="relative flex min-w-0 grow items-stretch">
+        <div
+          ref={way}
+          role="group"
+          aria-label="Build order"
+          data-testid="timeline-way"
+          {...press}
+          onKeyDown={onKeyDown}
+          onScroll={readMore}
+          // A mouse wheel turns one way only, and the strip runs the other.
+          onWheel={(event) => {
+            if (event.deltaX === 0 && !event.shiftKey)
+              event.currentTarget.scrollLeft += event.deltaY;
+          }}
+          // The padding keeps a step clear of the stop where that is pinned.
+          className="flex min-w-0 grow items-stretch overflow-x-auto px-1 [scroll-padding-inline:5.5rem] [scrollbar-width:none]"
         >
-          {count === 0 ? "—" : `${slot + 1} of ${count}`}
-        </span>
-      </div>
-
-      <div
-        ref={names.way}
-        role="group"
-        aria-label="Build order"
-        data-testid="timeline-way"
-        {...press}
-        onKeyDown={onKeyDown}
-        className="flex min-w-0 grow items-stretch overflow-x-auto"
-      >
-        <div ref={names.marks} className="flex w-max shrink-0 items-center">
-          {tree === undefined ? (
-            <span className="px-3 font-body text-xs text-gauge">Loading…</span>
-          ) : count === 0 ? (
-            <span
-              data-testid="timeline-empty"
-              className="px-3 font-body text-xs text-gauge"
-            >
-              No features yet — start with a sketch.
-            </span>
-          ) : (
-            <>
-              <div className="relative w-6 shrink-0 self-stretch">
-                {landing === -1 ? landingMark : null}
+          <div className="flex w-max shrink-0 items-stretch">
+            {tree === undefined ? (
+              <span className="self-center px-2 font-body text-xs text-gauge">
+                Loading…
+              </span>
+            ) : count === 0 ? (
+              <span
+                data-testid="timeline-empty"
+                className="self-center px-2 font-body text-xs text-gauge"
+              >
+                No features yet — start with a sketch.
+              </span>
+            ) : (
+              <>
                 {slot === -1 ? stopHere : null}
-              </div>
-              {rows.map((row, at) => {
-                const { feature } = row;
-                const rolledBack = at > slot;
-                const active = at === slot;
-                return (
-                  <Fragment key={feature.id}>
-                    <TimelineMark
-                      ref={(element) => {
-                        if (element === null)
-                          markRefs.current.delete(feature.id);
-                        else markRefs.current.set(feature.id, element);
-                      }}
-                      row={row}
-                      at={at}
-                      count={count}
-                      named={names.fit}
-                      selected={at === selectedAt}
-                      scoped={isScoped(feature.id)}
-                      rolledBack={rolledBack}
-                      dragging={reorder.draggingId === feature.id}
-                      state={markState(row, rolledBack, (id) =>
-                        results.get(id),
-                      )}
-                      data-chip={at}
-                      tabIndex={at === tabAt ? 0 : -1}
-                      onFocus={() => setFocusedId(feature.id)}
-                      onPointerDown={(event) => {
-                        keyMoved.current = false;
-                        reorder.start(feature.id, event);
-                      }}
-                      onPointerMove={reorder.move}
-                      onPointerUp={reorder.end}
-                      onPointerCancel={reorder.cancel}
-                      onClick={(event) => {
-                        if (reorder.tookClick()) return;
-                        if (onEditFeature && editsOnClick(event))
-                          onEditFeature(feature);
-                        else onSelectFeature(feature);
-                      }}
-                      onDoubleClick={
-                        onEditFeature ? () => onEditFeature(feature) : undefined
-                      }
-                    />
-                    {/* The solid and dashed halves meet under the stop. */}
-                    <div
-                      ref={slotRef(at)}
-                      className={cx(
-                        "relative flex shrink-0 items-center self-stretch",
-                        names.fit || active ? "w-6" : "w-2",
-                      )}
-                    >
-                      <span aria-hidden className={halfWay(at <= slot)} />
-                      <span
-                        aria-hidden
-                        className={cx(
-                          halfWay(at < slot),
-                          at === count - 1 && "invisible",
+                {rows.map((row, at) => {
+                  const { feature } = row;
+                  const rolledBack = at > slot;
+                  return (
+                    <Fragment key={feature.id}>
+                      <TimelineMark
+                        ref={(element) => {
+                          if (element === null)
+                            markRefs.current.delete(feature.id);
+                          else markRefs.current.set(feature.id, element);
+                        }}
+                        row={row}
+                        at={at}
+                        count={count}
+                        kind={stepKind(feature.feature, features)}
+                        selected={at === selectedAt}
+                        scoped={isScoped(feature.id)}
+                        rolledBack={rolledBack}
+                        dragging={draggingId === feature.id}
+                        closed={
+                          open !== null && (at < open.first || at > open.last)
+                        }
+                        state={markState(row, rolledBack, (id) =>
+                          results.get(id),
                         )}
-                      />
-                      {/* Between icons a gap is too narrow to press; the stop
-                          and the mark's menu roll back there. */}
-                      {names.fit ? (
-                        <button
-                          type="button"
-                          tabIndex={-1}
-                          aria-disabled={held || active || undefined}
-                          data-testid={`rollback-slot-${row.index}`}
-                          data-active={active || undefined}
-                          aria-label={
-                            busy
-                              ? "Moving the travel stop — one move at a time"
-                              : previewing
-                                ? "The stop shows the feature being edited; finish the edit to move it"
-                                : at >= count - 1
-                                  ? "Roll forward to the tip (include all features)"
-                                  : `Roll back to after ${feature.name}`
-                          }
-                          onClick={() => {
-                            if (!held && !active) travel(at);
-                          }}
-                          className={cx(
-                            "absolute inset-0 rounded-none",
-                            held
-                              ? "cursor-progress"
-                              : active
-                                ? "cursor-default"
-                                : "hover:bg-brass/10",
-                          )}
-                        />
-                      ) : null}
-                      {landing === at ? landingMark : null}
-                      {active ? stopHere : null}
-                    </div>
-                  </Fragment>
-                );
-              })}
-            </>
-          )}
+                        data-chip={at}
+                        tabIndex={at === tabAt ? 0 : -1}
+                        onFocus={(event) => {
+                          setFocusedId(feature.id);
+                          if (event.target.matches(":focus-visible"))
+                            setShownId(feature.id);
+                        }}
+                        onBlur={() => setShownId(null)}
+                        onPointerEnter={(event) => {
+                          // A finger's tap edits, and holding it names it.
+                          if (event.pointerType !== "touch")
+                            setHoveredId(feature.id);
+                        }}
+                        onPointerLeave={() => setHoveredId(null)}
+                        onPointerDown={(event) => {
+                          keyMoved.current = false;
+                          reorder.start(feature.id, event);
+                        }}
+                        onPointerMove={reorder.move}
+                        onPointerUp={reorder.end}
+                        onPointerCancel={reorder.cancel}
+                        onClick={(event) => {
+                          if (reorder.tookClick()) return;
+                          if (onEditFeature && editsOnClick(event))
+                            onEditFeature(feature);
+                          else onSelectFeature(feature);
+                        }}
+                        onDoubleClick={
+                          onEditFeature
+                            ? () => onEditFeature(feature)
+                            : undefined
+                        }
+                      >
+                        {landing === at ? landingMark("-right-px") : null}
+                        {landing === -1 && at === 0
+                          ? landingMark("left-0")
+                          : null}
+                        {/* Where the stop was, while it is in hand. */}
+                        {dragging && at === committed && at !== slot ? (
+                          <span
+                            aria-hidden
+                            className="pointer-events-none absolute inset-y-0.5 -right-px border-r-2 border-dashed border-brass"
+                          />
+                        ) : null}
+                      </TimelineMark>
+                      {at === slot ? stopHere : null}
+                    </Fragment>
+                  );
+                })}
+              </>
+            )}
+          </div>
         </div>
+        {(["left", "right"] as const).map((side) =>
+          more[side] ? (
+            <span
+              key={side}
+              aria-hidden
+              data-testid={`timeline-more-${side}`}
+              className={cx(
+                "pointer-events-none absolute inset-y-0 w-4 from-anvil to-transparent",
+                side === "left"
+                  ? "left-0 bg-gradient-to-r"
+                  : "right-0 bg-gradient-to-l",
+              )}
+            />
+          ) : null,
+        )}
       </div>
 
-      <div className="flex shrink-0 items-stretch border-l border-hairline">
-        <BandActionCell
-          label="Roll to end"
-          // One width whatever it says, or the names would come and go.
-          className="w-[8rem]"
-          {...(gate === undefined ? {} : { caption: gate })}
-          data-testid="timeline-to-tip"
-          aria-label="Roll forward to the tip (include all features)"
-          title={atEnd ? "Everything is built" : undefined}
-          disabled={held || count === 0 || atEnd}
-          onClick={() => travel(count - 1)}
+      {cardRow !== undefined ? (
+        <StepCard
+          row={cardRow}
+          at={cardAt}
+          count={count}
+          kind={stepKind(cardRow.feature.feature, features)}
+          state={markState(cardRow, cardAt > slot, (id) => results.get(id))}
+          rolledBack={cardAt > slot}
+          scoped={isScoped(cardRow.feature.id)}
+          over={() =>
+            dragging ? stop.ref.current : markOf(cardRow.feature.id)
+          }
+          {...(dragging
+            ? { note: "Let go to build to here. Esc puts it back." }
+            : {})}
         />
-      </div>
+      ) : null}
 
+      {dropping !== null && dropping.conflict === null ? (
+        <div
+          data-testid="timeline-landing-note"
+          className="pointer-events-none absolute bottom-full left-3 z-band mb-2 border border-brass bg-anvil px-3 py-2 font-body text-xs text-mist"
+        >
+          {rows.find(({ feature }) => feature.id === draggingId)?.feature.name}
+          {landed === undefined
+            ? ", to the start"
+            : `, after ${landed.feature.name}`}
+        </div>
+      ) : null}
       {dropping?.conflict != null || refused !== null ? (
         <div
           data-testid="timeline-reorder-note"
-          className="absolute bottom-full left-3 z-10 mb-2 max-w-sm border border-l-2 border-etch border-l-flag bg-anvil px-3 py-2 font-body text-xs text-flag"
+          className="absolute bottom-full left-3 z-band mb-2 max-w-sm border border-l-2 border-etch border-l-flag bg-anvil px-3 py-2 font-body text-xs text-flag"
         >
           {dropping?.conflict != null ? (
             conflictMessage(dropping.conflict)
