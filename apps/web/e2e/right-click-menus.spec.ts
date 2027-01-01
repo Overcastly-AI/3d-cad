@@ -7,6 +7,7 @@ import {
   expectSketchEntities,
   SCREENSHOT_DIR,
   seedSession,
+  waitForFrames,
 } from "./support";
 
 /**
@@ -168,7 +169,10 @@ async function hold(
   if ("x" in at) {
     point = at;
   } else {
-    // Measured with touch on: the timeline's marks are wider for a finger.
+    // Measured once the page is laid out for touch, which comes after the
+    // command's own answer: the timeline's marks are wider for a finger.
+    await page.waitForFunction(() => matchMedia("(pointer: coarse)").matches);
+    await waitForFrames(page, 2);
     const box = await at.boundingBox();
     if (box === null) throw new Error("nothing there to hold");
     point = { x: box.x + box.width / 2, y: box.y + box.height / 2 };
