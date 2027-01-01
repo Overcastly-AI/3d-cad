@@ -753,6 +753,7 @@ without work.
 - DIM-ARC-END: a point-to-point dimension on an arc's end, made through the API, can measure from the arc's other end (`_endpoint`, `drawings/measure.py`); take the end nearest the stored point.
 - COPY-SKIN: a copy more than 0.01 mm under its face, from a roughly typed API direction, is closed by a thin skin.
 - COPY-SKIN-EXTRUDE: an extruded cut's copy a hair under its face leaves a skin over it; holes no longer do (`kernel/tool_ends.py`).
+- GRID-PITCH: the ground grid is a fixed 25 mm, so a large fitted part shows few lines; step the pitch with zoom (1-2-5, or inch fractions by the unit setting).
 - RELIEF-REACH: a corner relief cuts from the base to the body's box, so it could reach sheet folded back under the base (read, not reproduced).
 - PERF-LOCAL-REMAINING: at 200 features a local hole costs about 114 ms, fillets 226 ms, publish 1.8 s (RESEARCH §15b).
 - PERF-LOCAL-SCOPE: `boolean`, mirror and pattern still use the whole-body boolean.
