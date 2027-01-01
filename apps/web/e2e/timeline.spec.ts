@@ -1,12 +1,7 @@
 import { expect, test, type Page } from "./fixtures";
 
 import { createFeature, rectangleSketch, SQUARE_20 } from "./partSeed";
-import {
-  createPartViaApi,
-  distinctCanvasColors,
-  SCREENSHOT_DIR,
-  seedSession,
-} from "./support";
+import { createPartViaApi, SCREENSHOT_DIR, seedSession } from "./support";
 import { featureRow, rollTo, showFeature } from "./partBrowser";
 
 /**
@@ -15,19 +10,12 @@ import { featureRow, rollTo, showFeature } from "./partBrowser";
  * the ability to drag the slider to revert?").
  *
  * What this proves that the component tests cannot: the travel stop can actually
- * be DRAGGED with a pointer and the drop lands on the slot under the cursor; the
- * dashed-past-the-stop encoding really renders (computed style, not a class
- * name); keyboard travel keeps focus on the stop across the move; and each move
+ * be DRAGGED with a pointer and the drop lands after the step under it; a long
+ * build scrolls with the stop and the selected step in view; keyboard travel
+ * keeps focus on the stop across the move; and each move
  * genuinely rebuilds the BODY — a rolled-back build loses its fillet and then its
  * whole solid, and TO TIP brings them back.
- *
- * The founder before/after pair is captured by the `rolled-back build` test,
- * which drives ONLY `rollback-slot-1` — a hook that exists on both sides of this
- * change — so the same tree, the same state and the same frame can be shot
- * against the old tree (`SHOT_TAG=before`, sources at HEAD) and the new one.
  */
-
-const SHOT_TAG = process.env["SHOT_TAG"] ?? "after";
 
 /** Seed sketch → extrude → fillet(all edges, r2): a lightly rounded 20 mm cube. */
 async function seedThreeOpPart(page: Page): Promise<string> {
@@ -71,22 +59,23 @@ async function bodyVolume(page: Page): Promise<number> {
   return Number.parseFloat(nums[0] ?? "NaN");
 }
 
-/** Drag the travel stop onto the way slot after feature `slotIndex`. */
-async function dragStopToSlot(page: Page, slotIndex: number): Promise<void> {
+/** Where the middle of the stop has to be to stand after a mark before it. */
+async function afterMark(page: Page, index: number) {
   const stop = await page.getByTestId("timeline-stop").boundingBox();
-  const target = await page
-    .getByTestId(`rollback-slot-${slotIndex}`)
-    .boundingBox();
-  expect(stop).not.toBeNull();
-  expect(target).not.toBeNull();
-  if (stop === null || target === null) return;
-  await page.mouse.move(stop.x + stop.width / 2, stop.y + stop.height / 2);
+  const mark = await page.getByTestId(`timeline-chip-${index}`).boundingBox();
+  if (stop === null || mark === null) throw new Error("not drawn");
+  return {
+    from: { x: stop.x + stop.width / 2, y: stop.y + stop.height / 2 },
+    to: mark.x + mark.width + stop.width / 2,
+  };
+}
+
+/** Drag the travel stop back to just after feature *index*. */
+async function dragStopAfter(page: Page, index: number): Promise<void> {
+  const { from, to } = await afterMark(page, index);
+  await page.mouse.move(from.x, from.y);
   await page.mouse.down();
-  await page.mouse.move(
-    target.x + target.width / 2,
-    target.y + target.height / 2,
-    { steps: 12 },
-  );
+  await page.mouse.move(to, from.y, { steps: 12 });
   await page.mouse.up();
 }
 
@@ -104,13 +93,11 @@ async function waitForSettled(page: Page): Promise<void> {
   );
 }
 
-/** Rendered border style of a timeline chip — the solid/dashed encoding. */
-async function chipBorderStyle(page: Page, index: number): Promise<string> {
-  return page.evaluate((i) => {
-    const chip = document.querySelector(`[data-testid="timeline-chip-${i}"]`);
-    return chip === null ? "" : getComputedStyle(chip).borderTopStyle;
-  }, index);
-}
+/** Is the mark drawn on the hatching of what is held back? */
+const hatched = (page: Page, index: number) =>
+  page
+    .getByTestId(`timeline-chip-${index}`)
+    .evaluate((chip) => getComputedStyle(chip).backgroundImage !== "none");
 
 test.describe("timeline strip (1440×900)", () => {
   test.use({ viewport: { width: 1440, height: 900 } });
@@ -127,17 +114,21 @@ test.describe("timeline strip (1440×900)", () => {
 
     // The sketch is under its extrude, here as in the browser.
     await expect(page.getByTestId("timeline-chip-0")).toHaveCount(0);
-    await expect(page.getByTestId("timeline-chip-1")).toContainText("Extrude1");
-    await expect(page.getByTestId("timeline-chip-2")).toContainText("Fillet1");
-    await expect(page.getByTestId("timeline-position")).toHaveText("2 of 2");
+    await expect(page.getByTestId("timeline-chip-1")).toHaveAccessibleName(
+      /^Extrude1 — extrude, adds material/,
+    );
+    await expect(page.getByTestId("timeline-chip-2")).toHaveAccessibleName(
+      /^Fillet1 — /,
+    );
+    await expect(page.getByTestId("timeline-position")).toHaveText("2 steps");
     await expect(page.getByTestId("timeline-stop")).toHaveAttribute(
       "aria-valuenow",
       "2",
     );
     // At the tip the escape hatch is honestly gated.
     await expect(page.getByTestId("timeline-to-tip")).toBeDisabled();
-    // Every op is built, so the whole way is solid.
-    expect(await chipBorderStyle(page, 2)).toBe("solid");
+    // Every step is built, so none is hatched.
+    expect(await hatched(page, 2)).toBe(false);
 
     await page.screenshot({
       path: `${SCREENSHOT_DIR}/timeline-tip-1440.png`,
@@ -156,8 +147,8 @@ test.describe("timeline strip (1440×900)", () => {
     expect(filleted).toBeLessThan(8000);
 
     // Drag the stop one op back: the fillet stops being built (a full 8,000 mm³
-    // cube returns) and its chip goes dashed.
-    await dragStopToSlot(page, 1);
+    // cube returns) and its mark is hatched.
+    await dragStopAfter(page, 1);
     await expect(page.getByTestId("timeline-position")).toHaveText("1 of 2", {
       timeout: 30_000,
     });
@@ -168,8 +159,8 @@ test.describe("timeline strip (1440×900)", () => {
       "data-rolled-back",
       "true",
     );
-    expect(await chipBorderStyle(page, 2)).toBe("dashed");
-    expect(await chipBorderStyle(page, 1)).toBe("solid");
+    expect(await hatched(page, 2)).toBe(true);
+    expect(await hatched(page, 1)).toBe(false);
     // The tree panel still SHOWS the effect, it just no longer offers the control.
     await expect(featureRow(page, 2)).toHaveAttribute(
       "data-rolled-back",
@@ -195,7 +186,7 @@ test.describe("timeline strip (1440×900)", () => {
     // The escape hatch: back to everything included.
     await waitForSettled(page);
     await page.getByTestId("timeline-to-tip").click();
-    await expect(page.getByTestId("timeline-position")).toHaveText("2 of 2", {
+    await expect(page.getByTestId("timeline-position")).toHaveText("2 steps", {
       timeout: 30_000,
     });
     await expect(page.getByTestId("body-inspector")).toBeVisible({
@@ -229,7 +220,7 @@ test.describe("timeline strip (1440×900)", () => {
       ),
     ).toBe("timeline-stop");
     await page.keyboard.press("ArrowRight");
-    await expect(page.getByTestId("timeline-position")).toHaveText("2 of 2", {
+    await expect(page.getByTestId("timeline-position")).toHaveText("2 steps", {
       timeout: 30_000,
     });
     await expect(page.getByTestId("eval-status")).toHaveText("Solved", {
@@ -237,7 +228,7 @@ test.describe("timeline strip (1440×900)", () => {
     });
   });
 
-  test(`founder screenshot: rolled-back build (${SHOT_TAG})`, async ({
+  test("the step buttons and [ ] roll the build from anywhere in the part", async ({
     page,
   }) => {
     const partId = await seedThreeOpPart(page);
@@ -245,23 +236,58 @@ test.describe("timeline strip (1440×900)", () => {
     await expect(page.getByTestId("eval-status")).toHaveText("Solved", {
       timeout: 30_000,
     });
-    // The body must be ON SCREEN before the frame, or the A/B pair compares
-    // chrome over an empty grid (the shot's subject is the build, not the grid).
-    await expect
-      .poll(() => distinctCanvasColors(page), { timeout: 30_000 })
-      .toBeGreaterThan(24);
-    await page.getByTestId("rollback-slot-1").click();
-    await expect(featureRow(page, 2)).toHaveAttribute(
-      "data-rolled-back",
-      "true",
-      { timeout: 30_000 },
+    const position = page.getByTestId("timeline-position");
+    await page.keyboard.press("[");
+    await expect(position).toHaveText("1 of 2", { timeout: 30_000 });
+    await waitForSettled(page);
+    await expect(page.getByTestId("timeline-back")).toBeDisabled();
+    await page.getByTestId("timeline-forward").click();
+    await expect(position).toHaveText("2 steps", { timeout: 30_000 });
+    await waitForSettled(page);
+    await page.keyboard.press("Shift+[");
+    await expect(position).toHaveText("1 of 2", { timeout: 30_000 });
+    await waitForSettled(page);
+
+    // In a command the keys are the command's.
+    await page.keyboard.press("Shift+]");
+    await expect(position).toHaveText("2 steps", { timeout: 30_000 });
+    await waitForSettled(page);
+    await page.getByTestId("timeline-chip-1").dblclick();
+    await expect(page.getByTestId("extrude-editor")).toBeVisible();
+    await page.getByTestId("timeline-strip").hover();
+    await page.keyboard.press("[");
+    await expect(page.getByTestId("timeline-stop")).toHaveAttribute(
+      "aria-valuemax",
+      "2",
     );
-    await expect
-      .poll(() => distinctCanvasColors(page), { timeout: 30_000 })
-      .toBeGreaterThan(24);
-    await page.screenshot({
-      path: `${SCREENSHOT_DIR}/timeline-${SHOT_TAG}-1440.png`,
+    await page.keyboard.press("Escape");
+    await expect(position).toHaveText("2 steps");
+  });
+
+  test("resting on a step says what it is, over the view and its panels", async ({
+    page,
+  }) => {
+    const partId = await seedThreeOpPart(page);
+    await page.goto(`/parts/${partId}`);
+    await expect(page.getByTestId("eval-status")).toHaveText("Solved", {
+      timeout: 30_000,
     });
+    const card = page.getByTestId("timeline-card");
+    await page.getByTestId("timeline-chip-1").hover();
+    await expect(card).toContainText("Extrude 20 mm, add");
+    // It has no pointer of its own, so ask the page what is painted there.
+    const onTop = await card.evaluate((element) => {
+      (element as HTMLElement).style.pointerEvents = "auto";
+      const box = element.getBoundingClientRect();
+      const at = document.elementFromPoint(
+        box.left + box.width / 2,
+        box.top + 4,
+      );
+      return element.contains(at);
+    });
+    expect(onTop).toBe(true);
+    await page.mouse.move(700, 300);
+    await expect(card).toHaveCount(0);
   });
 
   test("a chip selects its feature (one selection model, two surfaces)", async ({
@@ -284,33 +310,6 @@ test.describe("timeline strip (1440×900)", () => {
 test.describe("timeline strip (1366×768)", () => {
   test.use({ viewport: { width: 1366, height: 768 } });
 
-  test(`founder screenshot: rolled-back build at laptop width (${SHOT_TAG})`, async ({
-    page,
-  }) => {
-    const partId = await seedThreeOpPart(page);
-    await page.goto(`/parts/${partId}`);
-    await expect(page.getByTestId("eval-status")).toHaveText("Solved", {
-      timeout: 30_000,
-    });
-    // The body must be ON SCREEN before the frame, or the A/B pair compares
-    // chrome over an empty grid (the shot's subject is the build, not the grid).
-    await expect
-      .poll(() => distinctCanvasColors(page), { timeout: 30_000 })
-      .toBeGreaterThan(24);
-    await page.getByTestId("rollback-slot-1").click();
-    await expect(featureRow(page, 2)).toHaveAttribute(
-      "data-rolled-back",
-      "true",
-      { timeout: 30_000 },
-    );
-    await expect
-      .poll(() => distinctCanvasColors(page), { timeout: 30_000 })
-      .toBeGreaterThan(24);
-    await page.screenshot({
-      path: `${SCREENSHOT_DIR}/timeline-${SHOT_TAG}-1366.png`,
-    });
-  });
-
   test("the strip stays a usable instrument at laptop width", async ({
     page,
   }) => {
@@ -327,7 +326,7 @@ test.describe("timeline strip (1366×768)", () => {
       path: `${SCREENSHOT_DIR}/timeline-tip-1366.png`,
     });
 
-    await dragStopToSlot(page, 1);
+    await dragStopAfter(page, 1);
     await expect(page.getByTestId("timeline-position")).toHaveText("1 of 2", {
       timeout: 30_000,
     });
@@ -394,7 +393,7 @@ test.describe("the timeline's room and order", () => {
   }) => {
     await seedPlates(page, 3);
     const strip = page.getByTestId("timeline-strip");
-    await expect(strip).toHaveAttribute("data-names", "true");
+    await expect(strip).toBeVisible();
     expect(await order(page)).toEqual(named(1, 2, 3));
 
     // By mouse: the third onto the first. That is not a click on it.
@@ -406,6 +405,9 @@ test.describe("the timeline's room and order", () => {
     await page.mouse.down();
     await page.mouse.move(to.x + to.width / 2, y, { steps: 10 });
     await expect(page.getByTestId("timeline-landing")).toBeVisible();
+    await expect(page.getByTestId("timeline-landing-note")).toHaveText(
+      "Plate 3, to the start",
+    );
     await page.mouse.up();
     await expect.poll(() => order(page)).toEqual(named(3, 1, 2));
     await expect(page.locator("[data-chip][aria-pressed=true]")).toHaveCount(0);
@@ -431,52 +433,83 @@ test.describe("the timeline's room and order", () => {
     await expect.poll(() => order(page)).toEqual(named(1, 3, 2));
   });
 
-  test("too many names become icons, and still roll back every way", async ({
+  test("a part of 60 steps scrolls, with the stop and the selected step in view", async ({
     page,
   }) => {
-    test.setTimeout(240_000);
-    await seedPlates(page, 14);
-    const strip = page.getByTestId("timeline-strip");
-    const position = page.getByTestId("timeline-position");
-    await expect(strip).toHaveAttribute("data-names", "false");
-    await expect(page.getByTestId("timeline-chip-1")).toHaveAttribute(
-      "title",
-      "Plate 1",
-    );
-    const inView = await page.getByTestId("timeline-way").evaluate((way) => ({
-      all: way.scrollWidth,
-      room: way.clientWidth,
-    }));
-    expect(inView.all).toBeLessThanOrEqual(inView.room);
-
+    test.setTimeout(600_000);
+    await seedPlates(page, 60);
+    const way = page.getByTestId("timeline-way");
     const stop = page.getByTestId("timeline-stop");
-    const middle = async (testId: string) => {
-      const box = await page.getByTestId(testId).boundingBox();
-      if (box === null) throw new Error(`${testId} is not drawn`);
-      return { x: box.x + box.width / 2, y: box.y + box.height / 2 };
-    };
-    // By mouse: to the gap after the sixth.
-    const grip = await middle("timeline-stop");
-    const sixth = await middle("timeline-chip-11");
-    await page.mouse.move(grip.x, grip.y);
-    await page.mouse.down();
-    await page.mouse.move(sixth.x + 18, sixth.y, { steps: 12 });
-    await page.mouse.up();
-    await expect(position).toHaveText("6 of 14");
-    await waitForSettled(page);
-    await expect(strip).toHaveAttribute("data-names", "false");
+    const position = page.getByTestId("timeline-position");
+    const scroll = () => way.evaluate((element) => element.scrollLeft);
+    /** Wholly inside the way, and nothing painted over its middle. */
+    const inView = (testId: string) =>
+      page.getByTestId(testId).evaluate((element) => {
+        const box = element.getBoundingClientRect();
+        const room = document
+          .querySelector('[data-testid="timeline-way"]')!
+          .getBoundingClientRect();
+        const at = document.elementFromPoint(
+          box.left + box.width / 2,
+          box.top + box.height / 2,
+        );
+        return (
+          box.left >= room.left - 1 &&
+          box.right <= room.right + 1 &&
+          element.contains(at)
+        );
+      });
+    await expect(position).toHaveText("60 steps");
+    expect(
+      await way.evaluate(
+        (element) => element.scrollWidth - element.clientWidth,
+      ),
+    ).toBeGreaterThan(200);
+    // It opens at the end, where the work is.
+    await expect.poll(scroll).toBeGreaterThan(200);
+    expect(await inView("timeline-chip-119")).toBe(true);
+
+    // The wheel runs along it, and the stop stays on its edge.
+    await way.hover();
+    await page.mouse.wheel(0, -5000);
+    await expect.poll(scroll).toBe(0);
+    expect(await inView("timeline-stop")).toBe(true);
+    await expect(page.getByTestId("timeline-more-right")).toBeAttached();
+    await expect(page.getByTestId("timeline-more-left")).toHaveCount(0);
+
+    // A step picked in the browser comes into view, clear of the stop.
+    for (const index of [119, 1, 61]) {
+      await (await showFeature(page, index)).click();
+      await expect.poll(() => inView(`timeline-chip-${index}`)).toBe(true);
+      expect(await inView("timeline-stop")).toBe(true);
+    }
+
+    // Roll far back: the stop takes the strip with it.
     await stop.focus();
-    await page.keyboard.press("ArrowLeft");
-    await expect(position).toHaveText("5 of 14");
+    await page.keyboard.press("Home");
+    await expect(position).toHaveText("1 of 60");
     await waitForSettled(page);
-    await page.getByTestId("timeline-chip-19").click({ button: "right" });
-    await page.getByTestId("tree-ctx-roll-back").click();
-    await expect(position).toHaveText("10 of 14");
+    await expect.poll(scroll).toBe(0);
+    await (await showFeature(page, 119)).click();
+    await expect.poll(() => inView("timeline-chip-119")).toBe(true);
+    expect(await inView("timeline-stop")).toBe(true);
+
+    // Dragged to the edge, it scrolls on: from the first step to past the 40th.
+    await expect.poll(scroll).toBeGreaterThan(200);
+    const grip = (await stop.boundingBox())!;
+    const room = (await way.boundingBox())!;
+    const y = grip.y + grip.height / 2;
+    await page.mouse.move(grip.x + grip.width / 2, y);
+    await page.mouse.down();
+    await page.mouse.move(room.x + room.width - 120, y, { steps: 12 });
+    await page.mouse.up();
+    await expect(position).toHaveText(/^(4|5)\d of 60$/);
     await waitForSettled(page);
 
-    // A wide window has room for the names again.
-    await page.setViewportSize({ width: 2560, height: 1000 });
-    await expect(strip).toHaveAttribute("data-names", "true");
+    // From a mark's own menu.
+    await page.getByTestId("timeline-chip-99").click({ button: "right" });
+    await page.getByTestId("tree-ctx-roll-back").click();
+    await expect(position).toHaveText("50 of 60");
   });
 
   test("hidden in Settings, a part still rolls back and forward from its tree", async ({
@@ -508,19 +541,22 @@ test.describe("the timeline's room and order", () => {
 test.describe("the timeline by finger", () => {
   test.use({ hasTouch: true, viewport: { width: 1280, height: 800 } });
 
-  test("the stop is dragged, and a gap is tapped", async ({ page }) => {
+  test("the stop is dragged, a tap edits, and a held step rolls forward", async ({
+    page,
+  }) => {
     const partId = await seedThreeOpPart(page);
     await page.goto(`/parts/${partId}`);
     await expect(page.getByTestId("eval-status")).toHaveText("Solved", {
       timeout: 60_000,
     });
-    const box = async (testId: string) => {
-      const at = await page.getByTestId(testId).boundingBox();
-      if (at === null) throw new Error(`${testId} is not drawn`);
-      return { x: at.x + at.width / 2, y: at.y + at.height / 2 };
-    };
-    const from = await box("timeline-stop");
-    const to = await box("rollback-slot-1");
+    // 44 px for a finger, where the screen is one.
+    const coarse = await page.evaluate(
+      () => matchMedia("(pointer: coarse)").matches,
+    );
+    const strip = (await page.getByTestId("timeline-strip").boundingBox())!;
+    expect(strip.height).toBe(coarse ? 44 : 32);
+
+    const { from, to } = await afterMark(page, 1);
     const session = await page.context().newCDPSession(page);
     const touch = (
       type: "touchStart" | "touchMove" | "touchEnd",
@@ -529,7 +565,7 @@ test.describe("the timeline by finger", () => {
     await touch("touchStart", from);
     for (let i = 1; i <= 6; i += 1) {
       await touch("touchMove", {
-        x: from.x + ((to.x - from.x) * i) / 6,
+        x: from.x + ((to - from.x) * i) / 6,
         y: from.y,
       });
     }
@@ -537,7 +573,23 @@ test.describe("the timeline by finger", () => {
     const position = page.getByTestId("timeline-position");
     await expect(position).toHaveText("1 of 2", { timeout: 30_000 });
     await waitForSettled(page);
-    await page.getByTestId("rollback-slot-2").tap();
-    await expect(position).toHaveText("2 of 2", { timeout: 30_000 });
+
+    // A tap edits, as on the feature's row in the browser.
+    const mark = page.getByTestId("timeline-chip-2");
+    await page.getByTestId("timeline-chip-1").tap();
+    await expect(page.getByTestId("extrude-editor")).toBeVisible();
+    await page.getByTestId("in-command-cancel").tap();
+    await expect(page.getByTestId("extrude-editor")).toHaveCount(0);
+
+    // Held for half a second, its menu.
+    const box = (await mark.boundingBox())!;
+    await touch("touchStart", {
+      x: box.x + box.width / 2,
+      y: box.y + box.height / 2,
+    });
+    await page.waitForTimeout(700);
+    await touch("touchEnd");
+    await page.getByTestId("tree-ctx-roll-back").tap();
+    await expect(position).toHaveText("2 steps", { timeout: 30_000 });
   });
 });

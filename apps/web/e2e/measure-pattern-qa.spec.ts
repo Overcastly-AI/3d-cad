@@ -484,13 +484,13 @@ test.describe("pattern — guards & error paths", () => {
     });
 
     // Roll back to after the extrude (slot 1) → the seed box returns (6,000).
-    await page.getByTestId("rollback-slot-1").click();
+    await rollTo(page, 1);
     await expect(page.getByTestId("prop-volume")).toContainText("6,000", {
       timeout: 30_000,
     });
 
     // Roll forward to the tip → the pattern's wider bar comes back.
-    await page.getByTestId("rollback-slot-2").click();
+    await rollTo(page, 2);
     await expect(page.getByTestId("prop-volume")).toContainText("13,200", {
       timeout: 30_000,
     });

@@ -1,5 +1,5 @@
 /**
- * The stop's position and how it moves: dragged, by key, or by pressing a gap.
+ * The stop's position and how it moves: dragged, by key, or by a step button.
  * A position is the index of the last mark that is built, -1 before the first.
  */
 import {
@@ -19,6 +19,8 @@ import { useReducedMotion } from "../../lib/useReducedMotion";
 
 /** A drag this close to an end of the way scrolls it. */
 const EDGE = 28;
+/** Movement (px) that turns a press on the stop into a drag. */
+const DRAG_THRESHOLD = 4;
 
 export function useTravelStop({
   committed,
@@ -26,6 +28,7 @@ export function useTravelStop({
   busy,
   held,
   way,
+  markOf,
   onMove,
   onNotMoved,
 }: {
@@ -36,6 +39,8 @@ export function useTravelStop({
   /** The stop cannot be moved just now. */
   held: boolean;
   way: RefObject<HTMLElement | null>;
+  /** The drawn mark of a feature. */
+  markOf: (id: string) => HTMLElement | undefined;
   onMove: (slot: number) => void;
   /** The feature the stop was dropped after is gone: tell the user. */
   onNotMoved: ((message: string) => void) | undefined;
@@ -58,7 +63,8 @@ export function useTravelStop({
   );
   const [dragging, setDragging] = useState(false);
   const stopRef = useRef<HTMLButtonElement | null>(null);
-  const slotRefs = useRef<(HTMLDivElement | null)[]>([]);
+  /** Where the stop was pressed, and how far that is from its middle. */
+  const grip = useRef<{ at: number; off: number } | null>(null);
   const refocus = useRef(false);
   const wasBusy = useRef(busy);
   const reducedMotion = useReducedMotion();
@@ -72,22 +78,24 @@ export function useTravelStop({
     wasBusy.current = busy;
   }, [busy, setPending]);
 
-  // Moving the stop remounts it in another gap; give it the keyboard back.
+  // Moving the stop moves its element, which loses the keyboard; give it back.
   useEffect(() => {
     if (!refocus.current) return;
     refocus.current = false;
     stopRef.current?.focus();
   }, [slot]);
 
-  // A long build scrolls: keep the stop in reach, and start at the end, where
-  // the work happens.
+  // A long build scrolls. The stop itself is pinned to the edge of the way, so
+  // it is the step before it that is brought into view with it.
+  const before = rows[Math.max(committed, 0)]?.feature.id;
   useEffect(() => {
-    stopRef.current?.scrollIntoView?.({
+    if (before === undefined) return;
+    markOf(before)?.scrollIntoView?.({
       block: "nearest",
       inline: "center",
       behavior: reducedMotion ? "auto" : "smooth",
     });
-  }, [committed, reducedMotion]);
+  }, [before, committed, markOf, reducedMotion]);
 
   const travel = useCallback(
     (next: number) => {
@@ -103,24 +111,37 @@ export function useTravelStop({
     [held, count, rows, committed, onMove, setPending],
   );
 
-  // On the WINDOW, because moving the stop remounts it, and a captured node
-  // that unmounts drops the rest of the drag.
+  // On the WINDOW, because moving the stop moves its element, and a captured
+  // node that is taken out drops the rest of the drag.
   useEffect(() => {
     if (!dragging) return;
     const move = (event: PointerEvent) => {
+      const { at, off } = grip.current ?? { at: event.clientX, off: 0 };
+      if (
+        pendingRef.current === null &&
+        Math.abs(event.clientX - at) < DRAG_THRESHOLD
+      )
+        return;
       const box = way.current?.getBoundingClientRect();
       if (box !== undefined && way.current !== null) {
         if (event.clientX < box.left + EDGE) way.current.scrollLeft -= EDGE;
         if (event.clientX > box.right - EDGE) way.current.scrollLeft += EDGE;
       }
-      // Measured on every move: the way may have scrolled. A gap that was never
-      // laid out is NaN, which is never the nearest.
+      // Where the middle of the stop would be after each step. Measured on every
+      // move: the way may have scrolled. The steps past the stop are pushed
+      // along by it now, and would not be there. A step that was never laid out
+      // is NaN, which is never the nearest.
+      const width = stopRef.current?.offsetWidth ?? 0;
+      const held = pendingRef.current;
+      const now = held === null ? committed : slotAfter(held.id);
       const next = nearestSlotIndex(
-        Array.from({ length: count }, (_, index) => {
-          const rect = slotRefs.current[index]?.getBoundingClientRect();
-          return rect === undefined ? Number.NaN : rect.left + rect.width / 2;
+        rows.map(({ feature }, index) => {
+          const rect = markOf(feature.id)?.getBoundingClientRect();
+          return rect === undefined
+            ? Number.NaN
+            : rect.right - (index > now ? width : 0) + width / 2;
         }),
-        event.clientX,
+        event.clientX - off,
       );
       const after = rows[next];
       if (after !== undefined) setPending(after.feature);
@@ -162,10 +183,10 @@ export function useTravelStop({
   }, [
     dragging,
     committed,
-    count,
     rows,
     slotAfter,
     way,
+    markOf,
     onMove,
     onNotMoved,
     setPending,
@@ -193,14 +214,17 @@ export function useTravelStop({
     slot,
     dragging,
     travel,
-    slotRef: (index: number) => (element: HTMLDivElement | null) => {
-      slotRefs.current[index] = element;
-    },
     stop: {
       ref: stopRef,
       onKeyDown,
       onPointerDown: (event: ReactPointerEvent<HTMLButtonElement>) => {
-        if (!held && event.button === 0) setDragging(true);
+        if (held || event.button !== 0) return;
+        const box = event.currentTarget.getBoundingClientRect();
+        grip.current = {
+          at: event.clientX,
+          off: event.clientX - (box.left + box.width / 2),
+        };
+        setDragging(true);
       },
     },
   };

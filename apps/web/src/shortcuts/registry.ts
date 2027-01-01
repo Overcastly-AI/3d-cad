@@ -331,6 +331,37 @@ export const KEY_REORDER_LATER = "ArrowDown";
 export const KEY_TIMELINE_EARLIER = "ArrowLeft";
 export const KEY_TIMELINE_LATER = "ArrowRight";
 
+/**
+ * Roll the build back and forward a step; with Shift, to the first step and to
+ * the end. No CAD package has a common key for it; these two are free here and
+ * point the way they go. Read through {@link stepKeyTarget} by the timeline.
+ */
+export const KEY_STEP_BACK = "[";
+export const KEY_STEP_FORWARD = "]";
+
+/**
+ * The step a key moves the timeline's stop to, or null when it is not one of
+ * its keys. Steps count from 0, and -1 is before the first.
+ */
+export function stepKeyTarget(
+  event: Pick<
+    KeyboardEvent,
+    "key" | "shiftKey" | "ctrlKey" | "altKey" | "metaKey" | "getModifierState"
+  >,
+  slot: number,
+  count: number,
+): number | null {
+  // Many layouts type a bracket with AltGr, which also reads as Ctrl+Alt.
+  const typed = event.getModifierState("AltGraph");
+  if (event.metaKey || (!typed && (event.ctrlKey || event.altKey))) return null;
+  const toEnd = event.shiftKey || event.key === "{" || event.key === "}";
+  if (event.key === KEY_STEP_BACK || event.key === "{")
+    return toEnd ? 0 : Math.max(slot - 1, 0);
+  if (event.key === KEY_STEP_FORWARD || event.key === "}")
+    return toEnd ? count - 1 : Math.min(slot + 1, count - 1);
+  return null;
+}
+
 /** How the sheet prints an arrow the handler names by its `event.key`. */
 const ARROW_GLYPH: Record<string, string> = {
   ArrowUp: "↑",
@@ -507,6 +538,10 @@ export function shortcutGroups(): ShortcutGroup[] {
         { keys: "Enter", action: "Edit; F2 renames" },
         // The confirm names the dependents itself when there are any.
         { keys: KEY_DELETE, action: "Delete the feature" },
+        {
+          keys: `${KEY_STEP_BACK} ${KEY_STEP_FORWARD}`,
+          action: "Roll back or forward; Shift goes to the end",
+        },
       ],
     },
     {

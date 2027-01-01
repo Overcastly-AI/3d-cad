@@ -152,6 +152,16 @@ export function movableRows(
 }
 
 /**
+ * The steps the timeline marks: no sketch that is under a feature. Nested as if
+ * all were built, so rolling back never adds or takes a step.
+ */
+export function timelineRows(
+  features: readonly FeatureResponse[],
+): FeatureRowPlace[] {
+  return movableRows(featureRows(features, features.length - 1));
+}
+
+/**
  * The build order with row `from` moved to where row `to` is. A feature takes
  * the sketches under it along, so they still sit under it afterwards, and no
  * other row changes its place. It lands directly before or after the target

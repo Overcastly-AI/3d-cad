@@ -242,6 +242,33 @@ describe("derivePartBuild — the travel stop", () => {
     expect(bodyStatusReadout(build).status).toBe("rolled-back");
   });
 
+  it("counts the steps the timeline shows, not the sketches under them", () => {
+    const tree = makeTree(["Sketch1", "Base", "Sketch2", "Boss"], {
+      rollbackFeatureId: "f2",
+    });
+    for (const [at, sketch] of [
+      [1, "f1"],
+      [3, "f3"],
+    ] as const)
+      tree.features[at]!.feature = {
+        type: "extrude",
+        version: 1,
+        params: {
+          profile: { kind: "feature_ref", feature_id: sketch },
+          distance: 5,
+        },
+      } as unknown as (typeof tree.features)[number]["feature"];
+    const build = makeBuild({
+      tree,
+      part: makePart(3),
+      evaluation: makeEvaluation(["ok", "ok"], { treeVersion: 3 }),
+    });
+    expect(build.rolledBack.map((f) => f.name)).toEqual(["Sketch2", "Boss"]);
+    expect(build.stepsPastStop).toBe(1);
+    expect(bodyStatusReadout(build).detail).toContain("1 feature excluded");
+    expect(exportGate(build).notice).toContain("1 feature excluded");
+  });
+
   it("does not treat the tip as a rollback", () => {
     expect(cleanCube().rolledBack).toEqual([]);
     expect(cleanCube().scope).toBe("whole");

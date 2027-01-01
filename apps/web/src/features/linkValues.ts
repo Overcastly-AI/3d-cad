@@ -8,7 +8,7 @@ import { inContextLinks } from "../sketch/project";
  * these.
  */
 export function linkValues(
-  features: FeatureTreeResponse["features"],
+  features: Readonly<FeatureTreeResponse["features"]>,
 ): string | null {
   const values = features.flatMap(({ id, feature }) =>
     feature.type === "sketch"

@@ -112,6 +112,12 @@ describe("SettingsSheet", () => {
     expect(usePreferencesStore.getState().show_timeline).toBe(false);
   });
 
+  it("keeps the part before a step out of the view", () => {
+    render(<SettingsSheet />);
+    fireEvent.click(screen.getByTestId("settings-step-shape-off"));
+    expect(usePreferencesStore.getState().show_step_shape).toBe(false);
+  });
+
   it("lists every component by itself", () => {
     render(<SettingsSheet />);
     fireEvent.click(screen.getByTestId("settings-grouping-off"));
