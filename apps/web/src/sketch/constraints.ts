@@ -84,8 +84,8 @@ export type ConstraintAction =
  * reuse H/V/D/R/X/C already lean on). The size/shape trio the 3b slice left
  * free: **E** equal (=), **S** symmetric (⟷ about an axis), **O** cOncentric
  * (◎) — E/S initial their verb; O takes coNcentric's stressed letter (C is
- * already coincident). None of E/S/O is a draw tool (tools are L/R/C/A), so
- * they only ever read as constraint verbs.
+ * already coincident). S and O are also the Spline and Slot tools' keys, when
+ * nothing is selected.
  *
  * SKETCH-VOCAB-1's five late verbs join on the same rules: **A** angle and
  * **M** midpoint initial their verb; **I** takes collInear's first free letter

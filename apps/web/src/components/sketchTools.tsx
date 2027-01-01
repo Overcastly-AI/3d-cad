@@ -15,6 +15,7 @@ import {
   PointIcon,
   ProjectIcon,
   RectIcon,
+  SlotIcon,
   SplineIcon,
   TrimIcon,
 } from "@loft/design";
@@ -51,6 +52,13 @@ export const DRAW_TOOLS: readonly ToolRow[] = [
     label: "Center rectangle",
     name: "Center rectangle tool: click the center, then a corner; it stays centered when a size changes",
     icon: <CenterRectIcon />,
+  },
+  {
+    tool: "slot",
+    label: "Slot",
+    keyHint: "O",
+    name: "Slot tool (O): click one center, then the other, then the width",
+    icon: <SlotIcon />,
   },
   {
     tool: "circle",

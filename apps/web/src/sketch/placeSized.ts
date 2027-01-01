@@ -20,6 +20,8 @@ import { chainAngleReference, withoutRedundantClosing } from "./lineChain";
 import { originIdentity } from "./originName";
 import { typedJoin } from "./pointEntry";
 import { axisInferenceHint, inferredAxisConstraints } from "./snap";
+import { slotSidePoint, slotWidthAt } from "./slot";
+import { typedSpan } from "./slotStep";
 import { useSketchStore } from "./store";
 
 export function placeSized(
@@ -30,6 +32,7 @@ export function placeSized(
   const shape = drawShapeOf(state.tool);
   const from = state.pending[0];
   if (shape === null || from === undefined) return;
+  if (shape === "slot") return placeSlotSized(values, expressions);
   // The same reference `placeAt` gives the drawn draft, found before the
   // click spends the chain's joint anchor.
   const reference = chainAngleReference(
@@ -94,6 +97,46 @@ export function placeSized(
   // segment's side is where the hand is, not the end just typed.
   if (shape === "line" && aimRaw !== null) {
     useSketchStore.getState().aim(aimRaw, aimToleranceMm, {
+      suppressed: snapSuppressed,
+      axisLock,
+    });
+  }
+}
+
+/**
+ * A slot's typed step: the center line's length and angle put the second
+ * center down and are kept for the slot (`slotSpan`); the width finishes it.
+ * An empty box takes the size the pointer shows.
+ */
+function placeSlotSized(
+  values: DrawDimensionValues,
+  expressions: DrawDimensionExpressions,
+): void {
+  const store = useSketchStore.getState;
+  const { pending, cursor, aimRaw, aimToleranceMm, snapSuppressed, axisLock } =
+    store();
+  const [from, second] = pending;
+  if (from === undefined) return;
+  const pointer = cursor ?? second ?? from;
+  const exactly = { suppressed: true, axisLock: false };
+  if (second === undefined) {
+    const to = resizedTo("slot", from, pointer, values);
+    store().placeAt(store().aim(to, 0, exactly));
+    if (store().pending.length > 1) {
+      useSketchStore.setState({
+        slotSpan: typedSpan(from, to, values, expressions, snapSuppressed),
+      });
+    }
+  } else {
+    const width = values.width ?? slotWidthAt(from, second, pointer);
+    const side = slotSidePoint(from, second, pointer, width);
+    store().placeAt(store().aim(side, 0, exactly));
+    store().commitDrawDimensions(values, expressions);
+  }
+  // Back to the pointer, which has not moved: the width follows the hand.
+  useSketchStore.setState({ snapSuppressed, axisLock });
+  if (aimRaw !== null) {
+    store().aim(aimRaw, aimToleranceMm, {
       suppressed: snapSuppressed,
       axisLock,
     });

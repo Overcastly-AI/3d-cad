@@ -10,7 +10,9 @@
 import { MM_PER_UNIT, type LengthUnit } from "@loft/design";
 import type { components } from "@loft/ts-client/gateway";
 
+import type { SketchConstraint } from "./constraints";
 import { isDatumId } from "./datum";
+import { joinedPoints } from "./endpointTangent";
 import { namedPoints, type PointName, type SketchPick } from "./pick";
 import { isProjected } from "./project";
 import type { Point2D } from "./plane";
@@ -50,6 +52,7 @@ const PLACING_TOOLS: ReadonlySet<SketchTool> = new Set<SketchTool>([
   "line",
   "rect",
   "center_rect",
+  "slot",
   "circle",
 ]);
 
@@ -58,7 +61,7 @@ const PLACING_TOOLS: ReadonlySet<SketchTool> = new Set<SketchTool>([
  *
  *  - PLACING: a point-placing tool is live. Its first point always; the next
  *    point of an arc or spline too. A rectangle's or circle's second point is
- *    its SIZE, and a line's is its next segment's length and angle: the
+ *    its SIZE (a slot's second and third), and a line's is its next segment's length and angle: the
  *    draw-time size cells own those (FB-16), so they are not offered here.
  *  - MOVING: the Select tool holds exactly one point pick that is not the
  *    sketch's own frame nor projected geometry. The cells open on that point.
@@ -178,6 +181,44 @@ export function withNamedPointAt(
       };
     }
   }
+}
+
+/**
+ * The sketch with a typed point, and every point joined to it, at `to`; null
+ * when the point cannot move. The joint goes as one: moved alone, one end is
+ * outvoted by the ends still at the old place, and the solve puts it back (a
+ * slot's end, whose arc is tied to its center line). Projected geometry and the
+ * sketch's own frame stay where they are.
+ */
+export function withJointAt(
+  entities: readonly SketchEntity[],
+  constraints: readonly SketchConstraint[],
+  target: EntityPointRef,
+  to: Point2D,
+): SketchEntity[] | null {
+  const byId = new Map(entities.map((entity) => [entity.id, entity]));
+  const seen = new Set<string>();
+  const queue = [target];
+  let moved = false;
+  for (let ref = queue.pop(); ref !== undefined; ref = queue.pop()) {
+    const { entity: id, point } = ref;
+    if (seen.has(`${id}.${point}`)) continue;
+    seen.add(`${id}.${point}`);
+    const entity = byId.get(id);
+    if (entity === undefined || isProjected(entity) || isDatumId(id)) continue;
+    const next = withNamedPointAt(entity, point, to);
+    if (next === null) continue;
+    byId.set(id, next);
+    moved = true;
+    for (const constraint of constraints) {
+      const joint = joinedPoints(constraint);
+      if (joint === null) continue;
+      const [a, b] = joint;
+      if (a.entity === id && a.point === point) queue.push(b);
+      if (b.entity === id && b.point === point) queue.push(a);
+    }
+  }
+  return moved ? entities.map((entity) => byId.get(entity.id) ?? entity) : null;
 }
 
 export interface GridStepOption {

@@ -66,8 +66,8 @@ import {
 import { ValueField } from "../components/ValueField";
 import { useGlobalKeys } from "../lib/modalGate";
 import {
-  drawDimensionFields,
   drawShapeOf,
+  liveSize,
   type DrawDimensionField,
   type DrawDimensionKey,
 } from "../sketch/drawDimensions";
@@ -118,7 +118,8 @@ function tagTransform(from: Point2D, to: Point2D): string {
 
 /**
  * The gesture whose size box takes typing MID-DRAG, as an identity, or null:
- * a rectangle, circle or line with its first point down.
+ * a rectangle, circle or line with its first point down, or a slot with its
+ * first (the center line) or its second (the width).
  *
  * The LINE is one of these at EVERY segment (BENCH-12 shaft note 1): the
  * rubber band's L / ∠ cells take `10 Tab 90 Enter` for the first segment and
@@ -132,11 +133,10 @@ function dragSizing(
   >,
 ): string | null {
   if (state.mode !== "draw" || state.pointEntry !== null) return null;
-  if (state.dimensionEdit !== null || state.pending.length !== 1) return null;
-  const shape = drawShapeOf(state.tool);
-  const from = state.pending[0];
-  if (shape === null || from === undefined) return null;
-  return `live:${shape}:${from.x},${from.y}`;
+  if (state.dimensionEdit !== null) return null;
+  if (liveSize(state.tool, state.pending, null) === null) return null;
+  const points = state.pending.map(({ x, y }) => `${x},${y}`);
+  return `live:${drawShapeOf(state.tool)}:${points.join(":")}`;
 }
 
 /** The size box's typed text, put in force; null when nothing is typed. */
@@ -158,6 +158,8 @@ export function placeDrawn(point: Point2D, chain?: boolean): void {
 interface TagState {
   from: Point2D;
   to: Point2D;
+  /** Where the rail hangs, pushed away from `off`; absent: at `to`. */
+  hang?: { off: Point2D; at: Point2D };
   fields: DrawDimensionField[];
   /** Armed = the shape is drawn and the cells take typing. */
   armed: boolean;
@@ -226,6 +228,17 @@ export function DrawDimensionTag({ basis }: { basis: PlaneBasis }) {
       return {
         from: draft.from,
         to: draft.to,
+        ...(draft.at === undefined
+          ? {}
+          : {
+              hang: {
+                off: {
+                  x: (draft.from.x + draft.to.x) / 2,
+                  y: (draft.from.y + draft.to.y) / 2,
+                },
+                at: draft.at,
+              },
+            }),
         fields: draft.fields,
         armed: true,
       };
@@ -233,16 +246,14 @@ export function DrawDimensionTag({ basis }: { basis: PlaneBasis }) {
     // Typed X / Y cells own the next point (G2): the live size of a rubber
     // band that is about to be REPLACED by a typed point is not news.
     if (typingPoint) return null;
-    const shape = drawShapeOf(tool);
-    const from = pending[0];
-    if (shape === null || from === undefined || cursor === null) return null;
-    if (pending.length !== 1) return null;
-    const fields = drawDimensionFields(shape, from, cursor, [], angleFrom);
+    if (cursor === null) return null;
+    const live = liveSize(tool, pending, cursor, angleFrom);
+    if (live === null) return null;
     // Nothing to say about a zero-size rubber band, unless it is being typed.
-    if (!typingLive && fields.every((field) => field.measured === 0)) {
+    if (!typingLive && live.fields.every((field) => field.measured === 0)) {
       return null;
     }
-    return { from, to: cursor, fields, armed: false };
+    return { ...live, armed: false };
   }, [draft, typingPoint, tool, pending, cursor, typingLive, angleFrom]);
 
   const armed = state?.armed === true;
@@ -381,11 +392,7 @@ export function DrawDimensionTag({ basis }: { basis: PlaneBasis }) {
       const fields =
         live !== null
           ? live.fields
-          : drawDimensionFields(
-              drawShapeOf(store.tool) ?? "rect",
-              store.pending[0] as Point2D,
-              store.cursor ?? (store.pending[0] as Point2D),
-            );
+          : (liveSize(store.tool, store.pending, store.cursor)?.fields ?? []);
       const firstKey = fields[0]?.key;
       if (firstKey === undefined) return;
       // Cells in the DOM that belong to an EARLIER draft (the render has not
@@ -488,6 +495,7 @@ export function DrawDimensionTag({ basis }: { basis: PlaneBasis }) {
   if (state === null) return null;
 
   const { from, to, fields } = state;
+  const { off, at } = state.hang ?? { off: from, at: to };
   const cellErrors = errors.draft === draftKey ? errors.byKey : {};
   const firstError = fields
     .map((field) => cellErrors[field.key])
@@ -606,11 +614,11 @@ export function DrawDimensionTag({ basis }: { basis: PlaneBasis }) {
         <AngleCallout from={from} to={to} reference={reference} basis={basis} />
       ) : null}
       <Html
-        position={planeToWorld(basis, to)}
+        position={planeToWorld(basis, at)}
         zIndexRange={DIMENSION_TAG_Z_RANGE}
         style={{ pointerEvents: "none" }}
       >
-        <div style={{ transform: tagTransform(from, to) }}>
+        <div style={{ transform: tagTransform(off, at) }}>
           <div
             key={draftKey}
             role={editable ? "group" : undefined}

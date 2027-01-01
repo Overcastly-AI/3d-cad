@@ -55,12 +55,13 @@
  */
 import { centerRectTies, DIAGONALS, oppositeCorner } from "./centerRect";
 import type { Point2D } from "./plane";
+import { SLOT, slotEntities, slotTies, slotWidthAt } from "./slot";
 import { rectangleCorners, type SketchEntity, type SketchTool } from "./tools";
 import type { SketchConstraint } from "./constraints";
 import { DATUM_X_AXIS_ID } from "./datum";
 
 /** The shapes whose size is offered at draw time. */
-export type DrawShape = "rect" | "center_rect" | "line" | "circle";
+export type DrawShape = "rect" | "center_rect" | "slot" | "line" | "circle";
 
 /** Which measurement a cell drives. */
 export type DrawDimensionKey =
@@ -99,6 +100,8 @@ export function drawShapeOf(tool: SketchTool): DrawShape | null {
       return "rect";
     case "center_rect":
       return "center_rect";
+    case "slot":
+      return "slot";
     case "line":
       return "line";
     case "circle":
@@ -124,7 +127,9 @@ export interface DrawDimensionField {
    * dragged (nothing has an id until the gesture commits).
    */
   entity: string | null;
-  kind: "distance" | "diameter" | "angle";
+  kind: "distance" | "diameter" | "angle" | "gap";
+  /** A `gap` cell's other line: it measures from there to `entity`. */
+  across?: string;
   /** The angle cell's reference line; absent on every other cell. */
   reference?: AngleReference;
 }
@@ -193,12 +198,15 @@ export function drawDimensionFields(
         },
       ];
     }
+    // A slot's center line is typed as a line is, and then its width
+    // ({@link slotWidthField}).
+    case "slot":
     case "line":
       return [
         {
           key: "length",
           label: "L",
-          name: "Length",
+          name: shape === "slot" ? "Center distance" : "Length",
           measured: distance(from, to),
           entity: ids[0] ?? null,
           kind: "distance",
@@ -225,6 +233,62 @@ export function drawDimensionFields(
         },
       ];
   }
+}
+
+/** A slot's width cell: from one side to the other, once they are drawn. */
+export function slotWidthField(
+  measured: number,
+  ids: readonly string[] = [],
+): DrawDimensionField {
+  const across = ids[SLOT.left];
+  return {
+    key: "width",
+    label: "W",
+    name: "Width",
+    measured,
+    entity: ids[SLOT.right] ?? null,
+    kind: "gap",
+    ...(across === undefined ? {} : { across }),
+  };
+}
+
+/** The rubber band's size box: what it reads, and the two points it is of. */
+export interface LiveSize {
+  from: Point2D;
+  to: Point2D;
+  fields: DrawDimensionField[];
+}
+
+/**
+ * The size box of the gesture in hand, or null where the next point is not a
+ * size. Every shape has one, after its first point; a slot has two, its center
+ * line's and then its width's, which hangs clear of the center line.
+ */
+export function liveSize(
+  tool: SketchTool,
+  pending: readonly Point2D[],
+  cursor: Point2D | null,
+  reference: AngleReference = X_AXIS_REFERENCE,
+): LiveSize | null {
+  const shape = drawShapeOf(tool);
+  const [from, second] = pending;
+  if (shape === null || from === undefined) return null;
+  if (second === undefined) {
+    const to = cursor ?? from;
+    return {
+      from,
+      to,
+      fields: drawDimensionFields(shape, from, to, [], reference),
+    };
+  }
+  if (shape !== "slot") return null;
+  const to = cursor ?? second;
+  const width = slotWidthAt(from, second, to);
+  return {
+    from: { x: (from.x + second.x) / 2, y: (from.y + second.y) / 2 },
+    to,
+    fields: [slotWidthField(width)],
+  };
 }
 
 /**
@@ -304,6 +368,7 @@ export function resizedTo(
         y: from.y + across(values.height, to.y - from.y),
       };
     }
+    case "slot":
     case "line":
       if (values.angle !== undefined) {
         return turnedFrom(
@@ -364,6 +429,26 @@ export function resizeDrawn(
       });
       break;
     }
+    case "slot": {
+      // The width as typed, or as it stands: an end arc is half of it.
+      const arc = entities.find((entity) => entity.id === ids[SLOT.far]);
+      const drawn =
+        arc?.kind === "arc" ? 2 * distance(arc.center, arc.start) : 0;
+      const width = values.width ?? drawn;
+      for (const next of slotEntities(from, end, width, (i) => ids[i] ?? "")) {
+        // (Spread over the old one, which may have been made construction.)
+        patch.set(
+          next.id,
+          (entity) =>
+            ({
+              ...entity,
+              ...next,
+              construction: entity.construction,
+            }) as SketchEntity,
+        );
+      }
+      break;
+    }
     case "line": {
       const id = ids[0];
       if (id !== undefined) {
@@ -406,6 +491,8 @@ export function shapeRigidity(
       return rectangleRigidity(ids);
     case "center_rect":
       return [...rectangleRigidity(ids), ...centerRectTies(ids)];
+    case "slot":
+      return slotTies(ids);
     default:
       return [];
   }
@@ -477,6 +564,18 @@ export function drawDimensionConstraints(
         a: (field.reference ?? X_AXIS_REFERENCE).entity,
         b: field.entity as string,
         value_deg: values[field.key] as number,
+        ...formula,
+      });
+      continue;
+    }
+    if (field.kind === "gap") {
+      // Two parallel sides, measured as Fusion and SolidWorks do: from an end
+      // of one to the other.
+      constraints.push({
+        kind: "point_line_distance",
+        point: { entity: field.across as string, point: "start" },
+        line: field.entity as string,
+        value_mm: values[field.key] as number,
         ...formula,
       });
       continue;

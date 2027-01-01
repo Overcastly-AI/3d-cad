@@ -64,7 +64,7 @@ import {
 } from "./dimensionPick";
 import { reconcileEditedConstraints } from "./reconcileEdit";
 import type { OverlayEdge } from "../api/measure";
-import { isProjected, type SketchProjectionStatus } from "./project";
+import { type SketchProjectionStatus } from "./project";
 import { breakLinkTransition, projectEdgeTransition } from "./projectActions";
 import { axisInferenceHint } from "./snap";
 import { toggleCornerPick, type CornerOp } from "./corner";
@@ -97,7 +97,9 @@ import {
 } from "./history";
 import { mirrorAxisFor, toggleMirrorTarget, type MirrorAxis } from "./mirror";
 import { originIdentity, originSnapOf } from "./originName";
-import { typedJoin, withNamedPointAt } from "./pointEntry";
+import { slotStep, type SlotSpan } from "./slotStep";
+import { withGroundedJoins } from "./groundedJoins";
+import { typedJoin, withJointAt } from "./pointEntry";
 import type { DatumPlaneName, Point2D, SketchPlaneSpec } from "./plane";
 import { nextRequestNonce } from "./requestNonce";
 import { withLastCommand } from "./lastSketchCommand";
@@ -111,7 +113,6 @@ import {
 } from "./pick";
 import {
   inferredAxisConstraints,
-  inferredCoincidents,
   resolveSnap,
   snapAnchorOf,
   type SnapAnchor,
@@ -151,6 +152,8 @@ export interface DrawDimensionDraft {
   /** The gesture's two points (plane mm) — the frame a retyped value rebuilds in. */
   from: Point2D;
   to: Point2D;
+  /** Where the cells hang, when not at `to`: a slot's third click. */
+  at?: Point2D;
   fields: DrawDimensionField[];
   /**
    * The placement that emitted the shape was TYPED (G2 X / Y cells), so its
@@ -312,6 +315,8 @@ export interface SketchState {
    * the drawing gesture (a new placement, a tool change, Escape, exit).
    */
   drawDimension: DrawDimensionDraft | null;
+  /** What an open slot's first two clicks said; read while it has both. */
+  slotSpan: SlotSpan | null;
   /**
    * The typed X / Y cells (helical-gear gap G2), or null. `anchor` is where
    * they hang and the value an empty cell keeps; `target` is the point they
@@ -667,6 +672,7 @@ const INITIAL = {
   chainStart: null,
   chainIds: [],
   snapAnchors: [],
+  slotSpan: null,
   entities: [],
   constraints: [],
   userConstrained: false,
@@ -753,13 +759,17 @@ function resolveAim(
     entities: state.entities,
     // The placement anchor: the last point of the open sequence, which tangent,
     // perpendicular and the axis lock are relative to.
-    from: state.pending[state.pending.length - 1] ?? null,
+    // (A slot's third click is its width, relative to neither.)
+    from:
+      state.tool === "slot" && state.pending.length > 1
+        ? null
+        : (state.pending[state.pending.length - 1] ?? null),
     toleranceMm,
     gridStepMm: state.snapEnabled ? state.snapStepMm : 0,
     suppressed: modifiers.suppressed,
     axisLock: modifiers.axisLock,
     entitySnap: placing,
-    axisSnap: state.tool === "line",
+    axisSnap: state.tool === "line" || state.tool === "slot",
     // The plane's own frame, named by what its zero IS, and the center of the
     // face it sits on (`sketch/origin.ts`).
     originSnap: placing ? originSnapOf(state.plane) : null,
@@ -905,6 +915,7 @@ const createSketchState = (
   },
 
   placeAt: (point, chain) => {
+    if (get().tool === "slot") return set((state) => slotStep(state, point));
     const {
       tool,
       pending,
@@ -944,23 +955,16 @@ const createSketchState = (
       chainIds,
     );
 
-    const inferred = drawn
-      ? inferredCoincidents(anchors, result.entities, constraints)
-      : [];
-    const placed = drawn ? [...entities, ...result.entities] : entities;
-    // Snapping to the plane's zero references a datum that may not be in the
-    // buffer yet; grounding it here is the same call `applyConstraint` makes,
-    // so the origin is materialised and PINNED by exactly one code path.
-    // Without the pin a coincident to the origin is satisfiable by moving the
-    // origin, which would take the sketch's zero with it.
-    const grounded =
-      inferred.length === 0
-        ? null
-        : groundDatums(
-            placed,
-            inferred.flatMap(constraintEntityRefs),
-            datumFrame(datumFrameHalfMm),
-          );
+    /** The snap's inferred coincidents, with any datum they had to ground. */
+    const joins = drawn
+      ? withGroundedJoins(
+          anchors,
+          result.entities,
+          entities,
+          constraints,
+          datumFrameHalfMm,
+        )
+      : { entities, added: [] };
 
     // A new placement supersedes the last shape's size cells. A size typed
     // there is committed before this runs (`placeDrawn`).
@@ -1003,20 +1007,17 @@ const createSketchState = (
           [...constraints, ...rigidity],
         )
       : [];
-    /** The snap's inferred coincidents plus whatever datum they had to ground. */
-    const authored =
-      grounded === null ? [] : [...inferred, ...grounded.constraints];
     set({
       // Anchors cashed in, carried to the next click, or a chain's joint.
       ...next,
       nextIdIndex: result.nextIdIndex,
-      entities: grounded?.entities ?? placed,
+      entities: joins.entities,
       // In order: what the shape IS (RECT-1), how it was drawn (SNAP-5), what
       // it joins (SNAP-3), then the datum pins, which are bookkeeping.
       constraints:
-        rigidity.length + axis.length + authored.length === 0
+        rigidity.length + axis.length + joins.added.length === 0
           ? constraints
-          : [...constraints, ...rigidity, ...axis, ...authored],
+          : [...constraints, ...rigidity, ...axis, ...joins.added],
       // `userConstrained` is deliberately NOT set by any of the three authors:
       // the user drew and aimed, and asked for no relation. Setting it would
       // retire the unsaved-work exit confirm too early (see the field).
@@ -1122,16 +1123,9 @@ const createSketchState = (
       }
       return;
     }
-    const { entities, revision } = get();
-    let moved = false;
-    const next = entities.map((entity) => {
-      if (entity.id !== target.entity || isProjected(entity)) return entity;
-      const updated = withNamedPointAt(entity, target.point, at);
-      if (updated === null) return entity;
-      moved = true;
-      return updated;
-    });
-    if (!moved) return;
+    const { entities, constraints, revision } = get();
+    const next = withJointAt(entities, constraints, target, at);
+    if (next === null) return;
     set({ entities: next, revision: revision + 1, hint: null });
   },
 
@@ -1153,29 +1147,19 @@ const createSketchState = (
     // The spline's own commit gesture (Enter / double-click) is the other way a
     // sequence emits geometry, so it cashes its anchors in through the SAME
     // inference — a fit point snapped onto a corner stays on that corner.
-    const inferred = inferredCoincidents(
+    const joins = withGroundedJoins(
       snapAnchors,
       result.entities,
+      entities,
       constraints,
+      datumFrameHalfMm,
     );
-    const placed = [...entities, ...result.entities];
-    const grounded =
-      inferred.length === 0
-        ? null
-        : groundDatums(
-            placed,
-            inferred.flatMap(constraintEntityRefs),
-            datumFrame(datumFrameHalfMm),
-          );
     set({
       pending: result.pending,
       snapAnchors: [],
       nextIdIndex: result.nextIdIndex,
-      entities: grounded?.entities ?? placed,
-      constraints:
-        grounded === null
-          ? constraints
-          : [...constraints, ...inferred, ...grounded.constraints],
+      entities: joins.entities,
+      constraints: [...constraints, ...joins.added],
       revision: revision + 1,
     });
   },

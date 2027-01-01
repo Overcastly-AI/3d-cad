@@ -391,7 +391,6 @@ function DatumSheet({
 function PointerCatcher({ basis }: { basis: PlaneBasis }) {
   const setCursor = useSketchStore((state) => state.setCursor);
   const aim = useSketchStore((state) => state.aim);
-  const placeAt = useSketchStore((state) => state.placeAt);
   const selectAt = useSketchStore((state) => state.selectAt);
   const setHoverPick = useSketchStore((state) => state.setHoverPick);
   const invalidate = useThree((state) => state.invalidate);
@@ -690,7 +689,7 @@ function PointerCatcher({ basis }: { basis: PlaneBasis }) {
             target !== null && target.kind === "entity" ? target.id : null,
           );
         } else {
-          placeAt(aimAt(e));
+          placeDrawn(aimAt(e)); // a size typed for this step goes first
         }
         invalidate();
       }}

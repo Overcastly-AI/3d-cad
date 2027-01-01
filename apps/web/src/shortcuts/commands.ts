@@ -494,6 +494,12 @@ export const SKETCH_COMMANDS: Record<SketchCommandId, CommandSpec> = {
     "box",
     "square",
   ]),
+  "tool-slot": tool("slot", "Slot", [
+    "center to center slot",
+    "straight slot",
+    "obround",
+    "slotted hole",
+  ]),
   "tool-circle": tool("circle", "Circle", ["center diameter circle", "round"]),
   "tool-arc": tool("arc", "Arc", ["3 point arc", "curve"]),
   "tool-spline": tool("spline", "Spline", [

@@ -12,6 +12,7 @@ import type { components } from "@loft/ts-client/gateway";
 
 import { centerRectFrame, oppositeCorner } from "./centerRect";
 import type { Point2D } from "./plane";
+import { SLOT_ENTITIES, slotEntities, slotWidthAt } from "./slot";
 
 export type SketchEntity =
   components["schemas"]["SketchParamsV1"]["entities"][number];
@@ -22,6 +23,7 @@ export type SketchTool =
   | "line"
   | "rect"
   | "center_rect"
+  | "slot"
   | "circle"
   | "arc"
   | "spline"
@@ -59,6 +61,9 @@ export type SketchTool =
  * constraint verb, a modelling or global key, nor a chord's letter (Y and Z
  * are redo/undo under Ctrl, and Q is what the suites press as "an undeclared
  * key").
+ *
+ * Slot takes O, the shape of its ends, on Spline's terms: with nothing selected
+ * O arms it, and with a selection it stays the Concentric verb.
  */
 export const TOOL_SHORTCUTS: Readonly<Record<string, SketchTool>> = {
   l: "line",
@@ -74,6 +79,7 @@ export const TOOL_SHORTCUTS: Readonly<Record<string, SketchTool>> = {
   b: "chamfer",
   p: "project",
   w: "point",
+  o: "slot",
 };
 
 /**
@@ -89,6 +95,7 @@ export function placesPoints(tool: SketchTool): boolean {
     case "line":
     case "rect":
     case "center_rect":
+    case "slot":
     case "circle":
     case "arc":
     case "spline":
@@ -114,7 +121,7 @@ export function placesPoints(tool: SketchTool): boolean {
  * commit the second point) and they are the only sane gesture on touch, where
  * the finger that would drag is also the finger that pans.
  *
- * Only the TWO-point tools qualify. An arc takes three points, so a drag can
+ * Only the TWO-point tools qualify. An arc or a slot takes three, so a drag can
  * only ever place two of them and the release would leave the gesture half
  * done; a spline is an open sequence with no release to speak of. Both keep
  * click-then-click alone — no half-drag that ends somewhere the user didn't
@@ -238,6 +245,26 @@ export function placePoint(
         pending: [],
         entities: centerRectangle(center, point, nextIdIndex),
         nextIdIndex: nextIdIndex + 7,
+      };
+    }
+    case "slot": {
+      // First center, second center, then a point on the side: the width.
+      const [from, to] = pending;
+      if (from === undefined) return keep([point], nextIdIndex);
+      if (to === undefined) {
+        return distance(from, point) < DEGENERATE_MM
+          ? keep(pending, nextIdIndex)
+          : keep([from, point], nextIdIndex);
+      }
+      const width = slotWidthAt(from, to, point);
+      const entities = slotEntities(from, to, width, (offset) =>
+        entityId(nextIdIndex + offset),
+      );
+      if (entities.length === 0) return keep(pending, nextIdIndex);
+      return {
+        pending: [],
+        entities,
+        nextIdIndex: nextIdIndex + SLOT_ENTITIES,
       };
     }
     case "circle": {
@@ -458,6 +485,28 @@ export function previewEntities(
         ...entity,
         id: `preview-${i}`,
       }));
+    }
+    case "slot": {
+      const [from, to] = pending;
+      if (from === undefined) return [];
+      const width = to === undefined ? 0 : slotWidthAt(from, to, cursor);
+      const slot = slotEntities(
+        from,
+        to ?? cursor,
+        width,
+        (offset) => `preview-${offset}`,
+      );
+      if (slot.length > 0) return slot;
+      // No width yet: the center line alone.
+      return [
+        {
+          id: "preview",
+          kind: "line",
+          start: from,
+          end: to ?? cursor,
+          construction: true,
+        },
+      ];
     }
     case "circle": {
       const [center] = pending;

@@ -39,7 +39,18 @@ export function witnessPositions(
   // The angle cell has its own callout, up for as long as the box is
   // (`AngleCallout`).
   if (field.reference !== undefined) return new Float32Array(0);
-  if (entity.kind === "line") {
+  if (field.kind === "gap") {
+    // Straight across, from the middle of one side to the middle of the other.
+    const other = entities.find((e) => e.id === field.across);
+    if (entity.kind !== "line" || other?.kind !== "line") {
+      return new Float32Array(0);
+    }
+    const middle = ({ start, end }: { start: Point2D; end: Point2D }) => ({
+      x: (start.x + end.x) / 2,
+      y: (start.y + end.y) / 2,
+    });
+    segments = [[middle(entity), middle(other)]];
+  } else if (entity.kind === "line") {
     segments = dimensionWitness(
       entity.start,
       entity.end,

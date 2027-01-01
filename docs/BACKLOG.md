@@ -658,7 +658,8 @@ without work.
 - HOLE-OWNER-NO-MULTIBODY-FIXTURE (HOLE-ACTIVE-BODY, fixed): only `test_hole_owner_body.py` covers the owner path.
 - HOLE-POSITION-EXPR-CLASH: a hole with both a /position/x formula and face_x/y lets face_x/y silently win.
 - HOLE-FACE-NORMAL-CHANGE: a hole keeps its old frame when its face's normal changes.
-- SKETCH-SLOT: the sketcher has no slot tool (BENCH-3, 2a).
+- SKETCH-SLOT-OVERALL: the Slot tool has no end-to-end mode. It needs a point-on-arc constraint on the wire (planegcs has `point_on_arc`).
+- SKETCH-SLOT-GLYPHS: the equal and tangent marks of a small slot print over each other at its far end.
 - HOLE-ON-CYLINDER: Hole ignores a click on a round face without a word, so a tapped hole in a boss is a plane, a sketch and a cut (BENCH-3, 2a).
 - POINT-ON-AXIS: Coincident with a point and a sketch axis does nothing and says nothing (BENCH-3, 2a).
 - FLANGE-MULTI-EDGE: Edge Flange takes one edge and Corner Relief one corner, eight commands for a tray (BENCH-3, 2b).

@@ -49,6 +49,16 @@ export const CenterRectIcon = (p: IconProps) => (
   </Icon>
 );
 
+/** Slot: two round ends about a center line. */
+export const SlotIcon = (p: IconProps) => (
+  <Icon {...p}>
+    <path d="M8 7.5 H16 A4.5 4.5 0 0 1 16 16.5 H8 A4.5 4.5 0 0 1 8 7.5 Z" />
+    <path d="M8 12 H16" strokeWidth={1} />
+    <Node cx={8} cy={12} />
+    <Node cx={16} cy={12} />
+  </Icon>
+);
+
 /** Flat pattern — a cut blank with a dashed fold line down the middle (the
  * sheet-metal unfold: the shop's flat cut, scored where it bends). */
 export const FlatPatternIcon = (p: IconProps) => (
