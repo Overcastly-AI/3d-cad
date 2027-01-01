@@ -378,7 +378,7 @@ without work.
 - UNDO-NOTICE-WORDS: after the first of two waiting undos ran and the second was dropped, the notice says nothing was undone.
 - COPY-HERE-SUB: "Make a copy here" copies a linked part, not a linked sub-assembly (docs/design/one-file, slice 2).
 - PART-UNDO-SECOND-PRESS: on a part, a second Ctrl+Z pressed while the first is still being saved is dropped; the assembly page now queues it (read in the code, not tested).
-- SOLVING-STUCK-ONCE: once, on an overloaded machine, one part request had no answer for about 29 s and the assembly panel stayed on "Solving..."; not seen again in three repeats.
+- SOLVING-STUCK-ONCE: once, on an overloaded machine, one part request had no answer for about 29 s and the assembly panel stayed on "Solving..."; not seen again in three repeats. Probably the browser tests dropping a request (`keepRouting` in `e2e/fixtures.ts`), fixed since.
 - PICK-HIDDEN-MARKS: Draft and Fillet mark hidden faces, but a click there takes the face in front (BENCH-3).
 - KEY-AFTER-FINISH: a command key pressed right after Finish sketch is dropped while the sketch still solves (BENCH-3).
 - VIEW-AFTER-FACE-SKETCH: the view stays at Top after a sketch on a face; Home and Iso ignore the property panel's width (BENCH-3).
