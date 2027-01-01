@@ -113,6 +113,7 @@ export function editorForFeature(
         feature.feature.params,
         lengthUnit,
         features,
+        feature.id,
       ),
     };
   }
@@ -165,7 +166,11 @@ export function editorForFeature(
       kind: "mirror",
       mode: "edit",
       featureId: feature.id,
-      initial: formFromMirrorParams(feature.feature.params, features),
+      initial: formFromMirrorParams(
+        feature.feature.params,
+        features,
+        feature.id,
+      ),
     };
   }
   if (feature.feature.type === "sheet_metal_base_flange") {

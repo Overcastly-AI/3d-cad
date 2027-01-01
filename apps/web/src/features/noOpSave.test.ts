@@ -28,6 +28,7 @@ import type {
   FilletParams,
   HoleParams,
   LoftParams,
+  MirrorParams,
   PatternParams,
   PlanarFaceSignature,
   RevolveParams,
@@ -55,6 +56,7 @@ import {
   formFromChamferParams,
   formFromFilletParams,
 } from "./modify";
+import { buildMirrorParams, formFromMirrorParams } from "./mirror";
 import { buildPatternParams, formFromPatternParams } from "./pattern";
 import { formFromRevolveParams, revolveParamsFromForm } from "./revolve";
 import {
@@ -362,6 +364,38 @@ for (const unit of UNITS) {
       };
       const form = formFromPatternParams(stored, unit);
       expectUnchanged(buildPatternParams(form, unit), stored);
+    });
+
+    it("pattern and mirror: the whole body, and the older rule", () => {
+      for (const scope of [
+        { kind: "body" as const, whole: true },
+        { kind: "body" as const },
+      ]) {
+        const pattern: PatternParams = {
+          pattern: {
+            kind: "linear",
+            direction: { x: 1, y: 0, z: 0 },
+            spacing_mm: B,
+            count: 4,
+          },
+          scope,
+        };
+        expectUnchanged(
+          buildPatternParams(formFromPatternParams(pattern, unit), unit),
+          pattern,
+        );
+        const mirror: MirrorParams = {
+          plane: { kind: "datum_plane", plane: "XZ" },
+          scope,
+        };
+        expectUnchanged(
+          buildMirrorParams(
+            { kind: "origin", base: "XZ" },
+            formFromMirrorParams(mirror),
+          ),
+          mirror,
+        );
+      }
     });
 
     it("pattern: circular axis point and angle", () => {

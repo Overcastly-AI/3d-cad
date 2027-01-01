@@ -46,6 +46,8 @@ export interface MirrorForm {
   scope: ScopeMode;
   /** The named subject, carried with its NAME so the row can render it. */
   scopeFeatures: readonly ScopeFeature[];
+  /** The cut a stored mirror copies under the older rule (`olderCut`). */
+  olderCut?: ScopeFeature | null;
 }
 
 /**
@@ -82,16 +84,18 @@ export function defaultMirrorForm(
   };
 }
 
-/** Seed the form from an existing mirror feature for editing. */
+/** Seed the form from an existing mirror (row `id` of `features`) for editing. */
 export function formFromMirrorParams(
   params: MirrorParams,
   features: readonly FeatureResponse[] = [],
+  id: string | null = null,
 ): MirrorForm {
-  const scope = scopeFromParams(params.scope, features);
+  const scope = scopeFromParams("mirror", params.scope, features, id);
   return {
     plane: params.plane,
     scope: scope.mode,
     scopeFeatures: scope.features,
+    olderCut: scope.cut,
   };
 }
 

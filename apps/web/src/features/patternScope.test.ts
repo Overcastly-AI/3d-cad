@@ -224,8 +224,9 @@ describe("defaultScopeMode", () => {
 });
 
 describe("buildScope", () => {
-  it("spells the legacy reading out rather than omitting it", () => {
-    expect(buildScope("body", [])).toEqual({ kind: "body" });
+  it("asks for the whole body, and keeps the older rule only as stored", () => {
+    expect(buildScope("body", [])).toEqual({ kind: "body", whole: true });
+    expect(buildScope("older", [])).toEqual({ kind: "body" });
   });
 
   it("emits FeatureRefs for a selection", () => {
@@ -249,23 +250,52 @@ describe("buildScope", () => {
 });
 
 describe("scopeFromParams", () => {
-  it("reads an absent scope as the body reading (pre-v2 parts)", () => {
-    expect(scopeFromParams(undefined, [])).toEqual({
-      mode: "body",
-      features: [],
+  it("reads a body scope without `whole` as the older rule", () => {
+    const older = { mode: "older", features: [], cut: null };
+    expect(scopeFromParams("pattern", undefined, [])).toEqual(older);
+    expect(scopeFromParams("pattern", null, [])).toEqual(older);
+    expect(scopeFromParams("mirror", { kind: "body" }, [])).toEqual(older);
+    expect(
+      scopeFromParams("mirror", { kind: "body", whole: true }, []).mode,
+    ).toBe("body");
+  });
+
+  it("names the cut an older pattern or mirror copies", () => {
+    const self = row("p1", "pattern");
+    const after = row("h9", "hole", {}, { name: "Hole9" });
+    const cutOf = (verb: "pattern" | "mirror", before: FeatureResponse[]) =>
+      scopeFromParams(
+        verb,
+        { kind: "body" },
+        [...before, self, after],
+        self.id,
+      );
+    const hole = { id: "h1", name: "Hole1", subtractive: true };
+    const sketch = row("s9", "sketch");
+    expect(cutOf("pattern", [BOSS, HOLE, sketch])).toEqual({
+      mode: "older",
+      features: [hole],
+      cut: hole,
     });
-    expect(scopeFromParams(null, [])).toEqual({ mode: "body", features: [] });
+    // A feature in between: the pattern copies the body, the mirror the cut.
+    expect(cutOf("pattern", [BOSS, HOLE, FILLET]).cut).toBeNull();
+    expect(cutOf("mirror", [BOSS, HOLE, FILLET]).cut).toEqual(hole);
+    expect(cutOf("mirror", [BOSS]).cut).toBeNull();
+    const off = row("h1", "hole", {}, { suppressed: true });
+    expect(cutOf("mirror", [BOSS, off]).cut).toBeNull();
   });
 
   it("names a persisted selection from the tree, never by uuid", () => {
     expect(
       scopeFromParams(
+        "pattern",
         { kind: "features", features: [{ kind: "feature", feature_id: "h1" }] },
         [BOSS, HOLE],
       ),
     ).toEqual({
       mode: "features",
       features: [{ id: "h1", name: "Hole1", subtractive: true }],
+      cut: null,
     });
   });
 });
@@ -297,24 +327,21 @@ describe("scopeNote", () => {
     );
   });
 
-  /**
-   * THE LOAD-BEARING ASSERTION. `body` with a cut subject is not wrong, it is
-   * UNSTABLE: today the tree hands the pattern the hole's tool, and the day
-   * someone adds a fillet above it the identical feature repeats the whole plate
-   * (§1.1) — 24 mm longer, every feature reporting `ok`. The editor has to say
-   * so IN PLACE; silence here is the defect the whole scope union exists to end.
-   */
-  it("warns that the body reading is a coin flip on a cut", () => {
-    const note = scopeNote("pattern", "body", hole);
-    expect(note).toContain("whatever the tree hands it");
-    expect(note).toContain("Hole1's cut today");
-    expect(note).toContain("the whole body once another feature lands");
+  it("says a stored feature still copies the cut", () => {
+    expect(scopeNote("pattern", "older", hole, "Hole1")).toBe(
+      "An older pattern: repeats Hole1's cut, or the whole body if the copied cut misses it. Pick This body to always copy all of it.",
+    );
+    expect(scopeNote("mirror", "older", hole, "Hole1")).toContain(
+      "An older mirror: reflects Hole1's cut",
+    );
   });
 
-  it("keeps the plain body sentence for an additive subject", () => {
-    expect(scopeNote("pattern", "body", boss)).toBe(
-      "Repeats the whole body and fuses the copies into one solid.",
-    );
+  it("says the same of the body after a cut as after anything else", () => {
+    const body =
+      "Repeats the whole body and joins the copies. A copy over a hole fills it.";
+    expect(scopeNote("pattern", "body", boss)).toBe(body);
+    expect(scopeNote("pattern", "body", hole)).toBe(body);
+    expect(scopeNote("pattern", "older", boss)).toBe(body);
   });
 
   it("speaks the mirror's verb without a second vocabulary", () => {
@@ -327,7 +354,7 @@ describe("scopeNote", () => {
       "Reflects Hole1's cut about the plane. Nothing else about the body moves.",
     );
     expect(scopeNote("mirror", "body", boss)).toBe(
-      "Reflects the whole body and joins the reflection to it.",
+      "Reflects the whole body and joins the copy. A copy over a hole fills it.",
     );
   });
 });

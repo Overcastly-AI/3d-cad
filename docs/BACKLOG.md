@@ -30,7 +30,7 @@ journey; `docs/BUILDINGS.md`.
        marked. _Accept:_ B7's floor plan tags 19 joists once, `2x10 @ 16" O.C.`,
        span 15'-1", with its rims and PT sills; its roof plan tags 26 commons
        `2x8 @ 24" O.C.` span 7'-5 3/4", the 2x10 ridge, 11 ceiling joists `2x8 @
-       24" O.C.` span 15'-1" and 11 gable studs a side `2x6 @ 16" O.C.`; each of
+    24" O.C.` span 15'-1" and 11 gable studs a side `2x6 @ 16" O.C.`; each of
        the 6 openings is tagged `(3) 2x6`; two-story B7's floor 2 shows 17
        joists, `(2) 2x10` trimmers and headers round a 3'-7 1/2" x 10'-0"
        opening, 4 tails and 8 hangers; the sheets print in the plan's set.
@@ -94,7 +94,7 @@ In flight, specified in the tenth pass:
       _Accept:_ B7's front elevation reads 24'-0" and 5'-0", 7'-0", 7'-0",
       5'-0", the back 12'-0" + 12'-0", each side 16'-0" and 8'-0" + 8'-0"; B4's
       plan strings its six faces 10'-0", 20'-0", 20'-0", 10'-0", 10'-0", 10'-0";
-      B10 with C2 shows the base run's 24 in depth on the plan;  an ordinary
+      B10 with C2 shows the base run's 24 in depth on the plan; an ordinary
       drawing of B7 prints 24'-0"; each yard-order Qty is the sum of the lines
       it merges and the total is the cut list's to the cent; the 458-body
       house's four elevations take under 2 s (6.8 s before) on the same host.
@@ -215,9 +215,6 @@ UI-RIGHT-PANEL (5), UI-SELECT-FACE (6).
       across a centerline for revolve profiles, and an infinite construction
       line. _Accept:_ a shaft's half-profile is dimensioned by its diameters.
 
-- [ ] **PATTERN-BODY-AFTER-CUT**: a NEW pattern or mirror of "This body" repeats the
-  whole body, as Fusion does, also right after a cut. Today it repeats the cut. Stored
-  features keep what they do now, so no existing part changes shape.
 - [ ] **MATERIALS-TARGET**: with the picker open, a click on a body in the
       view makes it the target, and a swatch can be dragged onto a body or face.
 - [ ] **DRAWING-RELEASED-COPY** (before 1.0): a sheet is redrawn from the part
