@@ -371,9 +371,33 @@ edit because they name by history. Geometry alone cannot: a drafted wall that
 moves along X also moves within its own plane, so a width edit lost Fillet1 and
 everything after it.
 
-**Order and refusal.** Exact signature first. Then the name, only when exactly
-one current subshape holds it and the geometric tiers find nothing or include
-it. Any doubt is no name. A ref without a name resolves as before.
+**Order and refusal.** Exact signature first, then the name, then the shape. A
+face or edge the body names differently is never the answer. The shape only
+chooses between pieces of one split face, or finds a face the body cannot name.
+A ref without a name resolves by shape alone.
+
+**The shape does not outrank the name (FACE-REF-JUMP).** Until 2026-12-31 a face
+found by shape won over the name, as "doubt". Two steps that swapped heights then
+moved a sketch, hole, shell, draft or joint to the other step with no error. In
+1,200 random edited parts (truth from a grid, no names) that rule took a wrong
+face 171 times. Name first took one: the picked piece of a split face was gone,
+and the last piece of the same face, on the same plane, answered, as before.
+Nothing that was right became wrong (`test_face_refs_follow.py`).
+
+**A merged face answers to every name it took in.** A top that lands flush with
+another makes one face with one name. The name that would vanish becomes an alias
+of the face its region lies in, if that is one face. A line that is deleted and
+drawn again is a new line, and a pick on its face is lost, as in Fusion 360.
+
+**A name lasts as long as its part.** Each name of a joined face keeps the region it
+stood for, and is dropped when the face no longer shares area with it: sample
+points first, the exact common area when none hits. Only `_Entry.aliases` holds the
+list (an assertion keeps a `FaceName` out), and an op that tilts the face drops it.
+The FIRST name can go too. The face is then called by one of the others, but it is
+carried under the old name, since split pieces, fillets and copies are named after
+it; a pick saved under the old name answers only while the face has exactly the
+stored shape (`was_called`). Renaming it outright moved 5 of 2,804 saved picks.
+`test_joined_face_every_feature.py` runs this through every feature.
 
 **A strict hit must agree with the name (JOINT-STRICT-WRONG-HOLE).** Identical
 geometry is not identity: moving a picked hole and adding another where it was

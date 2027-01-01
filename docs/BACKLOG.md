@@ -218,11 +218,6 @@ UI-RIGHT-PANEL (5), UI-SELECT-FACE (6).
 - [ ] **PATTERN-BODY-AFTER-CUT**: a NEW pattern or mirror of "This body" repeats the
   whole body, as Fusion does, also right after a cut. Today it repeats the cut. Stored
   features keep what they do now, so no existing part changes shape.
-- [ ] **FACE-REF-JUMPS** (blocking, being fixed): a sketch on a face can move to
-      another face after an edit and still report ok, because the match trusts a
-      face's shape over its name. Pads 10 and 12 high, sizes swapped: a boss on the
-      second stays at 12. _Accept:_ no reference ever resolves to another face in
-      random edits; one that is gone says so.
 - [ ] **MATERIALS-TARGET**: with the picker open, a click on a body in the
       view makes it the target, and a swatch can be dragged onto a body or face.
 - [ ] **DRAWING-RELEASED-COPY** (before 1.0): a sheet is redrawn from the part
@@ -746,7 +741,16 @@ without work.
 - CARRY-REF-BROAD-EXCEPT: `update_feature` wraps the registry load in `except Exception` (FEATURES-IMPORTS-BACKFILL is closed: no cycle).
 - CARRY-REF-NO-EXPIRY: a name a user strips by hand comes back on every save.
 - EDGE-REF-CONCENTRIC: over-refuses hole rims on resize and circles on unnamed operations.
-- Naming: a merged coplanar face's name can flip with dimensions, and `_containing` checks only 3 points.
+- Naming: a merged coplanar face's name can flip with dimensions (it answers to both since FACE-REF-JUMP), and `_containing` checks only 3 points.
+- FACE-REF-DRAFT-JOINED: after a draft tilts a joined face, nothing says which part of it was whose: the second name is dropped, but if the first part is then cut away, a pick on it still takes what is left.
+- FACE-REF-SEAM-BAND: two full-turn cylinders or spheres with turned seams that share only a thin band can read as sharing nothing, so a name is dropped that could have stayed.
+- FACE-REF-PIECES-PLANE: a sketch on a face that is now in several pieces is ambiguous, though all of them lie on one plane.
+- FACE-REF-PIECE-GONE: a pick on one piece of a split face takes the last piece left of that face, on the same plane, when its own piece is gone.
+- FACE-REF-REMADE-WALL: a wall that an earlier feature now makes answers to that feature only; a pick on the later one's wall there is lost.
+- FACE-REF-EQUAL-PADS: two equal pads trade places and one of them is cut: a pick on it takes the face now in exactly the same place, of the same size.
+- FACE-REF-OLD-JOINED-NAME: a pick main stored on a wall two pads share carries one pad's name; if the pads then trade places and change height, it follows that pad (5 of 20,619 such picks; main refuses them).
+- FACE-REF-COPY-NAMES: faces made by a whole-body mirror or pattern of a cut stay unnamed (naming them renamed the faces a copy merged with), so a pick among them is refused more often than it need be.
+- EDGE-REF-RESIZE: about 1 in 6 edges still on the part are not found after a random edit in the grid test (never a wrong edge).
 - Naming: a fillet's source edge cut by a seam gets no name, nor do faces rounded from a chain's unclicked edges.
 - PERF-STEP1: more picks now resolve by name; untested on old saved parts.
 - LIP-SEAM-UNIFY: a lip flush with a wall keeps a seam face per wall (34 faces where 19 would do).

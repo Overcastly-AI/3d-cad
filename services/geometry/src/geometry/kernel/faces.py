@@ -61,7 +61,7 @@ the boundary honest.
 
 import math
 import re
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Iterator, Sequence
 from contextvars import ContextVar
 from dataclasses import dataclass
 from functools import cached_property
@@ -533,12 +533,9 @@ class PlanarCandidates:
         kept: a pick that is noted is then resolved by its feature."""
         if self._last is not None and self._last[0] == target:
             return self._last[1]
-        signatures = self._in_plane(target)
-        if not any(coplanar_signatures_match(s, target) for s in signatures):
-            # Tier 2 finds nothing, so tiers 3 and 4 may be asked: every face.
-            signatures = [core.signature for core in self._cores]
         positions, tier = _tiered(
-            signatures,
+            self._in_plane(target),
+            lambda: [core.signature for core in self._cores],
             self._names,
             [core.index for core in self._cores],
             self.record,
@@ -571,8 +568,8 @@ def _match_planar_faces(
     Tiers 1-3 read a face's normal, centroid and area and nothing else, and on
     a rebuild one of them answers (the strict tier when the face is unchanged,
     the coplanar one once a pocket has changed its area). Those two
-    measure only the faces in the stored plane; when none lies in it, every face is
-    measured. The tiers never see the outer invariants (:func:`_tiered`).
+    measure only the faces in the stored plane; every face is measured once a later
+    tier is asked. The tiers never see the outer invariants (:func:`_tiered`).
     A face is completed into its record only when tier 4 reads it or it is
     returned: the records returned are exactly :func:`planar_faces`' records of
     those faces.
@@ -1044,31 +1041,32 @@ def match_face_records_tiered(
 ) -> tuple[list[PlanarFaceRecord], SubshapeResolutionTier]:
     """:func:`match_face_records` plus the ``named`` tier, reporting the tier.
 
-    THE NAMED TIER (DESIGN-INTENT-REFS, :mod:`geometry.kernel.naming`) sits
-    between the strict tier and the geometric ones, and it can only ever add a
-    resolution, never re-target one:
+    NAME FIRST (FACE-REF-JUMP; DESIGN-INTENT-REFS, :mod:`geometry.kernel.naming`).
+    A stored ``topo_name`` says which face was picked. The shape only says where a
+    face like it stands now, and that can be another one: two steps that swapped
+    heights, a pad that grew over the face. So:
 
-    * strict first — but a strict hit the body names DIFFERENTLY from a stored
-      name is another face standing where the picked one was (it moved and a
-      twin took its place, or two swapped; JOINT-STRICT-WRONG-HOLE). It is
-      dropped, and when that leaves no strict hit, the geometric tiers below
-      run with every differently named face dropped too, so the name finds
-      the picked face or nothing resolves. A face the body cannot name passes,
-      and so does a piece of a split face whose qualifier alone differs (its
-      neighbours changed) unless another face holds the exact name (:func:`may_be`);
-    * a stored ``topo_name`` held by EXACTLY ONE current face wins when the
-      geometric tiers 2-4 find nothing (the drafted wall that moved within its
-      own plane) or find several including it (the name breaks the tie);
-    * when the geometric tiers find faces and the named face is NOT among
-      them, the two disagree, and a disagreement is doubt: the geometric
-      answer stands, exactly as it would without a name;
-    * a name held by no face or by several is no evidence at all.
+    * a face the body names DIFFERENTLY is never the answer, at any tier. A face
+      it cannot name may be, and so may a piece of the same split face whose
+      qualifier alone differs (its neighbours changed), unless another face holds
+      the exact name (:func:`may_be`);
+    * among the faces left, a strict hit stands, then the ONE face that answers to
+      the name, wherever it is, then the geometric tiers, which choose between the
+      pieces of a split face or find a face the body cannot name. They run over
+      EVERY face, and a face without a name counts only where nothing named
+      differently fits as well or fitted before: it must not win because the others
+      were struck out (a mirrored or patterned copy of a pocket whose neighbor was
+      deleted). So such a face is found only where the shape alone finds it too;
+    * a face picked whole that is in pieces now, none of them recognizable by its
+      shape, is those pieces: one resolves, several are ambiguous;
+    * otherwise the face is gone, and the feature says so.
 
-    So a signature without a name, or a body without names, resolves exactly as
-    before this tier existed.
+    A signature without a name, or a body without names, resolves by shape alone.
     """
+    signatures = [r.signature for r in records]
     positions, tier = _tiered(
-        [r.signature for r in records],
+        signatures,
+        lambda: signatures,
         [r.name for r in records],
         [r.index for r in records],
         records.__getitem__,
@@ -1079,6 +1077,7 @@ def match_face_records_tiered(
 
 def _tiered(
     signatures: Sequence[PlanarFaceSignature],
+    every: Callable[[], Sequence[PlanarFaceSignature]],
     names: Sequence[str | None],
     indices: Sequence[int],
     record: Callable[[int], PlanarFaceRecord],
@@ -1091,27 +1090,55 @@ def _tiered(
     and face index. Tiers 1-3 read only a signature's normal, centroid and
     area, so a signature without its outer-boundary fields serves them; tier 4
     reads the whole record, which *record* builds for a position on demand.
+    *signatures* is for tiers 1 and 2 only, and may hold a stand-in for a face in
+    another plane: whatever comes later asks *every*, which measures them all.
     """
     name = target.topo_name
-    strict = [
-        p for p, sig in enumerate(signatures) if planar_signatures_match(sig, target)
-    ]
-    refused = False
-    if strict and name is not None:
-        agreeing = [p for p in strict if may_be(names, p, name)]
-        refused = len(agreeing) < len(strict)
-        strict = agreeing
-    if strict:
-        return strict, "exact"
-    geometric = _geometric_matches(signatures, record, target)
-    if refused:
-        geometric = [p for p in geometric if may_be(names, p, name)]
+    same = [p for p, s in enumerate(signatures) if planar_signatures_match(s, target)]
+    strict = [p for p in same if may_be(names, p, name) or was_called(names, p, name)]
     named = _named_position(names, name)
-    if named is not None and (
-        not geometric or any(indices[p] == indices[named] for p in geometric)
-    ):
+    # The one face that holds the name comes before an unnamed one that happens to
+    # lie exactly where the picked face lay.
+    if strict and (named is None or named in strict):
+        return strict, "exact"
+    if named is not None:
         return [named], "named"
-    return geometric, "durable"
+    allowed = frozenset(p for p in range(len(signatures)) if may_be(names, p, name))
+    # A face struck out for its name though it has the stored shape, or was called
+    # this once: where it fits too, a piece with the same first name is no answer.
+    rivals = frozenset(
+        p
+        for p in range(len(signatures))
+        if p not in allowed
+        and (p in same or (name is not None and has_former(names[p], name)))
+    )
+    doubtful: list[int] = []
+    for found in _geometric_tiers(signatures, every, record, target):
+        kept = [p for p in found if p in allowed]
+        if kept and (
+            rivals.isdisjoint(found)
+            if any(names[p] is not None for p in kept)
+            else len(kept) == len(found) and not doubtful
+        ):
+            return kept, "durable"
+        # Without a name of its own, a face is only the last one standing here: the
+        # shape fits another face as well, and the picked one may be gone.
+        doubtful = doubtful or (found if kept else [])
+        if found and not kept:
+            unnamed = [p for p in allowed if names[p] is None]
+            allowed = allowed.difference(unnamed)
+    if name is not None and base_face_name(name) == name:
+        pieces = [
+            p
+            for p in sorted(allowed | rivals)
+            if names[p] is not None
+            and (p in allowed or _faces_alike(every()[p], target))
+        ]
+        if len(pieces) > 1 or (
+            not rivals.issuperset(pieces) and _faces_alike(every()[pieces[0]], target)
+        ):
+            return pieces, "named"
+    return doubtful, "durable"
 
 
 def named_match(
@@ -1159,15 +1186,39 @@ def may_be(names: Sequence[str | None], position: int, name: str | None) -> bool
     """Whether the face at *position* may stand for a reference stored as
     *name* (the strict tier's name check, JOINT-STRICT-WRONG-HOLE): the body
     cannot name it, it answers to *name*, or it has *name*'s base and no OTHER
-    face answers to *name* exactly (then that other face is the picked one)."""
+    face answers to *name* exactly, or did until its first part was cut away (then
+    that other face is the picked one)."""
     held = names[position]
     if held is None or name is None or _answers_to(held, name):
         return True
     if not same_face_base(held, name):
         return False
     return not any(
+        _answers_to(other, name) or getattr(other, "former", None) == name
+        for p, other in enumerate(names)
+        if p != position
+    )
+
+
+def was_called(names: Sequence[str | None], position: int, name: str | None) -> bool:
+    """Whether the face at *position* was called *name* until the part that name
+    stood for was cut away (:class:`~geometry.kernel.naming.FaceName`'s ``former``),
+    and no OTHER face answers to *name*.
+
+    Such a reference was picked either before the cut, on the part that is gone, or
+    after it, on what is left. Only the shape can tell, so a caller asks this ONLY
+    of a face that still has exactly the stored one."""
+    if name is None or not has_former(names[position], name):
+        return False
+    return not any(
         _answers_to(other, name) for p, other in enumerate(names) if p != position
     )
+
+
+def has_former(held: str | None, name: str) -> bool:
+    """Whether *held*'s former name is *name*, up to a piece's qualifier."""
+    former: str | None = getattr(held, "former", None)
+    return former is not None and base_face_name(former) == base_face_name(name)
 
 
 def answers_to(held: str, name: str) -> bool:
@@ -1185,28 +1236,22 @@ def _answers_to(held: str | None, name: str) -> bool:
     return held == name or name in getattr(held, "aliases", frozenset[str]())
 
 
-def _geometric_matches(
+def _faces_alike(a: PlanarFaceSignature, b: PlanarFaceSignature) -> bool:
+    """Whether the two faces look to the same side, tilted or not."""
+    m, n = a.normal, b.normal
+    return m.x * n.x + m.y * n.y + m.z * n.z > 0.0
+
+
+def _geometric_tiers(
     signatures: Sequence[PlanarFaceSignature],
+    every: Callable[[], Sequence[PlanarFaceSignature]],
     record: Callable[[int], PlanarFaceRecord],
     target: PlanarFaceSignature,
-) -> list[int]:
-    """Tiers 2-4 of :func:`match_face_records`, each only on an empty result
-    from the one above (positions, as :func:`_tiered`)."""
-    coplanar = [
-        p for p, sig in enumerate(signatures) if coplanar_signatures_match(sig, target)
-    ]
-    if coplanar:
-        return coplanar
-    translated = [
-        p
-        for p, sig in enumerate(signatures)
-        if translated_signatures_match(sig, target)
-    ]
-    if translated:
-        return translated
-    return [
-        p for p in range(len(signatures)) if enclosing_face_match(record(p), target)
-    ]
+) -> Iterator[list[int]]:
+    """Tiers 2-4 of :func:`match_face_records`, each worked out when asked for."""
+    yield [p for p, s in enumerate(signatures) if coplanar_signatures_match(s, target)]
+    yield [p for p, s in enumerate(every()) if translated_signatures_match(s, target)]
+    yield [p for p in range(len(signatures)) if enclosing_face_match(record(p), target)]
 
 
 def _anchored_plane(plane: Plane, target: PlanarFaceSignature) -> Plane:

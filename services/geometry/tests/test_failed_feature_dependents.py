@@ -163,7 +163,7 @@ def _watched(picks: Picks, acted: Acted) -> Generator[None]:
         records, tier = found
         if len(records) == 1 and tier in ("exact", "named"):
             edge = records[0].edge
-            pair = edges_module._face_pairs(body, [edge], names or [])[0]
+            pair = edges_module.face_name_pairs(body, [edge], names or [])[0]
             if pair is not None:
                 note(target, ("name", *sorted(base_face_name(n) for n in pair)))
             else:
