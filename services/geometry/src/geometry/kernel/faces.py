@@ -1039,9 +1039,13 @@ def _tiered(
         pieces = [
             p
             for p in sorted(allowed | rivals)
-            if names[p] is not None and _faces_alike(signatures[p], target)
+            if names[p] is not None
+            and (p in allowed or _faces_alike(signatures[p], target))
         ]
-        if len(pieces) > 1 or not rivals.issuperset(pieces):
+        if len(pieces) > 1 or (
+            not rivals.issuperset(pieces)
+            and _faces_alike(signatures[pieces[0]], target)
+        ):
             return pieces, "named"
     return doubtful, "durable"
 
