@@ -130,11 +130,16 @@ export interface DrawingSheetProps {
   /** Fired when a view is dragged (or nudged) to a new placement — `position` is
    * the view CENTRE in sheet mm, y-up from bottom-left (the SheetViewPlacement
    * convention; the y-flip from SVG space is applied here). Persisted with
-   * `auto_place: false` so the composer honours it verbatim. */
+   * `auto_place: false` so the composer honours it verbatim. `waited`: it was
+   * dropped during an earlier save, which has ended since. */
   onPlaceView?: (
     viewId: string,
     position: { x_mm: number; y_mm: number },
+    waited: boolean,
   ) => void;
+  /** A drop has begun to wait; what it returns is called once it is over, saved
+   * through `onPlaceView` or put back. */
+  onDropWait?: () => () => void;
   /** Fired to return a view to bounds-aware auto-layout (`auto_place: true`). */
   onResetView?: (viewId: string) => void;
   /** The sheet's last change is not on the paper yet. A view may be dragged all
@@ -420,10 +425,7 @@ function SheetView({
   onPickEdge?: (event: EdgePickEvent) => void;
   onPickEndpoint?: (event: EndpointPickEvent) => void;
   centres?: CentrePicks;
-  onPlaceView?: (
-    viewId: string,
-    position: { x_mm: number; y_mm: number },
-  ) => void;
+  onPlaceView?: DrawingSheetProps["onPlaceView"];
   onResetView?: (viewId: string) => void;
   /** Hand a press that landed on a dimension grab to that dimension instead of
    * dragging this view. Returns true when the dimension took it. */
@@ -484,7 +486,7 @@ function SheetView({
     if (menuOpen) abandonDrag();
   }, [menuOpen]);
 
-  const commitPlacement = () => {
+  const commitPlacement = (waited = false) => {
     const cur = placementRef.current;
     if (
       !pending.current ||
@@ -508,10 +510,14 @@ function SheetView({
       return;
     }
     pending.current = false;
-    onPlaceView(viewId, {
-      x_mm: anchorX + cur.dx,
-      y_mm: sheetHeightMm - (anchorY + cur.dy),
-    });
+    onPlaceView(
+      viewId,
+      {
+        x_mm: anchorX + cur.dx,
+        y_mm: sheetHeightMm - (anchorY + cur.dy),
+      },
+      waited,
+    );
     // Keep the transform (do not clear) — the anchor-change effect clears it
     // when the composed view lands at its new home.
   };
@@ -522,7 +528,7 @@ function SheetView({
   useEffect(() => {
     if (!dropWaits || placementBusy) return;
     onWaitDrop(null);
-    commitPlacement();
+    commitPlacement(true);
   }, [dropWaits, placementBusy]);
   /** A drop is on its way: this view's own, or one that waits its turn. */
   const dropInHand = () =>
@@ -1141,6 +1147,7 @@ export function DrawingSheet({
   onPickEndpoint,
   centres,
   onPlaceView,
+  onDropWait,
   onPlacePointer,
   onPlaceCommit,
   onPlaceRelease,
@@ -1164,6 +1171,10 @@ export function DrawingSheet({
   // the plate reports it so the grab can show its affordance through the plate.
   const [hoveredGrabId, setHoveredGrabId] = useState<string | null>(null);
   const [waitingDrop, setWaitingDrop] = useState<string | null>(null);
+  useEffect(
+    () => (waitingDrop === null ? undefined : onDropWait?.()),
+    [waitingDrop, onDropWait],
+  );
 
   /**
    * Grab a placed dimension BY ID — the route a view's drag plate uses when a

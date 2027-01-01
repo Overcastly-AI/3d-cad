@@ -328,7 +328,7 @@ test("a view dragged while the sheet is saving waits for the change", async ({
   const iso = view(page, "iso");
 
   /** Make a change, and drag the isometric view 40 px left before it is saved. */
-  const dragDuring = async (change: () => Promise<unknown>) => {
+  const dragDuring = async (change: () => Promise<unknown>, refuse = false) => {
     let release = () => undefined as void;
     const held = new Promise<void>((resolve) => (release = resolve));
     let sent = 0;
@@ -336,7 +336,15 @@ test("a view dragged while the sheet is saving waits for the change", async ({
     await page.route(sheets, async (route) => {
       if (route.request().method() === "PATCH") {
         sent += 1;
+        const first = sent === 1;
         await held;
+        if (first && refuse) {
+          const json = {
+            error: { code: "refused", message: "Not this scale" },
+          };
+          await route.fulfill({ status: 422, json });
+          return;
+        }
       }
       await route.continue();
     });
@@ -361,7 +369,6 @@ test("a view dragged while the sheet is saving waits for the change", async ({
     });
     await quiet(page);
     await page.unroute(sheets);
-    await expect(page.getByTestId("drawing-action-error")).toHaveCount(0);
     return { from, to: anchor!, dragged: 40 * perPx, sent };
   };
 
@@ -372,6 +379,7 @@ test("a view dragged while the sheet is saving waits for the change", async ({
   );
   expect(moved.to).not.toEqual(moved.from);
   expect(moved.sent).toBe(1);
+  await expect(page.getByTestId("drawing-action-error")).toHaveCount(0);
   await expect(iso).toHaveAttribute("data-placed", "false");
 
   // Another view's alignment leaves it where it was: the drop is saved after.
@@ -382,4 +390,17 @@ test("a view dragged while the sheet is saving waits for the change", async ({
   expect(placed.to.x_mm).toBeCloseTo(placed.from.x_mm - placed.dragged, 0);
   expect(placed.to.y_mm).toBeCloseTo(placed.from.y_mm, 0);
   await expect(iso).toHaveAttribute("data-placed", "true");
+  await expect(page.getByTestId("drawing-action-error")).toHaveCount(0);
+
+  // A change that is refused moves nothing: the drop is saved, and the message
+  // about the refused change is still there to read.
+  const refused = await dragDuring(
+    () => row("iso").getByTestId("view-scale").selectOption("1:5"),
+    true,
+  );
+  expect(refused.sent).toBe(2);
+  expect(refused.to.x_mm).toBeCloseTo(refused.from.x_mm - refused.dragged, 0);
+  await expect(page.getByTestId("drawing-action-error")).toContainText(
+    "Not this scale",
+  );
 });

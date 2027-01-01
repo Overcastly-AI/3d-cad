@@ -47,14 +47,19 @@ export function useSheetSetup(
     | "partTree"
   >,
   drawingId: string,
-  onEdit: (edit: SheetEdit, seen?: DrawingTreeResponse) => void,
+  onEdit: (
+    edit: SheetEdit,
+    seen?: DrawingTreeResponse,
+    waited?: boolean,
+  ) => void,
 ) {
   const send = useCallback(
-    (edit: SheetEdit, seen?: DrawingTreeResponse) => {
+    (edit: SheetEdit, seen?: DrawingTreeResponse, waited?: boolean) => {
       const texts = attachedTexts(dimensions, composed?.views ?? []);
       onEdit(
         texts.length === 0 ? edit : { ...edit, dimension_texts: texts },
         seen,
+        waited,
       );
     },
     [dimensions, composed, onEdit],
@@ -93,10 +98,15 @@ export function useSheetSetup(
     handlePlaceView: (
       viewId: string,
       position: { x_mm: number; y_mm: number },
+      waited: boolean,
     ) => {
       // A place on a paper whose views have since moved is no place on the new one.
       if (composed === undefined || sheetRearranged) return;
-      send({ views: placeEdits(viewId, position, views, composed) }, tree);
+      send(
+        { views: placeEdits(viewId, position, views, composed) },
+        tree,
+        waited,
+      );
     },
     handleResetView: (viewId: string) =>
       send({ views: resetEdits(viewId, views) }),

@@ -64,6 +64,14 @@ export function useDrawingExport(
     reason: string;
   } | null>(null);
 
+  /** A view was dropped during a save, so its own save is not in the queue yet. */
+  const drop = useRef<Promise<void>>(Promise.resolve());
+  const waitForDrop = useCallback(() => {
+    let over = () => undefined as void;
+    drop.current = new Promise((resolve) => (over = resolve));
+    return () => over();
+  }, []);
+
   /** One export at a time, and never without the edits made before it. A message
    * about one of those edits stays up beside the export. */
   const issue = useCallback(
@@ -71,7 +79,8 @@ export function useDrawingExport(
       if (!hasLayout || running.current || outputHeld()) return;
       running.current = true;
       setExporting(true);
-      void inTurn((now) => now)
+      void drop.current
+        .then(() => inTurn((now) => now))
         .then(send)
         .catch((error: unknown) =>
           setActionError(error instanceof Error ? error.message : failure),
@@ -175,6 +184,7 @@ export function useDrawingExport(
 
   return {
     sheetSvgRef,
+    waitForDrop,
     exporting,
     /** The question to ask before the export, for the sheet it was asked on. */
     incompleteExport:

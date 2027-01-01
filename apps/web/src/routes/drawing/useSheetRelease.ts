@@ -43,8 +43,9 @@ export function useSheetRelease(
   );
 
   const handleSheetEdit = useCallback(
-    /** `seen`: the drawing it was made on, for an edit that may wait its turn. */
-    (edit: SheetEdit, seen?: DrawingTreeResponse) => {
+    /** `seen`: the drawing it was made on, for an edit that may wait its turn.
+     * `waited`: it was made during an earlier save, which has ended since. */
+    (edit: SheetEdit, seen?: DrawingTreeResponse, waited = false) => {
       if (sheet === null) return;
       const replaces = sheetEditOf(sheet.id, edit);
       void save(
@@ -55,6 +56,7 @@ export function useSheetRelease(
           }),
         "The sheet could not be changed.",
         seen === undefined ? replaces : madeOn(replaces, drawingId, seen),
+        waited,
       );
     },
     [sheet, drawingId, save],

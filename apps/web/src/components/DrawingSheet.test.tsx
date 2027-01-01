@@ -197,13 +197,19 @@ describe("a view dragged while the sheet's last change is saving", () => {
   });
 
   function bench() {
-    const onPlaceView = vi.fn();
+    const calls: string[] = [];
+    const onPlaceView = vi.fn(() => void calls.push("placed"));
+    const onDropWait = () => {
+      calls.push("waits");
+      return () => void calls.push("over");
+    };
     const sheet = (composed: ComposedSheet, busy: boolean) => (
       <DrawingSheet
         composed={composed}
         views={TWO}
         resultByProjection={EVALUATED}
         onPlaceView={onPlaceView}
+        onDropWait={onDropWait}
         placementBusy={busy}
       />
     );
@@ -215,6 +221,7 @@ describe("a view dragged while the sheet's last change is saving", () => {
     const plate = (name: string) =>
       view(name)!.querySelector('[data-testid="drawing-view-drag"]')!;
     return {
+      calls,
       onPlaceView,
       show: (composed: ComposedSheet, busy: boolean) =>
         rerender(sheet(composed, busy)),
@@ -239,10 +246,13 @@ describe("a view dragged while the sheet's last change is saving", () => {
 
     at.show(paper(0), false);
     expect(at.onPlaceView).toHaveBeenCalledOnce();
-    expect(at.onPlaceView).toHaveBeenCalledWith("v-top", {
-      x_mm: 120,
-      y_mm: 120,
-    });
+    expect(at.onPlaceView).toHaveBeenCalledWith(
+      "v-top",
+      { x_mm: 120, y_mm: 120 },
+      true,
+    );
+    // Whoever waits for the drop goes on only once its save is under way.
+    expect(at.calls).toEqual(["waits", "placed", "over"]);
     expect(at.moved("top")).toBe("translate(20 -10)");
     at.show(paper(20), false);
     expect(at.moved("top")).toBeNull();
@@ -257,6 +267,7 @@ describe("a view dragged while the sheet's last change is saving", () => {
     at.press("top");
     at.dropAt("top", 120, 90);
     at.show(landed, false);
+    expect(at.calls).toEqual(["waits", "over"]);
     expect(at.moved("top")).toBeNull();
     expect(at.onPlaceView).not.toHaveBeenCalled();
 
@@ -294,9 +305,10 @@ describe("a view dragged while the sheet's last change is saving", () => {
     at.dropAt("top", 101, 100);
     at.show(paper(0), false);
     expect(at.onPlaceView).toHaveBeenCalledOnce();
-    expect(at.onPlaceView).toHaveBeenCalledWith("v-top", {
-      x_mm: 120,
-      y_mm: 120,
-    });
+    expect(at.onPlaceView).toHaveBeenCalledWith(
+      "v-top",
+      { x_mm: 120, y_mm: 120 },
+      true,
+    );
   });
 });
