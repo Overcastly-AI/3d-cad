@@ -68,6 +68,7 @@ import {
 import { drawnAdvance } from "./faceAnchor";
 import {
   boreCircle,
+  boreTip,
   boreWalls,
   depthPlane,
   depthSeat,
@@ -94,6 +95,11 @@ export interface HoleGaugeProps {
    * and draws no depth plane.
    */
   depthMm: number | null;
+  /** False for a "To" hole: its depth is drawn, but what it ends at sets it, so
+   * there is nothing to pull. */
+  depthTyped: boolean;
+  /** The drill point's included angle, or null for a flat bottom. */
+  tipAngleDeg: number | null;
   /** Ask the editor for a new diameter, canonical mm (contract β: it echoes). */
   onDiameterChange: (mm: number) => void;
   /** Ask the editor for a new blind depth, canonical mm. */
@@ -146,6 +152,8 @@ export function HoleGauge({
   anchor,
   diameterMm,
   depthMm,
+  depthTyped,
+  tipAngleDeg,
   onDiameterChange,
   onDepthChange,
 }: HoleGaugeProps) {
@@ -184,12 +192,19 @@ export function HoleGauge({
         : boreWalls(anchor, diameterMm, depthMm),
     [anchor, diameterMm, depthMm],
   );
+  const tip = useMemo(
+    () =>
+      depthMm === null || tipAngleDeg === null
+        ? new Float32Array(0)
+        : boreTip(anchor, diameterMm, depthMm, tipAngleDeg),
+    [anchor, diameterMm, depthMm, tipAngleDeg],
+  );
 
   // frameloop="demand": the preview only moves when a value does, so ask for
   // the frame that shows it.
   useEffect(() => {
     invalidate();
-  }, [mouth, bottom, walls, invalidate]);
+  }, [mouth, bottom, walls, tip, invalidate]);
 
   useViewportPickStamp(
     "holeBoreDiameterMm",
@@ -202,17 +217,28 @@ export function HoleGauge({
       : stamp(drawnAdvance(bottom, anchor.centre, anchor.axis)),
   );
 
+  useViewportPickStamp(
+    "holeTipMm",
+    tip.length === 0
+      ? null
+      : stamp(
+          drawnAdvance(tip.subarray(0, 3), anchor.centre, anchor.axis) -
+            (depthMm ?? 0),
+        ),
+  );
+
+  const pulled = depthTyped ? depthMm : null;
   const companion = useMemo(
     () =>
-      depthMm === null
+      pulled === null
         ? undefined
         : {
             tagLabel: "D",
             field: "hole-depth-gauge",
-            value: depthMm,
+            value: pulled,
             track: depthTrack,
           },
-    [depthMm, depthTrack],
+    [pulled, depthTrack],
   );
 
   return (
@@ -245,6 +271,13 @@ export function HoleGauge({
             depthTest={false}
             renderOrder={11}
           />
+          <Segments
+            positions={tip}
+            color={viewport.preview.edge}
+            opacity={viewport.preview.edgeOpacity}
+            depthTest={false}
+            renderOrder={11}
+          />
         </group>
       )}
       <ParametricGauge
@@ -259,13 +292,13 @@ export function HoleGauge({
         tagUnit={unit}
         {...(companion === undefined ? {} : { companion })}
       />
-      {depthMm === null ? null : (
+      {pulled === null ? null : (
         <ParametricGauge
           label="Hole depth"
           tagLabel="D"
           tag="none"
           gaugeId="hole-depth-gauge"
-          value={depthMm}
+          value={pulled}
           onChange={onDepthChange}
           track={depthTrack}
           min={MIN_HOLE_MM}

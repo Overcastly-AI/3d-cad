@@ -105,8 +105,12 @@ export function useDatumFacePicking({
   // any pick error so a reopened editor starts clean (the nonce guard already
   // stops a stale pick re-folding, but a cleared session is the honest state).
   useEffect(() => {
-    // The extrude's To Face pick shares this session (EXTRUDE-EXTENTS).
-    if (editor?.kind !== "datum" && editor?.kind !== "extrude") {
+    // The extrude's To Face pick and the hole's "To" share this session.
+    if (
+      editor?.kind !== "datum" &&
+      editor?.kind !== "extrude" &&
+      editor?.kind !== "hole"
+    ) {
       setDatumFacePick(null);
       setDatumFacePicked(null);
       setDatumFacePickError(null);

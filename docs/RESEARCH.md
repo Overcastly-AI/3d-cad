@@ -1941,3 +1941,28 @@ body and joins the copies, as Fusion 360 does. To copy a cut, name its feature.
 - **A join fills.** Where a copy's metal covers a hole, the hole is gone.
 - Checked by `body-pattern-and-mirror-after-cuts-54x60x10` and
   `tests/test_whole_body_scope.py`.
+
+## 43. A hole's drill point and its "To" extent (HOLE-DRILL-POINT)
+
+Following Fusion 360's Hole (drill point, extent To) and SolidWorks' Hole Wizard.
+
+- **Depth is to the shoulder**, where the full diameter ends. `tip_angle_deg` adds
+  a cone `r / tan(angle / 2)` high below it. Absent is a flat bottom and is not
+  serialized, so stored holes keep their bytes. The editor gives new holes 118.
+- **Only the full diameter must fit.** `hole_too_deep` guards a typed depth; a
+  point that comes out of the far side, or into another cut, is accepted.
+- **One tool.** The bore and its point are one revolved solid, so a pattern or
+  mirror copies both. Its cone is named `hole:<i>:tip`.
+- **`to`** takes an extrude's To Face targets (§31: the whole plane of a face, a
+  datum or an origin plane) or a model vertex. The depth is measured along each
+  drill axis at every rebuild. The bottom stays square to the axis on a tilted
+  target, as a drill leaves it. A target beside or behind the hole is
+  `extent_face_unreachable`. There is no offset, because To Face has none.
+- **A `to` hole is not checked for fit**: its depth was picked, not typed, and
+  ending in a cross bore is a normal use. It cuts its own body only, like blind.
+- **Callouts** print the shoulder depth. A `to` hole has none stored, so it is
+  measured from the placement face, and may read THRU.
+- **Curved faces.** A hole starts on a planar face and ends at a plane or a vertex.
+  Starting on a round boss needs a cylindrical placement (an axis point and
+  an angle), a start plane tangent to it, and a fit check that allows for the
+  curved mouth.

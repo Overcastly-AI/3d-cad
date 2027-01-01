@@ -44,6 +44,15 @@ import {
   storedNumberInput,
 } from "./storedNumber";
 import {
+  buildHoleDepth,
+  defaultHoleEnd,
+  holeEndForm,
+  type HoleEndForm,
+  includedAngleError,
+  parseIncludedAngleDeg,
+  type VertexTarget,
+} from "./holeEnd";
+import {
   boreFitsThread,
   coarsePitchFor,
   DEFAULT_THREAD_NOMINAL_MM,
@@ -54,9 +63,6 @@ import {
   pitchesFor,
   tapDrillMm,
 } from "./thread";
-
-/** Through-all cuts fully through; blind drills a finite pocket depth. */
-export type HoleDepthMode = "through_all" | "blind";
 
 /**
  * The recess at the mouth of the bore: a plain bore (`simple`), a larger coaxial
@@ -74,10 +80,6 @@ export type HoleTypeKind = "simple" | "counterbore" | "countersink";
  * screws, so the editor surfaces them as chips beside the free angle field.
  */
 export const CSINK_STANDARD_ANGLES = [82, 90] as const;
-
-/** Open interval the backend accepts for the countersink included angle. */
-const CSINK_ANGLE_MIN_DEG = 0;
-const CSINK_ANGLE_MAX_DEG = 180;
 
 /**
  * A picked planar model face, as the hole editor carries it: the full-precision
@@ -97,8 +99,9 @@ export interface HoleFace {
  * Which viewport pick the hole editor has armed: the face, the (first) drill
  * point on it, or MORE points — SolidWorks Hole Wizard positions, where every
  * click on the face adds a hole and the pick stays armed until Enter or Esc.
+ * `vertex` is the model vertex a "To" hole ends at.
  */
-export type HolePickTarget = "face" | "point" | "add";
+export type HolePickTarget = "face" | "point" | "add" | "vertex";
 
 /**
  * A face delivered from the viewport pick into the editor, tagged with a
@@ -116,6 +119,8 @@ export interface HolePointPick {
   position: Vec3;
   /** True when the point is ANOTHER hole (the `add` pick), not the first one. */
   add?: boolean;
+  /** Set when the point is the vertex the hole ends at, not a place to drill. */
+  vertex?: VertexTarget;
 }
 
 /** The editor's live face + position, mirrored up so the parent can draw the
@@ -132,7 +137,7 @@ export interface HolePreview {
  * The editable hole form (diameter/depth kept as raw text — unit inputs). The
  * face + world position are picked in the viewport; both null until chosen.
  */
-export interface HoleForm {
+export interface HoleForm extends HoleEndForm {
   /** The picked planar placement face, or null until one is picked. */
   face: HoleFace | null;
   /**
@@ -160,10 +165,6 @@ export interface HoleForm {
   yInput: string;
   /** Hole diameter (mm), as typed. */
   diameterInput: string;
-  /** Through-all, or a blind pocket. */
-  depthMode: HoleDepthMode;
-  /** Blind pocket depth (mm), as typed — only read when `depthMode === "blind"`. */
-  depthInput: string;
   /** Plain bore, counterbore, or countersink — the recess at the face. */
   typeKind: HoleTypeKind;
   /** Counterbore recess diameter (mm), as typed — read when `typeKind === "counterbore"`. */
@@ -282,11 +283,9 @@ function withHoleSettings(
   return {
     ...form,
     diameterInput: lengthInputValue(settings.diameter_mm, unit),
-    depthMode: settings.depth.kind === "blind" ? "blind" : "through_all",
-    depthInput:
-      settings.depth.kind === "blind"
-        ? lengthInputValue(settings.depth.depth_mm, unit)
-        : form.depthInput,
+    ...holeEndForm(settings.depth, (mm) => lengthInputValue(mm, unit)),
+    // What it ended at is a pick, like the face it starts on.
+    target: form.target,
     typeKind: type?.kind ?? "simple",
     cboreDiameterInput:
       type?.kind === "counterbore"
@@ -318,8 +317,7 @@ function emptyHoleForm(): HoleForm {
     xInput: "",
     yInput: "",
     diameterInput: "6",
-    depthMode: "through_all",
-    depthInput: "10",
+    ...defaultHoleEnd(),
     typeKind: "simple",
     cboreDiameterInput: "11",
     cboreDepthInput: "6",
@@ -363,9 +361,7 @@ export function formFromHoleParams(
       ? storedLengthInput(faceY, unit)
       : lengthInputValue(point.y, unit),
     diameterInput: storedLengthInput(params.diameter_mm, unit),
-    depthMode: depth.kind === "blind" ? "blind" : "through_all",
-    depthInput:
-      depth.kind === "blind" ? storedLengthInput(depth.depth_mm, unit) : "10",
+    ...holeEndForm(depth, (mm) => storedLengthInput(mm, unit)),
     // `type` is optional on the wire and DEFAULTS to simple — a slice-1 hole
     // with no `type` seeds a simple form (backward-compatible).
     typeKind: type?.kind ?? "simple",
@@ -666,22 +662,10 @@ export function recessDiameterError(
 }
 
 /** Parse the countersink included angle → degrees, or null when empty/out of (0, 180). */
-export function parseCsinkAngleDeg(input: string): number | null {
-  const trimmed = input.trim();
-  if (trimmed === "") return null;
-  const value = Number(trimmed);
-  if (!Number.isFinite(value)) return null;
-  if (value <= CSINK_ANGLE_MIN_DEG || value >= CSINK_ANGLE_MAX_DEG) return null;
-  return value;
-}
+export const parseCsinkAngleDeg = parseIncludedAngleDeg;
 
 /** Field-level countersink-angle message, or null when valid (empty is pending). */
-export function csinkAngleError(input: string): string | null {
-  if (input.trim() === "") return null;
-  return parseCsinkAngleDeg(input) === null
-    ? "Angle must be between 0 and 180 degrees."
-    : null;
-}
+export const csinkAngleError = includedAngleError;
 
 // ---------------------------------------------------------------------------
 // Tapped hole — the thread callout (`thread`, a SIBLING of `type` on the wire).
@@ -863,19 +847,8 @@ export function buildHoleParams(
   );
   if (diameter === null) return null;
 
-  let depth: HoleParams["depth"];
-  if (form.depthMode === "blind") {
-    const depthMm = storedLengthMm(
-      form.depthInput,
-      unit,
-      stored?.depth.kind === "blind" ? stored.depth.depth_mm : undefined,
-      parsePositiveLengthMm,
-    );
-    if (depthMm === null) return null;
-    depth = { kind: "blind", depth_mm: depthMm };
-  } else {
-    depth = { kind: "through_all" };
-  }
+  const depth = buildHoleDepth(form, unit, stored?.depth);
+  if (depth === null) return null;
 
   // The recess type. `simple` OMITS `type` on the wire (the schema default), so
   // a simple hole is byte-identical to a slice-1 hole (backward-compatible); a
@@ -994,10 +967,11 @@ export function buildHoleParams(
  */
 export function holeScopeNote(form: HoleForm): string | null {
   const count = form.scopeBodies?.length ?? 0;
-  if (form.depthMode !== "blind" || count === 0) return null;
+  if (form.depthMode === "through_all" || count === 0) return null;
   const bodies =
     count === 1 ? "1 scoped body is" : `${count} scoped bodies are`;
-  return `Blind cuts its own body only: ${bodies} kept, not cut.`;
+  const mode = form.depthMode === "blind" ? "Blind" : "To";
+  return `${mode} cuts its own body only: ${bodies} kept, not cut.`;
 }
 
 /** The Feature Scope after (un)ticking body `id`, kept in `order`'s order. */

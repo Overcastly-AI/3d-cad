@@ -1,0 +1,45 @@
+{
+  "description": "HOLE-DRILL-POINT (docs/RESEARCH.md section 43). A 40 x 25 x 20 mm block with a counterbored blind hole for an M6 cap screw: D6.6 x 14 deep from the face with a 118 degree drill point, counterbore D11 x 6.",
+  "derivation": [
+    "Hand-derived, never read from the kernel. A drill point of included angle t on a hole of radius r is a cone of height h = r / tan(t/2) below the shoulder; the depth is to the shoulder.",
+    "h = 3.3 / tan(59 deg) = 1.98284 mm; the point is at z = 20 - 14 - h = 4.01716.",
+    "removed = pi*3.3^2*14 + pi*(5.5^2 - 3.3^2)*6 + pi*3.3^2*h/3; volume = 20000 - removed.",
+    "area = 4600 - pi*5.5^2 (mouth) + pi*(5.5^2 - 3.3^2) (counterbore floor) + 2*pi*5.5*6 + 2*pi*3.3*8 + pi*3.3*sqrt(3.3^2 + h^2).",
+    "centroid z: the bore's 14 mm at z = 13, the annulus at z = 17, the cone at z = 6 - h/4, taken from 20000 at z = 10.",
+    "volume = 19133.493110559328 mm^3, surface_area = 4978.922059700127 mm^2, centroid = (20.0, 12.5, 9.79670543002475).",
+    "topology: 6 block faces + counterbore wall and floor + bore wall + cone = 10 faces; 12 block edges + mouth + the counterbore floor's two circles + shoulder = 16 edges; 1 shell.",
+    "The mesh counts are read from the mesher at 0.1 mm (a determinism pin, not a hand check)."
+  ],
+  "tolerance": 1e-9,
+  "tolerance_rationale": "Cylinders, cones and planes cut from a prism: GProp integrates all of them exactly. Largest deviation measured from the closed form: 3.6e-12 (volume in mm^3, area in mm^2, centroid in mm). The ceiling is the countersink golden's 1e-9.",
+  "properties": {
+    "volume": 19133.493110559328,
+    "surface_area": 4978.922059700127,
+    "centroid": {
+      "x": 20.0,
+      "y": 12.5,
+      "z": 9.79670543002475
+    },
+    "bounding_box": {
+      "min": {
+        "x": 0.0,
+        "y": 0.0,
+        "z": 0.0
+      },
+      "max": {
+        "x": 40.0,
+        "y": 25.0,
+        "z": 20.0
+      }
+    }
+  },
+  "topology": {
+    "faces": 10,
+    "edges": 16,
+    "shells": 1
+  },
+  "mesh": {
+    "vertices": 1359,
+    "triangles": 1653
+  }
+}

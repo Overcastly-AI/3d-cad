@@ -24,7 +24,8 @@ refused (:class:`HoleNotReadableError`, the sheet's "dimension it by hand"):
 * **DEEP**: it is empty along the bore and out one way, from a plain flat mouth,
   and every edge of the wall at the other end meets the same kind of bottom: a
   flat floor or step facing back up the bore, a drill point (a coaxial cone to
-  its apex; the depth is to the shoulder, as SolidWorks and Fusion call it out)
+  its apex, or one whose Hole feature has a drill point that came out of the far
+  side; the depth is to the shoulder, as SolidWorks and Fusion call it out)
   or a corner fillet (a coaxial torus) into a flat floor (depth to the floor).
 * **The count**: the holes of the same radius on a parallel axis proven to read
   the same WHOLE callout, recess included. If a same-size hole cannot be read,
@@ -36,7 +37,9 @@ A hole made by a Hole feature reads the FEATURE's own Ø, depth and type (the
 SolidWorks Hole Wizard callout reads the feature, not the geometry: a
 counterbored blind hole's depth is from the placement face), but only while the
 geometry agrees. A later feature that changed the hole is refused, never printed
-from stale parameters. Holes made by cuts or revolves fall back to the geometry.
+from stale parameters. A hole drilled "To" picked geometry has no typed depth, so
+its depth is measured, from the placement face. Holes made by cuts or revolves fall
+back to the geometry.
 
 A circle that bounds no concave cylinder (a boss, a fillet's rim, a sketch arc
 edge) is the typed ``dimension_wrong_type``: a callout on a boss would be a
@@ -633,10 +636,13 @@ def _coaxial(body: _Body, bore: _Bore, i: int) -> bool:
     )
 
 
-def _bottom(body: _Body, bore: _Bore, sense: float) -> tuple[float, bool] | None:
+def _bottom(
+    body: _Body, bore: _Bore, sense: float, *, tipped: bool = False
+) -> tuple[float, bool] | None:
     """Where the depth is measured to at the bore's end on side *sense*, and
     whether the bottom is a step a smaller hole may leave by; ``None`` when the
-    end is not one of the recognised bottoms all the way round."""
+    end is not one of the recognised bottoms all the way round. *tipped*: a Hole
+    feature says there is a drill point, so its cone need not reach its apex."""
     end = bore.t_max if sense > 0 else bore.t_min
     edges = _end_edges(body, bore, end)
     if edges is None or not _goes_round_at_end(body, bore, sense):
@@ -657,7 +663,7 @@ def _bottom(body: _Body, bore: _Bore, sense: float) -> tuple[float, bool] | None
         if face.geom_type == GeomType.CONE:
             apex = BRepAdaptor_Surface(face.wrapped).Cone().Apex()
             t = _dot(_sub((apex.X(), apex.Y(), apex.Z()), bore.origin), bore.direction)
-            pointed = (t - end) * sense > 0 and meets_axis(i, t)
+            pointed = (t - end) * sense > 0 and (tipped or meets_axis(i, t))
             return (end, False) if pointed else None  # depth to the shoulder
         if face.geom_type == GeomType.TORUS:
             for j in sorted(body.neighbours([i]) - set(bore.walls)):
@@ -828,7 +834,7 @@ def _read(
     out_low = void.empty(-math.inf, bore.t_min)
     out_high = void.empty(bore.t_max, math.inf)
     if out_low and out_high:
-        if params is not None and params.depth.kind != "through_all":
+        if params is not None and params.depth.kind == "blind":
             raise HoleNotReadableError(
                 "This hole runs through the part, but its Hole feature is blind: "
                 "a later feature changed it. Dimension it by hand."
@@ -840,7 +846,8 @@ def _read(
             "Neither end of this hole leaves the part clear. Dimension it by hand."
         )
     mouth_sense = 1.0 if out_high else -1.0
-    bottom = _bottom(body, bore, -mouth_sense)
+    tip = None if params is None else getattr(params.depth, "tip_angle_deg", None)
+    bottom = _bottom(body, bore, -mouth_sense, tipped=tip is not None)
     if bottom is None:
         raise HoleNotReadableError(
             "This hole is blocked, but not by a bottom that gives it a depth (it "
@@ -853,14 +860,15 @@ def _read(
     above = _steps(body, bore, mouth_sense)
     below = _steps(body, bore, -mouth_sense) if stepped else ()
     if params is not None:
-        if params.depth.kind != "blind" or (
-            abs(params.depth.depth_mm - _recess_depth(params) - wall_depth) > _TOUCH_MM
-        ):
+        # A "To" hole's depth is where its target is today: measured, not stored.
+        measured = wall_depth + _recess_depth(params)
+        depth = params.depth.depth_mm if params.depth.kind == "blind" else measured
+        if params.depth.kind == "through_all" or abs(depth - measured) > _TOUCH_MM:
             raise HoleNotReadableError(
                 "This hole no longer matches its Hole feature (a later feature "
                 "changed its depth). Dimension it by hand."
             )
-        return _Reading(False, params.depth.depth_mm, recess, (above, below), True)
+        return _Reading(False, depth, recess, (above, below), True)
     edges = _end_edges(body, bore, mouth)
     if (
         above

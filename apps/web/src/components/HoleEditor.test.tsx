@@ -864,15 +864,24 @@ describe("HoleEditor — the Ø and depth gauges (CRAFT-9c)", () => {
   it("publishes the bore and NO depth for a through-all hole", () => {
     const onGaugeChange = vi.fn();
     renderEditor({ onGaugeChange });
-    expect(last(onGaugeChange)).toEqual({ diameterMm: 6, depthMm: null });
+    expect(last(onGaugeChange)).toMatchObject({
+      diameterMm: 6,
+      depthMm: null,
+    });
   });
 
   it("publishes the blind depth, in canonical mm", () => {
     const onGaugeChange = vi.fn();
     renderEditor({ initial: blind(), onGaugeChange });
-    expect(last(onGaugeChange)).toEqual({ diameterMm: 6, depthMm: 12 });
+    expect(last(onGaugeChange)).toMatchObject({
+      diameterMm: 6,
+      depthMm: 12,
+    });
     fireEvent.change(depth(), { target: { value: "20" } });
-    expect(last(onGaugeChange)).toEqual({ diameterMm: 6, depthMm: 20 });
+    expect(last(onGaugeChange)).toMatchObject({
+      diameterMm: 6,
+      depthMm: 20,
+    });
   });
 
   it("publishes no bore while the field does not parse", () => {

@@ -28,7 +28,8 @@ dimensions, and keep a STEP copy of any part you depend on.
   revolve, sweep, loft, pipe, rib, hole, fillet, chamfer, shell, draft, pattern
   and mirror. Edit any earlier feature and the part rebuilds. A part can hold
   several bodies, and named parameters can drive its dimensions.
-- **Holes and fasteners.** Simple, counterbored, countersunk and tapped holes.
+- **Holes and fasteners.** Simple, counterbored, countersunk and tapped holes,
+  with drill points, blind, through or up to picked geometry.
   ISO metric screws, bolts, nuts and washers from M3 to M12.
 - **Sheet metal.** Base flanges, edge flanges, hems and corner reliefs. Unfold
   to a flat pattern with a bend table, and export its outline and holes as DXF.

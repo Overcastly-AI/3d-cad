@@ -504,7 +504,21 @@ function OpenEditor({
             // not an armed pick. Reading `null` here is what stops
             // the row badging `Picking` over an empty scene.
             activePick={holePickRefusal === null ? holePick : null}
-            onTogglePick={toggleHolePick}
+            // One pick at a time: arming either kind puts the other down.
+            onTogglePick={(target) => {
+              if (datumFacePick !== null) toggleDatumFacePick(datumFacePick);
+              toggleHolePick(target);
+            }}
+            datumRefs={datumEditorRefs}
+            targetFacePick={datumFacePicked}
+            targetFacePickArmed={
+              datumPickRefusal === null && datumFacePick === "hole-to-face"
+            }
+            onToggleTargetFacePick={() => {
+              if (holePick !== null) toggleHolePick(holePick);
+              toggleDatumFacePick("hole-to-face");
+            }}
+            targetPickError={datumFacePickError}
             facePick={holeFacePicked}
             pointPick={holePointPicked}
             pickError={holePickError}

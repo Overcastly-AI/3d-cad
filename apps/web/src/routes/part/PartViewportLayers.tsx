@@ -25,6 +25,7 @@ import { DatumGauge } from "../../viewport/DatumGauge";
 import { DatumAnglePreview } from "../../viewport/DatumAnglePreview";
 import { ShellGauge } from "../../viewport/ShellGauge";
 import { HoleGauge } from "../../viewport/HoleGauge";
+import { HoleVertexLayer } from "../../viewport/HoleVertexLayer";
 import { PatternPreviewLayer } from "./PatternPreviewLayer";
 import { HeldUnits, useDocumentLengthUnit } from "../../units/documentUnit";
 import type { PatternPicking } from "./usePatternPicking";
@@ -128,7 +129,10 @@ function Layers({
   >;
   sketchEntry: Pick<SketchEntry, "authorFacePlane">;
   datumFacePicking: Pick<DatumFacePicking, "pickDatumFace">;
-  holePicking: Pick<HolePicking, "pickHoleFace" | "pickHolePoint">;
+  holePicking: Pick<
+    HolePicking,
+    "pickHoleFace" | "pickHolePoint" | "pickHoleVertex"
+  >;
   /** The open pattern's marks and axis pick (PATTERN-GRID). */
   patternPicking?: PatternPicking;
 }) {
@@ -195,7 +199,7 @@ function Layers({
   } = pickState;
   const { authorFacePlane } = sketchEntry;
   const { pickDatumFace } = datumFacePicking;
-  const { pickHoleFace, pickHolePoint } = holePicking;
+  const { pickHoleFace, pickHolePoint, pickHoleVertex } = holePicking;
   // The sketcher's Project tool picks body edges WHILE sketching
   // (SKETCH-PROJECT-EDGES); every other edge pick is a model-mode command.
   const projecting = useEdgePickStore((s) => s.purpose === "project");
@@ -388,7 +392,9 @@ function Layers({
         />
       ) : null}
       {mode === "off" &&
-      (editor?.kind === "datum" || editor?.kind === "extrude") &&
+      (editor?.kind === "datum" ||
+        editor?.kind === "extrude" ||
+        editor?.kind === "hole") &&
       datumFacePick !== null ? (
         <FacePickOverlay
           faces={datumPickableFaces}
@@ -413,6 +419,7 @@ function Layers({
       {mode === "off" &&
       editor?.kind === "hole" &&
       holePick === null &&
+      datumFacePick === null &&
       !holePlacementHidden &&
       holeGaugeAnchor !== null &&
       holeGauge !== null &&
@@ -421,9 +428,14 @@ function Layers({
           anchor={holeGaugeAnchor}
           diameterMm={holeGauge.diameterMm}
           depthMm={holeGauge.depthMm}
+          depthTyped={holeGauge.depthTyped}
+          tipAngleDeg={holeGauge.tipAngleDeg}
           onDiameterChange={holeDiameterGauge.set}
           onDepthChange={holeDepthGauge.set}
         />
+      ) : null}
+      {mode === "off" && editor?.kind === "hole" && holePick === "vertex" ? (
+        <HoleVertexLayer edges={holeOverlayEdges} onPick={pickHoleVertex} />
       ) : null}
       {/* The placement overlay shows from the moment a face exists, not
                 only while the point pick is armed: the datum crosshair is what

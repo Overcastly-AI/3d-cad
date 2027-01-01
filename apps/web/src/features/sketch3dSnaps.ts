@@ -48,6 +48,30 @@ function same(a: Vec3, b: Vec3): boolean {
   );
 }
 
+/** A model vertex, as an end of the first edge that has it. */
+export interface VertexOption {
+  index: number;
+  end: "a" | "b";
+  position: Vec3;
+  signature: OverlayEdge["signature"];
+}
+
+/** Every vertex of the edges a pick is offered, once each. */
+export function vertexTargets(edges: readonly OverlayEdge[]): VertexOption[] {
+  const out: VertexOption[] = [];
+  for (const { edge, index } of offeredEdges(edges)) {
+    const { signature } = edge;
+    for (const [end, position] of [
+      ["a", signature.end_a],
+      ["b", signature.end_b],
+    ] as const) {
+      if (out.some((v) => same(v.position, position))) continue;
+      out.push({ index, end, position, signature });
+    }
+  }
+  return out;
+}
+
 export function snapTargets({
   flat,
   sketches3d,
@@ -107,32 +131,23 @@ export function snapTargets({
     }
   }
   if (edges !== null && anchorId !== null) {
-    const seen: Vec3[] = [];
-    offeredEdges(edges).forEach(({ edge, index }) => {
-      const s = edge.signature;
-      for (const [end, at] of [
-        ["a", s.end_a],
-        ["b", s.end_b],
-      ] as const) {
-        if (seen.some((p) => same(p, at))) continue;
-        seen.push(at);
-        out.push({
-          key: `vertex-${index}-${end}`,
-          label: "Model vertex",
-          position: at,
-          snap: {
-            kind: "vertex",
-            end,
-            edge: {
-              kind: "subshape",
-              feature_id: anchorId,
-              subshape_type: "edge",
-              selector: { selector_version: 1, signature: s },
-            },
+    for (const { index, end, position, signature } of vertexTargets(edges)) {
+      out.push({
+        key: `vertex-${index}-${end}`,
+        label: "Model vertex",
+        position,
+        snap: {
+          kind: "vertex",
+          end,
+          edge: {
+            kind: "subshape",
+            feature_id: anchorId,
+            subshape_type: "edge",
+            selector: { selector_version: 1, signature },
           },
-        });
-      }
-    });
+        },
+      });
+    }
   }
   return out;
 }

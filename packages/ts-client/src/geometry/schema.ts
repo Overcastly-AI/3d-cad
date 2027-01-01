@@ -6272,6 +6272,8 @@ export interface components {
          *     (inward) drill axis. A depth that exceeds the available material — the drill
          *     would break through the far side — is a per-feature ``hole_too_deep`` rebuild
          *     error (use a through-all hole instead), never a silently wrong body.
+         *     With ``tip_angle_deg`` the bottom is a drill point below that depth, and only
+         *     the full-diameter part must fit: a tip may come out of the far side.
          */
         HoleBlindDepth: {
             /**
@@ -6284,6 +6286,11 @@ export interface components {
              * @enum {string}
              */
             kind: "blind";
+            /**
+             * Tip Angle Deg
+             * @description INCLUDED angle of the drill point (degrees); 118 is the standard twist drill. The depth is to the SHOULDER, where the full diameter ends, as Fusion 360 and SolidWorks measure it; the point goes `diameter / 2 / tan(angle / 2)` deeper and may come out of the far side. Absent (every hole stored before the field) is a flat bottom, and is not serialized
+             */
+            tip_angle_deg?: number | null;
         };
         /**
          * HoleCallout
@@ -6528,9 +6535,9 @@ export interface components {
          *     (:mod:`loft_wire.hole_placement`). Off the body is ``hole_off_body``.
          *
          *     ``depth`` is a :data:`HoleDepth`: ``through_all`` cuts fully through;
-         *     ``blind`` drills a ``depth_mm`` pocket. A blind depth that exceeds the
-         *     available material is ``hole_too_deep``. A non-planar / missing / congruent
-         *     face reference degrades exactly as the ``on_face`` datum does
+         *     ``blind`` drills a ``depth_mm`` pocket; ``to`` ends at picked geometry. A blind
+         *     depth that exceeds the available material is ``hole_too_deep``. A non-planar /
+         *     missing / congruent face reference degrades exactly as the ``on_face`` datum does
          *     (``subshape_unresolved`` / ``subshape_ambiguous``) — planar faces only carry a
          *     signature, so a non-planar pick cannot be authored.
          *
@@ -6549,9 +6556,9 @@ export interface components {
         HoleParamsV1: {
             /**
              * Depth
-             * @description Through-all, or a blind pocket depth (:data:`HoleDepth`)
+             * @description Through-all, a blind pocket depth, or up to picked geometry (:data:`HoleDepth`)
              */
-            depth: components["schemas"]["HoleThroughAll"] | components["schemas"]["HoleBlindDepth"];
+            depth: components["schemas"]["HoleThroughAll"] | components["schemas"]["HoleBlindDepth"] | components["schemas"]["HoleToDepth"];
             /**
              * Diameter Mm
              * @description Hole diameter (mm)
@@ -6578,7 +6585,7 @@ export interface components {
             position: components["schemas"]["HolePoint"];
             /**
              * Scope Bodies
-             * @description Feature Scope (SolidWorks): further bodies a THROUGH-ALL bore also cuts, each named by its base (body-creating) feature. `null`/omitted cuts only the body that owns `face` (the Fusion 360 / SolidWorks default). The bore cuts each listed body coaxially; a counterbore / countersink recess seats in the owner only. A listed body the bore cannot reach is `hole_off_body`. A BLIND hole keeps its scope (so switching back to through-all restores it) but cuts only its owner: the scope is not read while the depth is blind
+             * @description Feature Scope (SolidWorks): further bodies a THROUGH-ALL bore also cuts, each named by its base (body-creating) feature. `null`/omitted cuts only the body that owns `face` (the Fusion 360 / SolidWorks default). The bore cuts each listed body coaxially; a counterbore / countersink recess seats in the owner only. A listed body the bore cannot reach is `hole_off_body`. A BLIND hole keeps its scope (so switching back to through-all restores it) but cuts only its owner: the scope is not read while the depth is blind, or `to`
              */
             scope_bodies?: components["schemas"]["FeatureRef"][] | null;
             /** @description Optional COSMETIC thread callout making this a TAPPED hole (`null`/omitted = untapped). Carries the designation for drawing/BOM callouts; adds no geometry — `diameter_mm` is the tap-drill bore (:class:`IsoMetricThread`) */
@@ -6660,6 +6667,36 @@ export interface components {
              * @enum {string}
              */
             kind: "through_all";
+        };
+        /**
+         * HoleToDepth
+         * @description A hole drilled up to picked geometry (``kind: "to"``): SolidWorks' Up To
+         *     Surface / Up To Vertex, Fusion's To.
+         *
+         *     The depth is measured at every rebuild, along each point's own drill axis from
+         *     the placement face to the target's plane (or to the level of the vertex), so the
+         *     hole follows the target.
+         *     The full diameter ends there, square to the axis, and the drill point (if any)
+         *     goes past it. A target behind or on the placement face, or a plane the axis
+         *     never meets, is ``extent_face_unreachable``. The hole may run into other
+         *     cuts or out of the part on the way.
+         */
+        HoleToDepth: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            kind: "to";
+            /**
+             * Target
+             * @description Where the hole ends: a `datum_plane`, an earlier `datum` `feature`, a picked planar face (`subshape`) or a model `vertex`
+             */
+            target: components["schemas"]["DatumPlaneRef"] | components["schemas"]["FeatureRef"] | components["schemas"]["SubshapeRef"] | components["schemas"]["Sketch3DVertexSnap"];
+            /**
+             * Tip Angle Deg
+             * @description INCLUDED angle of the drill point (degrees); 118 is the standard twist drill. The depth is to the SHOULDER, where the full diameter ends, as Fusion 360 and SolidWorks measure it; the point goes `diameter / 2 / tan(angle / 2)` deeper and may come out of the far side. Absent (every hole stored before the field) is a flat bottom, and is not serialized
+             */
+            tip_angle_deg?: number | null;
         };
         /**
          * HorizontalConstraint

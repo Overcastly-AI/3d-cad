@@ -224,6 +224,7 @@ describe("buildHoleParams", () => {
     expect(buildHoleParams(blind, "mm")?.depth).toEqual({
       kind: "blind",
       depth_mm: 4,
+      tip_angle_deg: 118,
     });
     expect(buildHoleParams({ ...blind, depthInput: "0" }, "mm")).toBeNull();
   });

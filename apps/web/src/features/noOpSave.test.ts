@@ -323,6 +323,42 @@ for (const unit of UNITS) {
       expectUnchanged(buildHoleParams(form, unit), stored);
     });
 
+    it("hole: a drill point, and every kind of To target (HOLE-DRILL-POINT)", () => {
+      const ends: HoleParams["depth"][] = [
+        { kind: "blind", depth_mm: B, tip_angle_deg: 117.123456789 },
+        { kind: "to", target: { kind: "datum_plane", plane: "XZ" } },
+        { kind: "to", target: { kind: "feature", feature_id: "d1" } },
+        {
+          kind: "to",
+          target: faceSubshapeRef(BODY, FACE),
+          tip_angle_deg: 118,
+        },
+        {
+          kind: "to",
+          target: {
+            kind: "vertex",
+            end: "b",
+            edge: {
+              kind: "subshape",
+              feature_id: BODY,
+              subshape_type: "edge",
+              selector: { selector_version: 1, signature: EDGE },
+            },
+          },
+        },
+      ];
+      for (const depth of ends) {
+        const stored: HoleParams = {
+          face: faceSubshapeRef(BODY, FACE),
+          position: { x: 1, y: 2, z: 20 },
+          diameter_mm: 6,
+          depth,
+        };
+        const form = formFromHoleParams(stored, unit);
+        expectUnchanged(buildHoleParams(form, unit), stored);
+      }
+    });
+
     it("hole: face-frame X and Y (HOLE-POSITION-FORMULA)", () => {
       const stored: HoleParams = {
         face: faceSubshapeRef(BODY, FACE),

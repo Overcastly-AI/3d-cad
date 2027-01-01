@@ -87,7 +87,9 @@ export function stepWords(
       return `${name} ${size(params.diameter_mm)} across, ${
         params.depth.kind === "blind"
           ? `${size(params.depth.depth_mm)} deep`
-          : "through all"
+          : params.depth.kind === "to"
+            ? "to picked geometry"
+            : "through all"
       }`;
     case "fillet":
       return `${name}, ${size(params.radius_mm)} radius`;

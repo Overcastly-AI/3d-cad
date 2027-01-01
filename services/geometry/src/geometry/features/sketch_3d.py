@@ -27,9 +27,8 @@ from loft_wire.sketch_3d import (
 )
 
 from geometry.features.state import EvaluationState, Solved3DSketch
-from geometry.kernel.edges import resolve_edge_durable
+from geometry.features.vertex import resolve_vertex
 from geometry.kernel.extrude import plane_point_to_world
-from geometry.kernel.faces import SubshapeAmbiguousError, SubshapeUnresolvedError
 from geometry.sketch.solver3d import (
     Point,
     Sketch3DConflictError,
@@ -76,8 +75,7 @@ def _sketch_point(
 def _vertex(
     snap: Sketch3DVertexSnap, state: EvaluationState, point_id: str
 ) -> Point | FeatureError:
-    active = state.active_body
-    if active is None:
+    if state.active_body_id is None:
         return FeatureError(
             code="subshape_unresolved",
             message=(
@@ -87,33 +85,13 @@ def _vertex(
             ),
             upstream_feature_id=snap.edge.feature_id,
         )
-    signature = snap.edge.selector.signature
-    try:
-        resolved = resolve_edge_durable(
-            active, signature, tally=state.subshape_tally, face_names=state.face_names()
-        )
-    except (SubshapeUnresolvedError, SubshapeAmbiguousError) as exc:
-        code = (
-            "subshape_ambiguous"
-            if isinstance(exc, SubshapeAmbiguousError)
-            else "subshape_unresolved"
-        )
-        return FeatureError(
-            code=code,
-            message=(
-                "A point of this 3D sketch lost the model corner it was "
-                f"attached to. {exc}"
-            ),
-            upstream_feature_id=snap.edge.feature_id,
-        )
-    # The end AS PICKED: whichever end of the edge today is nearer the
-    # signature's end_a is ``a`` (the pipe's sense rule), the other is ``b``.
-    a = Vector(signature.end_a.x, signature.end_a.y, signature.end_a.z)
-    ends = [resolved.edge.position_at(0), resolved.edge.position_at(1)]
-    if (ends[1] - a).length < (ends[0] - a).length:
-        ends.reverse()
-    at = ends[0] if snap.end == "a" else ends[1]
-    return (at.X, at.Y, at.Z)
+    at = resolve_vertex(
+        snap,
+        state,
+        state.active_body_id,
+        lost="A point of this 3D sketch lost the model corner it was attached to.",
+    )
+    return at if isinstance(at, FeatureError) else (at.X, at.Y, at.Z)
 
 
 def _snap(

@@ -1,0 +1,46 @@
+{
+  "description": "HOLE-DRILL-POINT (docs/RESEARCH.md section 43). A 40 x 25 x 20 mm block with two D4 holes of one Hole feature drilled from the top face To a datum plane tilted 45 degrees (z = x). Each point is measured along its own axis: 10 mm deep at x = 10 and 5 mm at x = 15. Both end square to the axis, with a 118 degree drill point.",
+  "derivation": [
+    "Hand-derived, never read from the kernel. A drill point of included angle t on a hole of radius r is a cone of height h = r / tan(t/2) below the shoulder; the depth is to the shoulder.",
+    "The plane z = x meets the axis x = 10 at z = 10 and the axis x = 15 at z = 15: depths 20 - 10 = 10 and 20 - 15 = 5.",
+    "h = 2 / tan(59 deg) = 1.20172 mm; each point removes 4*pi*h/3.",
+    "volume = 20000 - 4*pi*(10 + 5) - 2*(4*pi*h/3).",
+    "area = 4600 - 2*4*pi + 4*pi*(10 + 5) + 2*(2*pi*sqrt(4 + h^2)).",
+    "centroid: bores at (10, 15) and (15, 17.5) in (x, z), cones at z = 10 - h/4 and 15 - h/4, taken from 20000 at (20, 10); y = 12.5.",
+    "volume = 19801.436924482914 mm^3, surface_area = 4792.683513267662 mm^2, centroid = (20.08314056728995, 12.5, 9.9433525134186).",
+    "topology: 6 block faces + two walls + two cones = 10 faces; 12 block edges + two mouths + two shoulders = 16 edges; 1 shell.",
+    "The mesh counts are read from the mesher at 0.1 mm (a determinism pin, not a hand check)."
+  ],
+  "tolerance": 1e-9,
+  "tolerance_rationale": "Cylinders, cones and planes cut from a prism: GProp integrates all of them exactly. Largest deviation measured from the closed form: 9.1e-13 (volume in mm^3, area in mm^2, centroid in mm). The ceiling is the countersink golden's 1e-9.",
+  "properties": {
+    "volume": 19801.436924482914,
+    "surface_area": 4792.683513267662,
+    "centroid": {
+      "x": 20.08314056728995,
+      "y": 12.5,
+      "z": 9.9433525134186
+    },
+    "bounding_box": {
+      "min": {
+        "x": 0.0,
+        "y": 0.0,
+        "z": 0.0
+      },
+      "max": {
+        "x": 40.0,
+        "y": 25.0,
+        "z": 20.0
+      }
+    }
+  },
+  "topology": {
+    "faces": 10,
+    "edges": 16,
+    "shells": 1
+  },
+  "mesh": {
+    "vertices": 1682,
+    "triangles": 2286
+  }
+}

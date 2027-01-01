@@ -666,7 +666,9 @@ without work.
 - FLAT-ERROR-CLIPPED: the reason a flat pattern failed is cut off and overlaps the view label on the sheet (BENCH-3, 2b).
 - FLAT-SECOND-BODY: a separate body with a hole, or one on a bend's axis, stops the sheet-metal body's flat pattern; pick the sheet-metal solid once, before the checks in `unfold_sheet_metal`.
 - RELIEF-ANGLE: a corner relief beside a flange that is not at 90° has no flat pattern; it is refused by name.
-- HOLE-DRILL-POINT: Hole has no drill point angle, no "To" extent and no pipe thread, so ladder part 2c uses revolve cuts.
+- HOLE-PIPE-THREAD: Hole has no pipe thread (ladder part 2c's G1/4 and G1/8 ports).
+- HOLE-CURVED: a Hole starts on a flat face and ends at a plane or vertex: not on a round boss, and not To a cylindrical face (RESEARCH §43).
+- FASTENER-TIP-THROUGH: the screw picker reads a hole whose drill point broke through at the small exit's diameter.
 - Hole: a countersink overhanging a boss rim by 0.05 mm is accepted; the drill can cut material above the plane on a C-shaped body.
 - Clicking the hole gauge's "D 10" cell does not focus it, and the next typed value becomes the Diameter.
 - REGION-BODY-REFS: only the first body of a multi-region New Body can be named by Objects To Cut, Boolean or rename.

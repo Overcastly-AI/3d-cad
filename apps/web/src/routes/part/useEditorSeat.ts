@@ -230,7 +230,7 @@ export function useEditorSeat({
     () =>
       holeGauge === null
         ? null
-        : { diameterMm: heldDiameterMm, depthMm: heldDepthMm },
+        : { ...holeGauge, diameterMm: heldDiameterMm, depthMm: heldDepthMm },
     [holeGauge, heldDiameterMm, heldDepthMm],
   );
   return {

@@ -88,7 +88,9 @@ export type DatumFaceSlot =
   | "angle-reference"
   // The extrude's To Face target (EXTRUDE-EXTENTS): the same face pick, so
   // the same overlay and anchor rules.
-  | "extrude-to-face";
+  | "extrude-to-face"
+  // What a "To" hole ends at (HOLE-DRILL-POINT).
+  | "hole-to-face";
 
 /**
  * A face delivered from the viewport pick into the editor, tagged with its

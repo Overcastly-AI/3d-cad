@@ -1,0 +1,45 @@
+{
+  "description": "HOLE-DRILL-POINT (docs/RESEARCH.md section 43). A 40 x 25 x 20 mm block with a countersunk blind hole: D5 x 12 deep from the face with a 135 degree drill point, countersink D10 at 90 degrees.",
+  "derivation": [
+    "Hand-derived, never read from the kernel. A drill point of included angle t on a hole of radius r is a cone of height h = r / tan(t/2) below the shoulder; the depth is to the shoulder.",
+    "h = 2.5 / tan(67.5 deg) = 1.03553 mm. The 90 degree countersink is 5 - 2.5 = 2.5 mm deep.",
+    "removed = frustum pi*2.5/3*(25 + 12.5 + 6.25) + bore pi*6.25*(12 - 2.5) + point pi*6.25*h/3; volume = 20000 - removed.",
+    "area = 4600 - 25*pi (mouth) + pi*(5 + 2.5)*2.5*sqrt(2) (countersink) + 2*pi*2.5*9.5 (wall) + pi*2.5*sqrt(6.25 + h^2) (point).",
+    "centroid z: the frustum's moment about the top face is pi*integral of (5 - s)^2*s over s = 0..2.5; the bore's 9.5 mm is centered at z = 12.75, the cone at z = 8 - h/4.",
+    "volume = 19692.153150465514 mm^3, surface_area = 4775.242610950874 mm^2, centroid = (20.0, 12.5, 9.922276967013682).",
+    "topology: 6 block faces + countersink + wall + cone = 9 faces; 12 block edges + mouth + countersink rim + shoulder = 15 edges; 1 shell.",
+    "The mesh counts are read from the mesher at 0.1 mm (a determinism pin, not a hand check)."
+  ],
+  "tolerance": 1e-9,
+  "tolerance_rationale": "Cylinders, cones and planes cut from a prism: GProp integrates all of them exactly. Largest deviation measured from the closed form: 3.6e-15 (volume in mm^3, area in mm^2, centroid in mm). The ceiling is the countersink golden's 1e-9.",
+  "properties": {
+    "volume": 19692.153150465514,
+    "surface_area": 4775.242610950874,
+    "centroid": {
+      "x": 20.0,
+      "y": 12.5,
+      "z": 9.922276967013682
+    },
+    "bounding_box": {
+      "min": {
+        "x": 0.0,
+        "y": 0.0,
+        "z": 0.0
+      },
+      "max": {
+        "x": 40.0,
+        "y": 25.0,
+        "z": 20.0
+      }
+    }
+  },
+  "topology": {
+    "faces": 9,
+    "edges": 15,
+    "shells": 1
+  },
+  "mesh": {
+    "vertices": 1299,
+    "triangles": 1779
+  }
+}

@@ -268,6 +268,28 @@ export function boreWalls(
 }
 
 /**
+ * The drill point below the shoulder: a line from each wall generator's foot to
+ * the apex, `r / tan(angle / 2)` past the depth. Each pair starts AT the apex, so
+ * the first vertex is what the gauge's stamp reads.
+ */
+export function boreTip(
+  anchor: HoleAnchor,
+  diameterMm: number,
+  depthMm: number,
+  tipAngleDeg: number,
+): Float32Array {
+  const walls = boreWalls(anchor, diameterMm, depthMm);
+  const height = diameterMm / 2 / Math.tan((tipAngleDeg * Math.PI) / 360);
+  const apex = addScaled(anchor.centre, anchor.axis, depthMm + height);
+  const out = new Float32Array(walls.length);
+  for (let i = 0; i < walls.length; i += 6) {
+    out.set(apex, i);
+    out.set(walls.subarray(i + 3, i + 6), i + 3);
+  }
+  return out;
+}
+
+/**
  * The DRAWN diameter of a ring buffer about `centre`, scene mm — twice the
  * mean vertex distance. The bore preview's QA stamp: read from the vertices
  * handed to the renderer, so a ring that stopped following the drag reports

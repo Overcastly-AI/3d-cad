@@ -88,7 +88,9 @@ from loft_wire.hole_params import HoleCountersink as HoleCountersink
 from loft_wire.hole_params import HoleDepth as HoleDepth
 from loft_wire.hole_params import HoleParamsV1 as HoleParamsV1
 from loft_wire.hole_params import HoleSimple as HoleSimple
+from loft_wire.hole_params import HoleTarget as HoleTarget
 from loft_wire.hole_params import HoleThroughAll as HoleThroughAll
+from loft_wire.hole_params import HoleToDepth as HoleToDepth
 from loft_wire.hole_params import HoleType as HoleType
 from loft_wire.hole_params import IsoMetricThread as IsoMetricThread
 from loft_wire.instrument import notify_feature_error
@@ -2075,14 +2077,15 @@ class FeatureReference:
 _SKETCH_TYPES = frozenset({"sketch", "sketch_3d"})
 
 
-def _side_references(slot: str, side: MidplaneSide | None) -> list[FeatureReference]:
+def _side_references(slot: str, side: HoleTarget | None) -> list[FeatureReference]:
     """A midplane side's slot rule: an origin plane has no ref, an earlier
     ``datum`` is FeatureRef -> {datum}, a picked planar face SubshapeRef ->
-    body-affecting types (the on_face rule)."""
+    body-affecting types (the on_face rule), as is a vertex's edge."""
     if isinstance(side, FeatureRef):
         return [FeatureReference(slot, side, frozenset({"datum"}))]
-    if isinstance(side, SubshapeRef):
-        return [FeatureReference(slot, side, BODY_AFFECTING_FEATURE_TYPES)]
+    ref = side.edge if isinstance(side, Sketch3DVertexSnap) else side
+    if isinstance(ref, SubshapeRef | EdgeSubshapeRef):
+        return [FeatureReference(slot, ref, BODY_AFFECTING_FEATURE_TYPES)]
     return []
 
 
@@ -2307,17 +2310,14 @@ def feature_references(feature: FeatureEnvelope) -> tuple[FeatureReference, ...]
                     )
                 )
         case HoleFeature():
-            # A hole drills the implicit single body chain (design §7.6) at a point
-            # on a picked planar FACE. That face is a stage-1 SubshapeRef (the SAME
-            # signature the on_face datum / shell openings resolve): its feature_id
-            # materialises into feature_dependencies, so deleting the placement
-            # face's body feature is a 409-with-dependents and a reorder re-checks
-            # strict-backward. diameter/position/depth are scalars, not refs.
+            # Drills at a point on a picked planar FACE (the on_face rule).
             references.append(
                 FeatureReference(
                     "face", feature.params.face, BODY_AFFECTING_FEATURE_TYPES
                 )
             )
+            target = getattr(feature.params.depth, "target", None)
+            references.extend(_side_references("depth.target", target))
             # A Feature Scope names further BODIES by their base feature, the
             # boolean operand rule (a body's identity is its base feature id).
             for index, ref in enumerate(feature.params.scope_bodies or []):

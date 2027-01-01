@@ -16,6 +16,7 @@ import type { PlanarFaceSignature, Vec3 as ApiVec3 } from "../api/parts";
 import { drawnAdvance } from "./faceAnchor";
 import {
   boreCircle,
+  boreTip,
   boreWalls,
   CIRCLE_SEGMENTS,
   depthPlane,
@@ -198,6 +199,17 @@ describe("the preview — the bore circle and the depth plane", () => {
       expect(
         Math.hypot(top[0] - anchor.centre[0], top[2] - anchor.centre[2]),
       ).toBeCloseTo(4, 5);
+    }
+  });
+
+  it("draws the drill point from the shoulder to an apex past the depth", () => {
+    const tip = boreTip(anchor, 8, 12, 90);
+    expect(tip.length).toBe(4 * 6);
+    for (let i = 0; i < tip.length; i += 6) {
+      // A 90 degree point on a radius of 4 is 4 high: 16 down, on the axis.
+      expect(tip[i]).toBeCloseTo(anchor.centre[0], 5);
+      expect((tip[i + 1] as number) - anchor.centre[1]).toBeCloseTo(-16, 5);
+      expect((tip[i + 4] as number) - anchor.centre[1]).toBeCloseTo(-12, 5);
     }
   });
 

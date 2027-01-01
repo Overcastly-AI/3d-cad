@@ -8,8 +8,9 @@ the body that owns that face (plus any bodies in its Feature Scope).
 # pyright: reportPrivateUsage=false
 
 import uuid
+from collections.abc import Sequence
 
-from build123d import Compound, Face, Plane, Solid
+from build123d import Compound, Face, Plane, Solid, Vector
 from loft_wire.features import (
     EvaluatedFeatureInput,
     FeatureError,
@@ -18,17 +19,22 @@ from loft_wire.features import (
     HoleCountersink,
     HoleFeature,
     HoleParamsV1,
+    HoleThroughAll,
+    HoleToDepth,
 )
+from loft_wire.sketch_3d import Sketch3DVertexSnap
 
 from geometry.features.bodies import _resolve_operand_body
 from geometry.features.datum_sketch import (
     _resolve_face_datum_plane,
+    _resolve_plane_side,
 )
 from geometry.features.naming_hooks import hole_names
-from geometry.features.owner import face_owner_body_id
+from geometry.features.owner import edge_owner_body_id, face_owner_body_id
 from geometry.features.state import (
     EvaluationState,
 )
+from geometry.features.vertex import resolve_vertex
 from geometry.kernel import (
     BooleanError,
     HoleInvalidDiameterError,
@@ -45,11 +51,13 @@ from geometry.kernel import (
     resolve_iso_metric_thread,
 )
 from geometry.kernel.boolean_guard import MeasuredBody
+from geometry.kernel.extrude_until import ExtentFaceUnreachableError
 from geometry.kernel.hole import (
     bore_hole_measured,
     cut_counterbore_measured,
     cut_countersink_measured,
     cut_scoped_bore_measured,
+    depth_to,
 )
 from geometry.kernel.naming import NameHook, OpHistory
 from geometry.kernel.tool_ends import ToolEnds, ends_along
@@ -88,6 +96,43 @@ def _check_hole_thread(params: HoleParamsV1) -> FeatureError | None:
     return None
 
 
+def _to_target(
+    depth: HoleToDepth, state: EvaluationState
+) -> Plane | Vector | FeatureError:
+    """Where a hole drilled "To" ends: the plane an extrude's To Face would take
+    (the same resolver and errors), or a model vertex."""
+    target = depth.target
+    if not isinstance(target, Sketch3DVertexSnap):
+        return _resolve_plane_side(target, state, role="The hole's end")
+    owner = edge_owner_body_id(target.edge, state)
+    if isinstance(owner, FeatureError):
+        return owner
+    assert owner is not None, "a hole has a body before it"
+    return resolve_vertex(
+        target, state, owner, lost="This hole lost the vertex it is drilled to."
+    )
+
+
+def _depths(
+    params: HoleParamsV1,
+    plane: Plane,
+    points: list[tuple[float, float, float]],
+    state: EvaluationState,
+) -> Sequence[float | None] | FeatureError:
+    """How deep the full diameter goes at each point; ``None`` is through all."""
+    if isinstance(params.depth, HoleBlindDepth):
+        return [params.depth.depth_mm] * len(points)
+    if isinstance(params.depth, HoleThroughAll):
+        return [None] * len(points)
+    target = _to_target(params.depth, state)
+    if isinstance(target, FeatureError):
+        return target
+    try:
+        return [depth_to(plane, point, target) for point in points]
+    except ExtentFaceUnreachableError as exc:
+        return FeatureError(code="extent_face_unreachable", message=str(exc))
+
+
 def _evaluate_hole(
     item: EvaluatedFeatureInput, state: EvaluationState
 ) -> FeatureError | None:
@@ -112,7 +157,8 @@ def _evaluate_hole(
     typed per-feature errors, never a 500 or a silently wrong body:
     ``hole_off_body`` (the point is off the face / the direction is wrong — no
     material removed), ``hole_too_deep`` (a blind depth OR a recess depth exceeds
-    the available material / overhangs the face edge), ``hole_cbore_invalid`` /
+    the available material / overhangs the face edge), ``extent_face_unreachable``
+    (a "To" hole that never reaches its target), ``hole_cbore_invalid`` /
     ``hole_csink_invalid`` (a recess no wider than the bore),
     ``hole_thread_unsupported`` / ``hole_thread_mismatch`` (a thread callout the
     kernel cannot honour), or ``boolean_failed`` (a kernel cut failure /
@@ -155,7 +201,7 @@ def _evaluate_hole(
     plane = _resolve_face_datum_plane(params.face, 0.0, state, body_id=owner_id)
     if isinstance(plane, FeatureError):
         return plane
-    blind = isinstance(params.depth, HoleBlindDepth)
+    blind = not isinstance(params.depth, HoleThroughAll)
     # A blind hole KEEPS its Feature Scope (a switch back to through-all
     # restores it) but cuts only its owner: its depth is measured there.
     scoped: list[tuple[uuid.UUID, BodyShape]] = []
@@ -169,8 +215,8 @@ def _evaluate_hole(
             return body
         scoped.append((ref.feature_id, body))
 
-    depth_mm = (
-        params.depth.depth_mm if isinstance(params.depth, HoleBlindDepth) else None
+    tip = (
+        None if isinstance(params.depth, HoleThroughAll) else params.depth.tip_angle_deg
     )
     hole_type = params.type
     # Every drill point (``position``, then ``extra_positions``: SolidWorks
@@ -178,6 +224,9 @@ def _evaluate_hole(
     # names its faces ``hole:<i>:<role>`` (DESIGN-INTENT-REFS), so a resize
     # keeps every name and a moved point keeps its own.
     points = [(p.x, p.y, p.z) for p in params.positions()]
+    depths = _depths(params, plane, points, state)
+    if isinstance(depths, FeatureError):
+        return depths
     drilled: MeasuredBody | None = None
     shape: BodyShape = active
     volume = state.body_volume(active_id)
@@ -191,7 +240,9 @@ def _evaluate_hole(
                 point,
                 params.diameter_mm,
                 through_all=not blind,
-                depth_mm=depth_mm,
+                depth_mm=depths[instance],
+                tip_angle_deg=tip,
+                must_fit=not isinstance(params.depth, HoleToDepth),
                 body_volume=volume,
                 history=history,
             )
@@ -266,7 +317,8 @@ def _evaluate_hole(
             point,
             params.diameter_mm,
             through_all=not blind,
-            depth_mm=depth_mm,
+            depth_mm=depths[instance],
+            tip_angle_deg=tip,
         )
         # The recorded tools are labelled the same way, so a features-scope
         # pattern or mirror of this hole names each copy's faces after these.

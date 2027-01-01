@@ -19,6 +19,13 @@ hole runs two bounding-box diagonals deep, so it leaves the body on the far side
 wherever the point sits. A BLIND hole drills exactly ``depth_mm`` into the
 material (removed: ``pi * r**2 * depth_mm`` for a fully-embedded pocket).
 
+A DRILL POINT (``tip_angle_deg``, HOLE-DRILL-POINT) is a cone of height
+``r / tan(angle / 2)`` below that depth, which stays the depth of the full
+diameter (the shoulder), as in Fusion 360 and SolidWorks. Only the full-diameter
+part has to fit: a point that comes out of the far side, or into another cut, is
+what the drill does there. A hole drilled TO picked geometry (:func:`depth_to`)
+has no typed depth that could be wrong, so it is not checked for fit at all.
+
 THE TOOL STARTS IN THE FACE'S PLANE, as in Fusion 360 and SolidWorks, and as an
 extruded cut starts in its sketch's. It once started a diagonal above, and cut
 whatever stood there: the other leg of a U, or a shelf over a pattern's copy. Not
@@ -62,10 +69,15 @@ opaque to pyright; the directives scope that relaxation to this file only.
 import math
 
 from build123d import Compound, Face, GeomType, Plane, Solid, Vector
+from OCP.BRepBuilderAPI import BRepBuilderAPI_MakeFace, BRepBuilderAPI_MakePolygon
+from OCP.BRepPrimAPI import BRepPrimAPI_MakeRevol
+from OCP.gp import gp_Ax1, gp_Dir, gp_Pnt
 from OCP.ShapeAnalysis import ShapeAnalysis_ShapeTolerance
+from OCP.TopoDS import TopoDS
 
 from geometry.kernel.boolean_guard import MeasuredBody
 from geometry.kernel.extrude import combine_body_measured
+from geometry.kernel.extrude_until import ExtentFaceUnreachableError
 from geometry.kernel.local_boolean import local_boolean, local_enabled
 from geometry.kernel.naming import OpHistory
 from geometry.kernel.properties import volume_properties
@@ -90,6 +102,10 @@ _CONFUSION_MM = 1e-7
 #: builds peak near 1e-4 (spline shell; fillet 8e-5, sweep 4e-5), and the
 #: B-spline pocket noise this slack absorbs needs about 5e-6.
 _SLACK_CEILING_MM = 1e-4
+
+#: A drill axis runs along a target plane when ``|axis . normal|`` is below this
+#: (an extrude's To Face rule).
+_PARALLEL = 1e-9
 
 
 class HoleError(ValueError):
@@ -281,6 +297,7 @@ def label_hole_tool(
 
     The roles are the bore's ``wall`` and blind ``floor``, the counterbore's
     ``cbore_wall`` and ``cbore_floor`` and the countersink's ``csink_cone``;
+    a drill point's cone is the bore's ``tip``, in place of a ``floor``;
     the feature layer names each face ``hole:<instance>:<role>``.
 
     The lateral face (the cylinder or cone) is *lateral*; the planar cap
@@ -294,13 +311,79 @@ def label_hole_tool(
     into = -face_plane.z_dir
     caps: list[tuple[float, Face]] = []
     for face in tool.faces():
-        if face.geom_type in (GeomType.CYLINDER, GeomType.CONE):
+        if face.geom_type == GeomType.CONE and lateral == "wall":
+            history.labelled.append(("tip", face))
+        elif face.geom_type in (GeomType.CYLINDER, GeomType.CONE):
             history.labelled.append((lateral, face))
         elif face.geom_type == GeomType.PLANE:
             caps.append((face.center().dot(into), face))
     if floor is not None and len(caps) == 2:
         deepest = max(caps, key=lambda cap: cap[0])[1]
         history.labelled.append((floor, deepest))
+
+
+def tip_height(diameter_mm: float, tip_angle_deg: float) -> float:
+    """How far a drill point of *tip_angle_deg* (included) goes past the shoulder."""
+    return diameter_mm / 2.0 / math.tan(math.radians(tip_angle_deg / 2.0))
+
+
+def depth_to(
+    face_plane: Plane, position: tuple[float, float, float], target: Plane | Vector
+) -> float:
+    """How deep the hole at *position* must be to end at *target*: along the drill
+    axis from *face_plane* to the target plane, or to the level of a point.
+
+    Raises:
+        ExtentFaceUnreachableError: the axis runs along the target plane, or the
+            target is not below the placement face.
+    """
+    into = -face_plane.z_dir
+    point = Vector(*position)
+    start = point + into * (face_plane.origin - point).dot(into)
+    if isinstance(target, Plane):
+        across = target.z_dir.dot(into)
+        if abs(across) < _PARALLEL:
+            raise ExtentFaceUnreachableError(
+                "The hole runs along the face or plane it should end at, so it can "
+                "never reach it. Pick a face, plane or vertex across the hole."
+            )
+        depth = (target.origin - start).dot(target.z_dir) / across
+    else:
+        depth = (target - start).dot(into)
+    if depth <= _CONFUSION_MM:
+        raise ExtentFaceUnreachableError(
+            "The face, plane or vertex the hole should end at is not below the face "
+            "it starts on. Pick one the hole drills toward."
+        )
+    return depth
+
+
+def _pointed_tool(
+    radius: float,
+    depth: float,
+    tip: float,
+    reach: float,
+    origin: Vector,
+    x_dir: Vector,
+    into: Vector,
+) -> Solid:
+    """A drill with a point: one solid of a cap, a cylinder *depth* long and a cone
+    *tip* high, turned from its half section so the two share the shoulder circle.
+    A needle longer than *reach* (past the body) is cut off there: its apex would
+    be too far away for the kernel to hold."""
+    half = [(0.0, 0.0), (radius, 0.0), (radius, depth)]
+    if tip > reach:
+        half += [(radius * (1.0 - reach / tip), depth + reach), (0.0, depth + reach)]
+    else:
+        half.append((0.0, depth + tip))
+    wire = BRepBuilderAPI_MakePolygon()
+    for out, down in half:
+        at = origin + x_dir * out + into * down
+        wire.Add(gp_Pnt(at.X, at.Y, at.Z))
+    wire.Close()
+    section = BRepBuilderAPI_MakeFace(wire.Wire(), True).Face()
+    axis = gp_Ax1(gp_Pnt(origin.X, origin.Y, origin.Z), gp_Dir(into.X, into.Y, into.Z))
+    return Solid(TopoDS.Solid_s(BRepPrimAPI_MakeRevol(section, axis).Shape()))
 
 
 def bore_tool(
@@ -311,6 +394,7 @@ def bore_tool(
     *,
     through_all: bool,
     depth_mm: float | None,
+    tip_angle_deg: float | None = None,
 ) -> Solid:
     """The right-circular drill TOOL a :func:`bore_hole` subtracts (no cut yet).
 
@@ -318,8 +402,9 @@ def bore_tool(
     RECONSTRUCT the exact removal solid it must replicate — the same cylinder,
     from the same projected axis + outward normal — without
     re-running the cut. A pure function of ``(body, face_plane, position,
-    diameter_mm, through_all, depth_mm)``: the tool starts in the face's
-    plane and drills inward (module docstring).
+    diameter_mm, through_all, depth_mm, tip_angle_deg)``: the tool starts in the
+    face's plane and drills inward (module docstring). *tip_angle_deg* puts a drill
+    point below *depth_mm*; ``None`` is a flat bottom.
 
     Raises:
         HoleInvalidDiameterError: ``diameter_mm`` is not a positive length — a
@@ -332,7 +417,13 @@ def bore_tool(
         )
     radius = diameter_mm / 2.0
     center, normal, span = _drill_axis(body, face_plane, position)
-    height = 2.0 * span if through_all else (depth_mm or 0.0)
+    # A hole TO a far plane may be told any depth; past the body it is all one.
+    height = 2.0 * span if through_all else min(depth_mm or 0.0, 2.0 * span)
+    if tip_angle_deg is not None and not through_all:
+        tip = tip_height(diameter_mm, tip_angle_deg)
+        return _pointed_tool(
+            radius, height, tip, 2.0 * span, center, face_plane.x_dir, -normal
+        )
     return Solid.make_cylinder(
         radius, height, Plane(origin=center, x_dir=face_plane.x_dir, z_dir=-normal)
     )
@@ -370,6 +461,8 @@ def bore_hole_measured(
     *,
     through_all: bool,
     depth_mm: float | None,
+    tip_angle_deg: float | None = None,
+    must_fit: bool = True,
     body_volume: float | None = None,
     history: OpHistory | None = None,
 ) -> MeasuredBody:
@@ -381,10 +474,12 @@ def bore_hole_measured(
     axis. The drill cuts INTO the solid (``-z_dir``); ``through_all`` cuts fully
     through, otherwise a blind pocket ``depth_mm`` deep (``depth_mm`` must be a
     positive float when ``through_all`` is False — the feature layer's discriminated
-    depth union guarantees it). *body_volume* is *body*'s volume when the caller
+    depth union guarantees it), with a drill point below it for *tip_angle_deg*.
+    *must_fit* false (a hole drilled TO picked geometry) lets a blind bore run into
+    other cuts or out of the part. *body_volume* is *body*'s volume when the caller
     knows it (the evaluation's per-body memo), so it is not integrated again.
     *history*, when given, receives the bore's faces labelled by role
-    (:func:`label_hole_tool`: ``wall``, and ``floor`` for a blind hole).
+    (:func:`label_hole_tool`: ``wall``, and ``floor`` or ``tip`` for a blind hole).
 
     Returns the drilled body (lump-count-preserving, via ``combine_body``) and
     its volume, which the feature records for the next boolean on the body.
@@ -402,6 +497,7 @@ def bore_hole_measured(
         diameter_mm,
         through_all=through_all,
         depth_mm=depth_mm,
+        tip_angle_deg=tip_angle_deg,
     )
 
     off_body = HoleOffBodyError(
@@ -414,10 +510,26 @@ def bore_hole_measured(
 
     if removed <= volume * _REMOVED_REL_TOL:
         raise off_body
-    if not through_all:
+    if not through_all and must_fit:
         assert depth_mm is not None, "a blind hole carries a positive depth_mm"
         expected = math.pi * radius * radius * depth_mm
         area = 2.0 * math.pi * radius * (depth_mm + radius)
+        if tip_angle_deg is not None:
+            tip = tip_height(diameter_mm, tip_angle_deg)
+            whole = expected + math.pi * radius * radius * tip / 3.0
+            skin = area + math.pi * radius * math.hypot(radius, tip)
+            if removed < whole - _pocket_slack(tolerance, skin):
+                # The point came out somewhere, which it may: what must fit is the
+                # full diameter, so that part is measured alone.
+                shank = bore_tool(
+                    body,
+                    face_plane,
+                    position,
+                    diameter_mm,
+                    through_all=False,
+                    depth_mm=depth_mm,
+                )
+                removed, tolerance = _pocket(body, shank) or (0.0, 0.0)
         if removed < expected - _pocket_slack(tolerance, area):
             raise HoleTooDeepError(
                 f"The hole does not fit: a {diameter_mm:g} mm hole {depth_mm:g} mm "

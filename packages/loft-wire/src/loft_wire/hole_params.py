@@ -6,13 +6,15 @@ loft_wire.features import HoleParamsV1`` keeps working and the generated
 contracts are unchanged (pydantic names schemas by class, not module).
 """
 
-from typing import Annotated, Literal
+from typing import Annotated, Any, Literal
 
 from pydantic import BaseModel, Field, model_validator
 
+from loft_wire.feature_envelope import drop_schema_default
 from loft_wire.geometry import Vec3
 from loft_wire.hole_placement import FACE_X_FIELD, FACE_Y_FIELD, derive_hole_position
-from loft_wire.refs import FeatureRef, SubshapeRef
+from loft_wire.refs import DatumPlaneRef, FeatureRef, SubshapeRef
+from loft_wire.sketch_3d import Sketch3DVertexSnap
 from loft_wire.twist import is_none
 
 #: The most drill points one Hole feature takes (``position`` plus
@@ -69,6 +71,22 @@ MAX_HOLE_POSITIONS = 64
 # Standard drill-size tables remain a future additive member.
 
 
+#: The drill point of a hole that has a bottom (HOLE-DRILL-POINT). On the depth
+#: modes that have one, so a through-all hole cannot carry it.
+TIP_ANGLE_FIELD: Any = Field(
+    default=None,
+    gt=0.0,
+    lt=180.0,
+    exclude_if=is_none,
+    json_schema_extra=drop_schema_default,
+    description="INCLUDED angle of the drill point (degrees); 118 is the standard "
+    "twist drill. The depth is to the SHOULDER, where the full diameter ends, as "
+    "Fusion 360 and SolidWorks measure it; the point goes `diameter / 2 / "
+    "tan(angle / 2)` deeper and may come out of the far side. Absent (every hole "
+    "stored before the field) is a flat bottom, and is not serialized",
+)
+
+
 class HoleThroughAll(BaseModel):
     """A hole that cuts fully THROUGH the body (``kind: "through_all"``).
 
@@ -88,6 +106,8 @@ class HoleBlindDepth(BaseModel):
     (inward) drill axis. A depth that exceeds the available material — the drill
     would break through the far side — is a per-feature ``hole_too_deep`` rebuild
     error (use a through-all hole instead), never a silently wrong body.
+    With ``tip_angle_deg`` the bottom is a drill point below that depth, and only
+    the full-diameter part must fit: a tip may come out of the far side.
     """
 
     kind: Literal["blind"]
@@ -95,13 +115,46 @@ class HoleBlindDepth(BaseModel):
         gt=0,
         description="Depth of the blind hole from the face into the material (mm)",
     )
+    tip_angle_deg: float | None = TIP_ANGLE_FIELD
 
 
-#: A hole's depth mode — cut fully through, or a blind pocket — discriminated on
-#: ``kind``. The ``counterbore`` / ``countersink`` shape is a SEPARATE param
-#: (the hole TYPE — :data:`HoleType`), not a depth mode; this union stays
-#: through-all|blind (a recess is measured from the face independently of it).
-HoleDepth = Annotated[HoleThroughAll | HoleBlindDepth, Field(discriminator="kind")]
+#: What a "To" hole may end at: an origin plane, an earlier ``datum``, a picked
+#: planar face (the whole plane of each, as an extrude's To Face takes them), or a
+#: model vertex. Discriminated on ``kind``.
+HoleTarget = Annotated[
+    DatumPlaneRef | FeatureRef | SubshapeRef | Sketch3DVertexSnap,
+    Field(discriminator="kind"),
+]
+
+
+class HoleToDepth(BaseModel):
+    """A hole drilled up to picked geometry (``kind: "to"``): SolidWorks' Up To
+    Surface / Up To Vertex, Fusion's To.
+
+    The depth is measured at every rebuild, along each point's own drill axis from
+    the placement face to the target's plane (or to the level of the vertex), so the
+    hole follows the target.
+    The full diameter ends there, square to the axis, and the drill point (if any)
+    goes past it. A target behind or on the placement face, or a plane the axis
+    never meets, is ``extent_face_unreachable``. The hole may run into other
+    cuts or out of the part on the way.
+    """
+
+    kind: Literal["to"]
+    target: HoleTarget = Field(
+        description="Where the hole ends: a `datum_plane`, an earlier `datum` "
+        "`feature`, a picked planar face (`subshape`) or a model `vertex`"
+    )
+    tip_angle_deg: float | None = TIP_ANGLE_FIELD
+
+
+#: A hole's depth mode — cut fully through, a blind pocket, or up to picked
+#: geometry — discriminated on ``kind``. The ``counterbore`` / ``countersink``
+#: shape is a SEPARATE param (the hole TYPE — :data:`HoleType`), not a depth mode
+#: (a recess is measured from the face independently of it).
+HoleDepth = Annotated[
+    HoleThroughAll | HoleBlindDepth | HoleToDepth, Field(discriminator="kind")
+]
 
 
 class HoleSimple(BaseModel):
@@ -260,9 +313,9 @@ class HoleParamsV1(BaseModel):
     (:mod:`loft_wire.hole_placement`). Off the body is ``hole_off_body``.
 
     ``depth`` is a :data:`HoleDepth`: ``through_all`` cuts fully through;
-    ``blind`` drills a ``depth_mm`` pocket. A blind depth that exceeds the
-    available material is ``hole_too_deep``. A non-planar / missing / congruent
-    face reference degrades exactly as the ``on_face`` datum does
+    ``blind`` drills a ``depth_mm`` pocket; ``to`` ends at picked geometry. A blind
+    depth that exceeds the available material is ``hole_too_deep``. A non-planar /
+    missing / congruent face reference degrades exactly as the ``on_face`` datum does
     (``subshape_unresolved`` / ``subshape_ambiguous``) — planar faces only carry a
     signature, so a non-planar pick cannot be authored.
 
@@ -289,7 +342,8 @@ class HoleParamsV1(BaseModel):
     )
     diameter_mm: float = Field(gt=0, description="Hole diameter (mm)")
     depth: HoleDepth = Field(
-        description="Through-all, or a blind pocket depth (:data:`HoleDepth`)"
+        description="Through-all, a blind pocket depth, or up to picked geometry "
+        "(:data:`HoleDepth`)"
     )
     type: HoleType = Field(
         default_factory=HoleSimple,
@@ -325,7 +379,7 @@ class HoleParamsV1(BaseModel):
         "counterbore / countersink recess seats in the owner only. A listed "
         "body the bore cannot reach is `hole_off_body`. A BLIND hole keeps its "
         "scope (so switching back to through-all restores it) but cuts only "
-        "its owner: the scope is not read while the depth is blind",
+        "its owner: the scope is not read while the depth is blind, or `to`",
     )
     _derive_position = model_validator(mode="after")(derive_hole_position)
 

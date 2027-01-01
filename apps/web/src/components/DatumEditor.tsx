@@ -215,7 +215,7 @@ function FlipControl({
 }
 
 /** A quiet, brass-when-armed toggle to arm a viewport face pick for a slot. */
-function FacePickButton({
+export function FacePickButton({
   armed,
   onClick,
   testId,

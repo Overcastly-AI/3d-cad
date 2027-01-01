@@ -1,0 +1,45 @@
+{
+  "description": "HOLE-DRILL-POINT (docs/RESEARCH.md section 43). A 40 x 25 x 20 mm block with a tapped M8x1.25 blind hole: the D6.8 tap drill goes 15 mm deep and ends in its 118 degree point. The thread is cosmetic and adds no geometry.",
+  "derivation": [
+    "Hand-derived, never read from the kernel. A drill point of included angle t on a hole of radius r is a cone of height h = r / tan(t/2) below the shoulder; the depth is to the shoulder.",
+    "h = 3.4 / tan(59 deg) = 2.04293 mm; the point is at z = 20 - 15 - h = 2.95707.",
+    "removed = pi*3.4^2*15 + pi*3.4^2*h/3; volume = 20000 - removed.",
+    "area = 4600 - pi*3.4^2 + 2*pi*3.4*15 + pi*3.4*sqrt(3.4^2 + h^2).",
+    "centroid z = (200000 - (bore)*12.5 - (cone)*(5 - h/4)) / volume.",
+    "volume = 19430.516980072407 mm^3, surface_area = 4926.494044271697 mm^2, centroid = (20.0, 12.5, 9.936924204285962).",
+    "topology: 6 block faces + wall + cone = 8 faces; 12 block edges + mouth + shoulder = 14 edges; 1 shell.",
+    "The mesh counts are read from the mesher at 0.1 mm (a determinism pin, not a hand check)."
+  ],
+  "tolerance": 1e-9,
+  "tolerance_rationale": "Cylinders, cones and planes cut from a prism: GProp integrates all of them exactly. Largest deviation measured from the closed form: 7.1e-15 (volume in mm^3, area in mm^2, centroid in mm). The ceiling is the countersink golden's 1e-9.",
+  "properties": {
+    "volume": 19430.516980072407,
+    "surface_area": 4926.494044271697,
+    "centroid": {
+      "x": 20.0,
+      "y": 12.5,
+      "z": 9.936924204285962
+    },
+    "bounding_box": {
+      "min": {
+        "x": 0.0,
+        "y": 0.0,
+        "z": 0.0
+      },
+      "max": {
+        "x": 40.0,
+        "y": 25.0,
+        "z": 20.0
+      }
+    }
+  },
+  "topology": {
+    "faces": 8,
+    "edges": 14,
+    "shells": 1
+  },
+  "mesh": {
+    "vertices": 853,
+    "triangles": 1149
+  }
+}

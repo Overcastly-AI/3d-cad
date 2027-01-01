@@ -1,0 +1,45 @@
+{
+  "description": "HOLE-DRILL-POINT (docs/RESEARCH.md section 43). A 40 x 25 x 20 mm block with a blind D8 hole 12 mm deep at the center of its top face, ended by a 118 degree drill point.",
+  "derivation": [
+    "Hand-derived, never read from the kernel. A drill point of included angle t on a hole of radius r is a cone of height h = r / tan(t/2) below the shoulder; the depth is to the shoulder.",
+    "h = 4 / tan(59 deg) = 2.40344 mm, so the point is at z = 20 - 12 - h = 5.59656, inside the block.",
+    "removed = pi*16*12 + pi*16*h/3 (a flat bottom would remove 192*pi only); volume = 20000 - 192*pi - 16*pi*h/3.",
+    "area = 4600 (block) - 16*pi (mouth) + 2*pi*4*12 (wall) + pi*4*sqrt(16 + h^2) (cone).",
+    "centroid: x, y on the axis; z = (200000 - 192*pi*14 - (16*pi*h/3)*(8 - h/4)) / volume.",
+    "volume = 19356.544145303968 mm^3, surface_area = 4909.96880284917 mm^2, centroid = (20.0, 12.5, 9.880763512644126).",
+    "topology: 6 block faces + wall + cone = 8 faces; 12 block edges + mouth + shoulder circle = 14 edges (the seams and the apex are not edges); 1 shell.",
+    "The mesh counts are read from the mesher at 0.1 mm (a determinism pin, not a hand check)."
+  ],
+  "tolerance": 1e-9,
+  "tolerance_rationale": "Cylinders, cones and planes cut from a prism: GProp integrates all of them exactly. Largest deviation measured from the closed form: 3.6e-15 (volume in mm^3, area in mm^2, centroid in mm). The ceiling is the countersink golden's 1e-9.",
+  "properties": {
+    "volume": 19356.544145303968,
+    "surface_area": 4909.96880284917,
+    "centroid": {
+      "x": 20.0,
+      "y": 12.5,
+      "z": 9.880763512644126
+    },
+    "bounding_box": {
+      "min": {
+        "x": 0.0,
+        "y": 0.0,
+        "z": 0.0
+      },
+      "max": {
+        "x": 40.0,
+        "y": 25.0,
+        "z": 20.0
+      }
+    }
+  },
+  "topology": {
+    "faces": 8,
+    "edges": 14,
+    "shells": 1
+  },
+  "mesh": {
+    "vertices": 853,
+    "triangles": 1149
+  }
+}

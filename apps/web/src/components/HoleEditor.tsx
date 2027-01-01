@@ -53,6 +53,7 @@ import {
 
 import { useCommandBridge } from "../features/commandActions";
 import { EditorCard } from "./EditorCard";
+import { HoleEndFields } from "./HoleEndFields";
 import { HoleFeatureScope } from "./HoleFeatureScope";
 import type { BodyInfo } from "../features/bodies";
 import { ValueField } from "./ValueField";
@@ -71,6 +72,16 @@ import {
   parsePositiveLengthMm,
   parseSignedLengthMm,
 } from "../units/length";
+import {
+  type DatumFacePick,
+  type DatumRef,
+  faceMidplaneSide,
+} from "../features/datum";
+import {
+  buildHoleTarget,
+  parseIncludedAngleDeg,
+  targetDepthMm,
+} from "../features/holeEnd";
 import {
   applyHoleCoordinate,
   applyHoleFace,
@@ -91,7 +102,6 @@ import {
   CSINK_STANDARD_ANGLES,
   depthError,
   diameterError,
-  type HoleDepthMode,
   type HoleFacePick,
   type HoleForm,
   holeFaceReadout,
@@ -113,21 +123,6 @@ import {
   pitchesFor,
   THREAD_NOMINALS,
 } from "../features/thread";
-
-const DEPTH_OPTIONS: ReadonlyArray<SegmentOption<HoleDepthMode>> = [
-  {
-    value: "through_all",
-    label: "Through all",
-    "data-testid": "hole-depth-through",
-    "aria-label": "Depth: through all",
-  },
-  {
-    value: "blind",
-    label: "Blind",
-    "data-testid": "hole-depth-blind",
-    "aria-label": "Depth: blind pocket",
-  },
-];
 
 const TYPE_OPTIONS: ReadonlyArray<SegmentOption<HoleTypeKind>> = [
   {
@@ -221,6 +216,14 @@ export interface HoleEditorProps {
   diameterOverride?: { mm: number } | null;
   /** A blind depth asserted by the viewport's depth gauge, boxed the same way. */
   depthOverride?: { mm: number } | null;
+  /** The earlier datum planes a "To" hole can end at. */
+  datumRefs?: readonly DatumRef[];
+  /** The face pick for a "To" hole's end: the datum editor's own pick, slot
+   *  `hole-to-face`, so the overlay and the anchor rules are the same. */
+  targetFacePick?: DatumFacePick | null;
+  targetFacePickArmed?: boolean;
+  onToggleTargetFacePick?: () => void;
+  targetPickError?: string | null;
   /** The part's bodies, for the Feature Scope list (HOLE-SCOPE-UI). */
   scopeBodies?: readonly BodyInfo[];
   /**
@@ -243,9 +246,14 @@ export interface HoleGaugeState {
   /**
    * The blind depth, canonical mm — null for a THROUGH-ALL hole, and while a
    * blind depth field does not parse. Either way there is no bottom to pull,
-   * so the viewport mounts no depth gauge and draws no depth plane.
+   * so the viewport mounts no depth gauge and draws no depth plane. A "To"
+   * hole's is measured to what it ends at, for the picture only.
    */
   depthMm: number | null;
+  /** The depth is the editor's to change: false for a "To" hole. */
+  depthTyped: boolean;
+  /** The drill point's angle; null for a flat bottom (or an unfinished field). */
+  tipAngleDeg: number | null;
 }
 
 /**
@@ -411,6 +419,11 @@ export function HoleEditor({
   diameterOverride = null,
   depthOverride = null,
   onGaugeChange,
+  datumRefs = [],
+  targetFacePick = null,
+  targetFacePickArmed = false,
+  onToggleTargetFacePick,
+  targetPickError = null,
   scopeBodies,
 }: HoleEditorProps) {
   const unit = useDocumentLengthUnit();
@@ -471,12 +484,24 @@ export function HoleEditor({
     if (pointPick === null || pointPick.nonce === lastPointNonce.current)
       return;
     lastPointNonce.current = pointPick.nonce;
+    const { vertex } = pointPick;
     setForm((f) =>
-      pointPick.add === true
-        ? addHolePosition(f, pointPick.position)
-        : applyHolePosition(f, pointPick.position, unit),
+      vertex !== undefined
+        ? { ...f, target: { source: "vertex", vertex } }
+        : pointPick.add === true
+          ? addHolePosition(f, pointPick.position)
+          : applyHolePosition(f, pointPick.position, unit),
     );
   }, [pointPick, unit]);
+
+  const lastTargetNonce = useRef<number | null>(null);
+  useEffect(() => {
+    if (targetFacePick === null || targetFacePick.slot !== "hole-to-face")
+      return;
+    if (targetFacePick.nonce === lastTargetNonce.current) return;
+    lastTargetNonce.current = targetFacePick.nonce;
+    setForm((f) => ({ ...f, target: faceMidplaneSide(targetFacePick.face) }));
+  }, [targetFacePick, setForm]);
 
   // Mirror the live face + position up for the parent's point-pick overlay, and
   // clear it on unmount so a closed editor leaves no stray overlay.
@@ -496,11 +521,21 @@ export function HoleEditor({
   const liveDepthMm =
     form.depthMode === "blind"
       ? parsePositiveLengthMm(form.depthInput, unit)
-      : null;
+      : form.depthMode === "to" && form.face !== null && form.position !== null
+        ? targetDepthMm(form.face.signature, form.position, form.target)
+        : null;
+  const depthTyped = form.depthMode !== "to";
+  const tipAngleDeg =
+    form.bottom === "angled" ? parseIncludedAngleDeg(form.tipAngleInput) : null;
   useEffect(() => {
-    onGaugeChange?.({ diameterMm: liveDiameterMm, depthMm: liveDepthMm });
+    onGaugeChange?.({
+      diameterMm: liveDiameterMm,
+      depthMm: liveDepthMm,
+      depthTyped,
+      tipAngleDeg,
+    });
     return () => onGaugeChange?.(null);
-  }, [liveDiameterMm, liveDepthMm, onGaugeChange]);
+  }, [liveDiameterMm, liveDepthMm, depthTyped, tipAngleDeg, onGaugeChange]);
 
   const submit = useCallback(() => {
     const params = buildHoleParams(form, unit);
@@ -599,9 +634,11 @@ export function HoleEditor({
     ? "Click a face in the viewport to place the hole."
     : !coordinatesComplete(form, unit)
       ? "Finish the X and Y position."
-      : !canSubmitHole(form, unit)
-        ? "Check the highlighted fields."
-        : null;
+      : form.depthMode === "to" && buildHoleTarget(form.target) === null
+        ? "Pick the face, plane or vertex the hole ends at."
+        : !canSubmitHole(form, unit)
+          ? "Check the highlighted fields."
+          : null;
 
   const canSubmit = submitBlocker === null && !saving;
   useCommandBridge(submit, canSubmit);
@@ -683,8 +720,6 @@ export function HoleEditor({
   const checkOk = check?.verdict === "material";
 
   const diameterMsg = diameterError(form.diameterInput, unit);
-  const depthMsg =
-    form.depthMode === "blind" ? depthError(form.depthInput, unit) : null;
   const cboreDiameterMsg =
     form.typeKind === "counterbore"
       ? recessDiameterError(form.cboreDiameterInput, form.diameterInput, unit)
@@ -1072,33 +1107,20 @@ export function HoleEditor({
             onFocus={(e) => e.currentTarget.select()}
           />
 
-          {/* Depth — through-all, or a blind pocket. */}
-          <FieldRow label="Depth">
-            <SegmentedControl
-              label="Depth"
-              hideLabel
-              value={form.depthMode}
-              options={DEPTH_OPTIONS}
-              onChange={(depthMode) => setForm((f) => ({ ...f, depthMode }))}
-            />
-          </FieldRow>
-          {form.depthMode === "blind" ? (
-            <ValueField
-              label="Blind depth"
-              layout="inline"
-              unit={unit}
-              kind="length"
-              pointer="/depth/depth_mm"
-              data-testid="hole-blind-depth"
-              gauge="hole-depth-gauge"
-              value={form.depthInput}
-              error={depthMsg}
-              onValueChange={(value) =>
-                setForm((f) => ({ ...f, depthInput: value }))
-              }
-              onFocus={(e) => e.currentTarget.select()}
-            />
-          ) : null}
+          <HoleEndFields
+            form={form}
+            unit={unit}
+            picking={{
+              datumRefs,
+              canPick: canPickFace && pickBlockedReason === null,
+              facePickArmed: targetFacePickArmed,
+              onToggleFacePick: () => onToggleTargetFacePick?.(),
+              vertexPickArmed: activePick === "vertex",
+              onToggleVertexPick: () => onTogglePick("vertex"),
+              error: targetPickError,
+            }}
+            onChange={(change) => setForm((f) => ({ ...f, ...change }))}
+          />
           <HoleFeatureScope
             form={form}
             bodies={scopeBodies}

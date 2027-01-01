@@ -10,6 +10,7 @@ import {
   type PlanarFaceSignature,
   type Vec3,
 } from "../../api/parts";
+import type { OverlayEdge } from "../../api/measure";
 import { type HolePickTarget, type HolePreview } from "../../features/hole";
 import { usePreselectStore } from "../../features/preselect";
 import type { PartBody } from "./usePartBody";
@@ -122,6 +123,30 @@ export function useHolePicking({
     [holePick],
   );
 
+  // The vertex a "To" hole ends at (HOLE-DRILL-POINT), anchored as its face is.
+  const pickHoleVertex = useCallback(
+    (signature: OverlayEdge["signature"], end: "a" | "b") => {
+      if (pickAnchorFeatureId === null) return;
+      holePickNonce.current += 1;
+      setHolePointPicked({
+        nonce: holePickNonce.current,
+        position: end === "a" ? signature.end_a : signature.end_b,
+        vertex: {
+          kind: "vertex",
+          end,
+          edge: {
+            kind: "subshape",
+            feature_id: pickAnchorFeatureId,
+            subshape_type: "edge",
+            selector: { selector_version: 1, signature },
+          },
+        },
+      });
+      setHolePick(null);
+    },
+    [pickAnchorFeatureId],
+  );
+
   const onHolePreviewChange = useCallback(
     (preview: HolePreview | null) => setHolePreview(preview),
     [],
@@ -139,7 +164,13 @@ export function useHolePicking({
       setHolePreview(null);
     }
   }, [editor]);
-  return { toggleHolePick, pickHoleFace, pickHolePoint, onHolePreviewChange };
+  return {
+    toggleHolePick,
+    pickHoleFace,
+    pickHolePoint,
+    pickHoleVertex,
+    onHolePreviewChange,
+  };
 }
 
 export type HolePicking = ReturnType<typeof useHolePicking>;

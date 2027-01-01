@@ -129,7 +129,19 @@ def _every_slot_tree() -> list[dict[str, Any]]:
                 "face": _face(4),
                 "position": _v(0, 0, 4),
                 "diameter_mm": 3.0,
-                "depth": {"kind": "through_all"},
+                "depth": {"kind": "to", "target": _face(12)},
+            },
+        ),
+        _feature(
+            "hole",
+            {
+                "face": _face(13),
+                "position": _v(0, 0, 4),
+                "diameter_mm": 3.0,
+                "depth": {
+                    "kind": "to",
+                    "target": {"kind": "vertex", "edge": _edge(12), "end": "b"},
+                },
             },
         ),
         _feature("datum", {"kind": "on_face", "face": _face(5), "offset_mm": 0.0}),
@@ -240,7 +252,7 @@ def test_the_walk_yields_exactly_the_subshape_refs_iter_feature_refs_yields() ->
         ]
         assert [id(r) for r in walked] == [id(r) for r in expected]
         total += len(walked)
-    assert total == 21
+    assert total == 24
 
 
 def test_every_pointer_lands_on_its_ref_in_the_stored_json() -> None:
@@ -288,6 +300,7 @@ _KNOWN_SLOTS = {
     ("PipeParamsV1", "path"),
     ("Sketch3DVertexSnap", "edge"),
     ("HoleParamsV1", "face"),
+    ("HoleToDepth", "target"),
     ("SheetMetalEdgeFlangeParamsV1", "edge"),
     ("SheetMetalHemParamsV1", "edge"),
     ("SketchProjection", "edge"),
