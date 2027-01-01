@@ -3,11 +3,13 @@
  * Split out of `PartPage.tsx` (SPLIT-PARTPAGE); behaviour unchanged.
  */
 
+import { useQueryClient } from "@tanstack/react-query";
 import { useCallback } from "react";
 
 import { useMeasureStore } from "../../measure/store";
 import { importStep } from "../../api/parts";
 import { precheckStepFile, stepFeatureName } from "../../features/import";
+import { withSaved } from "./rebuild";
 import type { PartDocument } from "./usePartDocument";
 import type { SketchPersistence } from "./useSketchPersistence";
 import type { EditorSeat } from "./useEditorSeat";
@@ -43,6 +45,7 @@ export function useWorkspaceActions({
   endTreeWrite,
   noteWrittenTreeVersion,
 }: WorkspaceActionsParams) {
+  const queryClient = useQueryClient();
   /** Enter sketch mode: reset the sync bookkeeping, drop any open editor. */
   const handleNewSketch = useCallback(() => {
     lastSynced.current = 0;
@@ -84,7 +87,10 @@ export function useWorkspaceActions({
             stepFeatureName(file.name),
             await freshTreeVersion(),
           );
-          noteWrittenTreeVersion(response.tree_version);
+          noteWrittenTreeVersion(
+            response.tree_version,
+            withSaved(queryClient, partId, response.feature),
+          );
           setSelectedFeatureId(response.feature.id);
           await refreshTreeAndBody();
         } catch (error) {
@@ -101,6 +107,7 @@ export function useWorkspaceActions({
     },
     [
       partId,
+      queryClient,
       freshTreeVersion,
       refreshTreeAndBody,
       beginTreeWrite,
