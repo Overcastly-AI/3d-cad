@@ -758,7 +758,7 @@ without work.
 - COPY-SKIN-EXTRUDE: an extruded cut's copy a hair under its face leaves a skin over it; holes no longer do (`kernel/tool_ends.py`).
 - RELIEF-REACH: a corner relief cuts from the base to the body's box, so it could reach sheet folded back under the base (read, not reproduced).
 - PERF-LOCAL-REMAINING: at 200 features a local hole costs about 114 ms, fillets 226 ms, publish 1.8 s (RESEARCH §15b).
-- PERF-GC-PASS: one full garbage collection walks 500,000 objects made at import and takes about 0.2 s of a 200-feature edit; `gc.freeze()` once a worker has started should avoid it.
+- PERF-GC-PASS: `gc.freeze()` at worker start was tried and dropped. It saves 0.14 s of a 200-feature edit on average, and after 200 rebuilds the worker held 836 MB against 735 (one run each). Python freezes 375 objects itself, so test for it with a flag.
 - PERF-LOCAL-SCOPE: `boolean`, mirror and pattern still use the whole-body boolean.
 - PERF-LOCAL-HOLE-POCKET: a hole's pocket and body can come from different booleans when the guard retries.
 - PERF-LOCAL-TRIPWIRE: add a CI check comparing local and whole-body volumes, for OCCT upgrades; fix `pattern.py`'s docstring on emptied copies.
