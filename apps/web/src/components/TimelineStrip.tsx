@@ -269,8 +269,9 @@ function Strip({
       }
       return;
     }
-    if (event.key === "Escape" && shownId !== null) {
-      // The card and its shape go; the focus stays on the mark.
+    if (event.key === "Escape" && shownId !== null && stepKeys) {
+      // The card and its shape go; the focus stays on the mark. With a command
+      // open (`stepKeys` off) the key is that command's.
       event.preventDefault();
       event.stopPropagation();
       setShownId(null);

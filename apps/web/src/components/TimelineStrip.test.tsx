@@ -705,6 +705,19 @@ describe("TimelineStrip — asks for the part before a step", () => {
     window.removeEventListener("keydown", behind);
   });
 
+  it("leaves Escape to a command opened from the focused step", async () => {
+    const { rerender } = renderStrip();
+    const behind = vi.fn();
+    fireEvent.keyDown(document.body, { key: "Tab" });
+    act(() => mark(1).focus());
+    await rest();
+    rerender({ stepKeys: false });
+    window.addEventListener("keydown", behind);
+    fireEvent.keyDown(mark(1), { key: "Escape" });
+    expect(behind).toHaveBeenCalledOnce();
+    window.removeEventListener("keydown", behind);
+  });
+
   it.each([
     [
       "touch",
