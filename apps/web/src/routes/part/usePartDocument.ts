@@ -11,15 +11,14 @@ import { useNavigate } from "@tanstack/react-router";
 import { useCallback } from "react";
 
 import {
-  evaluatePart,
   type EvaluateTreeResult,
   fetchFeatureTree,
   fetchPart,
 } from "../../api/parts";
-import { geometryRetry, geometryRetryDelay } from "../../api/geometryBusy";
 import { foldCustomResults } from "../../features/customFeature";
 import { useSketchStore } from "../../sketch/store";
 import { partRoute } from "../../router";
+import { isSuperseded, rebuildQuery } from "./rebuild";
 
 export function usePartDocument() {
   const { partId } = partRoute.useParams();
@@ -82,13 +81,12 @@ export function usePartDocument() {
     [treeFeatures],
   );
   const evaluation = useQuery({
-    queryKey: ["evaluate", partId, treeVersion],
-    queryFn: ({ signal }) => evaluatePart(partId, undefined, undefined, signal),
-    // A busy worker is asked again, at most its Retry-After apart (CONC-2).
-    retry: geometryRetry,
-    retryDelay: geometryRetryDelay,
-    enabled: tree.data !== undefined && tree.data.features.length > 0,
-    staleTime: Infinity,
+    ...rebuildQuery(partId, treeVersion),
+    enabled:
+      tree.data !== undefined &&
+      tree.data.features.length > 0 &&
+      // The tree may be a save behind the rebuild that is running.
+      !isSuperseded(queryClient, partId, tree.data.tree_version),
     select: foldResults,
   });
   return {

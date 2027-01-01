@@ -701,6 +701,7 @@ async def update_feature(
     (uniform rule, design §1.2) — including a name-only change."""
     part = await get_owned_part(session, owner_id, part_id, for_update=True)
     ensure_fresh(part, request.expected_tree_version)
+    evaluated = part.last_eval_tree_version == part.tree_version
     pre_op = await history.PART_HISTORY.baseline_state(session, part)
     feature = await _get_feature(session, part, feature_id)
 
@@ -766,6 +767,10 @@ async def update_feature(
         feature.name = request.name
 
     part.tree_version += 1
+    if evaluated and request.feature is None:
+        # A name cannot change what the tree evaluates to (parts.update_part), and
+        # the page keeps what it built, so nothing else would record it again.
+        part.last_eval_tree_version = part.tree_version
     await history.PART_HISTORY.record(session, part, pre_op)
     response = await commit_with_feature(session, part, feature, "Saving the feature")
     _logger.info(
