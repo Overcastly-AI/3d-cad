@@ -3,16 +3,19 @@
 Where we are and what comes next. The orchestrator keeps "Now" true; the
 `product-manager` owns the rest. The detail lives in `docs/BACKLOG.md`.
 
-## Now (2026-12-30)
+## Now (2027-01-01)
 
 In order. The mechanical core comes first; new building features wait.
 
-1. **Speed on big parts:** cuts and joins that rebuild only what they touch
-   (RESEARCH §15).
-2. **Compact workspace:** drawer, tighter layout, new timeline, number formats.
-3. **ONE-FILE:** several parts in one design, drawn in place.
+1. **Picks that hold:** features, dimensions and mates stay on their face after
+   an edit. Plain and cut faces are done; swept and trimmed faces are next.
+2. **ONE-FILE:** several parts in one design, drawn in place. Parts of its own
+   and edit-in-place are done; "Start on a face" is next.
+3. **BENCH-3:** the ladder's level 1 again, then level 2, then A1 to A3, and the
+   tools they lack (sketch slot, drill point, To extent).
 4. **Equations:** if/then and powers, then assembly parameters.
-5. **BENCH-3:** the ladder's level 1 again, then level 2, then A1 to A3.
+5. **Speed on big parts:** one rebuild per edit is done (RESEARCH §15); the 3 s
+   gate is still missed.
 
 ## Loft 1.0: the finish line
 
@@ -22,7 +25,7 @@ line. Loft is 1.0 when all of these hold on one commit:
 | Gate | Passes when | Today |
 | --- | --- | --- |
 | **Real parts** | Ladder levels 1 to 3 pass, each with its early edit | Level 1 built, not passed |
-| **Real assemblies** | A1, A2 and A3 pass, made in one file | Not re-run; one file not built |
+| **Real assemblies** | A1, A2 and A3 pass, made in one file | Not re-run; a design now owns its parts, placing by face is in work |
 | **Speed** | 200 features: opens in 5 s, an edit at feature 8 shows in 3 s, on 4 cores | In review: opens in 9.2 s, an edit at feature 104 in 7.0 s; at feature 8 no quicker than opening. The 3 s is missed and no safe way to it is known (RESEARCH §15g) |
 | **Right every time** | 30 days with no new wrong-geometry or lost-work fault in main | Faults found in the last week |
 | **Clicks** | The level 1 parts take no more clicks than in Fusion | Not measured |
