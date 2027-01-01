@@ -616,9 +616,9 @@ def test_two_matching_faces_is_subshape_ambiguous(monkeypatch: Any) -> None:
     top = next(
         r.face for r in planar_faces(_box()) if r.signature.normal.z == pytest.approx(1)
     )
-    sig = planar_face_signature(top)
-    assert sig is not None
-    twin = (0, top, sig, None)
+    plane = faces_module._plane_of(top)  # pyright: ignore[reportPrivateUsage]
+    assert plane is not None
+    twin = faces_module._PlanarCore(0, top, None, plane)  # pyright: ignore[reportPrivateUsage]
 
     def _two_matching(_body: Solid, _names: object = None) -> list[object]:
         return [twin, twin]

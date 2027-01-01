@@ -745,11 +745,14 @@ without work.
 - EDGE-REF-CONCENTRIC: over-refuses hole rims on resize and circles on unnamed operations.
 - Naming: a merged coplanar face's name can flip with dimensions (it answers to both since FACE-REF-JUMP), and `_containing` checks only 3 points.
 - FACE-REF-DRAFT-JOINED: after a draft tilts a joined face, nothing says which part of it was whose: the second name is dropped, but if the first part is then cut away, a pick on it still takes what is left.
-- FACE-COLOR-SWEEP-FLUSH-WALL: a color stored before sweeps had names is reported gone or ambiguous when the sweep stands against a block with one wall in the plane of the block's side (5 faces in the one such part tried). It has to be set again; no other face takes it.
 - FACE-REF-SEAM-BAND: two full-turn cylinders or spheres with turned seams that share only a thin band can read as sharing nothing, so a name is dropped that could have stayed.
 - FACE-REF-PIECES-PLANE: a sketch on a face that is now in several pieces is ambiguous, though all of them lie on one plane.
 - FACE-REF-PIECE-GONE: a pick on one piece of a split face takes the last piece left of that face, on the same plane, when its own piece is gone.
 - FACE-REF-REMADE-WALL: a wall that an earlier feature now makes answers to that feature only; a pick on the later one's wall there is lost.
+- FACE-REF-EQUAL-PADS: two equal pads trade places and one of them is cut: a pick on it takes the face now in exactly the same place, of the same size.
+- FACE-REF-OLD-JOINED-NAME: a pick main stored on a wall two pads share carries one pad's name; if the pads then trade places and change height, it follows that pad (5 of 20,619 such picks; main refuses them).
+- FACE-REF-COPY-NAMES: faces made by a whole-body mirror or pattern of a cut stay unnamed (naming them renamed the faces a copy merged with), so a pick among them is refused more often than it need be.
+- PATTERN-OVERLAP-LOST-MATERIAL (wrong geometry, on main too): a whole-body pattern whose copy overlaps the part can lose material and report ok. Pads 5-10 x 0-8 x 3, 0-5 x 0-8 x 4 and 10-15 x 0-8 x 4, cut 0-5 x 0-8 above 2 and 4-8 x 2-6 from 2 to 3, patterned 5 along X: 332 mm3 from a part of 348, should be 508.
 - EDGE-REF-RESIZE: about 1 in 6 edges still on the part are not found after a random edit in the grid test (never a wrong edge).
 - Naming: a fillet's source edge cut by a seam gets no name, nor do faces rounded from a chain's unclicked edges.
 - PERF-STEP1: more picks now resolve by name; untested on old saved parts.
@@ -760,14 +763,19 @@ without work.
 - DIM-ARC-END: a point-to-point dimension on an arc's end, made through the API, can measure from the arc's other end (`_endpoint`, `drawings/measure.py`); take the end nearest the stored point.
 - COPY-SKIN: a copy more than 0.01 mm under its face, from a roughly typed API direction, is closed by a thin skin.
 - COPY-SKIN-EXTRUDE: an extruded cut's copy a hair under its face leaves a skin over it; holes no longer do (`kernel/tool_ends.py`).
+- GRID-PITCH: the ground grid is a fixed 25 mm, so a large fitted part shows few lines; step the pitch with zoom (1-2-5, or inch fractions by the unit setting).
+- FIT-ROD-END: a part over about 1,600 times longer than thick (20 m x 12 mm) should lose its end face seen end-on in perspective: the near plane has a 20 mm floor (`projection.ts`; calculated, not run).
 - RELIEF-REACH: a corner relief cuts from the base to the body's box, so it could reach sheet folded back under the base (read, not reproduced).
 - PERF-LOCAL-REMAINING: at 200 features a local hole costs about 114 ms, fillets 226 ms, publish 1.8 s (RESEARCH §15b).
+- PERF-GC-PASS: one full garbage collection walks 500,000 objects made at import and takes about 0.2 s of a 200-feature edit; `gc.freeze()` once a worker has started should avoid it.
 - PERF-LOCAL-SCOPE: `boolean`, mirror and pattern still use the whole-body boolean.
 - PERF-LOCAL-HOLE-POCKET: a hole's pocket and body can come from different booleans when the guard retries.
 - PERF-LOCAL-TRIPWIRE: add a CI check comparing local and whole-body volumes, for OCCT upgrades; fix `pattern.py`'s docstring on emptied copies.
 - GEAR-LOFT-CUT-COST: the ruled helical gear takes 3.6-19 s (RESEARCH §15b).
 - BIG-PART-MESH: a real imported part's mesh payload is 142 MB; quantize or compress.
 - REBUILD-TIME-LIMIT-REPEAT: a feature that fails on a time limit is not cached, so its part is rebuilt slowly at every open.
+- STEP-SHAPE-TIME-LIMIT: a feature that hits its time limit makes every later hover on the timeline run it again.
+- STEP-SHAPE-S3-CHECK: with the S3 store, each cached hover answer downloads its meshes only to check that they exist.
 - ADMISSION-ONE-USER-FILLS: one user's heavy jobs can take all 8 places in a worker's queue; cap them per user.
 - ADMISSION-CACHED-COLD: cached and cold rebuilds share an average, so a cold burst looks cheap and times out.
 - STALE-OVERLAY: superseded overlay, measure and drawing requests are not aborted.

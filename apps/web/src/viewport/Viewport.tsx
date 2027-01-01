@@ -36,13 +36,8 @@ import type { BodyHit } from "./bodyProbe";
 import { ORBIT_BUTTONS, ORBIT_TOUCHES } from "./orbitButtons";
 import { useBodyClick } from "./useBodyClick";
 import { type MenuRequest, useMenuGesture } from "./useMenuGesture";
-import {
-  fitDistance,
-  fitZoom,
-  targetShift,
-  VIEWPORT_CHROME_EVENT,
-  type Rect,
-} from "./fitFraming";
+import { VIEWPORT_CHROME_EVENT, type Rect } from "./fitFraming";
+import { placeFit, type Framing } from "./fitPlacement";
 // `boxCornersInCameraAxes` and the chrome measurement live in `standoff.ts`
 // because the SKETCH rig needs the same two, and two framing rules that
 // disagree is exactly the defect that module documents.
@@ -53,7 +48,7 @@ import {
   overrunNeedsRefit,
 } from "./standoff";
 import { handUnderway, instrumentsMounted, proposalBoxOf } from "./instruments";
-import { orthoClipPlanes } from "./projection";
+import { nearPlane, orthoClipPlanes } from "./projection";
 import { groundShadowTexture } from "./groundShadow";
 import { type BodyHighlight, PreviewableBody } from "./PreviewableBody";
 import {
@@ -194,7 +189,7 @@ function CameraRig({
   fitKey: string;
   reducedMotion: boolean;
   /** The live canvas + unobstructed rect, measured from the DOM at fit time. */
-  framing: () => { canvas: Rect; free: Rect } | null;
+  framing: () => Framing | null;
   /**
    * Does THIS rig own the camera right now? False while the SKETCHER owns it —
    * `SketchScene.SketchCameraRig` parks the view normal-on to the plane (and at
@@ -237,6 +232,8 @@ function CameraRig({
   /** Did the previous rendered frame take an ease step? See `cameraEase.ts`. */
   const easing = useRef(false);
   const framedRect = useRef<Rect | null>(null);
+  /** The view the last fit was, or null where the pose is not a fit. */
+  const fittedAs = useRef<string | null>(null);
   /** Has the modeler moved the camera by hand since the last fit? */
   const userMoved = useRef(false);
   /**
@@ -289,6 +286,11 @@ function CameraRig({
 
   const applyPose = useCallback(
     (pose: CameraGoal, instant: boolean) => {
+      fittedAs.current = pose.view === "restore" ? null : pose.view;
+      if (camera instanceof PerspectiveCamera) {
+        camera.near = nearPlane(camera.near, boundsRef.current, pose.position);
+        camera.updateProjectionMatrix();
+      }
       // A model fit frames the BODY and knows nothing of a live proposal, so
       // it can land short of one. Owe the proposal watch a look once it
       // lands; its own predicate stays outward-only.
@@ -318,23 +320,7 @@ function CameraRig({
     [camera, controls, invalidate, onSettle],
   );
 
-  /**
-   * Frame `center`/`diagonal` into the UNOBSTRUCTED rect rather than the whole
-   * canvas (founder capture 2026-07-31 — "Fit model frames the CANVAS, not the
-   * VISIBLE viewport"). Two corrections, both derived from the live DOM so a
-   * collapsed panel gives its space straight back:
-   *
-   *  · solve the DISTANCE from the subject's projected extents against the free
-   *    rect, not from a fixed multiple of its bounding diagonal. The old rule
-   *    was blind twice over — to the frame it was filling AND to the subject's
-   *    aspect ratio — so a compact part floated in a sea of bench while a wide
-   *    one ran off the sides; and
-   *  · slide the orbit TARGET so the subject sits in the middle of that rect
-   *    instead of the middle of the canvas — otherwise a symmetric zoom-out
-   *    just adds equal air on the side you can see and the side you cannot.
-   *
-   * Returns the pose. Records the rect it framed into as a QA hook.
-   */
+  /** Fits `box` into what the panels leave of the canvas (`fitPlacement.ts`). */
   const framePose = useCallback(
     (
       dir: Vector3,
@@ -353,57 +339,39 @@ function CameraRig({
         view,
       });
       if (measured === null) return naive();
-      const { canvas, free } = measured;
       // Camera basis at the goal attitude: forward is −dir (dir points from the
       // target TO the camera), so right = up × dir and trueUp = dir × right.
       const right = new Vector3().crossVectors(up, dir).normalize();
       const trueUp = new Vector3().crossVectors(dir, right).normalize();
       const corners = boxCornersInCameraAxes(box, center, right, trueUp, dir);
-      if (camera instanceof OrthographicCamera) {
-        // A PARALLEL fit solves the ZOOM, not the distance: the standoff is
-        // only there to keep the subject inside the clip slab. Everything else
-        // — the free rect, the centring shift — is the perspective path's
-        // arithmetic in the units `fitZoom` documents.
-        const solvedZoom = fitZoom(corners, free);
-        const zoom = solvedZoom > 0 ? solvedZoom : camera.zoom;
-        const shift = targetShift(canvas, free, {
-          width: canvas.width / zoom,
-          height: canvas.height / zoom,
-        });
-        const target = center
-          .clone()
-          .add(right.clone().multiplyScalar(shift.right))
-          .add(trueUp.clone().multiplyScalar(shift.up));
-        return {
-          position: dir.clone().multiplyScalar(radius).add(target),
-          up,
-          target,
-          view,
-          zoom,
-        };
-      }
-      if (!(camera instanceof PerspectiveCamera)) return naive();
-      // Solve the distance from the subject's ACTUAL projected extents rather
-      // than a fixed multiple of its diagonal — so the part fills the frame it
-      // was given whatever its aspect ratio (see `fitFraming.fitDistance`). The
-      // diagonal rule stays as the fallback for a scene with no box.
-      const solved = fitDistance(corners, canvas, free, camera.fov);
-      const distance = solved > 0 ? solved : radius;
-      const visibleHeight =
-        2 * distance * Math.tan((camera.fov * Math.PI) / 360);
-      const shift = targetShift(canvas, free, {
-        width: visibleHeight * (canvas.width / Math.max(canvas.height, 1)),
-        height: visibleHeight,
-      });
+      const parallel = camera instanceof OrthographicCamera;
+      if (!parallel && !(camera instanceof PerspectiveCamera)) return naive();
+      // From the subject's ACTUAL projected extents, whatever its aspect ratio;
+      // the diagonal rule stays as the fallback for a scene with no box. A
+      // PARALLEL fit solves the ZOOM, and its standoff only keeps the subject
+      // inside the clip slab.
+      const placed = placeFit(
+        corners,
+        measured,
+        parallel
+          ? { kind: "orthographic", fallback: camera.zoom }
+          : { kind: "perspective", fovDeg: camera.fov, fallback: radius },
+        view !== "fit-sketch",
+      );
+      framedRect.current = placed.into;
       const target = center
         .clone()
-        .add(right.clone().multiplyScalar(shift.right))
-        .add(trueUp.clone().multiplyScalar(shift.up));
+        .add(right.clone().multiplyScalar(placed.right))
+        .add(trueUp.clone().multiplyScalar(placed.up));
       return {
-        position: dir.clone().multiplyScalar(distance).add(target),
+        position: dir
+          .clone()
+          .multiplyScalar(parallel ? radius : placed.size)
+          .add(target),
         up,
         target,
         view,
+        ...(parallel ? { zoom: placed.size } : {}),
       };
     },
     [camera, framing],
@@ -512,7 +480,22 @@ function CameraRig({
   const executed = useRef(0);
   useEffect(() => {
     if (command === null || command.nonce === executed.current) return;
+    // A named view also changes the lens (`ProjectionRig`): it is solved for
+    // the one it will be seen through, once that one has its controls.
+    const parallel =
+      useViewCommandStore.getState().projection === "orthographic";
+    if (
+      owns &&
+      (parallel !== camera instanceof OrthographicCamera ||
+        controls?.object !== camera)
+    )
+      return;
     executed.current = command.nonce;
+    if (
+      command.kind === "lens" &&
+      (!owns || userMoved.current || fittedAs.current === null)
+    )
+      return;
     // Every branch below poses the camera deliberately — a snap, a fit, or a
     // reference-cube pick — so from here on this scene HAS a viewpoint. One
     // assignment rather than three: a branch added later inherits it.
@@ -555,14 +538,22 @@ function CameraRig({
         ...(zoom === undefined ? {} : { zoom }),
       };
     } else if (command.kind === "direction") {
-      // Reference-cube pick: rotate about the CURRENT target, keep the zoom.
+      // Reference-cube pick: a fitted view is fitted from there too, as the
+      // named views are. One the modeler has moved turns about its target and
+      // keeps its zoom.
       const dir = new Vector3(...command.dir).normalize();
-      pose = {
-        position: dir.multiplyScalar(currentRadius).add(currentTarget),
-        up: upFor(dir),
-        target: currentTarget,
-        view: "direction",
-      };
+      pose =
+        hasBounds && !userMoved.current
+          ? framePose(dir, upFor(dir), center, fitRadius, "direction", box)
+          : {
+              position: dir
+                .clone()
+                .multiplyScalar(currentRadius)
+                .add(currentTarget),
+              up: upFor(dir),
+              target: currentTarget,
+              view: "direction",
+            };
     } else if (command.kind === "fit") {
       // Keep the view direction, frame the subject. The direction is the one
       // the camera is COMMITTED to: a fit requested mid-ease (the chrome change
@@ -582,6 +573,10 @@ function CameraRig({
         "fit",
         box,
       );
+    } else if (command.kind === "lens") {
+      const at = committedAttitude(goal.current, camera, currentTarget);
+      if (at === null || fittedAs.current === null || !hasBounds) return;
+      pose = framePose(at.dir, at.up, center, fitRadius, fittedAs.current, box);
     } else {
       const named = command.kind === "home" ? "iso" : command.kind;
       const dir = new Vector3(...VIEW_DIRECTIONS[named]).normalize();
@@ -589,9 +584,10 @@ function CameraRig({
       pose = framePose(dir, upFor(dir), center, fitRadius, command.kind, box);
     }
     if (hasBounds) setClipPlanes(diagonal);
-    applyPose(pose, reducedMotion);
+    applyPose(pose, reducedMotion || command.kind === "lens");
   }, [
     command,
+    owns,
     camera,
     controls,
     reducedMotion,
@@ -785,9 +781,11 @@ function CameraRig({
     const right = new Vector3().crossVectors(up, dir).normalize();
     const trueUp = new Vector3().crossVectors(dir, right).normalize();
     const corners = boxCornersInCameraAxes(subject, target, right, trueUp, dir);
+    // Up to the panels, not to the fit's own margin: a model placed beside a
+    // tool's card may stand in that, and must not move when the tool opens.
     const overrun = frameOverrun(
       corners,
-      measured,
+      measured && { canvas: measured.canvas, free: measured.panels },
       camera instanceof OrthographicCamera
         ? { kind: "orthographic", zoom: camera.zoom }
         : {
@@ -1448,6 +1446,10 @@ export function Viewport({
           {children}
         </group>
         <DrawOnRemoval />
+        {/* Perspective ↔ orthographic (ORTHO-1): HOW the shared camera projects.
+            Before the rig that decides where it looks, which poses the camera
+            this one hands it. */}
+        <ProjectionRig owns={viewNav} onProjection={handleProjection} />
         <CameraRig
           bounds={fitBounds}
           bodyBounds={bounds}
@@ -1463,10 +1465,6 @@ export function Viewport({
           sketchFitNonce={sketchFitNonce}
           onSettle={handleSettle}
         />
-        {/* Perspective ↔ orthographic (ORTHO-1). Mounted beside the pose rig
-            because they share one camera: this one decides HOW it projects,
-            that one decides where it looks. */}
-        <ProjectionRig owns={viewNav} onProjection={handleProjection} />
         <CameraBroadcast />
         <OrbitControls
           ref={orbitRef}

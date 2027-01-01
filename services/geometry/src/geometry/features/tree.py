@@ -847,11 +847,13 @@ def _dispatch_one(
     if state.picks_are_evidence:
         note_picks(item, state)
     of_the_moment = clock_failures()
-    names_before = dict(state.topo_names)
+    names_before, nameless_before = dict(state.topo_names), state.once_nameless
+    state.once_nameless |= once_nameless(item)
     error = _dispatch(item, state)
     look_ahead(None)
     look_ahead_edges(None, [])
     if error is not None:
+        state.once_nameless = nameless_before
         if clock_failures() != of_the_moment:
             state.failure_may_not_repeat = True
         if after_suppressed is not None and pick_was_lost(error):
@@ -860,8 +862,7 @@ def _dispatch_one(
         clean = left_state_untouched(item, error)
         refuse(explain_failure(item, error, state))
         return clean
-    state.once_nameless |= once_nameless(item)
-    mark_alike(item.id, state.topo_names, names_before, state.once_nameless)
+    mark_alike(item.id, state.topo_names, names_before)
     results.append(
         FeatureResult(
             feature_id=item.id,

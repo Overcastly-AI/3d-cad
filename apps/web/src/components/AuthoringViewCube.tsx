@@ -92,11 +92,12 @@ import { ViewCube } from "../viewport/ViewCube";
 export function AuthoringViewCube() {
   useEffect(() => {
     const held = useViewCommandStore.getState().projection;
-    // Synchronous: zustand notifies inside `set`, so the corrective toggle
+    // Synchronous: zustand notifies inside `set`, so the correction
     // lands before React reads a snapshot. The nested `set` re-enters this
     // listener exactly once, finds `projection === held`, and stops.
     return useViewCommandStore.subscribe((state) => {
-      if (state.projection !== held) state.toggleProjection();
+      if (state.projection !== held)
+        useViewCommandStore.setState({ projection: held });
     });
   }, []);
 

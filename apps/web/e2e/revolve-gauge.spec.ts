@@ -35,6 +35,7 @@ import {
   reachAlongTrack,
   REACH_FLOOR,
   REACH_SAMPLES,
+  trackPoints,
   type Point,
 } from "./gaugeProbe";
 import {
@@ -680,10 +681,27 @@ test.describe("CRAFT-10 — the revolve sweep gauge", () => {
 
     // Waypoints: the first shrinks the sweep far enough to drop the grabbed
     // band, the rest swing back out. All three are clear of the instrument.
-    // MEASURED at this view: the first is just inside the ray through the seat,
-    // the least the drag can say without wrapping.
+    // The first is just inside the ray through the seat, the least the drag can
+    // say without wrapping, and outside the arc. It is worked out in the scene,
+    // on the arc's own plane around the axis, so it holds at any view.
+    const ring = await trackPoints(page, "revolve-angle");
+    const azimuth = (p: readonly number[]) =>
+      Math.atan2(p[2] as number, p[0] as number);
+    const ends = [ring[0], ring[ring.length - 1]] as [number, number, number][];
+    // The profile is on XZ, so the sweep starts at azimuth 0.
+    ends.sort((a, b) => Math.abs(azimuth(a)) - Math.abs(azimuth(b)));
+    const [seat, tip] = ends as [
+      [number, number, number],
+      [number, number, number],
+    ];
+    expect(Math.abs(azimuth(seat))).toBeLessThan(0.01);
+    const inside = (Math.sign(azimuth(tip)) * Math.PI) / 180;
+    const out = 1.5 * Math.hypot(seat[0], seat[2]);
+    const [least] = await projectAll(page, [
+      [out * Math.cos(inside), seat[1], out * Math.sin(inside)],
+    ]);
     const away: Point[] = [
-      { x: near.x + 240, y: near.y + 92 },
+      least as Point,
       { x: grab.x + 140, y: grab.y - 80 },
       { x: grab.x - 140, y: grab.y - 80 },
     ];

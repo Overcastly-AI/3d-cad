@@ -50,6 +50,9 @@ class _Face:
     body: uuid.UUID | None
     name: str | None
     past: frozenset[HeldName]
+    #: The face by the names of before sweeps had any
+    #: (:attr:`~geometry.kernel.naming.BodyNames.earlier`), where they differ.
+    earlier: "_Face | None" = None
 
     @property
     def held(self) -> HeldName | None:
@@ -97,10 +100,17 @@ def _faces(evaluation: TreeEvaluation) -> list[_Face]:
             None,
         )
         names = None if body_id is None else evaluation.topo_names.get(body_id)
-        name, past = (
-            (None, frozenset[HeldName]()) if names is None else names.lineage_of(face)
+        if names is None:
+            out.append(_Face(body_id, None, frozenset()))
+            continue
+        then = names.earlier
+        out.append(
+            _Face(
+                body_id,
+                *names.lineage_of(face),
+                None if then is None else _Face(body_id, *then.lineage_of(face)),
+            )
         )
-        out.append(_Face(body_id, name, past))
     return out
 
 
@@ -117,8 +127,22 @@ class _Index:
             self.joined.update(getattr(face.name, "aliases", ()))
             for held in face.past:
                 self.past[held].append(index)
+        self.earlier = (
+            _Index([face.earlier or face for face in faces])
+            if any(face.earlier for face in faces)
+            else None
+        )
 
     def find(self, entry: AppearanceFace) -> ResolvedFaceAppearance:
+        """The faces *entry* colors. One stored before sweeps had names is looked up
+        by the names of then, where those of now do not show it."""
+        found = self._find(entry)
+        if found.state != "shown" and self.earlier is not None:
+            then = self.earlier.find(entry)
+            return then if then.state == "shown" else found
+        return found
+
+    def _find(self, entry: AppearanceFace) -> ResolvedFaceAppearance:
         body, name = str(entry.base_feature_id), entry.topo_name
         found = self.names.get((body, name)) or self.past.get((body, name))
         if found:

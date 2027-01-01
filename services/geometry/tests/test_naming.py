@@ -6,8 +6,13 @@ and ABSENT whenever the history does not pin one face or edge. Each of those is
 a test here. The end-to-end revision lives in ``test_design_intent_enclosure.py``.
 """
 
+# pyright: reportPrivateUsage=false, reportUnknownVariableType=false
+# pyright: reportUnknownMemberType=false, reportUnknownArgumentType=false
+
+import dataclasses
 import importlib.util
 import uuid
+from dataclasses import replace
 from pathlib import Path
 from types import ModuleType
 from typing import Any
@@ -16,18 +21,23 @@ import pytest
 from build123d import Edge, Face, GeomType, Plane, Solid, Wire
 from geometry.features.evaluate import reset_rebuild_cache
 from geometry.features.state import EvaluationState
+from geometry.kernel.face_overlap import Region
 from geometry.kernel.faces import (
     match_face_records_tiered,
     planar_faces,
 )
+from geometry.kernel.fork import fork_shapes
 from geometry.kernel.naming import (
     BodyNames,
     FaceName,
+    _Entry,
+    _geom_of,
     carry_names,
     edge_name,
     edge_names,
     face_name,
 )
+from geometry.kernel.provenance import CopiedFaces, surface_key
 from loft_wire.features import PlanarFaceSignature
 
 _BUILDER_PATH = Path(__file__).resolve().parent / "_enclosure_builder.py"
@@ -112,6 +122,60 @@ def test_a_forked_state_carries_the_same_names_onto_its_copies() -> None:
     assert twin_body is not body
     assert twin.face_names() == state.face_names()
     assert sum(n is not None for n in twin.face_names()) == 10
+
+
+def test_a_copy_finds_names_that_are_not_in_face_order() -> None:
+    """A copy pairs names and faces by position as a rule; names in another order,
+    or missing one, still land on their own face, and an odd copy gets none."""
+    body = Solid.make_box(10.0, 20.0, 30.0)
+    copy = fork_shapes([body]).shapes[0]
+    pairs: list[tuple[Face, str | None]] = [
+        (face, f"f{i}") for i, face in enumerate(body.faces())
+    ]
+    followed = CopiedFaces.of(body, copy)
+    for shuffled in (pairs, pairs[::-1], pairs[1:]):
+        names = BodyNames.of_pairs(shuffled)
+        assert names.fork(followed).face_names(copy) == names.face_names(body)
+        assert set(names.face_names(body)) - {None} == {n for _, n in shuffled}
+    other = CopiedFaces.of(body, Solid.make_cylinder(3.0, 5.0))
+    assert BodyNames.of_pairs(pairs).fork(other).face_names(copy) == [None] * 6
+
+
+def test_a_copy_keeps_everything_known_of_a_face() -> None:
+    """Every field of an entry, so one added later cannot be left behind."""
+    body = Solid.make_box(10.0, 20.0, 30.0)
+    copy = fork_shapes([body]).shapes[0]
+    entries = [
+        _Entry(
+            face.wrapped,
+            f"a{i}/{'0' * 32}",
+            None if i == 0 else surface_key(face),
+            geom=_geom_of(face.wrapped) if i == 0 else None,
+            base=f"a{i}",
+            aliases=frozenset({f"b{i}"}),
+            regions={f"b{i}": (Region.kept(face.wrapped),)},
+            outlived=True,
+            past=frozenset({("body", f"a{i}")}),
+        )
+        for i, face in enumerate(body.faces())
+    ]
+    for field in dataclasses.fields(_Entry):
+        blank = field.default, None, frozenset(), {}
+        assert any(getattr(e, field.name) not in blank for e in entries), field.name
+    earlier = BodyNames(replace(e, name=f"then{i}") for i, e in enumerate(entries))
+    described = BodyNames.of_pairs((face, "copy") for face in body.faces())
+    names = BodyNames(entries, described, "body", earlier)
+    made = names.fork(CopiedFaces.of(body, copy))
+    assert made._noted == "body"
+    assert made.copies is not None and made.earlier is not None
+    assert made.copies.face_names(copy) == ["copy"] * 6
+    for before, after in ((names, made), (earlier, made.earlier)):
+        for old, new, twin in zip(
+            before._entries, after._entries, copy.faces(), strict=True
+        ):
+            assert new.face.IsSame(twin.wrapped)
+            assert (new.geom is None) == (old.geom is None)
+            assert replace(new, face=old.face, geom=old.geom) == old
 
 
 # --- stability across the edit ----------------------------------------------------

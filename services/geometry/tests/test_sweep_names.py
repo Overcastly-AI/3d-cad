@@ -262,10 +262,11 @@ def test_caps_of_a_profile_part_way_along_its_path_do_not_swap() -> None:
     before, after = rod(10, 30), rod(30, 10)
     assert follow(before, (0, 0, -10), after) == (0, 0, -30)
     assert follow(before, (0, 0, 30), after) == (0, 0, 10)
-    # Redrawn from the other end, the curve's own ends trade places: the names say
-    # so, and each cap is still told from the other.
-    names = rod(10, 30, turned=True).face_names()
-    assert len(set(names)) == 6 and None not in names
+    # The same line drawn from its other end, under the same id.
+    turned = rod(10, 30, turned=True)
+    for cap in ((0, 0, -10), (0, 0, 30)):
+        assert follow(before, cap, turned) == cap
+        assert follow(turned, cap, before) == cap
 
 
 def test_a_flat_along_the_whole_path_outlives_every_path_curve() -> None:

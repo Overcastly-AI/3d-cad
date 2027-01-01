@@ -201,22 +201,7 @@ def _start_frame(path: Wire) -> tuple[Vector, Vector]:
     return Vector(point.X(), point.Y(), point.Z()), _oriented_tangent(edge, parameter)
 
 
-def path_ends(path: Wire) -> tuple[Vector, Vector]:
-    """The first and last point of an open *path*, in the order OCCT walks it."""
-    explorer = BRepTools_WireExplorer(path.wrapped)
-    ends: list[Vector] = []
-    while explorer.More():
-        edge = explorer.Current()
-        curve = BRepAdaptor_Curve(edge)
-        reach = [curve.FirstParameter(), curve.LastParameter()]
-        if edge.Orientation() == TopAbs_Orientation.TopAbs_REVERSED:
-            reach.reverse()
-        ends.extend(Vector(curve.Value(parameter)) for parameter in reach)
-        explorer.Next()
-    return ends[0], ends[-1]
-
-
-def _seat_frame(path: Wire, target: Vector) -> tuple[Vector, Vector]:
+def seat_frame(path: Wire, target: Vector) -> tuple[Vector, Vector]:
     """The point of *path* nearest *target*, and the travel tangent there.
 
     Edges are visited in wire order and only a strictly nearer edge replaces the
@@ -335,7 +320,7 @@ def _seat_profile(face: Face, path: Wire, normal: Vector) -> Face:
     at the start it is returned untouched (bit-identical, no float noise).
     """
     start, start_tangent = _start_frame(path)
-    seat, seat_tangent = _seat_frame(path, face.center())
+    seat, seat_tangent = seat_frame(path, face.center())
     if abs(face.normal_at().dot(seat_tangent)) < _EDGE_ON_TOLERANCE:
         raise ClosedSweepError(
             "The profile lies along the path instead of across it. Draw the "
@@ -432,7 +417,7 @@ def check_open_bends(face: Face, path: Wire, normal: Vector) -> None:
             its inside (the section would fold through itself: a spindle).
     """
     unit = normal.normalized()
-    seat, tangent = _seat_frame(path, face.center())
+    seat, tangent = seat_frame(path, face.center())
     lateral = unit.cross(_in_plane(tangent, unit))
     _check_bends(face, path, unit, seat, lateral)
 
