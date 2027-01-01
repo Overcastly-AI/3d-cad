@@ -11,17 +11,17 @@ import {
 import { useShortcutSheetStore } from "../shortcuts/sheetStore";
 
 /**
- * THE CARD'S FOUR COLUMNS, by where the keys apply: the app and the other
- * workspaces; the part workspace; the camera and the sketcher; the sketcher's
- * constraints. Placed, not flowed. CSS columns balanced the blocks by height
+ * THE CARD'S FOUR COLUMNS, by where the keys apply: the app, its lists and
+ * the assembly; the part workspace; the camera and the sketcher; the
+ * sketcher's constraints. Placed, not flowed. CSS columns balanced the blocks by height
  * and, with every block kept whole, left the fourth column half empty while
  * the third ran the card 858px into an 800px frame once ASM-COPY added
  * Assembly. A group this plan does not name joins the LAST column, so a new
  * group is never dropped; `shortcut-sheet-fit.spec.ts` then says if it fits.
  */
 const COLUMN_PLAN: readonly (readonly string[])[] = [
-  ["Everywhere", "Registers", "Assembly"],
-  ["Modeling", "Browser"],
+  ["Everywhere", "Registers", "Browser", "Assembly"],
+  ["Modeling"],
   ["View", "Sketch tools"],
   ["Sketch constraints"],
 ];
